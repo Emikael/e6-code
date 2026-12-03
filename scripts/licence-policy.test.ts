@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -155,6 +156,71 @@ describe("a licence report", () => {
 
   it("lists nothing when every licence is allowed for that use", () => {
     expect(findViolations(report, "dev-only")).toEqual([]);
+  });
+});
+
+/**
+ * Splits deny.toml into its tables, with comments and blank lines removed. Keys before the first table header are under
+ * "". Enough TOML for this one file: a table header or a key on each line, and an array of strings that may span lines.
+ */
+function readTables(text: string): Map<string, string[]> {
+  const top: string[] = [];
+  const tables = new Map([["", top]]);
+  let lines = top;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/#.*/, "").trim();
+    if (line === "") continue;
+    const table = /^\[\[?\s*([^\]]+?)\s*\]\]?$/.exec(line)?.[1];
+    if (table !== undefined) {
+      lines = [];
+      tables.set(table, lines);
+    } else {
+      lines.push(line);
+    }
+  }
+  return tables;
+}
+
+describe("the Rust licence policy in deny.toml", () => {
+  const tables = readTables(
+    readFileSync(new URL("../deny.toml", import.meta.url), "utf8"),
+  );
+  const licenses = (tables.get("licenses") ?? []).join("\n");
+  const keys = (lines: string[] = []) =>
+    lines.flatMap((line) => /^([\w-]+)\s*=/.exec(line)?.[1] ?? []);
+
+  it("has only the licence settings, with nothing that adds exceptions, skips sources or narrows the platforms", () => {
+    expect([...tables.keys()]).toEqual(["", "licenses", "licenses.private"]);
+    expect(tables.get("")).toEqual([]);
+    expect(keys(tables.get("licenses")).sort()).toEqual([
+      "allow",
+      "confidence-threshold",
+      "include-build",
+      "include-dev",
+      "unused-allowed-license",
+    ]);
+  });
+
+  it("allows for crates exactly the licences the rules allow for shipped packages", () => {
+    const list = /^allow\s*=\s*\[([^\]]*)\]/m.exec(licenses)?.[1] ?? "";
+    const allowed = [...list.matchAll(/"([^"]*)"/g)].map((match) => match[1]);
+    expect(allowed.sort()).toEqual([...allowedForShipping].sort());
+  });
+
+  it("counts every crate as shipped, build and dev dependencies included", () => {
+    expect(licenses).toMatch(/^include-dev\s*=\s*true$/m);
+    expect(licenses).toMatch(/^include-build\s*=\s*true$/m);
+  });
+
+  it("reads licence texts with at least 93% confidence", () => {
+    const threshold = /^confidence-threshold\s*=\s*([\d.]+)$/m.exec(
+      licenses,
+    )?.[1];
+    expect(Number(threshold)).toBeGreaterThanOrEqual(0.93);
+  });
+
+  it("skips only crates that set publish = false, and no registry", () => {
+    expect(tables.get("licenses.private")).toEqual(["ignore = true"]);
   });
 });
 
