@@ -22,14 +22,18 @@ const NAMED_COLOURS = new Set(
   yellowgreen`.split(/\s+/),
 );
 
-/** The values of every declaration in a style sheet, comments removed: "Canvas" for `background-color: Canvas;`. */
+/**
+ * The values of every declaration in a style sheet, at any nesting level, comments removed: "Canvas" for
+ * `background-color: Canvas;`. The sheet is cut at each brace and semicolon. A piece that ends where a block opens is a
+ * selector or an at-rule; any other piece with a colon is a declaration.
+ */
 function declarationValues(css: string): string[] {
   const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  return [...code.matchAll(/\{([^{}]*)\}/g)].flatMap((block) =>
-    (block[1] ?? "").split(";").flatMap((declaration) => {
-      const colon = declaration.indexOf(":");
-      return colon === -1 ? [] : [declaration.slice(colon + 1).trim()];
-    }),
+  return [...code.matchAll(/([^{};]*)([{};]|$)/g)].flatMap(
+    ([, piece = "", end]) => {
+      const colon = piece.indexOf(":");
+      return end === "{" || colon === -1 ? [] : [piece.slice(colon + 1).trim()];
+    },
   );
 }
 
