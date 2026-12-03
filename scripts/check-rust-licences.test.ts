@@ -152,7 +152,9 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
 
   it("fails when cargo-deny rejects the licence of a crate it checks", () => {
     const result = runCheck("--manifest-path", rejectedOutside);
-    expect(result.output).toContain("0 skipped outside the workspace");
+    expect(result.output).toContain(
+      "0 skipped that the workspace doesn't list",
+    );
     expect(result.output).toContain("outside-crate");
     expect(result.status, result.output).not.toBe(0);
   });
