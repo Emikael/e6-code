@@ -29,8 +29,13 @@ const NAMED_COLOURS = new Set(
  */
 function declarationValues(css: string): string[] {
   const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const piece = /((?:"[^"]*"|'[^']*'|\([^)]*\)|[^{};"'(])*)([{};]|$)/g;
-  return [...code.matchAll(piece)].flatMap(([, piece = "", end]) => {
+  const quoted = `"[^"]*"|'[^']*'`;
+  const bracketed = `\\((?:${quoted}|[^)"'])*\\)`;
+  const pieces = new RegExp(
+    `((?:${quoted}|${bracketed}|[^{};"'(])*)([{};]|$)`,
+    "g",
+  );
+  return [...code.matchAll(pieces)].flatMap(([, piece = "", end]) => {
     const colon = piece.indexOf(":");
     return end === "{" || colon === -1 ? [] : [piece.slice(colon + 1).trim()];
   });
