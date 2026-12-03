@@ -23,22 +23,79 @@ const NAMED_COLOURS = new Set(
 );
 
 /**
- * The values of every declaration in a style sheet, at any nesting level, comments removed: "Canvas" for
- * `background-color: Canvas;`. The sheet is cut at each brace and semicolon outside quoted text and brackets. A piece
- * that ends where a block opens is a selector or an at-rule; any other piece with a colon is a declaration.
+ * The values of every declaration in a style sheet, at any nesting level: "Canvas" for `background-color: Canvas;`.
+ * Reads the sheet one character at a time. Comments are dropped. Quoted text, with its escapes, and text in brackets
+ * are kept whole. The rest is cut at each brace and semicolon. A piece that ends where a block opens is a selector or
+ * an at-rule; any other piece is a declaration, and its value is what follows its first colon outside quoted text and
+ * brackets. So that no part of the sheet goes unchecked, it throws on text it can't read this way: an unclosed comment,
+ * quote, bracket or block, a line break in quoted text, a closing bracket or brace without its opening one, an escape
+ * outside quoted text, or a piece that isn't a declaration.
  */
 function declarationValues(css: string): string[] {
-  const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const quoted = `"[^"]*"|'[^']*'`;
-  const bracketed = `\\((?:${quoted}|[^)"'])*\\)`;
-  const pieces = new RegExp(
-    `((?:${quoted}|${bracketed}|[^{};"'(])*)([{};]|$)`,
-    "g",
-  );
-  return [...code.matchAll(pieces)].flatMap(([, piece = "", end]) => {
-    const colon = piece.indexOf(":");
-    return end === "{" || colon === -1 ? [] : [piece.slice(colon + 1).trim()];
-  });
+  const values: string[] = [];
+  const closers: string[] = [];
+  let blocks = 0;
+  let piece = "";
+  let colon = -1;
+
+  function refuse(what: string, at: number): never {
+    throw new Error(`can't read the style sheet at character ${at}: ${what}`);
+  }
+  function endPiece(at: number, opensBlock: boolean): void {
+    if (!opensBlock && piece.trim() !== "") {
+      if (colon === -1) refuse(`"${piece.trim()}" isn't a declaration`, at);
+      values.push(piece.slice(colon + 1).trim());
+    }
+    piece = "";
+    colon = -1;
+  }
+
+  for (let at = 0; at < css.length; at++) {
+    const char = css.charAt(at);
+    if (css.startsWith("/*", at)) {
+      const end = css.indexOf("*/", at + 2);
+      if (end === -1) refuse("an unclosed comment", at);
+      piece += " ";
+      at = end + 1;
+    } else if (char === '"' || char === "'") {
+      let end = at + 1;
+      for (; css.charAt(end) !== char; end++) {
+        if (end >= css.length) refuse("unclosed quoted text", at);
+        if (css.charAt(end) === "\n")
+          refuse("a line break in quoted text", end);
+        if (css.charAt(end) === "\\") end++;
+      }
+      piece += css.slice(at, end + 1);
+      at = end;
+    } else if (char === "\\") {
+      refuse("an escape outside quoted text", at);
+    } else if (char === "(" || char === "[") {
+      closers.push(char === "(" ? ")" : "]");
+      piece += char;
+    } else if (char === ")" || char === "]") {
+      if (closers.pop() !== char)
+        refuse(`a "${char}" without its opening one`, at);
+      piece += char;
+    } else if (closers.length > 0) {
+      piece += char;
+    } else if (char === "{") {
+      endPiece(at, true);
+      blocks += 1;
+    } else if (char === "}") {
+      if (blocks === 0) refuse("a closing brace without its block", at);
+      endPiece(at, false);
+      blocks -= 1;
+    } else if (char === ";") {
+      endPiece(at, false);
+    } else {
+      if (char === ":" && colon === -1) colon = piece.length;
+      piece += char;
+    }
+  }
+  if (closers.length > 0) refuse("an unclosed bracket", css.length);
+  if (blocks > 0) refuse("an unclosed block", css.length);
+  endPiece(css.length, false);
+  return values;
 }
 
 describe("system appearance", () => {
