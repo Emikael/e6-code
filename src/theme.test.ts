@@ -104,6 +104,42 @@ describe("system appearance", () => {
       declarationValues(`a { background: ${image}; color: CanvasText }`),
     ).toEqual([image, "CanvasText"]);
   });
+
+  // String.raw keeps the backslash of \" in the sheets below.
+  it.each([
+    [`a { content: "/*"; color: red } /* end */`, ['"/*"', "red"]],
+    [
+      String.raw`a { background: #ff0000 url("a\"b") }`,
+      [String.raw`#ff0000 url("a\"b")`],
+    ],
+    [String.raw`a { font: #ff0000 "a\"b" }`, [String.raw`#ff0000 "a\"b"`]],
+  ])(
+    "reads quoted text whole, with its escapes and any comment marks inside it: %s",
+    (sheet, values) => {
+      expect(declarationValues(sheet)).toEqual(values);
+    },
+  );
+
+  it.each([
+    ["an unclosed comment", "a { color: CanvasText } /* red"],
+    ["unclosed quoted text", 'a { content: "red }'],
+    ["a line break in quoted text", 'a { content: "a\nred" }'],
+    ["an unclosed bracket", "a { background: url(red }"],
+    ["a closing bracket without its opening one", "a { color: red) }"],
+    ["an unclosed block", "a { color: red"],
+    [
+      "a closing brace without its block",
+      "a { color: Canvas } } b { color: red }",
+    ],
+    // \72 is an escaped "r", so this reads "color: red".
+    ["an escape outside quoted text", String.raw`a { color: \72 ed }`],
+    ["text that isn't a declaration", "a { red }"],
+  ])(
+    "refuses a sheet with %s, instead of skipping part of it",
+    (_what, sheet) => {
+      expect(() => declarationValues(sheet)).toThrow();
+    },
+  );
 });
 
 describe("page", () => {
