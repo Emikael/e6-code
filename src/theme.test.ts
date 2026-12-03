@@ -86,6 +86,13 @@ describe("system appearance", () => {
       ),
     ).toEqual(["CanvasText", "blue"]);
   });
+
+  it("keeps quoted text and brackets whole, so a colour inside url() stays in its value", () => {
+    const image = `url("data:image/svg+xml;utf8,<svg fill='#ff0000'/>")`;
+    expect(
+      declarationValues(`a { background: ${image}; color: CanvasText }`),
+    ).toEqual([image, "CanvasText"]);
+  });
 });
 
 describe("page", () => {
