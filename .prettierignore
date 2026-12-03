@@ -1,0 +1,9 @@
+# Prose is wrapped by hand, and docs/behaviour belongs to the spec room.
+*.md
+
+# Generated
+pnpm-lock.yaml
+dist/
+target/
+src-tauri/gen/
+src-tauri/icons/
