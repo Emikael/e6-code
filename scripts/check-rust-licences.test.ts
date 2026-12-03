@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const script = join(import.meta.dirname, "check-rust-licences.ts");
@@ -209,4 +209,51 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
       expect(result.output).toContain("members");
     },
   );
+
+  // cargo-deny also reads licence exceptions from these files. The sample's outside crate is GPL and publishable, so
+  // cargo-deny rejects it unless such a file allows it.
+  const ALLOWS_GPL =
+    'exceptions = [{ allow = ["GPL-3.0-only"], crate = "outside-crate" }]\n';
+
+  function writeExceptions(path: string): void {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, ALLOWS_GPL);
+  }
+
+  it.each([
+    ["deny.exceptions.toml", "plain"],
+    [".deny.exceptions.toml", "hidden"],
+    [join(".cargo", "deny.exceptions.toml"), "cargo-folder"],
+  ])(
+    "fails when %s beside the workspace manifest adds licence exceptions",
+    (file, name) => {
+      const manifest = writeWorkspace(
+        `exceptions-${name}`,
+        outsideCrate("GPL-3.0-only", ""),
+      );
+      const exceptions = join(dirname(manifest), file);
+      writeExceptions(exceptions);
+      const result = runCheck("--manifest-path", manifest);
+      expect(result.status, result.output).not.toBe(0);
+      expect(result.output).toContain(exceptions);
+    },
+  );
+
+  it("fails when such a file is beside the member manifest it is given, or in a folder above it in the workspace", () => {
+    const manifest = writeWorkspace(
+      "exceptions-member",
+      outsideCrate("GPL-3.0-only", ""),
+    );
+    const member = join(dirname(manifest), "app", "Cargo.toml");
+    for (const exceptions of [
+      join(dirname(member), "deny.exceptions.toml"),
+      join(dirname(manifest), "deny.exceptions.toml"),
+    ]) {
+      writeExceptions(exceptions);
+      const result = runCheck("--manifest-path", member);
+      expect(result.status, result.output).not.toBe(0);
+      expect(result.output).toContain(exceptions);
+      rmSync(exceptions);
+    }
+  });
 });
