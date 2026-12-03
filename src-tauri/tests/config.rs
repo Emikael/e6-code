@@ -116,8 +116,26 @@ fn the_release_policy_allows_no_remote_origins() {
     }
 }
 
+/// `pnpm dev` merges the development config over the release config, so a policy set there, or a null that removes
+/// `app` or `app.security`, would replace the policy checked here.
 #[test]
 fn the_development_policy_allows_only_the_local_dev_server() {
+    let dev = read_config(DEV_CONFIG);
+    for pointer in ["/app", "/app/security"] {
+        if let Some(value) = dev.pointer(pointer) {
+            assert!(
+                value.is_object(),
+                "{DEV_CONFIG} sets {pointer} to {value}, which replaces the release policies"
+            );
+        }
+    }
+    for pointer in ["/app/security/csp", "/app/security/devCsp"] {
+        assert!(
+            dev.pointer(pointer).is_none(),
+            "{DEV_CONFIG} sets {pointer}, which replaces the release policy"
+        );
+    }
+
     let config = read_config(RELEASE_CONFIG);
     let allowed = [
         "'self'",
