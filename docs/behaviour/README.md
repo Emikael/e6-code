@@ -9,4 +9,4 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 
 | Id | Slice | Version | Status |
 |---|---|---|---|
-| [BD-000](BD-000-foundation.md) | Project foundation: an empty app, tests, checks and CI | 1 | draft |
+| [BD-000](BD-000-foundation.md) | Project foundation: an empty app, tests, checks and CI | 2 | released |
