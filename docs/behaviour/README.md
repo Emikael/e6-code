@@ -1,0 +1,12 @@
+# Behaviour descriptions
+
+Each file here describes one slice of E6 Code: what the user sees, what the app guarantees, its limits and error cases,
+and the acceptance criteria. It never says how the code is built. The implementer chooses the design and proposes the
+open choices in the pull request.
+
+A description is **released** when it is merged here. Its version goes up when its behaviour changes. Build only from
+released descriptions, under the [clean-room rules](../clean-room-rules.md).
+
+| Id | Slice | Version | Status |
+|---|---|---|---|
+| [BD-000](BD-000-foundation.md) | Project foundation: an empty app, tests, checks and CI | 1 | draft |

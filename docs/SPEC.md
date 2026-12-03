@@ -1,6 +1,7 @@
 # E6 Code: product spec
 
-Status: draft, 2026-12-02. It changes as each feature is refined.
+Status: draft, 2026-12-02. It changes as each feature is refined. Each feature is built from a behaviour description
+in [behaviour/](behaviour/), under the [clean-room rules](clean-room-rules.md).
 
 ## Problem and user
 
@@ -12,7 +13,8 @@ The release 1 user is one developer who also dispatches the work: they assign ta
 
 ## Core flows (release 1)
 
-1. **Pick a repository.** Add a local repository folder or clone one from GitHub. Each repository has its own space.
+1. **Pick a repository.** Add a repository folder that is already on your computer. Each repository has its own
+   space. Cloning from GitHub comes after release 1.
 2. **Dispatch work.** Write a task, choose an agent, and choose where it runs: in the repository folder or in its own
    git worktree. Several tasks run in parallel.
 3. **Watch and steer.** See an agent at work: its steps, the files it changed, a terminal. Stop it, steer it, or go back
@@ -23,6 +25,9 @@ The release 1 user is one developer who also dispatches the work: they assign ta
 6. **Pull requests waiting for you.** See the pull requests that wait for your approval across your repositories, in a
    suggested order. Ask an agent to review one.
 7. **Persistent agents.** Agents keep a name, a role, memory and skills across tasks.
+8. **Agent teamwork.** One agent can pass a task or a question to another and get the answer back. Several agents can
+   share one task. Work can start at a set time or when an outside event arrives. Agents can open the app's own
+   browser to try what they built.
 
 ## Platform
 
