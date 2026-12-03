@@ -3,7 +3,8 @@
 E6 Code is a desktop app where AI coding agents work in your repositories. You pick a repository, hand work to your
 agents, watch and steer them, review what they changed, and merge the pull requests, all in one place.
 
-**Status: planning.** There is no code and no release yet. The product spec is in [docs/SPEC.md](docs/SPEC.md).
+**Status: early development.** The project foundation is in place: an empty app window, tests, checks and CI. There
+are no product screens and no release yet. The product spec is in [docs/SPEC.md](docs/SPEC.md).
 
 ## What it will do
 
@@ -14,6 +15,40 @@ agents, watch and steer them, review what they changed, and merge the pull reque
 - Work with the AI providers you already use (Claude, Codex, Grok, Gemini and others) through their own tools.
 
 Release 1 is a macOS app for one person, with GitHub repositories.
+
+## Development
+
+E6 Code is a [Tauri 2](https://v2.tauri.app/) app: a Rust core in `src-tauri/` and a React UI in `src/`. It builds
+on macOS.
+
+### One-time setup
+
+1. Install the Xcode Command Line Tools: `xcode-select --install`.
+2. Install Rust with [rustup](https://rustup.rs/). The repository pins the version in `rust-toolchain.toml`; run
+   `rustup toolchain install` in the clone to get it.
+3. Install [Node.js](https://nodejs.org/) 26 (the version in `.node-version`) and [pnpm](https://pnpm.io/installation)
+   12 (the version in `packageManager` in `package.json`).
+4. Install cargo-deny for the licence check: `cargo install --locked cargo-deny@0.22.2`.
+
+### Commands
+
+Run these from the repository root.
+
+| Task | Command |
+|---|---|
+| Install the dependencies | `pnpm install` |
+| Start the app in development mode | `pnpm dev` |
+| Run all tests, Rust and UI | `pnpm test` |
+| Run all checks: formatting, lint, type checks and the licence check | `pnpm check` |
+| Build a macOS app bundle (unsigned) | `pnpm bundle` |
+
+- `pnpm install` installs the npm packages from the lockfile, then fetches the Rust crates, so the licence check can
+  run offline.
+- `pnpm dev` runs the app with the identifier `com.e6code.desktop.dev`, so it never shares data with a release build
+  (`com.e6code.desktop`).
+- `pnpm check` also checks that no npm package or crate in the repository can be published.
+- `pnpm bundle` writes `target/release/bundle/macos/E6 Code.app`.
+- `pnpm format` fixes the formatting that `pnpm check` reports.
 
 ## Licence
 
