@@ -1,0 +1,30 @@
+# Rust licence policy, from docs/clean-room-rules.md. Run: cargo deny --frozen check licenses
+
+[licenses]
+# Every Rust dependency counts as shipped, including build and dev dependencies.
+include-dev = true
+include-build = true
+confidence-threshold = 0.93
+unused-allowed-license = "allow"
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD",
+    "Unlicense",
+    "CC0-1.0",
+    "Zlib",
+    "BlueOak-1.0.0",
+    "Python-2.0",
+    "Unicode-3.0",
+    # Allowed only unmodified: no patch, vendored copy or fork without a ruling.
+    "MPL-2.0",
+]
+
+[licenses.private]
+# Our own crates set publish = false and are skipped.
+ignore = true
