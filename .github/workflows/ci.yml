@@ -1,0 +1,49 @@
+# Checks, tests and builds the app on every pull request and every push to main (BD-000, "Continuous integration").
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The token can read the repository and nothing else. The workflow uses no secrets.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Check, test and bundle
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      # Third-party actions are pinned to a full commit SHA; the comment names the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs the pnpm version named in package.json ("packageManager").
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      # rustup installs the toolchain named in rust-toolchain.toml.
+      - name: Install Rust
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Install cargo-deny
+        run: cargo install --locked cargo-deny@0.22.2
+
+      # Lockfile only. The postinstall step fetches the Rust crates for the offline licence check.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check
+        run: pnpm check
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build the app bundle
+        run: pnpm bundle
