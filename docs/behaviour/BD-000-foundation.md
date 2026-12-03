@@ -1,6 +1,6 @@
 # BD-000: project foundation
 
-Version 1, draft. Spec: [Platform](../SPEC.md#platform). Feature: none; every later slice builds on it.
+Version 2: the release app identifier changed. Spec: [Platform](../SPEC.md#platform). Feature: none; every later slice builds on it.
 
 ## Goal
 
@@ -16,7 +16,7 @@ checks and a macOS app build. Every pull request runs the same checks on GitHub.
 
 ## What the app guarantees
 
-- **Its own identity.** Release builds use the app identifier `com.e6code.app`. Development builds use a different
+- **Its own identity.** Release builds use the app identifier `com.e6code.desktop`. Development builds use a different
   identifier, so they never share data with a release build. The app reads and writes only its own folders in the
   standard macOS locations for that identifier, never another application's folders.
 - **Local and quiet.** At start, the app makes no network requests and sends no telemetry.
@@ -52,7 +52,7 @@ The README documents one command for each of these, run from a fresh clone on ma
 4. The check command passes on the branch. A sample dependency with a denied licence (GPL-3.0-only, for example) makes
    the licence check fail. The sample isn't committed; the pull request says how it was tried.
 5. Each Rust crate has `publish = false`, and each npm package is marked private.
-6. The build command produces an `.app` bundle with the identifier `com.e6code.app`. A development run uses a different
+6. The build command produces an `.app` bundle with the identifier `com.e6code.desktop`. A development run uses a different
    identifier.
 7. No network request leaves the app at start. The pull request says how this was checked.
 8. The CI workflow runs on the pull request and passes. Its token has read-only contents permission, and every
