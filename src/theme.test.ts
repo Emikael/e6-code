@@ -69,6 +69,19 @@ describe("system appearance", () => {
       ),
     ).toEqual(["CanvasText", "1px solid white"]);
   });
+
+  it("reads declarations at every nesting level, before and after a nested rule", () => {
+    expect(
+      declarationValues(
+        "main { color: red; & p:hover { background: #ff0000; } border: 0 }",
+      ),
+    ).toEqual(["red", "#ff0000", "0"]);
+    expect(
+      declarationValues(
+        "@media (min-width: 1px) { a { color: CanvasText } @supports (color: Canvas) { b { color: blue } } }",
+      ),
+    ).toEqual(["CanvasText", "blue"]);
+  });
 });
 
 describe("page", () => {
