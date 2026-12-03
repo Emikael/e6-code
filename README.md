@@ -17,8 +17,8 @@ Release 1 is a macOS app for one person, with GitHub repositories.
 
 ## Licence
 
-E6 Code is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can use, change and share
-it for noncommercial purposes. For a commercial licence, contact contact@e6code.com.
+E6 Code is source-available under the [PolyForm Noncommercial License 1.0.0](LICENSE). Anyone may run, adapt and pass
+it on, as long as it is not for commercial gain. For a commercial licence, contact contact@e6code.com.
 
 ## Contributing
 
