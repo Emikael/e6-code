@@ -11,7 +11,7 @@
     "check:format": "prettier --check . && cargo fmt --all --check",
     "check:lint": "eslint --max-warnings 0 . && cargo clippy --workspace --all-targets --locked -- -D warnings",
     "check:types": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "check:licences": "cargo deny --frozen check licenses && node scripts/check-npm-licences.ts",
+    "check:licences": "node scripts/check-rust-licences.ts && node scripts/check-npm-licences.ts",
     "check:private": "node scripts/check-private.ts",
     "bundle": "tauri build --bundles app",
     "format": "prettier --write . && cargo fmt --all",
