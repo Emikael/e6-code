@@ -34,7 +34,7 @@ Repository layout:
 ├── index.html, vite.config.ts, tsconfig.json, eslint.config.js
 ├── src/                  UI (TypeScript, React) and its tests
 ├── src-tauri/            Rust app crate (publish = false), tauri.conf.json, tauri.dev.conf.json, capabilities/
-├── scripts/              npm licence check, not-published check, placeholder icon
+├── scripts/              npm licence check, not-published check, placeholder icon, development runner
 ├── .github/workflows/    CI
 └── docs/
 ```
@@ -84,6 +84,17 @@ pull request.
   rustup 1.28 and later no longer install the toolchain on first use. There is no build cache.
 - **A placeholder icon.** `scripts/make-placeholder-icon.ts` writes a plain grey square to
   `assets/icon-placeholder.png`. `pnpm tauri icon` converted it to the two icon files the bundle uses.
+- **Development runs start from a development bundle.** This completes the choice "Development identifier" above.
+  Setting the identifier alone wasn't enough: `tauri dev` runs the bare executable, and a run outside the sandbox
+  showed WebKit naming its data folders after the executable (`~/Library/WebKit/e6-code`, `~/Library/Caches/e6-code`).
+  macOS takes an app's identifier from the bundle it runs from. So `tauri.dev.conf.json` also sets `build.runner`, which
+  has cargo start the app through `scripts/run-in-dev-bundle.sh`. The script puts the built executable in
+  `target/debug/E6 Code Dev.app`, whose `Info.plist` has the identifier from `tauri.dev.conf.json`, and runs it from
+  there. The release config sets no runner, and `tauri build` runs nothing.
+  - Rejected: `bundle.macOS.infoPlist` in the development config. `tauri dev` doesn't use it; tried.
+  - Rejected: a `src-tauri/Info.plist` with the development identifier. Tauri merges that file into every bundle, so
+    the release bundle would get it too.
+  - Rejected: a cargo runner in `.cargo/config.toml`. Cargo would use it for every run, `cargo test` included.
 
 First run of the licence check, 2026-12-03:
 
@@ -106,6 +117,8 @@ First run of the licence check, 2026-12-03:
 - Current stable Rust: https://static.rust-lang.org/dist/channel-rust-stable.toml
 - Tauri configuration files and `--config`: https://v2.tauri.app/develop/configuration-files/
 - Tauri CLI: https://v2.tauri.app/reference/cli/
-- Tauri `identifier`: https://v2.tauri.app/reference/config/
+- Tauri `identifier`, `build.runner` and `bundle.macOS.infoPlist`: https://v2.tauri.app/reference/config/
+- Cargo runners, `--config` and config-relative paths: https://doc.rust-lang.org/cargo/reference/config.html
+- Tauri macOS bundle and `src-tauri/Info.plist`: https://v2.tauri.app/distribute/macos-application-bundle/
 - rustup toolchain install: https://github.com/rust-lang/rustup/blob/main/CHANGELOG.md
 - GitHub macOS runner images: https://github.com/actions/runner-images

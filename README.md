@@ -44,7 +44,8 @@ Run these from the repository root.
 
 - `pnpm install` installs the npm packages from the lockfile, then fetches the Rust crates, so the licence check can
   run offline.
-- `pnpm dev` runs the app with the identifier `com.e6code.desktop.dev`, so it never shares data with a release build
+- `pnpm dev` runs the app from `target/debug/E6 Code Dev.app`, a bundle with the identifier `com.e6code.desktop.dev`.
+  Its data folders are named after that identifier, so it never shares data with a release build
   (`com.e6code.desktop`).
 - `pnpm check` also checks that no npm package or crate in the repository can be published.
 - `pnpm bundle` writes `target/release/bundle/macos/E6 Code.app`.

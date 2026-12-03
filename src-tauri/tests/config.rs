@@ -51,6 +51,31 @@ fn development_builds_use_their_own_identifier() {
     assert_ne!(dev["identifier"], release["identifier"]);
 }
 
+/// `tauri dev` runs the bare executable, outside an app bundle, and macOS names an app's data folders after the
+/// identifier of the bundle it runs from. So the development config has cargo start the executable through a script
+/// that runs it from a bundle with the development identifier. Cargo runs in this folder and resolves the script's
+/// path from here.
+#[test]
+fn development_runs_start_from_a_development_bundle() {
+    const SCRIPT: &str = "../scripts/run-in-dev-bundle.sh";
+    let runner = &read_config(DEV_CONFIG)["build"]["runner"];
+    assert_eq!(runner["cmd"], "cargo");
+    assert_eq!(
+        runner["args"],
+        serde_json::json!([
+            "--config",
+            format!("target.'cfg(target_os = \"macos\")'.runner = '{SCRIPT}'")
+        ])
+    );
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join(SCRIPT);
+    assert!(script.is_file(), "{} is missing", script.display());
+}
+
+#[test]
+fn release_builds_set_no_runner() {
+    assert!(read_config(RELEASE_CONFIG)["build"]["runner"].is_null());
+}
+
 #[test]
 fn the_app_has_one_window_titled_e6_code() {
     let config = read_config(RELEASE_CONFIG);
