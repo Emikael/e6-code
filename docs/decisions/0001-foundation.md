@@ -77,6 +77,9 @@ pull request.
   check can't tell what kind a package is, so such a package needs a ruling.
 - **A not-published check.** `pnpm check:private`, part of `pnpm check`, fails when an npm package isn't private or a
   crate doesn't set `publish = false`. It reads `pnpm ls --recursive` and `cargo metadata --no-deps`.
+- **Only our own crates skip the Rust licence check.** cargo-deny skips every crate that sets `publish = false`,
+  wherever it comes from. `scripts/check-rust-licences.ts` runs cargo-deny and fails when such a crate is outside the
+  workspace, as a path or git dependency could be.
 - **The Rust licence check covers every target platform.** `deny.toml` sets no target filter, so the crates that Tauri
   uses only on other platforms (Linux, Windows, Android, iOS) are checked too, not only the macOS ones.
 - **CI details.** The runner is `macos-26` (arm64), a fixed version rather than `macos-latest`. cargo-deny is pinned to

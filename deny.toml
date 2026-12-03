@@ -1,4 +1,4 @@
-# Rust licence policy, from docs/clean-room-rules.md. Run: cargo deny --frozen check licenses
+# Rust licence policy, from docs/clean-room-rules.md. Run: node scripts/check-rust-licences.ts
 
 [licenses]
 # Every Rust dependency counts as shipped, including build and dev dependencies.
@@ -26,5 +26,6 @@ allow = [
 ]
 
 [licenses.private]
-# Our own crates set publish = false and are skipped.
+# Our own crates set publish = false and are skipped. cargo-deny skips any crate that sets it, so
+# scripts/check-rust-licences.ts fails when one outside the workspace does.
 ignore = true

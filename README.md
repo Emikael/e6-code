@@ -47,7 +47,8 @@ Run these from the repository root.
 - `pnpm dev` runs the app from `target/debug/E6 Code Dev.app`, a bundle with the identifier `com.e6code.desktop.dev`.
   Its data folders are named after that identifier, so it never shares data with a release build
   (`com.e6code.desktop`).
-- `pnpm check` also checks that no npm package or crate in the repository can be published.
+- `pnpm check` also checks that no npm package or crate in the repository can be published. The licence check skips
+  our own crates, and fails when a crate outside the Cargo workspace sets `publish = false`.
 - `pnpm bundle` writes `target/release/bundle/macos/E6 Code.app`.
 - `pnpm format` fixes the formatting that `pnpm check` reports.
 
