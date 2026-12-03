@@ -92,6 +92,13 @@ describe("system appearance", () => {
       declarationValues(`a { background: ${image}; color: CanvasText }`),
     ).toEqual([image, "CanvasText"]);
   });
+
+  it("does not end a bracket at a closing bracket inside quoted text", () => {
+    const image = `url("data:image/svg+xml;utf8,<svg><text>a)b;c</text><rect fill='#ff0000'/></svg>")`;
+    expect(
+      declarationValues(`a { background: ${image}; color: CanvasText }`),
+    ).toEqual([image, "CanvasText"]);
+  });
 });
 
 describe("page", () => {
