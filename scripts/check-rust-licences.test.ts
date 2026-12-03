@@ -71,6 +71,7 @@ function runCheck(...args: string[]) {
 describe("the Rust licence check", { timeout: 60_000 }, () => {
   let skippedOutside: string;
   let checkedOutside: string;
+  let rejectedOutside: string;
 
   beforeAll(() => {
     folder = mkdtempSync(join(tmpdir(), "rust-licences-"));
@@ -79,6 +80,10 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
       outsideCrate("GPL-3.0-only", "publish = false"),
     );
     checkedOutside = writeWorkspace("checked-outside", outsideCrate("MIT", ""));
+    rejectedOutside = writeWorkspace(
+      "rejected-outside",
+      outsideCrate("GPL-3.0-only", ""),
+    );
   }, 60_000);
 
   afterAll(() => {
@@ -111,6 +116,13 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
     const result = runCheck("--metadata-path", saved);
     expect(result.status, result.output).not.toBe(0);
     expect(result.output).toContain("outside-crate");
+  });
+
+  it("fails when cargo-deny rejects the licence of a crate it checks", () => {
+    const result = runCheck("--manifest-path", rejectedOutside);
+    expect(result.output).toContain("0 skipped outside the workspace");
+    expect(result.output).toContain("outside-crate");
+    expect(result.status, result.output).not.toBe(0);
   });
 
   it("passes when only the workspace's own crates are skipped and every other licence is allowed", () => {
