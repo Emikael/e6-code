@@ -7,10 +7,21 @@
 // (docs/clean-room-rules.md). cargo-deny skips such a crate wherever it comes from, so this script fails when one would
 // be skipped that the workspace manifest doesn't list in [workspace] members: a crate outside the workspace, or a path
 // dependency inside the workspace folder, which cargo makes a member without it being listed.
+//
+// cargo-deny also reads licence exceptions from files other than deny.toml (see exceptionFiles below), so this script
+// fails when it finds one where cargo-deny would read it, in the workspace folder or below.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join, normalize } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  dirname,
+  isAbsolute,
+  join,
+  normalize,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -141,6 +152,34 @@ function listedManifests(workspaceRoot: string): Set<string> {
   ]);
 }
 
+const EXCEPTION_FILES = [
+  "deny.exceptions.toml",
+  ".deny.exceptions.toml",
+  join(".cargo", "deny.exceptions.toml"),
+];
+
+/**
+ * The files that would add licence exceptions to the policy. cargo-deny 0.22.2 reads them from the folder it starts in
+ * (that of --manifest-path, else the current one) and from every folder above it, as tried with sample workspaces.
+ * This looks in the start folder and, when that is inside the workspace folder, in each folder above it up to the
+ * workspace folder. It doesn't look above the workspace folder.
+ */
+function exceptionFiles(start: string, workspaceRoot: string): string[] {
+  const folders = [start];
+  const path = relative(workspaceRoot, start);
+  if (path !== "" && path.split(sep)[0] !== ".." && !isAbsolute(path)) {
+    for (let folder = start; folder !== workspaceRoot;) {
+      const above = dirname(folder);
+      if (above === folder) break;
+      folders.push(above);
+      folder = above;
+    }
+  }
+  return folders
+    .flatMap((folder) => EXCEPTION_FILES.map((file) => join(folder, file)))
+    .filter((file) => existsSync(file));
+}
+
 const metadata = readMetadata();
 if (metadata.packages.length === 0 || metadata.workspace_members.length === 0) {
   throw new Error("cargo metadata listed no crates, so none could be checked");
@@ -161,6 +200,17 @@ console.log(
     "doesn't list",
 );
 
+const exceptions = exceptionFiles(
+  resolve(values["manifest-path"] ? dirname(values["manifest-path"]) : "."),
+  resolve(metadata.workspace_root),
+);
+for (const file of exceptions) {
+  console.error(
+    `${file} would add licence exceptions, which cargo-deny reads besides deny.toml; deny.toml must hold the whole ` +
+      "policy",
+  );
+}
+
 const policy = fileURLToPath(new URL("../deny.toml", import.meta.url));
 const deny = spawnSync(
   "cargo",
@@ -178,5 +228,5 @@ const deny = spawnSync(
 );
 if (deny.error) throw deny.error;
 
-if (skippedUnlisted.length > 0) process.exit(1);
+if (skippedUnlisted.length > 0 || exceptions.length > 0) process.exit(1);
 process.exit(deny.status ?? 1);
