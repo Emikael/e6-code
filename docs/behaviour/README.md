@@ -12,3 +12,8 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | [BD-000](BD-000-foundation.md) | Project foundation: an empty app, tests, checks and CI | 2 | released |
 | [BD-001](BD-001-local-data.md) | Local data: the window's size and place, and the storage guarantees | 2 | released |
 | [BD-002](BD-002-shell.md) | App shell and visual system: the window, its columns and menus, light and dark, the released colours and art | 1 | released |
+| [BD-003](BD-003-add-repository.md) | Add a local repository, with first run | 1 | released |
+| [BD-004](BD-004-dock-and-places.md) | The repository dock and places | 1 | released |
+| [BD-005](BD-005-settings.md) | Settings: Appearance and Keyboard shortcuts | 1 | released |
+| [BD-006](BD-006-remove-repository.md) | Remove a repository, and missing folders | 1 | released |
+| [BD-007](BD-007-branch-and-remote.md) | The branch line and the remote | 1 | released |
