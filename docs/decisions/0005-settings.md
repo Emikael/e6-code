@@ -20,11 +20,11 @@ macOS's appearance change. The rest uses React, plain CSS, WebKit and Tauri.
 
 ## The rest of Settings
 
-- **The menu item.** "Settings… (⌘,)" is in the E6 Code menu after About, between separators, as in most Mac apps
-  (the Manager, Q2). It sends the page an `e6-open-settings` event. No menu item has Esc; a test checks it.
-- **Esc.** The shell's root has a focusable `onKeyDown` prop (`tabIndex={-1}`, so focus doesn't fall to the page's
-  body after a click on a blank part). It closes Settings only while Settings is open, on Esc with no ⌘, ⌃ or ⌥ held,
-  and only when no inner control has handled the key (`defaultPrevented`). It sits on the root, not on Settings,
+- **The menu item (proposed).** "Settings… (⌘,)" goes in the E6 Code menu after About, between separators, as in
+  most Mac apps. It sends the page an `e6-open-settings` event. No menu item has Esc; a test checks it.
+- **Esc.** The shell's root carries an `onKeyDown` prop and is focusable (`tabIndex={-1}`, so focus doesn't fall
+  to the page's body after a click on a blank part). It closes Settings only while Settings is open, on Esc with no
+  ⌘, ⌃ or ⌥ held, and only when no inner control has handled the key (`defaultPrevented`). It sits on the root, not on Settings,
   because the chips sit outside Settings and BD-005 says Esc works while Settings is open. It is still a focused
   element's prop, not a window or document listener. Inner controls that handle Esc themselves (the theme menu now,
   BD-003's dialog after the merge) call `preventDefault` and `stopPropagation`, so one Esc closes one layer (the
@@ -38,8 +38,9 @@ macOS's appearance change. The rest uses React, plain CSS, WebKit and Tauri.
 - **The key scan** (`src-tauri/tests/menu.rs`) counted every key listener in the page, which is stricter than BD-002's
   rule (every shortcut is a menu item). BD-005 expected that test to stay as it is, but Esc needs a key handler. It is
   narrowed the BD-003 way: a focused element's `onKeyDown` prop passes; window and document key listeners and other key
-  props still fail. **Gaps:** the scan reads text, so a listener added under another name, or a key handled in an
-  `onKeyDown` prop that acts as a shortcut, passes it; review catches those.
+  props still fail. **Gaps:** the scan reads text, so a listener under another name passes it. Any `onKeyDown` prop passes,
+  with no check of the modifiers it reads or what it does, so one that acts as a shortcut passes too; page tests check
+  each handler with ⌘, ⌃ and ⌥, and review catches the rest. Test files and `src/test-support/` aren't scanned.
 - **The narrow dock's foot** (BD-002's criterion 4) shows the Loop and both chips, as BD-005 says.
 - **The shared set's selectors** in `values.test.ts` follow the change to `[data-appearance]`, and so does the core's
   reader of `bg-base` (`src-tauri/src/appearance.rs`).
