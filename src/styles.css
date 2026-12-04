@@ -1,9 +1,15 @@
-/* The page follows the system's light or dark setting: system colours change with it, live. */
+/* The page draws from the shared set (theme/values.css) for the current appearance: a vertical gradient from bg-base
+   at the top to bg-sunken at the bottom, and body text in text-primary with the system font. */
 :root {
-  color-scheme: light dark;
-  background-color: Canvas;
-  color: CanvasText;
-  font-family: system-ui, sans-serif;
+  background: linear-gradient(
+    to bottom,
+    var(--e6-bg-base),
+    var(--e6-bg-sunken)
+  );
+  color: var(--e6-text-primary);
+  font-family: var(--e6-font-text);
+  font-size: var(--e6-type-body-size);
+  line-height: var(--e6-type-body-line-height);
 }
 
 html,
