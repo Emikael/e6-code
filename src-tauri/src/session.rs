@@ -28,9 +28,12 @@ pub struct Screens {
     pub frame: Size,
 }
 
-/// The app's data folder for `identifier`, in the home folder `home`. Not built yet.
-pub fn data_folder(_home: &Path, _identifier: &str) -> PathBuf {
-    todo!("name the data folder")
+/// The app's data folder for `identifier`, in the home folder `home`: the folder named after the identifier in
+/// `Library/Application Support`, where macOS apps keep the data they write for themselves.
+pub fn data_folder(home: &Path, identifier: &str) -> PathBuf {
+    home.join("Library")
+        .join("Application Support")
+        .join(identifier)
 }
 
 /// Whether a run with this identifier, and this value of the fresh start variable, starts with no stored data.
