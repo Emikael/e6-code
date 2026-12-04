@@ -9,6 +9,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+
 use crate::git::{self, Git};
 
 /// The home folder and the disks' top folders, which are never added unless chosen themselves, and never get git.
@@ -28,6 +30,11 @@ impl Places {
     pub fn this_mac() -> Places {
         let home = std::env::home_dir().map(|home| std::fs::canonicalize(&home).unwrap_or(home));
         Places::new(home, Vec::new())
+    }
+
+    /// The home folder, whose git settings git reads.
+    pub fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
     }
 
     /// Whether `folder` is the home folder or a disk's top folder.
@@ -73,7 +80,8 @@ pub enum Kind {
 }
 
 /// Why a repository can't be added.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Refusal {
     /// A bare repository has no folder to work in.
     Bare,
@@ -182,6 +190,17 @@ pub fn initialize(folder: &Path, git: &Git, places: &Places) -> Result<PathBuf, 
 /// however they were reached and in whatever letter case.
 pub fn same_folder(a: &Path, b: &Path) -> bool {
     a == b || identity(a).is_some_and(|identity| Some(identity) == self::identity(b))
+}
+
+/// Where `folder` is among the real paths `held`: the same path, the same path once symbolic links are followed, or,
+/// while both exist, the same folder on the same disk, whatever letter case named it.
+pub fn position_among<'a>(
+    held: impl IntoIterator<Item = &'a Path>,
+    folder: &Path,
+) -> Option<usize> {
+    let real = std::fs::canonicalize(folder).ok();
+    held.into_iter()
+        .position(|path| real.as_deref() == Some(path) || same_folder(path, folder))
 }
 
 /// The disk and the file number of what is at `path`, when it exists.

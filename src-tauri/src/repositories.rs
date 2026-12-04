@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::folder::same_folder;
+use crate::folder::position_among;
 use crate::store::{Found, Store};
 
 /// The stored file that holds the repository list.
@@ -75,11 +75,16 @@ pub struct Repository {
 impl Repository {
     /// The name it is shown under: its folder's name.
     pub fn name(&self) -> String {
-        self.path.file_name().map_or_else(
-            || self.path.to_string_lossy().into_owned(),
-            |name| name.to_string_lossy().into_owned(),
-        )
+        folder_name(&self.path)
     }
+}
+
+/// The name a folder is shown under: its last part, or the whole path for `/`.
+pub fn folder_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.to_string_lossy().into_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// The stored list.
@@ -196,10 +201,7 @@ impl Repositories {
     /// Where the repository whose folder is `folder` is in the list: the same path, the same path once symbolic links
     /// are followed, or, while both exist, the same folder on the same disk, whatever letter case named it.
     pub fn position_of(&self, folder: &Path) -> Option<usize> {
-        let canonical = std::fs::canonicalize(folder).ok();
-        self.list.iter().position(|item| {
-            canonical.as_deref() == Some(item.path.as_path()) || same_folder(&item.path, folder)
-        })
+        position_among(self.list.iter().map(|item| item.path.as_path()), folder)
     }
 
     fn save(&self, list: &[Repository], open: Option<usize>) -> Result<(), NotSaved> {
