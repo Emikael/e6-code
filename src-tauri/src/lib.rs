@@ -15,7 +15,9 @@ use tauri::{
 };
 
 use one_copy::{Claim, FirstCopy};
-use session::{FRESH_START_VAR, Screens, Session, data_folder, fresh_start_requested};
+use session::{
+    FRESH_START_VAR, Screens, Session, data_folder, fresh_start_requested, run_identifier,
+};
 use window_place::{Place, Rect, Size};
 
 /// The label of the app's one window.
@@ -24,7 +26,11 @@ const MAIN_WINDOW: &str = "main";
 /// Starts the app and runs it until it quits. When another copy runs for the same identifier, asks it for its window
 /// and quits before it writes or opens anything.
 pub fn run() {
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    // Set once, before anything reads it, so the data folder, the fresh start check and Tauri agree.
+    let identifier =
+        run_identifier(&context.config().identifier, cfg!(debug_assertions)).to_owned();
+    context.config_mut().identifier = identifier;
     let folder = std::env::home_dir().map(|home| data_folder(&home, &context.config().identifier));
     let Start::Run(first) = start(folder.as_deref()) else {
         return;

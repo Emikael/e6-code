@@ -28,10 +28,15 @@ pub struct Screens {
     pub frame: Size,
 }
 
-/// The identifier a run uses, given the one in the app's config and whether this is a debug build.
+/// The identifier a run uses, given the one in the app's config and whether this is a debug build. A debug build is
+/// always a development run, also when its program runs outside the development bundle, so it never uses a release
+/// build's data. A release build uses the identifier in its config.
 pub fn run_identifier(configured: &str, debug_build: bool) -> &str {
-    let _ = debug_build;
-    configured
+    if debug_build {
+        DEV_IDENTIFIER
+    } else {
+        configured
+    }
 }
 
 /// The app's data folder for `identifier`, in the home folder `home`: the folder named after the identifier in

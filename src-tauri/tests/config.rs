@@ -56,7 +56,8 @@ fn development_builds_use_their_own_identifier() {
 /// `tauri dev` runs the bare executable, outside an app bundle, and macOS names an app's data folders after the
 /// identifier of the bundle it runs from. So the development config has cargo start the executable through a script
 /// that runs it from a bundle with the development identifier. Cargo runs in this folder and resolves the script's
-/// path from here.
+/// path from here. The app's own data folder doesn't rest on the bundle: every debug build names it with the
+/// development identifier, wherever its program runs from (`session::run_identifier`).
 #[test]
 fn development_runs_start_from_a_development_bundle() {
     const SCRIPT: &str = "../scripts/run-in-dev-bundle.sh";
