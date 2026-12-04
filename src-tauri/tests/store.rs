@@ -313,10 +313,6 @@ fn upgrade_note(from: u64, data: serde_json::Value) -> Option<Note> {
 
 #[test]
 fn older_data_is_upgraded_at_the_start_and_a_copy_of_it_is_kept() {
-    assert!(
-        FIRST_VERSION < V,
-        "this build writes the first data version"
-    );
     let temp = TempFolder::new("store");
     let folder = temp.path();
     let older = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "words": "kept" }} }}"#);
@@ -393,7 +389,7 @@ fn a_fresh_start_sets_older_data_aside_without_upgrading_it() {
     let older = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "words": "old" }} }}"#);
     std::fs::write(folder.join(NAME), &older).unwrap();
 
-    let (_, found) = Store::open_fresh_upgrading(folder, NAME, upgrade_note);
+    let (_, found) = Store::open_fresh::<Note>(folder, NAME);
     let copy = folder.join("set-aside").join("note-fresh-start-1.json");
     assert_eq!(found, Found::SetAside { copy: copy.clone() });
     assert_eq!(std::fs::read_to_string(copy).unwrap(), older);

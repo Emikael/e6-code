@@ -259,7 +259,6 @@ fn only_a_development_run_can_ask_for_a_fresh_start() {
 /// BD-005: the window's place, stored by the first data version, survives the upgrade, and a copy of it is kept.
 #[test]
 fn a_place_stored_by_the_first_data_version_is_upgraded_and_kept() {
-    assert!(DATA_VERSION > 1, "this build writes the first data version");
     let temp = TempFolder::new("session");
     let folder = temp.path();
     let older =

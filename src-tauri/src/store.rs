@@ -9,6 +9,10 @@
 //! }
 //! ```
 //!
+//! Data of an older data version is upgraded when it is read, if the caller knows how: a copy of the file as it was
+//! goes to the `set-aside` folder, under a name no earlier copy has, and the upgraded data is saved at once. Older data
+//! the caller can't upgrade is unreadable.
+//!
 //! Reading never changes data it can't use. Unreadable data is moved, bytes unchanged, to a `set-aside` folder beside
 //! the file, under a name no earlier copy has. Data from a newer data version, and a file that can't be opened, are
 //! left where they are, and nothing is saved over them.
@@ -39,7 +43,13 @@ use crate::one_copy::Pid;
 mod tests;
 
 /// The data version this app writes. A later slice that changes stored data raises it.
-pub const DATA_VERSION: u64 = 1;
+///
+/// - 1: the window's place (BD-001).
+/// - 2: the theme choice (BD-005), a file of its own. Files of version 1 hold the same data as before.
+pub const DATA_VERSION: u64 = 2;
+
+/// The first data version. Versions from it up to this one's are readable.
+const FIRST_VERSION: u64 = 1;
 
 /// The folder, beside the stored files, that holds the copies set aside.
 pub const SET_ASIDE_FOLDER: &str = "set-aside";
@@ -51,6 +61,8 @@ pub enum Found<T> {
     Nothing,
     /// Data of this data version.
     Data(T),
+    /// Data of an older data version, upgraded and saved. `copy` holds the file as it was.
+    Upgraded { data: T, copy: PathBuf },
     /// The file was moved, bytes unchanged, to `copy`: it wasn't data of this data version, or the run started fresh.
     SetAside { copy: PathBuf },
     /// The file was written by a newer data version. It stays as it is.
@@ -71,63 +83,127 @@ pub struct Store {
 
 impl Store {
     /// Reads the file `name` in `folder`. Writes nothing, unless the file must be set aside or a stopped save left a
-    /// file to remove.
-    pub fn open<T: DeserializeOwned>(folder: &Path, name: &str) -> (Store, Found<T>) {
-        let mut store = Store {
+    /// file to remove. Data of an older data version is unreadable.
+    pub fn open<T: Serialize + DeserializeOwned>(folder: &Path, name: &str) -> (Store, Found<T>) {
+        Store::open_upgrading(folder, name, |_, _| None)
+    }
+
+    /// Reads like `open`, and upgrades data of an older data version with `upgrade`, given that version and the data.
+    /// When `upgrade` gives data, a copy of the file goes to the set-aside folder and the upgraded data is saved. When
+    /// it gives nothing, the file is unreadable. If the save fails, the run still uses the upgraded data, and the next
+    /// start upgrades the file again.
+    pub fn open_upgrading<T: Serialize + DeserializeOwned>(
+        folder: &Path,
+        name: &str,
+        upgrade: impl FnOnce(u64, serde_json::Value) -> Option<T>,
+    ) -> (Store, Found<T>) {
+        let mut store = Store::new(folder, name);
+        let found = match store.read() {
+            Read::Found(found) => found,
+            Read::Older { version, data } => store.upgrade(version, data, upgrade),
+        };
+        store.after_reading(&found);
+        (store, found)
+    }
+
+    /// Reads like `open`, then sets the data aside, so the run starts with none. Data of an older data version is set
+    /// aside too, without upgrading it. Data from a newer data version, and a file that can't be read, stay where they
+    /// are, and nothing is saved over them.
+    pub fn open_fresh<T: DeserializeOwned>(folder: &Path, name: &str) -> (Store, Found<T>) {
+        let mut store = Store::new(folder, name);
+        let found = match store.read() {
+            Read::Found(Found::Data(_)) | Read::Older { .. } => {
+                match store.set_aside("fresh-start") {
+                    Ok(copy) => Found::SetAside { copy },
+                    Err(err) => Found::LeftAlone {
+                        error: format!("could not set the file aside: {err}"),
+                    },
+                }
+            }
+            Read::Found(found) => found,
+        };
+        store.after_reading(&found);
+        (store, found)
+    }
+
+    fn new(folder: &Path, name: &str) -> Store {
+        Store {
             folder: folder.to_path_buf(),
             name: name.to_owned(),
             can_save: true,
             saving: Mutex::new(()),
-        };
-        let found = store.read();
-        if matches!(found, Found::Newer { .. } | Found::LeftAlone { .. }) {
-            store.can_save = false;
-        } else {
-            store.remove_ended_saves();
         }
-        (store, found)
     }
 
-    /// Reads like `open`, then sets the data aside, so the run starts with none. Data from a newer data version, and
-    /// a file that can't be read, stay where they are, and nothing is saved over them.
-    pub fn open_fresh<T: DeserializeOwned>(folder: &Path, name: &str) -> (Store, Found<T>) {
-        let (mut store, found) = Store::open(folder, name);
-        let found = match found {
-            Found::Data(_) => match store.set_aside("fresh-start") {
-                Ok(copy) => Found::SetAside { copy },
-                Err(err) => {
-                    store.can_save = false;
-                    Found::LeftAlone {
-                        error: format!("could not set the file aside: {err}"),
-                    }
-                }
-            },
-            other => other,
+    /// Nothing is saved over newer data or a file left alone. Otherwise, the files stopped saves left are removed.
+    fn after_reading<T>(&mut self, found: &Found<T>) {
+        if matches!(found, Found::Newer { .. } | Found::LeftAlone { .. }) {
+            self.can_save = false;
+        } else {
+            self.remove_ended_saves();
+        }
+    }
+
+    /// Upgrades data of `version` with `upgrade`, keeps a copy of the file as it was, and saves the upgraded data.
+    fn upgrade<T: Serialize>(
+        &self,
+        version: u64,
+        data: serde_json::Value,
+        upgrade: impl FnOnce(u64, serde_json::Value) -> Option<T>,
+    ) -> Found<T> {
+        let Some(data) = upgrade(version, data) else {
+            return self.set_aside_unreadable();
         };
-        (store, found)
+        let copy = match self.copy_aside(&format!("version-{version}")) {
+            Ok(copy) => copy,
+            Err(err) => {
+                return Found::LeftAlone {
+                    error: format!("could not keep a copy of the data before upgrading it: {err}"),
+                };
+            }
+        };
+        // A failed save leaves the older file in place, next to its copy; the next start upgrades it again.
+        let _ = self.save(&data);
+        Found::Upgraded { data, copy }
     }
 
-    fn read<T: DeserializeOwned>(&self) -> Found<T> {
+    fn read<T: DeserializeOwned>(&self) -> Read<T> {
         let path = self.path();
         let bytes = match fs::read(&path) {
             Ok(bytes) => bytes,
-            Err(err) if err.kind() == io::ErrorKind::NotFound => return Found::Nothing,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                return Read::Found(Found::Nothing);
+            }
             Err(err) => {
-                return Found::LeftAlone {
+                return Read::Found(Found::LeftAlone {
                     error: err.to_string(),
-                };
+                });
             }
         };
         // The version first, on its own: newer data is left alone whatever its data holds.
         match data_version(&bytes) {
-            Some(version) if version > DATA_VERSION => return Found::Newer { version },
+            Some(version) if version > DATA_VERSION => {
+                return Read::Found(Found::Newer { version });
+            }
             Some(DATA_VERSION) => {
                 if let Ok(stored) = serde_json::from_slice::<Stored<T>>(&bytes) {
-                    return Found::Data(stored.data);
+                    return Read::Found(Found::Data(stored.data));
+                }
+            }
+            Some(version) if version >= FIRST_VERSION => {
+                if let Ok(stored) = serde_json::from_slice::<Stored<serde_json::Value>>(&bytes) {
+                    return Read::Older {
+                        version,
+                        data: stored.data,
+                    };
                 }
             }
             _ => {}
         }
+        Read::Found(self.set_aside_unreadable())
+    }
+
+    fn set_aside_unreadable<T>(&self) -> Found<T> {
         match self.set_aside("unreadable") {
             Ok(copy) => Found::SetAside { copy },
             Err(err) => Found::LeftAlone {
@@ -136,9 +212,17 @@ impl Store {
         }
     }
 
-    /// Moves the file, bytes unchanged, into the set-aside folder, under the first name `<stem>-<label>-<n><ext>`
-    /// that no earlier copy has. A hard link refuses a name that exists, so no copy is ever overwritten.
+    /// Moves the file, bytes unchanged, into the set-aside folder (see `copy_aside`).
     fn set_aside(&self, label: &str) -> io::Result<PathBuf> {
+        let copy = self.copy_aside(label)?;
+        fs::remove_file(self.path())?;
+        Ok(copy)
+    }
+
+    /// Copies the file, bytes unchanged, into the set-aside folder, under the first name `<stem>-<label>-<n><ext>` that
+    /// no earlier copy has. The copy is a hard link: a save renames a new file over the stored one, so the copy keeps
+    /// the bytes it had. A hard link refuses a name that exists, so no copy is ever overwritten.
+    fn copy_aside(&self, label: &str) -> io::Result<PathBuf> {
         let folder = self.folder.join(SET_ASIDE_FOLDER);
         fs::create_dir_all(&folder)?;
         let (stem, extension) = match self.name.rfind('.') {
@@ -148,10 +232,7 @@ impl Store {
         for number in 1.. {
             let copy = folder.join(format!("{stem}-{label}-{number}{extension}"));
             match fs::hard_link(self.path(), &copy) {
-                Ok(()) => {
-                    fs::remove_file(self.path())?;
-                    return Ok(copy);
-                }
+                Ok(()) => return Ok(copy),
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
                 Err(err) => return Err(err),
             }
@@ -207,6 +288,16 @@ impl Store {
         write_file(&self.folder, &self.name, &bytes, at)?;
         Ok(true)
     }
+}
+
+/// What reading a file found, before an upgrade.
+enum Read<T> {
+    Found(Found<T>),
+    /// Data of an older data version, from the first one up.
+    Older {
+        version: u64,
+        data: serde_json::Value,
+    },
 }
 
 /// A stored file: the data version that wrote it, then the data.
