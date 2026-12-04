@@ -15,11 +15,11 @@
 
 use std::fmt;
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::folder::same_folder;
 use crate::store::{Found, Store};
 
 /// The stored file that holds the repository list.
@@ -197,11 +197,8 @@ impl Repositories {
     /// are followed, or, while both exist, the same folder on the same disk, whatever letter case named it.
     pub fn position_of(&self, folder: &Path) -> Option<usize> {
         let canonical = std::fs::canonicalize(folder).ok();
-        let identity = identity(folder);
         self.list.iter().position(|item| {
-            item.path == folder
-                || canonical.as_deref() == Some(item.path.as_path())
-                || identity.is_some() && identity == self::identity(&item.path)
+            canonical.as_deref() == Some(item.path.as_path()) || same_folder(&item.path, folder)
         })
     }
 
@@ -232,10 +229,4 @@ fn stored(list: &[Repository], open: Option<usize>) -> StoredRef<'_> {
             .and_then(|index| list.get(index))
             .map(|item| &item.path),
     }
-}
-
-/// The disk and the file number of the folder at `path`, when it exists: the same pair means the same folder.
-fn identity(path: &Path) -> Option<(u64, u64)> {
-    let metadata = std::fs::metadata(path).ok()?;
-    Some((metadata.dev(), metadata.ino()))
 }

@@ -1,7 +1,9 @@
 //! The Rust core of E6 Code.
 
 pub mod appearance;
+pub mod folder;
 pub mod front;
+pub mod git;
 pub mod menu;
 pub mod navigation;
 pub mod one_copy;
