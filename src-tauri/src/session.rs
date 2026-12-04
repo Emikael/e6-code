@@ -3,7 +3,7 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::store::{Found, Store};
 use crate::window_place::{Place, Rect, Size, fit};
@@ -26,6 +26,11 @@ pub struct Screens {
     pub all: Vec<Rect>,
     /// How much the window's frame adds to its content size.
     pub frame: Size,
+}
+
+/// The app's data folder for `identifier`, in the home folder `home`. Not built yet.
+pub fn data_folder(_home: &Path, _identifier: &str) -> PathBuf {
+    todo!("name the data folder")
 }
 
 /// Whether a run with this identifier, and this value of the fresh start variable, starts with no stored data.

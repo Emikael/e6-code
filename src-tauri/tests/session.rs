@@ -6,7 +6,9 @@ mod common;
 use std::path::Path;
 
 use common::{TempFolder, snapshot};
-use e6_code::session::{DEV_IDENTIFIER, Screens, Session, WINDOW_FILE, fresh_start_requested};
+use e6_code::session::{
+    DEV_IDENTIFIER, Screens, Session, WINDOW_FILE, data_folder, fresh_start_requested,
+};
 use e6_code::window_place::{Place, Rect, Size};
 
 const MAIN: Rect = Rect {
@@ -209,6 +211,14 @@ fn a_fresh_start_leaves_newer_data_alone() {
     assert!(!session.save().unwrap());
 
     assert_eq!(snapshot(folder), before);
+}
+
+#[test]
+fn the_data_folder_is_named_after_the_identifier_in_application_support() {
+    assert_eq!(
+        data_folder(Path::new("/Users/someone"), DEV_IDENTIFIER),
+        Path::new("/Users/someone/Library/Application Support/com.e6code.desktop.dev")
+    );
 }
 
 #[test]
