@@ -1,0 +1,304 @@
+//! Checks the repository list on its own: the colours repositories get, the order, which one is open, and what a
+//! restart keeps. Each test keeps the app's data in a temporary folder it creates. The repositories' folders need not
+//! exist for the list, unless a test says so.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+
+use common::{TempFolder, snapshot};
+use e6_code::repositories::{Colour, REPOSITORIES_FILE, Repositories};
+use e6_code::store::{DATA_VERSION, SET_ASIDE_FOLDER};
+use serde_json::json;
+
+use Colour::{Bronze, Cobalt, Copper, Ocean, Olive, Orchid, Rose, Teal};
+
+/// The 8 repository colours in the order design §5.2 gives them.
+const ORDER: [Colour; 8] = [Ocean, Copper, Olive, Orchid, Bronze, Teal, Rose, Cobalt];
+
+fn load(data: &Path) -> Repositories {
+    Repositories::load(data, false)
+}
+
+fn folder(number: usize) -> PathBuf {
+    PathBuf::from(format!("/Users/someone/code/project-{number}"))
+}
+
+fn add_all(list: &mut Repositories, count: usize) {
+    for number in 0..count {
+        list.add(folder(number))
+            .expect("the test list can be saved");
+    }
+}
+
+fn colours(list: &Repositories) -> Vec<Colour> {
+    list.list()
+        .iter()
+        .map(|repository| repository.colour)
+        .collect()
+}
+
+fn paths(list: &Repositories) -> Vec<PathBuf> {
+    list.list()
+        .iter()
+        .map(|repository| repository.path.clone())
+        .collect()
+}
+
+/// Stores `data` as the list's file, under this data version.
+fn store(data: &Path, list: serde_json::Value) {
+    let file = json!({ "dataVersion": DATA_VERSION, "data": list });
+    std::fs::write(data.join(REPOSITORIES_FILE), file.to_string()).unwrap();
+}
+
+fn stored(colours: &[&str], open: serde_json::Value) -> serde_json::Value {
+    let repositories: Vec<_> = colours
+        .iter()
+        .enumerate()
+        .map(|(number, colour)| json!({ "path": folder(number), "colour": colour }))
+        .collect();
+    json!({ "repositories": repositories, "open": open })
+}
+
+#[test]
+fn with_no_stored_list_there_is_no_repository_and_none_is_open() {
+    let data = TempFolder::new("repositories-none");
+    let list = load(data.path());
+    assert!(list.list().is_empty());
+    assert_eq!(list.open(), None);
+    assert!(snapshot(data.path()).is_empty(), "loading wrote a file");
+}
+
+#[test]
+fn repositories_added_one_after_another_get_the_colours_in_order_then_the_least_used_first_in_order()
+ {
+    let data = TempFolder::new("repositories-colours");
+    let mut list = load(data.path());
+    add_all(&mut list, 17);
+    let mut expected = ORDER.to_vec();
+    expected.extend(ORDER);
+    expected.push(Ocean);
+    assert_eq!(colours(&list), expected);
+    assert_eq!(
+        colours(&list)[8],
+        Ocean,
+        "the ninth gets the first colour again"
+    );
+}
+
+#[test]
+fn a_colour_no_repository_uses_comes_before_the_next_in_order() {
+    let data = TempFolder::new("repositories-unused");
+    store(data.path(), stored(&["ocean", "olive"], json!(null)));
+    let mut list = load(data.path());
+    list.add(folder(10)).unwrap();
+    list.add(folder(11)).unwrap();
+    list.add(folder(12)).unwrap();
+    assert_eq!(colours(&list), [Ocean, Olive, Copper, Orchid, Bronze]);
+}
+
+#[test]
+fn with_every_colour_in_use_the_least_used_one_comes_first_in_order() {
+    let data = TempFolder::new("repositories-least-used");
+    let all = [
+        "ocean", "copper", "olive", "orchid", "bronze", "teal", "rose", "cobalt",
+    ];
+    let mut used: Vec<&str> = all.to_vec();
+    used.extend(["ocean", "copper", "orchid"]);
+    store(data.path(), stored(&used, json!(null)));
+    let mut list = load(data.path());
+    list.add(folder(20)).unwrap();
+    list.add(folder(21)).unwrap();
+    assert_eq!(colours(&list)[11..], [Olive, Bronze]);
+}
+
+#[test]
+fn each_repository_keeps_its_colour_and_place_after_a_restart() {
+    let data = TempFolder::new("repositories-restart");
+    let mut list = load(data.path());
+    add_all(&mut list, 9);
+    let before = (paths(&list), colours(&list));
+    drop(list);
+    let list = load(data.path());
+    assert_eq!((paths(&list), colours(&list)), before);
+}
+
+#[test]
+fn a_repository_added_last_is_open() {
+    let data = TempFolder::new("repositories-added-open");
+    let mut list = load(data.path());
+    add_all(&mut list, 3);
+    assert_eq!(list.open(), Some(2));
+    assert_eq!(list.add(folder(3)).unwrap(), 3);
+    assert_eq!(list.open(), Some(3));
+}
+
+#[test]
+fn after_a_restart_the_one_open_at_quit_is_open() {
+    let data = TempFolder::new("repositories-open-at-quit");
+    let mut list = load(data.path());
+    add_all(&mut list, 3);
+    assert!(list.open_at(1).unwrap(), "opening another one saves it");
+    assert_eq!(list.open(), Some(1));
+    drop(list);
+    let list = load(data.path());
+    assert_eq!(list.open(), Some(1));
+    assert_eq!(paths(&list), [folder(0), folder(1), folder(2)]);
+}
+
+#[test]
+fn when_the_open_one_cannot_be_told_the_first_one_is_open() {
+    for open in [
+        json!(null),
+        json!("/Users/someone/code/not-in-the-list"),
+        json!(12),
+    ] {
+        let data = TempFolder::new("repositories-open-unknown");
+        let mut list = stored(&["ocean", "copper"], json!(null));
+        list["open"] = open.clone();
+        store(data.path(), list);
+        let list = load(data.path());
+        assert_eq!(list.list().len(), 2, "open: {open}");
+        assert_eq!(list.open(), Some(0), "open: {open}");
+    }
+}
+
+#[test]
+fn a_repository_whose_folder_is_gone_at_start_is_still_listed_in_place_with_its_colour() {
+    let data = TempFolder::new("repositories-gone-data");
+    let folders = TempFolder::new("repositories-gone-folders");
+    let mut list = load(data.path());
+    for name in ["first", "second", "third"] {
+        let path = folders.path().join(name);
+        std::fs::create_dir(&path).unwrap();
+        list.add(path).unwrap();
+    }
+    let before = (paths(&list), colours(&list));
+    drop(list);
+    std::fs::remove_dir(folders.path().join("second")).unwrap();
+    let list = load(data.path());
+    assert_eq!((paths(&list), colours(&list)), before);
+    assert_eq!(list.open(), Some(2));
+}
+
+#[test]
+fn the_list_is_stored_under_this_data_version_with_paths_colours_and_the_open_one() {
+    let data = TempFolder::new("repositories-format");
+    let mut list = load(data.path());
+    add_all(&mut list, 2);
+    list.open_at(0).unwrap();
+    let file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(data.path().join(REPOSITORIES_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(
+        file,
+        json!({
+            "dataVersion": DATA_VERSION,
+            "data": {
+                "repositories": [
+                    { "path": folder(0), "colour": "ocean" },
+                    { "path": folder(1), "colour": "copper" },
+                ],
+                "open": folder(0),
+            },
+        })
+    );
+}
+
+#[test]
+fn a_repository_that_cannot_be_saved_over_newer_data_is_not_added() {
+    let data = TempFolder::new("repositories-newer");
+    let newer =
+        json!({ "dataVersion": DATA_VERSION + 1, "data": { "anything": true } }).to_string();
+    std::fs::write(data.path().join(REPOSITORIES_FILE), &newer).unwrap();
+    let mut list = load(data.path());
+    assert!(list.list().is_empty(), "newer data gives first run");
+    assert!(list.add(folder(0)).is_err());
+    assert!(list.list().is_empty());
+    assert_eq!(list.open(), None);
+    assert_eq!(
+        std::fs::read_to_string(data.path().join(REPOSITORIES_FILE)).unwrap(),
+        newer
+    );
+}
+
+#[test]
+fn a_repository_whose_save_fails_is_not_added_also_after_a_restart() {
+    use std::os::unix::fs::PermissionsExt;
+    let data = TempFolder::new("repositories-save-fails");
+    let mut list = load(data.path());
+    add_all(&mut list, 1);
+    let before = snapshot(data.path());
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let added = list.add(folder(1));
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(added.is_err(), "the save into a read-only folder failed");
+    assert_eq!(paths(&list), [folder(0)]);
+    assert_eq!(list.open(), Some(0));
+    assert_eq!(snapshot(data.path()), before);
+    drop(list);
+    assert_eq!(paths(&load(data.path())), [folder(0)]);
+}
+
+#[test]
+fn unreadable_data_is_set_aside_and_the_app_starts_with_no_repository() {
+    let data = TempFolder::new("repositories-unreadable");
+    std::fs::write(data.path().join(REPOSITORIES_FILE), "{ not json").unwrap();
+    let list = load(data.path());
+    assert!(list.list().is_empty());
+    assert!(!data.path().join(REPOSITORIES_FILE).exists());
+    assert!(data.path().join(SET_ASIDE_FOLDER).is_dir());
+}
+
+#[test]
+fn a_fresh_start_sets_the_list_aside() {
+    let data = TempFolder::new("repositories-fresh");
+    let mut list = load(data.path());
+    add_all(&mut list, 2);
+    drop(list);
+    let list = Repositories::load(data.path(), true);
+    assert!(list.list().is_empty());
+    assert!(!data.path().join(REPOSITORIES_FILE).exists());
+}
+
+#[test]
+fn a_held_folder_is_found_by_its_path_through_a_symbolic_link_and_in_other_letter_case() {
+    let data = TempFolder::new("repositories-identity-data");
+    let folders = TempFolder::new("repositories-identity-folders");
+    let held = folders.path().join("Factory-App");
+    std::fs::create_dir(&held).unwrap();
+    let other = folders.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::os::unix::fs::symlink(&held, folders.path().join("link")).unwrap();
+    let mut list = load(data.path());
+    list.add(other.clone()).unwrap();
+    list.add(held.clone()).unwrap();
+    assert_eq!(list.position_of(&held), Some(1));
+    assert_eq!(list.position_of(&folders.path().join("link")), Some(1));
+    let other_case = folders.path().join("factory-app");
+    assert!(
+        other_case.is_dir(),
+        "the temporary folder's disk ignores letter case"
+    );
+    assert_eq!(list.position_of(&other_case), Some(1));
+    assert_eq!(list.position_of(&other), Some(0));
+    assert_eq!(list.position_of(folders.path()), None);
+}
+
+#[test]
+fn a_held_folder_that_is_gone_is_still_found_by_its_path() {
+    let data = TempFolder::new("repositories-identity-gone");
+    let mut list = load(data.path());
+    list.add(folder(0)).unwrap();
+    assert_eq!(list.position_of(&folder(0)), Some(0));
+    assert_eq!(list.position_of(&folder(1)), None);
+}
+
+#[test]
+fn a_repository_is_shown_under_its_folder_name() {
+    let data = TempFolder::new("repositories-name");
+    let mut list = load(data.path());
+    list.add(PathBuf::from("/Users/someone/code/factory-app"))
+        .unwrap();
+    assert_eq!(list.list()[0].name(), "factory-app");
+}
