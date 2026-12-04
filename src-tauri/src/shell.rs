@@ -22,6 +22,22 @@ pub struct Shell {
     pub follow_transparency: FollowTransparency,
 }
 
+impl Shell {
+    /// The shell of this build: a development build only when it is a debug build.
+    pub fn of_this_build(
+        dev_url: Option<Url>,
+        _reduced_now: impl FnOnce() -> bool,
+        _follow_changes: impl FnOnce(Box<dyn Fn(bool) + Send>) + Send + 'static,
+    ) -> Shell {
+        Shell {
+            dev_url,
+            development_build: cfg!(debug_assertions),
+            reduced_transparency: false,
+            follow_transparency: Box::new(|_| {}),
+        }
+    }
+}
+
 pub fn plugin<R: Runtime>(shell: Shell) -> TauriPlugin<R> {
     let Shell {
         dev_url,
