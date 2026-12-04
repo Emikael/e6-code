@@ -1,11 +1,12 @@
 //! The values the app gives the core's own plugin as it starts (BD-002, "A Mac app, not a web page" and "Reduce
-//! Transparency"): only a development build loads the development server's page, and the page starts marked as the Mac
-//! reports Reduce Transparency.
+//! Transparency"): only a development build loads the development server's page, the page starts marked as the Mac
+//! reports Reduce Transparency, and each change the Mac reports reaches the page.
 //!
 //! A debug build is a development build and a release build isn't, so a debug run can't tell a release build's value
 //! from a development build's. CI runs this file on a release build too.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use e6_code::shell::{self, Shell};
 use e6_code::transparency::transparency_script;
@@ -64,4 +65,30 @@ fn the_page_starts_marked_as_the_mac_reports_reduce_transparency() {
             if reported { "on" } else { "off" }
         );
     }
+}
+
+/// Each change the Mac's follower reports reaches the callback the plugin gives it.
+#[test]
+fn each_change_the_macs_follower_reports_reaches_the_plugin() {
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let record = Arc::clone(&heard);
+    let shell = Shell::of_this_build(
+        Some(dev_url()),
+        || false,
+        |on_change| {
+            on_change(true);
+            on_change(false);
+        },
+    );
+    (shell.follow_transparency)(Box::new(move |reduced| {
+        record
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(reduced);
+    }));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [true, false],
+        "the plugin doesn't hear the changes of Reduce Transparency"
+    );
 }
