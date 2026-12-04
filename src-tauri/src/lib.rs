@@ -8,6 +8,7 @@ pub mod one_copy;
 pub mod session;
 pub mod shell;
 pub mod store;
+pub mod theme;
 pub mod title_bar;
 pub mod transparency;
 pub mod window_place;
