@@ -52,12 +52,14 @@ export function DockList({
       : (open ?? 0);
 
   function moveOrOpen(event: KeyboardEvent, index: number) {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const modified = event.metaKey || event.ctrlKey || event.altKey;
     if (event.key === "Enter") {
+      // Return opens. With ⌘, ⌃ or ⌥ held it does nothing, so the button's own click on Return is kept back too.
       event.preventDefault();
-      send("open_repository", { index });
+      if (!modified) send("open_repository", { index });
       return;
     }
+    if (modified) return;
     const step =
       event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
     if (step === 0) return;
