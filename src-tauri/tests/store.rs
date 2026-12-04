@@ -301,3 +301,101 @@ fn a_file_that_cannot_be_read_is_left_alone_and_nothing_is_saved_over_it() {
     assert!(!store.save(&note("over a locked file")).unwrap());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), locked);
 }
+
+/// The first data version. Data of it is older than this build's once a slice raises the version.
+const FIRST_VERSION: u64 = 1;
+
+/// How the tests' notes were stored in the first data version: their text under another name.
+fn upgrade_note(from: u64, data: serde_json::Value) -> Option<Note> {
+    assert_eq!(from, FIRST_VERSION, "asked to upgrade from version {from}");
+    Some(note(data.get("words")?.as_str()?))
+}
+
+#[test]
+fn older_data_is_upgraded_at_the_start_and_a_copy_of_it_is_kept() {
+    assert!(
+        FIRST_VERSION < V,
+        "this build writes the first data version"
+    );
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let older = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "words": "kept" }} }}"#);
+    std::fs::write(folder.join(NAME), &older).unwrap();
+
+    let (store, found) = Store::open_upgrading(folder, NAME, upgrade_note);
+    let copy = folder
+        .join("set-aside")
+        .join(format!("note-version-{FIRST_VERSION}-1.json"));
+    assert_eq!(
+        found,
+        Found::Upgraded {
+            data: note("kept"),
+            copy: copy.clone()
+        }
+    );
+    assert!(store.can_save());
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+
+    // The upgrade is saved at the start, so the next start reads data of this version.
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(NAME)).unwrap()).unwrap();
+    assert_eq!(
+        stored,
+        serde_json::json!({ "dataVersion": V, "data": { "text": "kept" } })
+    );
+    assert_eq!(open(folder).1, Found::Data(note("kept")));
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+}
+
+#[test]
+fn a_second_upgrade_keeps_the_first_copy() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let first = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "words": "one" }} }}"#);
+    let second = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "words": "two" }} }}"#);
+    std::fs::write(folder.join(NAME), &first).unwrap();
+    Store::open_upgrading(folder, NAME, upgrade_note);
+    std::fs::write(folder.join(NAME), &second).unwrap();
+    let (_, found) = Store::open_upgrading(folder, NAME, upgrade_note);
+
+    let set_aside = folder.join("set-aside");
+    let copy = |number: u32| set_aside.join(format!("note-version-{FIRST_VERSION}-{number}.json"));
+    assert_eq!(
+        found,
+        Found::Upgraded {
+            data: note("two"),
+            copy: copy(2)
+        }
+    );
+    assert_eq!(std::fs::read_to_string(copy(1)).unwrap(), first);
+    assert_eq!(std::fs::read_to_string(copy(2)).unwrap(), second);
+}
+
+#[test]
+fn older_data_that_cannot_be_upgraded_is_set_aside() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let older = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "other": 1 }} }}"#);
+    std::fs::write(folder.join(NAME), &older).unwrap();
+
+    let (store, found) = Store::open_upgrading(folder, NAME, upgrade_note);
+    let copy = folder.join("set-aside").join("note-unreadable-1.json");
+    assert_eq!(found, Found::SetAside { copy: copy.clone() });
+    assert!(store.can_save());
+    assert_eq!(std::fs::read_to_string(copy).unwrap(), older);
+    assert!(!folder.join(NAME).exists());
+}
+
+#[test]
+fn a_fresh_start_sets_older_data_aside_without_upgrading_it() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let older = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "words": "old" }} }}"#);
+    std::fs::write(folder.join(NAME), &older).unwrap();
+
+    let (_, found) = Store::open_fresh_upgrading(folder, NAME, upgrade_note);
+    let copy = folder.join("set-aside").join("note-fresh-start-1.json");
+    assert_eq!(found, Found::SetAside { copy: copy.clone() });
+    assert_eq!(std::fs::read_to_string(copy).unwrap(), older);
+    assert!(!folder.join(NAME).exists());
+}

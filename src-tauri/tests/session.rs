@@ -255,3 +255,26 @@ fn only_a_development_run_can_ask_for_a_fresh_start() {
         Some("1".as_ref())
     ));
 }
+
+/// BD-005: the window's place, stored by the first data version, survives the upgrade, and a copy of it is kept.
+#[test]
+fn a_place_stored_by_the_first_data_version_is_upgraded_and_kept() {
+    assert!(DATA_VERSION > 1, "this build writes the first data version");
+    let temp = TempFolder::new("session");
+    let folder = temp.path();
+    let older =
+        r#"{ "dataVersion": 1, "data": { "x": 140, "y": 60, "width": 1000, "height": 700 } }"#;
+    store(folder, older);
+
+    let mut session = start(folder);
+    assert_eq!(session.place(), place(140.0, 60.0, 1000.0, 700.0));
+    let copy = folder.join("set-aside").join("window-version-1-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(WINDOW_FILE)).unwrap()).unwrap();
+    assert_eq!(stored["dataVersion"], DATA_VERSION);
+    assert!(!session.save().unwrap(), "saved the upgraded place again");
+
+    assert_eq!(start(folder).place(), place(140.0, 60.0, 1000.0, 700.0));
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+}
