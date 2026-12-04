@@ -154,6 +154,14 @@ describe("the shared set of values", () => {
     });
   });
 
+  it("has the dock foot's type, which the design leaves open: the body size at the dock names' weight", () => {
+    // Proposed in docs/decisions/0003-shell.md: §6 gives the dock's names 650, and §5.3 gives body text 13 px.
+    expect(Object.fromEntries(block(":root"))).toMatchObject({
+      "--e6-type-dock-foot-size": "13px",
+      "--e6-type-dock-foot-weight": "650",
+    });
+  });
+
   it("makes every glass value a solid surface colour and hides the glow under Reduce Transparency", () => {
     // BD-002 "Reduce Transparency", with the Manager's answer of 2026-12-04: the panel's top, bottom and highlight
     // become bg-surface, the border border-subtle, and there is no shadow, backdrop blur or glow.
