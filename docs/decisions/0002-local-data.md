@@ -32,7 +32,9 @@ library for reading and writing data. The rest uses Rust's standard library and 
     code to test, and a Unix socket's path is limited to 104 bytes on macOS (`sun_path` in `sys/un.h`), which a long
     user name could pass.
 - Either way, a second copy must quit before it reads or writes any data, so the check runs before the window and the
-  stored data are touched. Whether the first window comes to the front is checked by hand (acceptance criterion 7).
+  stored data are touched. Choice 2 relies on this: saves take turns within one copy of the app, and two copies running
+  at once could both write the same `.saving` file. Whether the first window comes to the front is checked by hand
+  (acceptance criterion 7).
 
 ## What follows from these
 
