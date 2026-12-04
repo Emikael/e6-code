@@ -21,6 +21,9 @@ const MAIN_WINDOW: &str = "main";
 
 /// Starts the app and runs it until it quits.
 pub fn run() {
+    if another_copy_runs() {
+        return;
+    }
     tauri::Builder::default()
         .setup(|app| {
             open_main_window(app.handle());
@@ -43,6 +46,11 @@ pub fn run() {
                 save(app);
             }
         });
+}
+
+/// Whether another copy of the app runs, so this one quits at once. Not built yet.
+fn another_copy_runs() -> bool {
+    todo!("check for a running copy")
 }
 
 /// Starts the run and moves the window to its place, then shows it. The window starts hidden, so it never shows at

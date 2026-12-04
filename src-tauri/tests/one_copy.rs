@@ -7,12 +7,12 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::TempFolder;
 use e6_code::one_copy::{Claim, LOCK_FILE, claim};
@@ -273,4 +273,63 @@ fn a_data_folder_that_cannot_be_made_is_an_error() {
     std::fs::write(&folder, b"a file where the folder goes").unwrap();
 
     assert!(claim(&folder).is_err());
+}
+
+/// The identifier of the app `cargo build` makes, from its configuration.
+fn identifier() -> String {
+    let config: serde_json::Value =
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+    config["identifier"].as_str().unwrap().to_owned()
+}
+
+/// Runs the app's program with `home` as its home folder, until it ends or `WAIT` passes. Returns how it ended, if it
+/// did, and what it wrote to its standard error.
+fn run_app(home: &Path) -> (Option<ExitStatus>, String) {
+    let mut app = Command::new(env!("CARGO_BIN_EXE_e6-code"))
+        .env("HOME", home)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("cannot start the app");
+    let mut stderr = app.stderr.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        text
+    });
+    let deadline = Instant::now() + WAIT;
+    let status = loop {
+        if let Some(status) = app.try_wait().unwrap() {
+            break Some(status);
+        }
+        if Instant::now() > deadline {
+            let _ = app.kill();
+            let _ = app.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    (status, reader.join().unwrap())
+}
+
+#[test]
+fn the_app_started_again_brings_the_first_window_to_the_front_and_quits_without_writing() {
+    let temp = TempFolder::new("one-copy");
+    let home = temp.path().join("home");
+    let folder = home
+        .join("Library")
+        .join("Application Support")
+        .join(identifier());
+    let first = FirstCopyProcess::start(&folder);
+    let before = listing(temp.path());
+
+    let (status, errors) = run_app(&home);
+
+    assert!(
+        status.is_some_and(|status| status.success()),
+        "the app ended with {status:?} and wrote: {errors}"
+    );
+    first.expect(SHOWN);
+    assert_eq!(listing(temp.path()), before);
 }
