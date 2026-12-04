@@ -7,20 +7,27 @@ from the inputs listed below. This page is the rule sheet for them.
 
 - **Implementers and reviewers** (the clean agents) write code, tests, styles, prompts, build and CI files,
   `assets/`, the README, `docs/decisions/`, and the implementer's part of each provenance note.
-- **The spec room** writes only `docs/behaviour/`, `docs/SPEC.md`, this page, and the rest of each provenance note.
-  It never writes code.
+- **The spec room** writes only `docs/behaviour/`, `docs/design/`, `docs/SPEC.md`, this page, and the rest of each
+  provenance note. It never writes code.
 - **The maintainer** reviews and merges. The maintainer doesn't write code.
 
 ## Allowed inputs (nothing else)
 
 1. Released behaviour descriptions in [behaviour/](behaviour/), and the product decisions in [SPEC.md](SPEC.md).
 2. Art files released into `assets/`, each listed with its SHA-256, and the visual values (colours, sizes, type) given
-   in a released description.
-3. Public documentation and specifications for what E6 Code works with: git, the GitHub REST and GraphQL APIs and
+   in a released description or in the released design.
+3. The released design in [design/](design/): the direction, its mockups and renders, the colours and the art. Build
+   from its wording, values and layouts. Don't copy the mockups' markup, styles or class names into the app: they are
+   drawings, not code. Where the design and a behaviour description disagree, the description wins; tell the Manager.
+   To use an art file, copy it unchanged from `docs/design/art/` into `assets/`; its SHA-256 must match
+   `docs/design/art/SHA256SUMS`. Only files listed there go into `assets/`; the mockups' renders and the palette image
+   are drawings, not assets. The mockups' icons are Phosphor: use the Phosphor package as a dependency, don't copy icon
+   drawings from the mockups.
+4. Public documentation and specifications for what E6 Code works with: git, the GitHub REST and GraphQL APIs and
    GitHub Apps, the Model Context Protocol, the AI providers' command-line tool docs, Tauri, Rust, WebKit, WCAG, and the
    docs of the dependencies you use. Matching a public protocol is fine. Build it from the public spec.
-4. Open-source packages, used as dependencies (never copied in), under the licence policy below.
-5. General programming knowledge.
+5. Open-source packages, used as dependencies (never copied in), under the licence policy below.
+6. General programming knowledge.
 
 ## Forbidden
 
@@ -36,8 +43,8 @@ including earlier E6 applications:
 - prompts, tool descriptions and skill text;
 - icons, logos, avatars, images, sounds and screenshots;
 - anything else that quotes, paraphrases or describes such code or its text, such as notes, task files, reviews,
-  reports, chat and agent messages, saved memories and design files, including E6's own rewrites. The allowed inputs
-  above are the only exception.
+  reports, chat and agent messages, saved memories, and design files other than the released design in
+  [design/](design/), including E6's own rewrites. The allowed inputs above are the only exception.
 
 Translating code into another language is still copying. Don't open other applications' repositories or any GitHub
 code search results. Reading a dependency's own documentation on the web, its README included, is fine.
@@ -70,7 +77,8 @@ the description. Don't tweak the flagged lines to get under the check.
   (`factory-builder` or `factory-reviewer`) and exactly one `Task:` trailer with the Linear issue id, for example
   `Task: ENG-411`.
 - Commit unsigned: `git -c commit.gpgsign=false commit`. A signed commit from a clean agent is a review item.
-- A commit with a `Clean-agent:` trailer doesn't touch `docs/behaviour/`, `docs/SPEC.md` or this page.
+- A commit with a `Clean-agent:` trailer doesn't touch `docs/behaviour/`, `docs/design/`, `docs/SPEC.md` or this
+  page.
   `docs/provenance/` is allowed.
 - After an amend, rebase, cherry-pick or squash, run `git log --oneline <base>..HEAD`, so that every final commit
   shows in your work session. The audit matches each commit to it.

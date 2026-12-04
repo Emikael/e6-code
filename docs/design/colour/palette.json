@@ -1,0 +1,2777 @@
+{
+ "iris_oklch": [
+  0.5599,
+  0.1993,
+  280.77
+ ],
+ "themes": {
+  "dark": {
+   "colours": {
+    "bg-sunken": {
+     "hex": "#0e0f13",
+     "oklch": [
+      0.169,
+      0.008,
+      274.362
+     ]
+    },
+    "bg-base": {
+     "hex": "#121318",
+     "oklch": [
+      0.188,
+      0.01,
+      276.442
+     ]
+    },
+    "bg-canvas": {
+     "hex": "#17171c",
+     "oklch": [
+      0.207,
+      0.01,
+      285.508
+     ]
+    },
+    "bg-surface": {
+     "hex": "#1b1c22",
+     "oklch": [
+      0.228,
+      0.012,
+      277.952
+     ]
+    },
+    "bg-raised": {
+     "hex": "#1f2026",
+     "oklch": [
+      0.245,
+      0.011,
+      278.027
+     ]
+    },
+    "bg-hover": {
+     "hex": "#23242a",
+     "oklch": [
+      0.262,
+      0.011,
+      278.089
+     ]
+    },
+    "bg-pressed": {
+     "hex": "#2c2d34",
+     "oklch": [
+      0.299,
+      0.013,
+      279.154
+     ]
+    },
+    "border-subtle": {
+     "hex": "#2e2e35",
+     "oklch": [
+      0.304,
+      0.012,
+      285.633
+     ]
+    },
+    "border-strong": {
+     "hex": "#797a81",
+     "oklch": [
+      0.581,
+      0.011,
+      279.552
+     ]
+    },
+    "text-primary": {
+     "hex": "#eff0f4",
+     "oklch": [
+      0.956,
+      0.005,
+      274.965
+     ]
+    },
+    "text-secondary": {
+     "hex": "#c1c2c9",
+     "oklch": [
+      0.815,
+      0.01,
+      279.654
+     ]
+    },
+    "text-tertiary": {
+     "hex": "#9d9ea6",
+     "oklch": [
+      0.701,
+      0.012,
+      280.387
+     ]
+    },
+    "text-disabled": {
+     "hex": "#68686f",
+     "oklch": [
+      0.52,
+      0.011,
+      286.015
+     ]
+    },
+    "iris": {
+     "hex": "#655ce4",
+     "oklch": [
+      0.56,
+      0.199,
+      280.773
+     ]
+    },
+    "iris-hover": {
+     "hex": "#5b4fd6",
+     "oklch": [
+      0.52,
+      0.199,
+      280.929
+     ]
+    },
+    "iris-text": {
+     "hex": "#9da1ff",
+     "oklch": [
+      0.744,
+      0.135,
+      280.732
+     ]
+    },
+    "iris-ink": {
+     "hex": "#ffffff",
+     "oklch": [
+      1.0,
+      0.0,
+      89.876
+     ]
+    },
+    "iris-soft (on base)": {
+     "hex": "#1f1f39",
+     "oklch": [
+      0.253,
+      0.049,
+      282.372
+     ]
+    },
+    "iris-soft (on canvas)": {
+     "hex": "#23223c",
+     "oklch": [
+      0.267,
+      0.048,
+      284.408
+     ]
+    },
+    "iris-soft (on surface)": {
+     "hex": "#272641",
+     "oklch": [
+      0.283,
+      0.049,
+      284.501
+     ]
+    },
+    "iris-soft (on raised)": {
+     "hex": "#2a2a44",
+     "oklch": [
+      0.298,
+      0.047,
+      283.189
+     ]
+    },
+    "success-fg": {
+     "hex": "#65d68a",
+     "oklch": [
+      0.791,
+      0.15,
+      152.169
+     ]
+    },
+    "success-soft": {
+     "hex": "#182d1e",
+     "oklch": [
+      0.274,
+      0.039,
+      152.267
+     ]
+    },
+    "attention-fg": {
+     "hex": "#fcb452",
+     "oklch": [
+      0.82,
+      0.14,
+      71.818
+     ]
+    },
+    "attention-soft": {
+     "hex": "#362713",
+     "oklch": [
+      0.285,
+      0.039,
+      73.08
+     ]
+    },
+    "danger-fg": {
+     "hex": "#fb8276",
+     "oklch": [
+      0.74,
+      0.15,
+      27.119
+     ]
+    },
+    "danger-soft": {
+     "hex": "#3d1d1a",
+     "oklch": [
+      0.275,
+      0.051,
+      26.468
+     ]
+    },
+    "diff-add": {
+     "hex": "#15281a",
+     "oklch": [
+      0.256,
+      0.036,
+      151.521
+     ]
+    },
+    "diff-add-word": {
+     "hex": "#173f24",
+     "oklch": [
+      0.331,
+      0.066,
+      151.785
+     ]
+    },
+    "diff-remove": {
+     "hex": "#321a17",
+     "oklch": [
+      0.25,
+      0.039,
+      27.8
+     ]
+    },
+    "diff-remove-word": {
+     "hex": "#562420",
+     "oklch": [
+      0.331,
+      0.075,
+      26.573
+     ]
+    }
+   },
+   "pairs": [
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-sunken",
+     "min": 4.5,
+     "ratio": 16.82,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 16.29,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 15.68,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 14.92,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 14.26,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 13.59,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 14.04,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 13.5,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 12.81,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 12.19,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-sunken",
+     "min": 4.5,
+     "ratio": 10.79,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 10.45,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 10.06,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 9.57,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 9.15,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 8.71,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 9.01,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 8.66,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 8.21,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 7.82,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-sunken",
+     "min": 4.5,
+     "ratio": 7.18,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 6.96,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 6.7,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 6.37,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 6.09,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 5.8,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 6.0,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 5.77,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 5.47,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.2,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-pressed",
+     "min": 4.5,
+     "ratio": 12.04,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 7.93,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 7.63,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 7.26,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 6.94,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 6.61,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 6.83,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 6.57,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 6.23,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.93,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-base",
+     "min": 3.0,
+     "ratio": 3.71,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-canvas",
+     "min": 3.0,
+     "ratio": 3.58,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-surface",
+     "min": 3.0,
+     "ratio": 3.4,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-raised",
+     "min": 3.0,
+     "ratio": 3.25,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 3.1,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-base",
+     "min": 3.0,
+     "ratio": 7.93,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-base",
+     "min": 3.0,
+     "ratio": 4.34,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-canvas",
+     "min": 3.0,
+     "ratio": 7.63,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-canvas",
+     "min": 3.0,
+     "ratio": 4.18,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-surface",
+     "min": 3.0,
+     "ratio": 7.26,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-surface",
+     "min": 3.0,
+     "ratio": 3.98,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-raised",
+     "min": 3.0,
+     "ratio": 6.94,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-raised",
+     "min": 3.0,
+     "ratio": 3.8,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 6.61,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 3.62,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on base)",
+     "min": 3.0,
+     "ratio": 6.83,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on base)",
+     "min": 3.0,
+     "ratio": 3.74,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on canvas)",
+     "min": 3.0,
+     "ratio": 6.57,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on canvas)",
+     "min": 3.0,
+     "ratio": 3.6,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on surface)",
+     "min": 3.0,
+     "ratio": 6.23,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on surface)",
+     "min": 3.0,
+     "ratio": 3.41,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on raised)",
+     "min": 3.0,
+     "ratio": 5.93,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on raised)",
+     "min": 3.0,
+     "ratio": 3.25,
+     "pass": true
+    },
+    {
+     "group": "ink on iris",
+     "fg": "iris-ink",
+     "bg": "iris",
+     "min": 4.5,
+     "ratio": 4.99,
+     "pass": true
+    },
+    {
+     "group": "ink on iris",
+     "fg": "iris-ink",
+     "bg": "iris-hover",
+     "min": 4.5,
+     "ratio": 5.94,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 10.19,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 9.81,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 9.34,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 8.93,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 8.5,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 8.79,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 8.45,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 8.01,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 7.63,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "success-soft",
+     "min": 4.5,
+     "ratio": 8.05,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "text-primary",
+     "bg": "success-soft",
+     "min": 4.5,
+     "ratio": 12.87,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 10.41,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 10.03,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 9.54,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 9.12,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 8.69,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 8.98,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 8.63,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 8.19,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 7.79,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "attention-soft",
+     "min": 4.5,
+     "ratio": 8.09,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "text-primary",
+     "bg": "attention-soft",
+     "min": 4.5,
+     "ratio": 12.66,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 7.56,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 7.28,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 6.92,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 6.62,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 6.3,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 6.52,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 6.27,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 5.94,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.65,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "danger-soft",
+     "min": 4.5,
+     "ratio": 6.16,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "text-primary",
+     "bg": "danger-soft",
+     "min": 4.5,
+     "ratio": 13.28,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-add",
+     "min": 4.5,
+     "ratio": 13.66,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-add-word",
+     "min": 4.5,
+     "ratio": 10.4,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-remove",
+     "min": 4.5,
+     "ratio": 14.23,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-remove-word",
+     "min": 4.5,
+     "ratio": 11.05,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "success-fg",
+     "bg": "diff-add",
+     "min": 4.5,
+     "ratio": 8.55,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "danger-fg",
+     "bg": "diff-remove",
+     "min": 4.5,
+     "ratio": 6.6,
+     "pass": true
+    }
+   ],
+   "lowest_per_group": {
+    "text": {
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.2
+    },
+    "iris text and links": {
+     "fg": "iris-text",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.93
+    },
+    "iris fill, non-text": {
+     "fg": "iris",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 3.1
+    },
+    "focus ring and selected-row control ring, non-text": {
+     "fg": "iris-text",
+     "bg": "iris-soft (on raised)",
+     "min": 3.0,
+     "ratio": 5.93
+    },
+    "control border, non-text": {
+     "fg": "border-strong",
+     "bg": "iris-soft (on raised)",
+     "min": 3.0,
+     "ratio": 3.25
+    },
+    "ink on iris": {
+     "fg": "iris-ink",
+     "bg": "iris",
+     "min": 4.5,
+     "ratio": 4.99
+    },
+    "status text": {
+     "fg": "danger-fg",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.65
+    },
+    "diff": {
+     "fg": "danger-fg",
+     "bg": "diff-remove",
+     "min": 4.5,
+     "ratio": 6.6
+    }
+   },
+   "info": [
+    {
+     "what": "disabled text (exempt)",
+     "fg": "text-disabled",
+     "bg": "bg-canvas",
+     "ratio": 3.23
+    },
+    {
+     "what": "decorative divider (exempt)",
+     "fg": "border-subtle",
+     "bg": "bg-canvas",
+     "ratio": 1.33
+    },
+    {
+     "what": "iris fill on pressed (not allowed)",
+     "fg": "iris",
+     "bg": "bg-pressed",
+     "ratio": 2.74
+    },
+    {
+     "what": "iris-text on iris fill (ring needs a 2 px gap)",
+     "fg": "iris-text",
+     "bg": "iris",
+     "ratio": 2.13
+    },
+    {
+     "what": "iris hover fill on bg-hover (labelled buttons only)",
+     "fg": "iris-hover",
+     "bg": "bg-hover",
+     "ratio": 2.6
+    },
+    {
+     "what": "iris fill on the lowest selection wash (needs the ring)",
+     "fg": "iris",
+     "bg": "iris-soft (on raised)",
+     "ratio": 2.78
+    }
+   ],
+   "delta_e_ok": {
+    "iris-text / success-fg": 26.1,
+    "iris-text / attention-fg": 27.7,
+    "iris-text / danger-fg": 22.8,
+    "success-fg / attention-fg": 19.0,
+    "success-fg / danger-fg": 27.1,
+    "attention-fg / danger-fg": 13.7
+   }
+  },
+  "light": {
+   "colours": {
+    "bg-sunken": {
+     "hex": "#ececf0",
+     "oklch": [
+      0.944,
+      0.005,
+      286.297
+     ]
+    },
+    "bg-base": {
+     "hex": "#f2f2f6",
+     "oklch": [
+      0.962,
+      0.005,
+      286.299
+     ]
+    },
+    "bg-canvas": {
+     "hex": "#f8f9fc",
+     "oklch": [
+      0.982,
+      0.004,
+      271.37
+     ]
+    },
+    "bg-surface": {
+     "hex": "#fdfeff",
+     "oklch": [
+      0.997,
+      0.002,
+      247.839
+     ]
+    },
+    "bg-raised": {
+     "hex": "#fdfeff",
+     "oklch": [
+      0.997,
+      0.002,
+      247.839
+     ]
+    },
+    "bg-hover": {
+     "hex": "#e8e9ee",
+     "oklch": [
+      0.935,
+      0.007,
+      277.159
+     ]
+    },
+    "bg-pressed": {
+     "hex": "#dddde4",
+     "oklch": [
+      0.9,
+      0.009,
+      286.208
+     ]
+    },
+    "border-subtle": {
+     "hex": "#dedfe5",
+     "oklch": [
+      0.905,
+      0.008,
+      278.626
+     ]
+    },
+    "border-strong": {
+     "hex": "#7a7b83",
+     "oklch": [
+      0.585,
+      0.012,
+      280.317
+     ]
+    },
+    "text-primary": {
+     "hex": "#18191f",
+     "oklch": [
+      0.215,
+      0.012,
+      277.886
+     ]
+    },
+    "text-secondary": {
+     "hex": "#4b4c55",
+     "oklch": [
+      0.419,
+      0.015,
+      280.69
+     ]
+    },
+    "text-tertiary": {
+     "hex": "#5f6068",
+     "oklch": [
+      0.491,
+      0.013,
+      280.232
+     ]
+    },
+    "text-disabled": {
+     "hex": "#97989e",
+     "oklch": [
+      0.681,
+      0.009,
+      278.568
+     ]
+    },
+    "iris": {
+     "hex": "#655ce4",
+     "oklch": [
+      0.56,
+      0.199,
+      280.773
+     ]
+    },
+    "iris-hover": {
+     "hex": "#5447ce",
+     "oklch": [
+      0.495,
+      0.2,
+      280.556
+     ]
+    },
+    "iris-text": {
+     "hex": "#4b3cbb",
+     "oklch": [
+      0.455,
+      0.19,
+      281.036
+     ]
+    },
+    "iris-ink": {
+     "hex": "#ffffff",
+     "oklch": [
+      1.0,
+      0.0,
+      89.876
+     ]
+    },
+    "iris-soft (on base)": {
+     "hex": "#e1e0f4",
+     "oklch": [
+      0.913,
+      0.027,
+      288.149
+     ]
+    },
+    "iris-soft (on canvas)": {
+     "hex": "#e6e6f9",
+     "oklch": [
+      0.931,
+      0.026,
+      285.892
+     ]
+    },
+    "iris-soft (on surface)": {
+     "hex": "#ebebfc",
+     "oklch": [
+      0.945,
+      0.023,
+      285.956
+     ]
+    },
+    "iris-soft (on raised)": {
+     "hex": "#ebebfc",
+     "oklch": [
+      0.945,
+      0.023,
+      285.956
+     ]
+    },
+    "success-fg": {
+     "hex": "#0a6d37",
+     "oklch": [
+      0.47,
+      0.12,
+      152.072
+     ]
+    },
+    "success-soft": {
+     "hex": "#def6e3",
+     "oklch": [
+      0.95,
+      0.036,
+      151.721
+     ]
+    },
+    "attention-fg": {
+     "hex": "#8a5900",
+     "oklch": [
+      0.506,
+      0.108,
+      72.377
+     ]
+    },
+    "attention-soft": {
+     "hex": "#ffedd8",
+     "oklch": [
+      0.955,
+      0.034,
+      71.663
+     ]
+    },
+    "danger-fg": {
+     "hex": "#b12d29",
+     "oklch": [
+      0.505,
+      0.169,
+      27.046
+     ]
+    },
+    "danger-soft": {
+     "hex": "#ffe9e6",
+     "oklch": [
+      0.951,
+      0.024,
+      26.917
+     ]
+    },
+    "diff-add": {
+     "hex": "#e4f8e8",
+     "oklch": [
+      0.96,
+      0.03,
+      151.531
+     ]
+    },
+    "diff-add-word": {
+     "hex": "#c0edcb",
+     "oklch": [
+      0.905,
+      0.066,
+      152.379
+     ]
+    },
+    "diff-remove": {
+     "hex": "#ffebe8",
+     "oklch": [
+      0.955,
+      0.022,
+      27.81
+     ]
+    },
+    "diff-remove-word": {
+     "hex": "#ffd2cc",
+     "oklch": [
+      0.901,
+      0.052,
+      27.009
+     ]
+    }
+   },
+   "pairs": [
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-sunken",
+     "min": 4.5,
+     "ratio": 14.88,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 15.7,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 16.65,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 17.36,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 17.36,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 14.46,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 13.5,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 14.24,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 14.88,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 14.88,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-sunken",
+     "min": 4.5,
+     "ratio": 7.23,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 7.63,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 8.1,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 8.44,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 8.44,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 7.03,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 6.56,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 6.92,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 7.23,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-secondary",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 7.23,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-sunken",
+     "min": 4.5,
+     "ratio": 5.31,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 5.6,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 5.94,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 6.19,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 6.19,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 5.16,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 4.81,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 5.08,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 5.3,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.3,
+     "pass": true
+    },
+    {
+     "group": "text",
+     "fg": "text-primary",
+     "bg": "bg-pressed",
+     "min": 4.5,
+     "ratio": 12.97,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 7.06,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 7.49,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 7.81,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 7.81,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 6.5,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 6.07,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 6.4,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 6.69,
+     "pass": true
+    },
+    {
+     "group": "iris text and links",
+     "fg": "iris-text",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 6.69,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-base",
+     "min": 3.0,
+     "ratio": 4.47,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-canvas",
+     "min": 3.0,
+     "ratio": 4.74,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-surface",
+     "min": 3.0,
+     "ratio": 4.95,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-raised",
+     "min": 3.0,
+     "ratio": 4.95,
+     "pass": true
+    },
+    {
+     "group": "iris fill, non-text",
+     "fg": "iris",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 4.12,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-base",
+     "min": 3.0,
+     "ratio": 7.06,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-base",
+     "min": 3.0,
+     "ratio": 3.77,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-canvas",
+     "min": 3.0,
+     "ratio": 7.49,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-canvas",
+     "min": 3.0,
+     "ratio": 4.0,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-surface",
+     "min": 3.0,
+     "ratio": 7.81,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-surface",
+     "min": 3.0,
+     "ratio": 4.17,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-raised",
+     "min": 3.0,
+     "ratio": 7.81,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-raised",
+     "min": 3.0,
+     "ratio": 4.17,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 6.5,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 3.47,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on base)",
+     "min": 3.0,
+     "ratio": 6.07,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on base)",
+     "min": 3.0,
+     "ratio": 3.24,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on canvas)",
+     "min": 3.0,
+     "ratio": 6.4,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on canvas)",
+     "min": 3.0,
+     "ratio": 3.42,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on surface)",
+     "min": 3.0,
+     "ratio": 6.69,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on surface)",
+     "min": 3.0,
+     "ratio": 3.57,
+     "pass": true
+    },
+    {
+     "group": "focus ring and selected-row control ring, non-text",
+     "fg": "iris-text",
+     "bg": "iris-soft (on raised)",
+     "min": 3.0,
+     "ratio": 6.69,
+     "pass": true
+    },
+    {
+     "group": "control border, non-text",
+     "fg": "border-strong",
+     "bg": "iris-soft (on raised)",
+     "min": 3.0,
+     "ratio": 3.57,
+     "pass": true
+    },
+    {
+     "group": "ink on iris",
+     "fg": "iris-ink",
+     "bg": "iris",
+     "min": 4.5,
+     "ratio": 4.99,
+     "pass": true
+    },
+    {
+     "group": "ink on iris",
+     "fg": "iris-ink",
+     "bg": "iris-hover",
+     "min": 4.5,
+     "ratio": 6.63,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 5.78,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 6.13,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 6.39,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 6.39,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 5.32,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 4.97,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 5.24,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 5.47,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.47,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "success-fg",
+     "bg": "success-soft",
+     "min": 4.5,
+     "ratio": 5.65,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "text-primary",
+     "bg": "success-soft",
+     "min": 4.5,
+     "ratio": 15.36,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 5.36,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 5.68,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 5.93,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 5.93,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 4.94,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 4.61,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 4.86,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 5.08,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.08,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "attention-fg",
+     "bg": "attention-soft",
+     "min": 4.5,
+     "ratio": 5.23,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "text-primary",
+     "bg": "attention-soft",
+     "min": 4.5,
+     "ratio": 15.33,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-base",
+     "min": 4.5,
+     "ratio": 5.74,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-canvas",
+     "min": 4.5,
+     "ratio": 6.09,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-surface",
+     "min": 4.5,
+     "ratio": 6.35,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-raised",
+     "min": 4.5,
+     "ratio": 6.35,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "bg-hover",
+     "min": 4.5,
+     "ratio": 5.29,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 4.93,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on canvas)",
+     "min": 4.5,
+     "ratio": 5.2,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on surface)",
+     "min": 4.5,
+     "ratio": 5.44,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "iris-soft (on raised)",
+     "min": 4.5,
+     "ratio": 5.44,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "danger-fg",
+     "bg": "danger-soft",
+     "min": 4.5,
+     "ratio": 5.51,
+     "pass": true
+    },
+    {
+     "group": "status text",
+     "fg": "text-primary",
+     "bg": "danger-soft",
+     "min": 4.5,
+     "ratio": 15.07,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-add",
+     "min": 4.5,
+     "ratio": 15.77,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-add-word",
+     "min": 4.5,
+     "ratio": 13.54,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-remove",
+     "min": 4.5,
+     "ratio": 15.28,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "text-primary",
+     "bg": "diff-remove-word",
+     "min": 4.5,
+     "ratio": 12.81,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "success-fg",
+     "bg": "diff-add",
+     "min": 4.5,
+     "ratio": 5.8,
+     "pass": true
+    },
+    {
+     "group": "diff",
+     "fg": "danger-fg",
+     "bg": "diff-remove",
+     "min": 4.5,
+     "ratio": 5.58,
+     "pass": true
+    }
+   ],
+   "lowest_per_group": {
+    "text": {
+     "fg": "text-tertiary",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 4.81
+    },
+    "iris text and links": {
+     "fg": "iris-text",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 6.07
+    },
+    "iris fill, non-text": {
+     "fg": "iris",
+     "bg": "bg-hover",
+     "min": 3.0,
+     "ratio": 4.12
+    },
+    "focus ring and selected-row control ring, non-text": {
+     "fg": "iris-text",
+     "bg": "iris-soft (on base)",
+     "min": 3.0,
+     "ratio": 6.07
+    },
+    "control border, non-text": {
+     "fg": "border-strong",
+     "bg": "iris-soft (on base)",
+     "min": 3.0,
+     "ratio": 3.24
+    },
+    "ink on iris": {
+     "fg": "iris-ink",
+     "bg": "iris",
+     "min": 4.5,
+     "ratio": 4.99
+    },
+    "status text": {
+     "fg": "attention-fg",
+     "bg": "iris-soft (on base)",
+     "min": 4.5,
+     "ratio": 4.61
+    },
+    "diff": {
+     "fg": "danger-fg",
+     "bg": "diff-remove",
+     "min": 4.5,
+     "ratio": 5.58
+    }
+   },
+   "info": [
+    {
+     "what": "disabled text (exempt)",
+     "fg": "text-disabled",
+     "bg": "bg-canvas",
+     "ratio": 2.73
+    },
+    {
+     "what": "decorative divider (exempt)",
+     "fg": "border-subtle",
+     "bg": "bg-canvas",
+     "ratio": 1.26
+    },
+    {
+     "what": "iris fill on pressed (not allowed)",
+     "fg": "iris",
+     "bg": "bg-pressed",
+     "ratio": 3.7
+    },
+    {
+     "what": "iris-text on iris fill (ring needs a 2 px gap)",
+     "fg": "iris-text",
+     "bg": "iris",
+     "ratio": 1.58
+    },
+    {
+     "what": "iris hover fill on bg-hover (labelled buttons only)",
+     "fg": "iris-hover",
+     "bg": "bg-hover",
+     "ratio": 5.46
+    },
+    {
+     "what": "iris fill on the lowest selection wash (needs the ring)",
+     "fg": "iris",
+     "bg": "iris-soft (on raised)",
+     "ratio": 4.24
+    }
+   ],
+   "delta_e_ok": {
+    "iris-text / success-fg": 28.2,
+    "iris-text / attention-fg": 29.4,
+    "iris-text / danger-fg": 29.2,
+    "success-fg / attention-fg": 15.0,
+    "success-fg / danger-fg": 26.0,
+    "attention-fg / danger-fg": 12.1
+   }
+  }
+ },
+ "repository_colours": {
+  "rule": "One fill per hue at the luminance where a white letter reaches 4.6:1; chroma 0.14 or the sRGB maximum. The tile is a 145° gradient from fill to deep (lightness 0.02 lower). Same values in both themes.",
+  "assignment": "A new repository takes the first colour in order that no repository uses; with all 8 in use, the least used, first in order. Removing a repository frees its colour.",
+  "letter": "#ffffff",
+  "letter_min": 4.5,
+  "tile_min_on_surfaces": 3.0,
+  "surfaces": [
+   "bg-base",
+   "bg-canvas",
+   "bg-surface",
+   "bg-raised",
+   "bg-hover"
+  ],
+  "colours": [
+   {
+    "order": 1,
+    "name": "Ocean",
+    "hue": 215,
+    "fill": "#008096",
+    "deep": "#007a8f",
+    "fill_oklch": [
+     0.552,
+     0.098,
+     215.344
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.64,
+     "deep": 5.02
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.08,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.83,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.76,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.57,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 18.2,
+    "nearest_status_info": {
+     "dark": [
+      27.5,
+      "success-fg"
+     ],
+     "light": [
+      14.2,
+      "success-fg"
+     ]
+    }
+   },
+   {
+    "order": 2,
+    "name": "Copper",
+    "hue": 45,
+    "fill": "#ba5928",
+    "deep": "#b45320",
+    "fill_oklch": [
+     0.575,
+     0.14,
+     44.803
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.62,
+     "deep": 5.0
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.09,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.81,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.77,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.56,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 30.1,
+    "nearest_status_info": {
+     "dark": [
+      17.1,
+      "danger-fg"
+     ],
+     "light": [
+      9.0,
+      "danger-fg"
+     ]
+    }
+   },
+   {
+    "order": 3,
+    "name": "Olive",
+    "hue": 125,
+    "fill": "#607f00",
+    "deep": "#5b7900",
+    "fill_oklch": [
+     0.552,
+     0.139,
+     124.871
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.63,
+     "deep": 5.02
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.08,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.82,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.76,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.57,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 33.1,
+    "nearest_status_info": {
+     "dark": [
+      24.9,
+      "success-fg"
+     ],
+     "light": [
+      10.4,
+      "success-fg"
+     ]
+    }
+   },
+   {
+    "order": 4,
+    "name": "Orchid",
+    "hue": 330,
+    "fill": "#a758a2",
+    "deep": "#a1529b",
+    "fill_oklch": [
+     0.58,
+     0.141,
+     329.569
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.6,
+     "deep": 5.01
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.09,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.8,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.77,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.55,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 15.2,
+    "nearest_status_info": {
+     "dark": [
+      21.2,
+      "danger-fg"
+     ],
+     "light": [
+      16.9,
+      "danger-fg"
+     ]
+    }
+   },
+   {
+    "order": 5,
+    "name": "Bronze",
+    "hue": 85,
+    "fill": "#956f00",
+    "deep": "#8e6a00",
+    "fill_oklch": [
+     0.564,
+     0.116,
+     84.721
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.61,
+     "deep": 4.99
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.1,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.81,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.78,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.55,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 31.2,
+    "nearest_status_info": {
+     "dark": [
+      21.9,
+      "danger-fg"
+     ],
+     "light": [
+      6.4,
+      "attention-fg"
+     ]
+    }
+   },
+   {
+    "order": 6,
+    "name": "Teal",
+    "hue": 165,
+    "fill": "#008560",
+    "deep": "#007f5b",
+    "fill_oklch": [
+     0.547,
+     0.114,
+     165.309
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.64,
+     "deep": 5.02
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.08,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.83,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.77,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.57,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 26.9,
+    "nearest_status_info": {
+     "dark": [
+      24.9,
+      "success-fg"
+     ],
+     "light": [
+      8.1,
+      "success-fg"
+     ]
+    }
+   },
+   {
+    "order": 7,
+    "name": "Rose",
+    "hue": 10,
+    "fill": "#bd5167",
+    "deep": "#b74b62",
+    "fill_oklch": [
+     0.579,
+     0.14,
+     9.935
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.63,
+     "deep": 5.0
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.09,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.82,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.77,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.56,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 24.3,
+    "nearest_status_info": {
+     "dark": [
+      16.7,
+      "danger-fg"
+     ],
+     "light": [
+      9.2,
+      "danger-fg"
+     ]
+    }
+   },
+   {
+    "order": 8,
+    "name": "Cobalt",
+    "hue": 250,
+    "fill": "#2478c4",
+    "deep": "#1c72bd",
+    "fill_oklch": [
+     0.562,
+     0.141,
+     250.341
+    ],
+    "letter": "#ffffff",
+    "letter_ratio": {
+     "fill": 4.61,
+     "deep": 5.01
+    },
+    "tile_lowest_on_surfaces": {
+     "dark": {
+      "ratio": 3.09,
+      "bg": "bg-hover"
+     },
+     "light": {
+      "ratio": 3.8,
+      "bg": "bg-hover"
+     }
+    },
+    "tile_lowest_on_selection_wash_info": {
+     "dark": {
+      "ratio": 2.77,
+      "bg": "iris-soft (on raised)"
+     },
+     "light": {
+      "ratio": 3.55,
+      "bg": "iris-soft (on base)"
+     }
+    },
+    "delta_e_iris": 10.6,
+    "nearest_status_info": {
+     "dark": [
+      31.7,
+      "success-fg"
+     ],
+     "light": [
+      21.8,
+      "success-fg"
+     ]
+    }
+   }
+  ],
+  "closest_pair_delta_e": {
+   "pair": "Ocean / Cobalt",
+   "delta_e": 8.3
+  }
+ }
+}
