@@ -231,8 +231,9 @@ fn the_policy_parser_reads_directives_and_sources() {
 }
 
 /// BD-002, "A Mac app, not a web page": the web inspector doesn't open in a release build. Tauri allows the inspector
-/// only in development builds unless its `devtools` feature is on, so no dependency turns that feature on and the
-/// window doesn't ask for the inspector either.
+/// only in development builds unless its `devtools` feature is on. The check reads this package's manifest, which
+/// doesn't name that feature, and the release config, whose windows don't ask for the inspector. It doesn't read
+/// other packages' manifests.
 #[test]
 fn release_builds_have_no_web_inspector() {
     let manifest_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
