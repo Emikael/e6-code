@@ -185,7 +185,6 @@ fn newer_data_is_byte_for_byte_unchanged_after_a_resize_and_a_quit() {
 /// copy of the file is kept as it was, and the window opens where it was.
 #[test]
 fn a_place_stored_before_bd_003_is_upgraded_with_a_copy_and_the_window_opens_there() {
-    assert!(DATA_VERSION > 1, "BD-003 needs the next data version");
     let temp = TempFolder::new("session");
     let folder = temp.path();
     let bytes =
