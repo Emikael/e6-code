@@ -164,6 +164,61 @@ fn newer_data_is_left_byte_for_byte_and_nothing_is_saved_over_it() {
     }
 }
 
+/// Stores `sample`, then checks that it reads as data of `version`, that nothing can be saved over it, and that the
+/// folder is byte for byte unchanged.
+fn assert_left_alone_as_newer(sample: &str, version: u64) {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    std::fs::write(folder.join(NAME), sample).unwrap();
+    let before = snapshot(folder);
+
+    let (store, found) = open(folder);
+    let start: String = sample.chars().take(80).collect();
+    assert_eq!(found, Found::Newer { version }, "{start}");
+    assert!(!store.can_save(), "{start}");
+    assert!(!store.save(&note("over newer data")).unwrap(), "{start}");
+    assert_eq!(snapshot(folder), before, "{start}");
+}
+
+/// The version is read on its own: the rest of a newer file must be JSON, but what its data holds doesn't matter, even
+/// a number too large for any number type or nesting deeper than a full read allows.
+#[test]
+fn newer_data_is_left_alone_whatever_its_data_holds() {
+    let nested = |depth: usize| {
+        format!(
+            "{{\"data\":{}0{},\"dataVersion\":2}}",
+            "{\"a\":".repeat(depth),
+            "}".repeat(depth)
+        )
+    };
+    let samples = [
+        r#"{"dataVersion":2,"data":1e400}"#.to_owned(),
+        r#"{"data":[-1e400,{"x":1e999}],"dataVersion":2}"#.to_owned(),
+        format!(
+            "{{\"dataVersion\":2,\"data\":{}{}}}",
+            "[".repeat(200),
+            "]".repeat(200)
+        ),
+        nested(200),
+        nested(100_000),
+    ];
+    for sample in samples {
+        assert_left_alone_as_newer(&sample, 2);
+    }
+}
+
+/// When it is unclear which version wrote a file, the file is left alone: a `dataVersion` given twice counts as the
+/// larger one, and a whole number too large to hold counts as newer.
+#[test]
+fn a_version_given_twice_or_too_large_to_hold_is_left_alone() {
+    assert_left_alone_as_newer(r#"{"dataVersion":2,"dataVersion":1,"data":{}}"#, 2);
+    assert_left_alone_as_newer(r#"{"dataVersion":1,"data":{},"dataVersion":3}"#, 3);
+    assert_left_alone_as_newer(
+        r#"{"dataVersion":18446744073709551616,"data":{}}"#,
+        u64::MAX,
+    );
+}
+
 #[test]
 fn a_file_that_cannot_be_read_is_left_alone_and_nothing_is_saved_over_it() {
     let temp = TempFolder::new("store");
