@@ -6,6 +6,7 @@
 //! save against a crash or a forced quit. A power loss can also drop what is still in that cache; the save syncs its
 //! data to the disk before the stored file holds it, and no test here cuts the power.
 
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -160,4 +161,105 @@ fn save_until_stopped() {
         })
         .unwrap();
     panic!("the save never reached {stop}");
+}
+
+/// The names in `folder`.
+fn entries(folder: &Path) -> BTreeSet<String> {
+    std::fs::read_dir(folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect()
+}
+
+/// Two stores on one folder, as two copies of the app would have if the one-copy check couldn't run. The second
+/// saves while the first is part way through its own save. The last save wins, and nothing is damaged.
+#[test]
+fn two_saves_at_once_leave_one_of_them_whole() {
+    let temp = TempFolder::new();
+    let folder = temp.path();
+    let (first, _) = Store::open::<Note>(folder, NAME);
+    let (second, _) = Store::open::<Note>(folder, NAME);
+
+    let mut second_saved = None;
+    let first_saved = first.save_with(&note("first"), &mut |step| {
+        if step == Step::PartWritten {
+            second_saved = Some(second.save(&note("second")).map_err(|err| err.to_string()));
+        }
+    });
+
+    assert_eq!(second_saved, Some(Ok(true)), "the second save");
+    assert_eq!(
+        first_saved.map_err(|err| err.to_string()),
+        Ok(true),
+        "the first save"
+    );
+    let found = Store::open::<Note>(folder, NAME).1;
+    assert!(
+        found == Found::Data(note("first")) || found == Found::Data(note("second")),
+        "read {found:?}"
+    );
+    assert_eq!(entries(folder), BTreeSet::from([NAME.to_owned()]));
+}
+
+/// A save that fails takes its temporary file with it.
+#[test]
+fn a_save_that_fails_leaves_no_file_behind() {
+    let temp = TempFolder::new();
+    let folder = temp.path();
+    let (store, _) = Store::open::<Note>(folder, NAME);
+    // A folder with a file in it now stands where the stored file goes, so the rename fails.
+    std::fs::create_dir(folder.join(NAME)).unwrap();
+    std::fs::write(folder.join(NAME).join("inside"), b"").unwrap();
+
+    assert!(store.save(&note("lost")).is_err());
+    assert_eq!(entries(folder), BTreeSet::from([NAME.to_owned()]));
+}
+
+/// The id of a process that has ended.
+fn ended_process_id() -> u32 {
+    let mut child = Command::new("/usr/bin/true")
+        .spawn()
+        .expect("cannot start /usr/bin/true");
+    let id = child.id();
+    child.wait().unwrap();
+    id
+}
+
+/// At the start, a temporary file that a stopped save left is removed when the process that wrote it has ended. Other
+/// names, and the files of a process still running, stay. Nothing is removed beside newer data.
+#[test]
+fn files_left_by_stopped_saves_are_removed_at_the_start() {
+    let ended = ended_process_id();
+    let running = std::process::id();
+    let temp = TempFolder::new();
+    let folder = temp.path();
+    let removed = [
+        format!(".{NAME}.{ended}-0.saving"),
+        format!(".{NAME}.{ended}-17.saving"),
+    ];
+    let kept = [
+        format!(".{NAME}.{running}-0.saving"),
+        format!(".{NAME}.saving"),
+        format!(".{NAME}.{ended}-x.saving"),
+        format!(".{NAME}.{ended}.saving"),
+        format!(".{NAME}.+{ended}-0.saving"),
+        format!(".{NAME}.0-0.saving"),
+        format!(".{NAME}.-1-0.saving"),
+        format!(".{NAME}.99999999999-0.saving"),
+        format!(".other.json.{ended}-0.saving"),
+        format!("{NAME}.{ended}-0.saving"),
+    ];
+    for name in removed.iter().chain(&kept) {
+        std::fs::write(folder.join(name), b"part").unwrap();
+    }
+
+    let (_, found) = Store::open::<Note>(folder, NAME);
+    assert_eq!(found, Found::Nothing);
+    assert_eq!(entries(folder), kept.iter().cloned().collect());
+
+    std::fs::write(folder.join(NAME), br#"{"dataVersion":2}"#).unwrap();
+    std::fs::write(folder.join(&removed[0]), b"part").unwrap();
+    let (_, found) = Store::open::<Note>(folder, NAME);
+    assert_eq!(found, Found::Newer { version: 2 });
+    assert!(folder.join(&removed[0]).exists());
 }
