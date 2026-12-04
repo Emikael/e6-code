@@ -1,0 +1,192 @@
+//! Checks how stored data is read and saved, in temporary folders the tests create.
+
+mod common;
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+use common::{TempFolder, snapshot};
+use e6_code::store::{Found, Store};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+struct Note {
+    text: String,
+}
+
+const NAME: &str = "note.json";
+
+fn note(text: &str) -> Note {
+    Note {
+        text: text.to_owned(),
+    }
+}
+
+fn open(folder: &Path) -> (Store, Found<Note>) {
+    Store::open(folder, NAME)
+}
+
+#[test]
+fn reading_with_nothing_stored_finds_nothing_and_writes_nothing() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path().join("not-created-yet");
+    let (store, found) = open(&folder);
+    assert_eq!(found, Found::Nothing);
+    assert!(store.can_save());
+    assert!(!folder.exists(), "reading created {}", folder.display());
+}
+
+#[test]
+fn saved_data_reads_back_and_records_its_data_version() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path().join("data");
+    let (store, _) = open(&folder);
+    assert!(store.save(&note("first")).unwrap());
+    assert!(store.save(&note("second")).unwrap());
+
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(NAME)).unwrap()).unwrap();
+    assert_eq!(
+        stored,
+        serde_json::json!({ "dataVersion": 1, "data": { "text": "second" } })
+    );
+    assert_eq!(open(&folder).1, Found::Data(note("second")));
+}
+
+#[test]
+fn unreadable_data_is_set_aside_with_its_bytes_unchanged() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let bytes = b"\x00\xffnot { json".to_vec();
+    std::fs::write(folder.join(NAME), &bytes).unwrap();
+
+    let (store, found) = open(folder);
+    let copy = folder.join("set-aside").join("note-unreadable-1.json");
+    assert_eq!(found, Found::SetAside { copy: copy.clone() });
+    assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+    assert!(!folder.join(NAME).exists());
+
+    assert!(store.can_save());
+    assert!(store.save(&note("after")).unwrap());
+    assert_eq!(open(folder).1, Found::Data(note("after")));
+    assert_eq!(std::fs::read(&copy).unwrap(), bytes);
+}
+
+#[test]
+fn a_set_aside_copy_is_never_overwritten() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let set_aside = folder.join("set-aside");
+    std::fs::create_dir(&set_aside).unwrap();
+    std::fs::write(set_aside.join("note-unreadable-1.json"), b"earlier copy").unwrap();
+
+    std::fs::write(folder.join(NAME), b"first unreadable").unwrap();
+    assert_eq!(
+        open(folder).1,
+        Found::SetAside {
+            copy: set_aside.join("note-unreadable-2.json")
+        }
+    );
+    std::fs::write(folder.join(NAME), b"second unreadable").unwrap();
+    assert_eq!(
+        open(folder).1,
+        Found::SetAside {
+            copy: set_aside.join("note-unreadable-3.json")
+        }
+    );
+
+    let copies = snapshot(&set_aside);
+    let bytes: Vec<&[u8]> = copies.values().flatten().map(Vec::as_slice).collect();
+    assert_eq!(
+        bytes,
+        [
+            &b"earlier copy"[..],
+            &b"first unreadable"[..],
+            &b"second unreadable"[..]
+        ]
+    );
+}
+
+#[test]
+fn json_that_is_not_data_of_this_version_is_set_aside() {
+    let samples = [
+        "[]",
+        "{}",
+        r#"{ "data": { "text": "no version" } }"#,
+        r#"{ "dataVersion": "1", "data": { "text": "version as text" } }"#,
+        r#"{ "dataVersion": 0, "data": { "text": "version 0" } }"#,
+        r#"{ "dataVersion": 1.5, "data": { "text": "version 1.5" } }"#,
+        r#"{ "dataVersion": -2, "data": { "text": "negative version" } }"#,
+        r#"{ "dataVersion": 1 }"#,
+        r#"{ "dataVersion": 1, "data": "not a note" }"#,
+        r#"{ "dataVersion": 1, "data": { "text": 7 } }"#,
+    ];
+    for sample in samples {
+        let temp = TempFolder::new("store");
+        let folder = temp.path();
+        std::fs::write(folder.join(NAME), sample).unwrap();
+        let (store, found) = open(folder);
+        assert!(
+            matches!(found, Found::SetAside { .. }),
+            "{sample} gave {found:?}"
+        );
+        assert!(store.can_save(), "{sample}");
+        let copy = folder.join("set-aside").join("note-unreadable-1.json");
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), sample);
+    }
+}
+
+#[test]
+fn newer_data_is_left_byte_for_byte_and_nothing_is_saved_over_it() {
+    let samples = [
+        (
+            2,
+            "{\"dataVersion\":2,\"data\":{\"text\":\"newer\"}}".to_owned(),
+        ),
+        (
+            2,
+            "{\n  \"data\": [1, 2, 3],\n  \"dataVersion\": 2,\n  \"more\": true\n}\n".to_owned(),
+        ),
+        (99, r#"{ "dataVersion": 99 }"#.to_owned()),
+    ];
+    for (version, sample) in samples {
+        let temp = TempFolder::new("store");
+        let folder = temp.path();
+        std::fs::write(folder.join(NAME), &sample).unwrap();
+        let before = snapshot(folder);
+
+        let (store, found) = open(folder);
+        assert_eq!(found, Found::Newer { version }, "{sample}");
+        assert!(!store.can_save());
+        assert!(!store.save(&note("over newer data")).unwrap());
+
+        assert_eq!(snapshot(folder), before, "{sample}");
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_read_is_left_alone_and_nothing_is_saved_over_it() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    std::fs::create_dir(folder.join(NAME)).unwrap();
+    let before = snapshot(folder);
+    let (store, found) = open(folder);
+    assert!(matches!(found, Found::LeftAlone { .. }), "{found:?}");
+    assert!(!store.can_save());
+    assert!(!store.save(&note("over a folder")).unwrap());
+    assert_eq!(snapshot(folder), before);
+
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let path = folder.join(NAME);
+    std::fs::write(&path, b"{\"dataVersion\":1,\"data\":{\"text\":\"locked\"}}").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let (store, found) = open(folder);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert!(matches!(found, Found::LeftAlone { .. }), "{found:?}");
+    assert!(!store.save(&note("over a locked file")).unwrap());
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        b"{\"dataVersion\":1,\"data\":{\"text\":\"locked\"}}"
+    );
+}
