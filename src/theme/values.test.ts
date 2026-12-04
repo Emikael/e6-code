@@ -24,6 +24,7 @@ const sheet = declarations(read("./values.css"));
 const APPEARANCES = ["dark", "light"] as const;
 const appearanceBlock = (appearance: string) =>
   `:root[data-appearance="${appearance}"]`;
+const REDUCED_TRANSPARENCY = ':root[data-transparency="reduced"]';
 
 /** The properties declared directly in one block of the shared set, by name. */
 function block(selector: string): Map<string, string> {
@@ -153,11 +154,39 @@ describe("the shared set of values", () => {
     });
   });
 
-  it("puts every value in one of its three blocks, outside any other rule", () => {
+  it("makes every glass value a solid surface colour and hides the glow under Reduce Transparency", () => {
+    // BD-002 "Reduce Transparency", with the Manager's answer of 2026-12-04: the panel's top, bottom and highlight
+    // become bg-surface, the border border-subtle, and there is no shadow, backdrop blur or glow.
+    expect(Object.fromEntries(block(REDUCED_TRANSPARENCY))).toEqual({
+      "--e6-glass-panel-top": "var(--e6-bg-surface)",
+      "--e6-glass-panel-bottom": "var(--e6-bg-surface)",
+      "--e6-glass-highlight": "var(--e6-bg-surface)",
+      "--e6-glass-border": "var(--e6-border-subtle)",
+      "--e6-glass-shadow": "none",
+      "--e6-glass-blur": "0px",
+      "--e6-glow-opacity": "0",
+    });
+  });
+
+  it("puts Reduce Transparency's block after both appearances, so its values win over theirs", () => {
+    const firstIn = (selector: string) =>
+      sheet.findIndex((declaration) => declaration.blocks[0] === selector);
+    const reduced = firstIn(REDUCED_TRANSPARENCY);
+    expect(reduced).toBeGreaterThan(-1);
+    for (const appearance of APPEARANCES) {
+      const lastOfAppearance = sheet.findLastIndex(
+        (declaration) => declaration.blocks[0] === appearanceBlock(appearance),
+      );
+      expect(reduced, appearance).toBeGreaterThan(lastOfAppearance);
+    }
+  });
+
+  it("puts every value in one of its four blocks, outside any other rule", () => {
     const allowed = [
       ":root",
       appearanceBlock("dark"),
       appearanceBlock("light"),
+      REDUCED_TRANSPARENCY,
     ];
     for (const declaration of sheet) {
       expect(declaration.blocks, declaration.property).toHaveLength(1);
