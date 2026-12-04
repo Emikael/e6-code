@@ -1,5 +1,6 @@
 # Prose is wrapped by hand, and docs/behaviour belongs to the spec room.
 *.md
+docs/design/
 
 # Generated
 pnpm-lock.yaml
