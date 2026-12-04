@@ -304,16 +304,47 @@ fn page_files() -> Vec<PathBuf> {
     files
 }
 
+/// Whether a line of the page's code listens for keys.
+fn listens_for_keys(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    ["keydown", "keyup", "keypress"]
+        .iter()
+        .any(|event| lower.contains(event))
+}
+
+/// BD-005: Esc closing Settings is the one key outside the menus, and BD-002's rule lets it through, since it has no
+/// ⌘, ⌃ or ⌥. A focused element's `onKeyDown={...}` prop hears keys only while focus is inside that element, and the
+/// page's tests check that each such handler does nothing with ⌘, ⌃ or ⌥ held. Every other way of listening counts:
+/// a window or document listener, key-up, key-press, and capture props.
+#[test]
+fn only_a_focused_elements_key_down_prop_is_let_through() {
+    for line in [
+        "<section onKeyDown={closeOnEscape}>",
+        "      onKeyDown={(event) => closeOnEscape(event)}",
+    ] {
+        assert!(!listens_for_keys(line), "{line} counts");
+    }
+    for line in [
+        r#"window.addEventListener("keydown", close);"#,
+        r#"document.addEventListener("keydown", close, true);"#,
+        r#"root.addEventListener("keyup", close);"#,
+        "document.onkeydown = close;",
+        "<section onKeyUp={close}>",
+        "<section onKeyPress={close}>",
+        "<section onKeyDownCapture={close}>",
+        "<section onKeyDown={close} onKeyUp={close}>",
+        "function closeOnKeyDown() {}",
+    ] {
+        assert!(listens_for_keys(line), "{line} doesn't count");
+    }
+}
+
 /// A line that listens for keys in the page's code.
 fn page_key_listeners() -> Vec<String> {
     let mut found = Vec::new();
     for file in page_files() {
         for (number, line) in read_path(&file).lines().enumerate() {
-            let lower = line.to_lowercase();
-            if ["keydown", "keyup", "keypress"]
-                .iter()
-                .any(|event| lower.contains(event))
-            {
+            if listens_for_keys(line) {
                 found.push(format!(
                     "page {}:{}: {}",
                     file.display(),
