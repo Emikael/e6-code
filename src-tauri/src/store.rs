@@ -12,10 +12,14 @@
 //! Reading never changes data it can't use. Unreadable data is moved, bytes unchanged, to a `set-aside` folder beside
 //! the file, under a name no earlier copy has. Data from a newer data version, and a file that can't be opened, are
 //! left where they are, and nothing is saved over them.
+//!
+//! A save is all or nothing: it writes the new bytes to a file beside the stored one, syncs them to the disk, and
+//! renames that file over the stored one. A save stopped at any point leaves the old file or the new one, whole.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -50,6 +54,8 @@ pub struct Store {
     folder: PathBuf,
     name: String,
     can_save: bool,
+    /// Held during a save, so two saves never write the same file at once.
+    saving: Mutex<()>,
 }
 
 impl Store {
@@ -59,6 +65,7 @@ impl Store {
             folder: folder.to_path_buf(),
             name: name.to_owned(),
             can_save: true,
+            saving: Mutex::new(()),
         };
         let found = store.read();
         if matches!(found, Found::Newer { .. } | Found::LeftAlone { .. }) {
@@ -144,8 +151,9 @@ impl Store {
             data,
         })?;
         bytes.push(b'\n');
+        let _saving = self.saving.lock().unwrap_or_else(PoisonError::into_inner);
         fs::create_dir_all(&self.folder)?;
-        write_file(&self.path(), &bytes, at)?;
+        write_file(&self.folder, &self.name, &bytes, at)?;
         Ok(true)
     }
 }
@@ -179,16 +187,23 @@ enum Step {
     Replaced,
 }
 
-/// Writes `bytes` to the file at `path`, calling `at` at each step.
-fn write_file(path: &Path, bytes: &[u8], at: &mut dyn FnMut(Step)) -> io::Result<()> {
+/// Makes the file `name` in `folder` hold `bytes`, all or nothing, calling `at` at each step.
+///
+/// The bytes go to `.<name>.saving` in the same folder first, and are synced to the disk. A rename then puts that file
+/// in place of the old one in a single step, and syncing the folder records the rename on the disk. A file left
+/// half-written by an earlier save that was stopped is simply written over.
+fn write_file(folder: &Path, name: &str, bytes: &[u8], at: &mut dyn FnMut(Step)) -> io::Result<()> {
+    let saving = folder.join(format!(".{name}.saving"));
     let (first, rest) = bytes.split_at(bytes.len() / 2);
-    let mut file = File::create(path)?;
+    let mut file = File::create(&saving)?;
     file.write_all(first)?;
     at(Step::PartWritten);
     file.write_all(rest)?;
     at(Step::Written);
     file.sync_all()?;
+    drop(file);
     at(Step::Synced);
+    fs::rename(&saving, folder.join(name))?;
     at(Step::Replaced);
-    Ok(())
+    File::open(folder)?.sync_all()
 }
