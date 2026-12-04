@@ -1,0 +1,225 @@
+// What the core shows the page about repositories (BD-003), and the commands the page sends it. The core holds the
+// list; the page draws the newest view it was sent and sends the user's choices back.
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
+
+/** A repository in the dock: its folder, the folder's name, and its colour's name in the shared set. */
+export interface Listed {
+  path: string;
+  name: string;
+  colour: string;
+}
+
+/** Why a folder can't be added. */
+export type Refusal =
+  | "bare"
+  | "mainBare"
+  | "mainGone"
+  | "mainAtHomeOrDiskTop"
+  | "gitDataAtHomeOrDiskTop";
+
+/** An offer or a message about the folder being added. */
+export type Prompt =
+  | { kind: "offerInit"; name: string }
+  | { kind: "offerTop"; name: string; top: string }
+  | { kind: "offerMain"; name: string; main: string }
+  | { kind: "refused"; name: string; reason: Refusal }
+  | { kind: "homeOrDiskTop"; name: string }
+  | { kind: "already"; name: string }
+  | { kind: "unreadable"; name: string }
+  | { kind: "notAFolder" }
+  | { kind: "severalFolders" }
+  | { kind: "noGit" }
+  | { kind: "failed"; name: string; message: string }
+  | { kind: "initFailed"; name: string; message: string }
+  | { kind: "notSaved"; name: string }
+  | { kind: "gitSetUpNotAdded"; name: string };
+
+/** A folder being added, shown as a dock item until it is added or a message replaces it. */
+export interface Busy {
+  name: string;
+  step: "adding" | "settingUp";
+}
+
+/** One view of the repositories, as the core sends it. A later change has a higher revision. */
+export interface Shown {
+  revision: number;
+  repositories: Listed[];
+  open: number | null;
+  busy: Busy | null;
+  prompt: Prompt | null;
+  choosing: boolean;
+}
+
+/** The commands the page sends the core, with what each takes. */
+interface Commands {
+  add_repository: undefined;
+  choose_another_folder: undefined;
+  add_dropped: { paths: string[] };
+  accept_offer: undefined;
+  leave_offer: undefined;
+  open_added: undefined;
+  open_repository: { index: number };
+}
+
+export type Command = keyof Commands;
+
+/** A command sent with nothing more, as a button of an offer or message sends one. */
+export type PlainCommand = {
+  [C in Command]: Commands[C] extends undefined ? C : never;
+}[Command];
+
+/** Sends a command to the core. The core shows what changed through its next view; a failure is only logged. */
+export function send<C extends Command>(
+  command: C,
+  ...args: Commands[C] extends undefined ? [] : [Commands[C]]
+): void {
+  invoke(command, args[0]).catch((error: unknown) => {
+    console.error(`The core refused ${command}.`, error);
+  });
+}
+
+/** Each prompt's fields besides its kind, all text. */
+const PROMPT_FIELDS: Record<Prompt["kind"], readonly string[]> = {
+  offerInit: ["name"],
+  offerTop: ["name", "top"],
+  offerMain: ["name", "main"],
+  refused: ["name", "reason"],
+  homeOrDiskTop: ["name"],
+  already: ["name"],
+  unreadable: ["name"],
+  notAFolder: [],
+  severalFolders: [],
+  noGit: [],
+  failed: ["name", "message"],
+  initFailed: ["name", "message"],
+  notSaved: ["name"],
+  gitSetUpNotAdded: ["name"],
+};
+
+const REFUSALS: readonly string[] = [
+  "bare",
+  "mainBare",
+  "mainGone",
+  "mainAtHomeOrDiskTop",
+  "gitDataAtHomeOrDiskTop",
+] satisfies Refusal[];
+
+type Fields = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isIndex = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && (value as number) >= 0;
+
+function wrong(what: string): never {
+  throw new Error(`The core sent a view the page can't read: ${what}.`);
+}
+
+function text(fields: Fields, key: string): string {
+  const value = fields[key];
+  return typeof value === "string" ? value : wrong(`${key} isn't text`);
+}
+
+function readListed(value: unknown): Listed {
+  if (!isObject(value)) wrong("a repository isn't an object");
+  return {
+    path: text(value, "path"),
+    name: text(value, "name"),
+    colour: text(value, "colour"),
+  };
+}
+
+function readBusy(value: unknown): Busy | null {
+  if (value === null) return null;
+  if (!isObject(value)) wrong("busy isn't an object");
+  const step = text(value, "step");
+  if (step !== "adding" && step !== "settingUp") wrong(`step ${step}`);
+  return { name: text(value, "name"), step };
+}
+
+function readPrompt(value: unknown): Prompt | null {
+  if (value === null) return null;
+  if (!isObject(value)) wrong("prompt isn't an object");
+  const kind = text(value, "kind");
+  if (!Object.hasOwn(PROMPT_FIELDS, kind)) wrong(`prompt ${kind}`);
+  const prompt: Fields = { kind };
+  for (const key of PROMPT_FIELDS[kind as Prompt["kind"]]) {
+    prompt[key] = text(value, key);
+  }
+  if (kind === "refused" && !REFUSALS.includes(text(value, "reason"))) {
+    wrong(`reason ${text(value, "reason")}`);
+  }
+  // Every field the kind has is checked above.
+  return prompt as unknown as Prompt;
+}
+
+/** Reads a view the core sent, and throws if it isn't one. */
+export function readShown(value: unknown): Shown {
+  if (!isObject(value)) wrong("the view isn't an object");
+  const { revision, repositories, open, choosing } = value;
+  if (!isIndex(revision)) wrong("revision");
+  if (!Array.isArray(repositories)) wrong("repositories isn't a list");
+  const listed = repositories.map(readListed);
+  if (open !== null && !(isIndex(open) && open < listed.length)) wrong("open");
+  if (typeof choosing !== "boolean") wrong("choosing");
+  return {
+    revision,
+    repositories: listed,
+    open,
+    busy: readBusy(value.busy),
+    prompt: readPrompt(value.prompt),
+    choosing,
+  };
+}
+
+/**
+ * The newest view of the repositories, or null until the core first answers. The page listens for changes before it
+ * asks for the current view, so no change is missed, and keeps only a view newer than the last one it drew: a change
+ * can reach the page before the answer to its first ask.
+ */
+export function useRepositories(): Shown | null {
+  const [shown, setShown] = useState<Shown | null>(null);
+
+  useEffect(() => {
+    let newest = -1;
+    let stopped = false;
+    let stopListening: (() => void) | undefined;
+    const report = (error: unknown) => {
+      console.error("Could not show the repositories.", error);
+    };
+    const take = (value: unknown) => {
+      if (stopped) return;
+      const view = readShown(value);
+      if (view.revision <= newest) return;
+      newest = view.revision;
+      setShown(view);
+    };
+
+    listen<unknown>("repositories", (event) => {
+      try {
+        take(event.payload);
+      } catch (error) {
+        report(error);
+      }
+    })
+      .then((stop) => {
+        if (stopped) {
+          stop();
+          return;
+        }
+        stopListening = stop;
+        return invoke<unknown>("repositories").then(take);
+      })
+      .catch(report);
+
+    return () => {
+      stopped = true;
+      stopListening?.();
+    };
+  }, []);
+
+  return shown;
+}

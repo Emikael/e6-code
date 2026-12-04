@@ -1,6 +1,10 @@
 {
   "identifier": "main-window",
-  "description": "Lets the main window's drag strips start moving the window, and nothing else.",
+  "description": "Lets the main window's drag strips start moving the window, and the page hear the core's events and drops from Finder, and nothing else.",
   "windows": ["main"],
-  "permissions": ["core:window:allow-start-dragging"]
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
 }

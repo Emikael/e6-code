@@ -28,6 +28,22 @@
   --e6-repository-cobalt-fill: #2478c4;
   --e6-repository-cobalt-deep: #1c72bd;
 
+  /* §6 Dock · glyph: a white letter, a top highlight in white at 25%, and a shadow in the tile's fill at 33% (hex 54). */
+  --e6-repository-letter: #ffffff;
+  --e6-repository-glyph-highlight: rgba(255, 255, 255, 0.25);
+  --e6-repository-ocean-shadow: #00809654;
+  --e6-repository-copper-shadow: #ba592854;
+  --e6-repository-olive-shadow: #607f0054;
+  --e6-repository-orchid-shadow: #a758a254;
+  --e6-repository-bronze-shadow: #956f0054;
+  --e6-repository-teal-shadow: #00856054;
+  --e6-repository-rose-shadow: #bd516754;
+  --e6-repository-cobalt-shadow: #2478c454;
+
+  /* §6 Buttons: the primary button's Iris shadow, which the design doesn't size. As the glyph's: 0 4 14 at 33%, with
+     Iris the same in both themes. Proposed in docs/decisions/0004-add-repository.md. */
+  --e6-button-primary-shadow: 0 4px 14px #655ce454;
+
   /* §5.3: panels blur what is behind them; glows are blurred. */
   --e6-glass-blur: 28px;
   --e6-glow-blur: 90px;
