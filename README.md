@@ -3,8 +3,9 @@
 E6 Code is a desktop app where AI coding agents work in your repositories. You pick a repository, hand work to your
 agents, watch and steer them, review what they changed, and merge the pull requests, all in one place.
 
-**Status: early development.** The project foundation is in place: an empty app window, tests, checks and CI. There
-are no product screens and no release yet. The product spec is in [docs/SPEC.md](docs/SPEC.md).
+**Status: early development.** The project foundation is in place: an empty app window, tests, checks and CI. The
+window opens at the size and place it had when the app quit. There are no product screens and no release yet. The
+product spec is in [docs/SPEC.md](docs/SPEC.md).
 
 ## What it will do
 
@@ -38,6 +39,7 @@ Run these from the repository root.
 |---|---|
 | Install the dependencies | `pnpm install` |
 | Start the app in development mode | `pnpm dev` |
+| Start it with no stored data | `pnpm dev:fresh` |
 | Run all tests, Rust and UI | `pnpm test` |
 | Run all checks: formatting, lint, type checks and the licence check | `pnpm check` |
 | Build a macOS app bundle (unsigned) | `pnpm bundle` |
@@ -47,6 +49,12 @@ Run these from the repository root.
 - `pnpm dev` runs the app from `target/debug/E6 Code Dev.app`, a bundle with the identifier `com.e6code.desktop.dev`.
   Its data folders are named after that identifier, so it never shares data with a release build
   (`com.e6code.desktop`).
+- Development runs keep their data in `~/Library/Application Support/com.e6code.desktop.dev/`. For now that is
+  `window.json`, the window's size and place, and a `set-aside/` folder with copies of data the app couldn't use.
+  Release builds use `~/Library/Application Support/com.e6code.desktop/`.
+- `pnpm dev:fresh` starts a development run with no stored data. It moves the stored data, unchanged, to
+  `set-aside/window-fresh-start-<n>.json` in the development folder, so you can put it back. It never touches a
+  release build's data.
 - `pnpm check` also checks that no npm package or crate in the repository can be published. The licence check skips
   our own crates, and fails when a crate outside the Cargo workspace sets `publish = false`.
 - `pnpm bundle` writes `target/release/bundle/macos/E6 Code.app`.
