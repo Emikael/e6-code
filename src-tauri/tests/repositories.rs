@@ -286,6 +286,30 @@ fn a_held_folder_is_found_by_its_path_through_a_symbolic_link_and_in_other_lette
 }
 
 #[test]
+fn a_held_folder_added_again_is_not_added_twice_and_nothing_is_saved() {
+    let data = TempFolder::new("repositories-held-again-data");
+    let folders = TempFolder::new("repositories-held-again-folders");
+    let held = folders.path().join("notes");
+    std::fs::create_dir(&held).unwrap();
+    let other = folders.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    let link = folders.path().join("link");
+    std::os::unix::fs::symlink(&held, &link).unwrap();
+    let mut list = load(data.path());
+    list.add(held.clone()).unwrap();
+    list.add(other.clone()).unwrap();
+    let before = snapshot(data.path());
+    for again in [held.clone(), link, folders.path().join("NOTES")] {
+        list.add(again.clone())
+            .unwrap_or_else(|err| panic!("{again:?}: {err}"));
+        assert_eq!(paths(&list), [held.clone(), other.clone()], "{again:?}");
+        assert_eq!(colours(&list), [Ocean, Copper], "{again:?}");
+        assert_eq!(list.open(), Some(1), "{again:?}");
+    }
+    assert_eq!(snapshot(data.path()), before, "adding a held folder saved");
+}
+
+#[test]
 fn a_held_folder_that_is_gone_is_still_found_by_its_path() {
     let data = TempFolder::new("repositories-identity-gone");
     let mut list = load(data.path());
