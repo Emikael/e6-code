@@ -1,7 +1,8 @@
 # 0002: Local data choices
 
 Status: proposed, awaiting the maintainer's approval. Task ENG-411, for [BD-001](../behaviour/BD-001-local-data.md)
-version 1. Choice 3, one copy per identifier, follows the Manager's ruling of 2026-12-03: the check stays inside the
+version 1, and the guarantee that version 2 adds for when the one-copy check fails, which the Manager sent ahead of its
+release. Choice 3, one copy per identifier, follows the Manager's ruling of 2026-12-03: the check stays inside the
 app's own data folder, with no exception to acceptance criterion 8.
 
 BD-001 asks for tools that are widely used and well documented. This slice adds two libraries to the app: serde, the
@@ -12,8 +13,8 @@ build already had through Tauri. The rest uses Rust's standard library and Tauri
 
 | Choice | Proposal | Licence | Shipped or dev-only | Reason | Rejected alternative |
 |---|---|---|---|---|---|
-| How data is stored | One JSON file for each kind of data, in the app's data folder, `~/Library/Application Support/<identifier>`. That is the folder Tauri's `app_data_dir` names on macOS; the app builds the path itself from the home folder and the run's identifier (see "Which identifier a run uses" below), because the one-copy check (choice 3) runs before Tauri starts. This slice stores one file, `window.json`. Each file holds the data version that wrote it, then the data: `{"dataVersion": 1, "data": {...}}`. The window's place is in logical points: the top-left corner of its frame, and the size of its content. serde and serde_json read and write the files. | MIT OR Apache-2.0 (serde 1.0, serde_json 1.0) | Shipped | serde is the standard way to read and write data in Rust, and serde_json was already a test dependency. A person can read JSON. The app reads the version before anything else, so it knows newer data before it tries to read it. One file for each kind keeps an unreadable file from taking other data with it. The folder is named after the identifier, so development and release data stay apart. Every debug build uses the development identifier, so even a debug program started on its own can't reach a release build's data. | tauri-plugin-window-state 2.5 and tauri-plugin-store 2.5 (both Apache-2.0 OR MIT). Each keeps its own file format, so the rules for unreadable data, newer data and all-or-nothing saves would rest on their code, not on tests of ours. The window-state docs don't describe them. SQLite through rusqlite 0.43 (MIT). Its saves are all or nothing by design, but it adds a C library and a schema for one small record. |
-| How a save is all or nothing, and the proof | The save writes the new bytes to `.<name>.saving` beside the stored file, syncs that file to the disk, renames it over the stored file, then syncs the folder. Saves through one store take turns. The next save writes over a `.saving` file that a stopped save left; reading never looks at it. **Proof:** the test `a_save_stopped_at_any_step_leaves_the_data_from_before_or_after_it` in `src-tauri/src/store/tests.rs`. It runs its own test program again as a child process, which saves and waits at one of four named steps: part of the bytes written, all written, synced, renamed. The test kills the child with SIGKILL and reads the file. It does this at each step, with and without data stored before (8 cases), and expects the data from before or after the save, nothing set aside, and a next save that works. | — (Rust standard library) | The save is shipped; the test is dev-only | macOS's `rename` guarantees that the stored file always exists, even if the system crashes during the rename. Rust's `File::sync_all` calls `fcntl(F_FULLFSYNC)` on Apple systems, which also asks the drive to write out its buffers, so the new bytes are stored before the rename points at them. Named steps make each kill land at a known point; a kill at a random time rarely lands inside a save. | Writing the stored file in place: the red test showed a stop leaving half a file, which the next start set aside. A loop that kills a saving child at random times: it can't show that it hit each step. |
+| How data is stored | One JSON file for each kind of data, in the app's data folder, `~/Library/Application Support/<identifier>`. That is the folder Tauri's `app_data_dir` names on macOS; the app builds the path itself from the home folder and the run's identifier (see "Which identifier a run uses" below), because the one-copy check (choice 3) runs before Tauri starts. This slice stores one file, `window.json`. Each file holds the data version that wrote it, then the data: `{"dataVersion": 1, "data": {...}}`. The window's place is in logical points: the top-left corner of its frame, and the size of its content. serde and serde_json read and write the files. | MIT OR Apache-2.0 (serde 1.0, serde_json 1.0) | Shipped | serde is the standard way to read and write data in Rust, and serde_json was already a test dependency. A person can read JSON. The app reads the version on its own, before the data, so it knows newer data whatever that data holds. One file for each kind keeps an unreadable file from taking other data with it. The folder is named after the identifier, so development and release data stay apart. Every debug build uses the development identifier, so even a debug program started on its own can't reach a release build's data. | tauri-plugin-window-state 2.5 and tauri-plugin-store 2.5 (both Apache-2.0 OR MIT). Each keeps its own file format, so the rules for unreadable data, newer data and all-or-nothing saves would rest on their code, not on tests of ours. The window-state docs don't describe them. SQLite through rusqlite 0.43 (MIT). Its saves are all or nothing by design, but it adds a C library and a schema for one small record. |
+| How a save is all or nothing, and the proof | Each save writes the new bytes to a file of its own beside the stored file, `.<name>.<process id>-<n>.saving`, created only if no file has that name. It syncs that file to the disk, renames it over the stored file, then syncs the folder. A save that fails before the rename removes its file. Saves through one store take turns. Two saves at once, even from two copies of the app, write two files: the last rename wins, and the stored file always holds one whole save (BD-001 version 2). At the start, a store that can save removes the files of saves whose process has ended: `kill(2)` with signal 0, sent only to a positive id, finds no such process. A file of a process still running, and any other name, stay. Reading never looks at these files. **Proof:** the test `a_save_stopped_at_any_step_leaves_the_data_from_before_or_after_it` in `src-tauri/src/store/tests.rs`. It runs its own test program again as a child process, which saves and waits at one of four named steps: part of the bytes written, all written, synced, renamed. The test kills the child with SIGKILL and reads the file. It does this at each step, with and without data stored before (8 cases), and expects the data from before or after the save, nothing set aside, and a next save that works. In the same file, `two_saves_at_once_leave_one_of_them_whole` runs a second store's whole save while the first is part way through its own, and expects both to succeed and the file to hold one of them; `a_save_that_fails_leaves_no_file_behind` and `files_left_by_stopped_saves_are_removed_at_the_start` check the rest. | — (Rust standard library) | The save is shipped; the test is dev-only | macOS's `rename` guarantees that the stored file always exists, even if the system crashes during the rename. Rust's `File::sync_all` calls `fcntl(F_FULLFSYNC)` on Apple systems, which also asks the drive to write out its buffers, so the new bytes are stored before the rename points at them. Named steps make each kill land at a known point; a kill at a random time rarely lands inside a save. A name of its own for each save means two writers never share a file. | Writing the stored file in place: the red test showed a stop leaving half a file, which the next start set aside. One fixed `.<name>.saving` file for every save: two copies that run when the one-copy check fails would write into the same file, and the red test showed the first save failing. A loop that kills a saving child at random times: it can't show that it hit each step. |
 | One copy per identifier | The running copy holds a write lock on `instance.lock`, an empty file in its data folder. A copy that can't take the lock asks the system which process holds it, sends that process SIGUSR1, and quits before it opens a window or reads any data. The running copy watches for SIGUSR1 and brings its window to the front each time one comes. `src-tauri/src/one_copy.rs`; details below. | libc 0.2.191 (MIT OR Apache-2.0), for the system calls | Shipped | All it writes is one empty file, in the app's own data folder. The system drops the lock when the process ends, however it ends, so a crash or a forced quit leaves nothing that blocks the next start. The data folder belongs to one user, so another user's copy never meets it. There is no socket, so no path-length limit. | tauri-plugin-single-instance 2.5.5: its socket is in `/tmp`, and its name depends only on the identifier, so every user on the Mac shares it. A Unix socket in the data folder, a named pipe, and a file that holds the process id: see below. |
 | Window sizes, and fitting a size to a screen | Default content size 800 × 600 points, minimum 600 × 400. `tauri.conf.json` sets `width`, `height`, `minWidth` and `minHeight`; `src-tauri/src/window_place.rs` has the same numbers, and a test checks that they match. The window starts hidden and gets its place before it shows. With no saved place, or one that overlaps no connected screen, it opens at the default size, centred on the main screen. Otherwise it stays on the screen it overlaps most. Its size is kept between the minimum and that screen's size, and it moves just enough to lie wholly on that screen. A screen here is its work area: the part the menu bar and the Dock leave free, in logical points, each screen converted with its own scale factor. On a screen smaller than the minimum, the minimum wins. | — | Shipped | 800 × 600 is the size the window already had (BD-000). 600 × 400 leaves room for a later sidebar beside the content and still fits small screens; the design slice can change either number in one place each. macOS places windows in logical points, so screens with different scale factors compare correctly. A hidden start means the window never shows at the default place first. | Fitting in physical pixels: two screens with different scale factors would overlap wrongly. Fitting to the main screen only: a window saved on a second screen that is still connected would jump to the main one. |
 | How a development run starts with no stored data | `pnpm dev:fresh` runs the development app with `E6_CODE_FRESH_START=1`. A run with the development identifier and that variable set to `1` moves the stored file, bytes unchanged, to `set-aside/window-fresh-start-<n>.json`, and opens with the defaults. A release build ignores the variable. Newer data, and a file the app can't read, stay where they are, and that run saves nothing over them. | — | The command is dev-only; the check ships | One command, and nothing is deleted: a developer can put the old file back. The identifier check keeps a release build's data safe even if the variable is set. | Deleting the data folder by hand: the data is lost, with no copy. A config that points the data folders at a new temporary folder (`app.appDirectoriesOverride`): the run's own saves are lost after it, and it needs another config file. |
@@ -27,9 +28,12 @@ How it works, in `src-tauri/src/one_copy.rs`:
 2. It sets SIGUSR1 to be ignored, so the signal can't end it, and opens a kernel queue (`kqueue(2)`, `EVFILT_SIGNAL`)
    that records each SIGUSR1 sent to the process, even an ignored one.
 3. It asks for a write lock on the whole file, without waiting (`fcntl(2)`, `F_SETLK`). If it gets it, it is the first
-   copy. It opens its window, then answers each SIGUSR1 on a thread of its own: it brings the window back from the
-   Dock, shows it and focuses it. A request that came while the window was being set up waits in the queue and is
-   answered then.
+   copy. It opens its window, then answers each SIGUSR1 on a thread of its own: it shows the app if it is hidden (⌘H),
+   brings the window back from the Dock, shows it and focuses it (`src-tauri/src/front.rs`). On macOS a request to
+   focus a window does nothing while the window can't be seen, and it can't be seen while the app is hidden, so the
+   app comes first. The test `the_window_comes_to_the_front_from_any_state` checks that order on a model of the app
+   and its window; how a live window behaves is tried by hand. A request that came while the window was being set up
+   waits in the queue and is answered then.
 4. If another process holds the lock, the app asks the system which one (`F_GETLK`), sends it SIGUSR1 (`kill(2)`), and
    quits. It has written nothing: opening a file that exists, without truncating it, changes neither its size nor its
    times.
@@ -77,9 +81,9 @@ What the user sees:
 **When the check itself fails**, the app writes the reason to standard error and starts anyway, without the check.
 That happens with no home folder, a data folder that can't be made, or a system that refuses the lock call, for example
 on a volume without record locks. Quitting instead would keep two copies apart, but the app couldn't start at all on
-such a Mac, and the user wouldn't see why. The cost of starting anyway: two copies could then run at once, and their
-saves could clash (choice 2 relies on one copy at a time). The app starts anyway: decided by the maintainer,
-2026-12-04.
+such a Mac, and the user wouldn't see why. The cost of starting anyway: two copies could then run at once and both
+save the window's place. The last save wins, and nothing is damaged, as BD-001 version 2 asks: each save writes a file
+of its own (choice 2). The app starts anyway: decided by the maintainer, 2026-12-04.
 
 Limits, for review and for later slices:
 
@@ -96,8 +100,8 @@ Limits, for review and for later slices:
 - **`tauri dev` restarts:** if the old process hasn't ended when `tauri dev` starts the new one after a Rust change, the
   new one quits as a second copy. Not observed.
 
-Choice 2 relies on this check: saves take turns within one copy of the app, and two copies running at once could both
-write the same `.saving` file. How acceptance criterion 7 was tried, and what wasn't, is in the pull request.
+Choice 2 doesn't rely on this check: saves take turns within one copy of the app, and two copies running at once write
+separate files. How acceptance criterion 7 was tried, and what wasn't, is in the pull request.
 
 ## What follows from these
 
@@ -106,13 +110,16 @@ write the same `.saving` file. How acceptance criterion 7 was tried, and what wa
   the lockfile only adds it to the app's own list. All three are MIT OR Apache-2.0 and pass the licence check.
 - **Window config:** `visible: false`, `minWidth: 600` and `minHeight: 400`. `center: true` stays, so the window opens
   centred at the default size if the app can't read the screens.
-- **When the place is saved:** when the main window is asked to close, and when the app exits, and only if the place
-  changed since the start or the last save. Moves and resizes are only noted in memory until then. A minimized or
-  full-screen window keeps the place it had before. A crash loses the moves since the last save; the stored data
-  stays readable.
+- **When the place is saved:** when the main window is asked to close, and when the app exits, unless the place is the
+  one last read from the file or saved. So a run that started from stored data and didn't move the window writes
+  nothing. A run writes even if the window didn't move when it started with no stored data, when it set its data aside,
+  or when the stored place was moved to fit the screens. Moves and resizes are only noted in memory until then. A
+  minimized or full-screen window keeps the place it had before. A crash loses the moves since the last save; the
+  stored data stays readable.
 - **Where data goes:** development runs use `~/Library/Application Support/com.e6code.desktop.dev/`: `instance.lock`,
-  which stays empty, `window.json`, `.window.json.saving` during a save, and `set-aside/`. Release builds use the same
-  names under `com.e6code.desktop`. `instance.lock` stays after the quit; its lock doesn't.
+  which stays empty, `window.json`, `.window.json.<process id>-<n>.saving` during a save, and `set-aside/`. A save that
+  was stopped leaves its file until a later start removes it. Release builds use the same names under
+  `com.e6code.desktop`. `instance.lock` stays after the quit; its lock doesn't.
   WebKit keeps its own folders, named after the identifier (see [decision 0001](0001-foundation.md)). The full list of
   folders written comes from a live run, for acceptance criterion 8.
 - **Which identifier a run uses:** every debug build uses `com.e6code.desktop.dev`, whatever its config says, and a
@@ -125,18 +132,25 @@ write the same `.saving` file. How acceptance criterion 7 was tried, and what wa
     that program was not checked.
   - A bundle made with `tauri build --debug` would keep the release identifier in its Info.plist, while its own data
     goes to the development folder. The repository's scripts make no such bundle.
-- **Unreadable data:** a file that isn't JSON, has no whole-number `dataVersion`, or is version 1 but doesn't match
-  the format. It is moved, bytes unchanged, to `set-aside/window-unreadable-<n>.json`, under the first number no earlier
-  copy has. A hard link makes the copy and refuses a name that exists, so no copy is ever written over; then the
-  original name is removed. If that fails, the file stays where it is, and the run saves nothing over it. A file that
-  can't be opened at all, for example for lack of permission, is also left where it is.
-- **Newer data:** the app reads `dataVersion` first and on its own, so data from a newer version is left alone
-  whatever else it holds. The run uses the defaults and saves nothing.
+- **Unreadable data:** a file that isn't one JSON object (cut short, for example), has no whole-number `dataVersion`,
+  has `dataVersion` 0, or is version 1 but doesn't match the format. It is moved, bytes unchanged, to
+  `set-aside/window-unreadable-<n>.json`, under the first number no earlier copy has. A hard link makes the copy and
+  refuses a name that exists, so no copy is ever written over; then the original name is removed. If that fails, the
+  file stays where it is, and the run saves nothing over it. A file that can't be opened at all, for example for lack
+  of permission, is also left where it is.
+- **Newer data:** a JSON object whose `dataVersion` is a whole number above 1. The app reads only the top level of the
+  file for it and skips the other values without reading them, so newer data is left alone, byte for byte, whatever its
+  data holds: a number too large for any number type, or nesting deeper than a full read allows. A `dataVersion` given
+  twice counts as the larger, and a whole number too large to hold counts as newer. The rest of the file must still be
+  JSON: a newer file cut short is unreadable, and is set aside with its bytes unchanged. With newer data, the run uses
+  the defaults, saves nothing, and removes no file a stopped save left. Tests:
+  `newer_data_is_left_alone_whatever_its_data_holds` and `a_version_given_twice_or_too_large_to_hold_is_left_alone` in
+  `src-tauri/tests/store.rs`.
 - **Upgrades:** this slice ships data version 1, so nothing upgrades yet. Proposed for later: the slice that raises the
   version keeps its copy of the old data in `set-aside/` too.
 - **Not tested here:** a power cut during a save, which rests on the two syncs above; and the live checks for
-  acceptance criteria 1, 7 (with the app's window as the first copy), 8 and 9, which need the built app on a Mac and
-  are described in the pull request.
+  acceptance criteria 1, 7 (with the app's window as the first copy, also while the app is hidden), 8 and 9, which need
+  the built app on a Mac and are described in the pull request.
 - **Errors at the start** (no screen found, no data folder, no check for another copy) go to standard error, and the
   window still shows. The app's log is a later slice.
 - **`pnpm dev:fresh` and restarts:** `tauri dev` restarts the app after a Rust change, with the same environment, so
@@ -155,6 +169,9 @@ None yet. Points found after the approval go here.
 - Tauri `RunEvent` and `WindowEvent`: https://docs.rs/tauri/2.13.0/tauri/enum.RunEvent.html and
   https://docs.rs/tauri/2.13.0/tauri/enum.WindowEvent.html
 - Tauri `Context::config_mut`: its docs in the published crate 2.13.0 (`src/lib.rs`), read from the crate cache
+- Tauri `AppHandle::show` on macOS: its docs in the published crate 2.13.0 (`src/app.rs`), and how tauri-runtime-wry
+  2.13.0 and tao 0.38.0 carry it out and handle a focus request, from their published source in the crate cache. The
+  files and lines are in the [provenance note](../provenance/BD-001.md).
 - Single instance plugin: https://v2.tauri.app/plugin/single-instance/ and
   https://docs.rs/tauri-plugin-single-instance/2.5.5/; its macOS socket path from the published crate 2.5.5
   (`src/platform_impl/macos.rs`)

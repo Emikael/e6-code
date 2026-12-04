@@ -208,7 +208,7 @@ fn place_of(window: &Window) -> tauri::Result<Option<Place>> {
     }))
 }
 
-/// Saves the window's place, if it changed since the start or the last save.
+/// Saves the window's place, unless it is the place last read from the file or saved (see `Session::save`).
 fn save(app: &AppHandle) {
     let Some(session) = app.try_state::<Mutex<Session>>() else {
         return;
