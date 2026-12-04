@@ -108,6 +108,9 @@ fn the_window_opens_at_the_default_size_and_cannot_be_made_smaller_than_the_mini
 /// BD-002, the frame: no visible title bar, the content runs to the top edge, and the macOS window controls sit 20 px
 /// from the left and top edges. The title isn't drawn, but the window keeps it for the Window menu, Mission Control and
 /// VoiceOver. An overlay title bar keeps the frame's decorations, which the controls' position needs.
+///
+/// The position's x is the controls' left edge, but its y isn't their top edge: on the Mac the top edge sits 9 px above
+/// y. Measured on the running app: y 20 puts it 11 px from the window's top, y 30 at 21 px and y 29 at 20 px.
 #[test]
 fn the_window_has_no_visible_title_bar_and_its_controls_sit_20_px_in() {
     let config = read_config(RELEASE_CONFIG);
@@ -116,7 +119,7 @@ fn the_window_has_no_visible_title_bar_and_its_controls_sit_20_px_in() {
     assert_eq!(window["hiddenTitle"], true);
     assert_eq!(
         window["trafficLightPosition"],
-        serde_json::json!({ "x": 20, "y": 20 })
+        serde_json::json!({ "x": 20, "y": 29 })
     );
     assert!(
         window.get("decorations").is_none() || window["decorations"] == true,
