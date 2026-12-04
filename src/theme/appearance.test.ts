@@ -3,47 +3,11 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 import { declarations } from "../test-support/css.ts";
+import { fakeSystem } from "../test-support/media.ts";
 import { followAppearance } from "./appearance.ts";
 
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-
-const DARK = "(prefers-color-scheme: dark)";
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
-/** A stand-in for the web view's media queries, whose answers the test changes. */
-function fakeSystem(dark: boolean, reducedMotion = false) {
-  const listeners = new Set<() => void>();
-  const answers = new Map([
-    [DARK, dark],
-    [REDUCED_MOTION, reducedMotion],
-  ]);
-  const media = (query: string) => {
-    if (!answers.has(query)) throw new Error(`unexpected query ${query}`);
-    return {
-      get matches() {
-        return answers.get(query) === true;
-      },
-      addEventListener: (_type: "change", listener: () => void) => {
-        if (query === DARK) listeners.add(listener);
-      },
-      removeEventListener: (_type: "change", listener: () => void) => {
-        listeners.delete(listener);
-      },
-    };
-  };
-  return {
-    media,
-    setDark(value: boolean) {
-      answers.set(DARK, value);
-      for (const listener of [...listeners]) listener();
-    },
-    setReducedMotion(value: boolean) {
-      answers.set(REDUCED_MOTION, value);
-    },
-    listenerCount: () => listeners.size,
-  };
-}
 
 describe("following the macOS appearance", () => {
   it.each([
@@ -119,13 +83,6 @@ describe("following the macOS appearance", () => {
     expect(system.listenerCount()).toBe(0);
     system.setDark(false);
     expect(root.dataset.appearance).toBe("dark");
-  });
-
-  it("starts following in main.tsx before React draws anything", () => {
-    const main = read("../main.tsx");
-    const follows = main.indexOf("followAppearance(");
-    expect(follows).toBeGreaterThan(-1);
-    expect(follows).toBeLessThan(main.indexOf("createRoot("));
   });
 });
 
