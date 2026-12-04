@@ -170,6 +170,7 @@ describe("system appearance", () => {
       [String.raw`#ff0000 url("a\"b")`],
     ],
     [String.raw`a { font: #ff0000 "a\"b" }`, [String.raw`#ff0000 "a\"b"`]],
+    [`a { background: url( "/*" ); color: red }`, ['url( "/*" )', "red"]],
   ])(
     "reads quoted text whole, with its escapes and any comment marks inside it: %s",
     (sheet, values) => {
@@ -181,7 +182,22 @@ describe("system appearance", () => {
     ["an unclosed comment", "a { color: CanvasText } /* red"],
     ["unclosed quoted text", 'a { content: "red }'],
     ["a line break in quoted text", 'a { content: "a\nred" }'],
-    ["an unclosed bracket", "a { background: url(red }"],
+    // CSS ends quoted text at a carriage return or form feed too, so the rest of the line is read as rules.
+    [
+      "a carriage return in quoted text",
+      'a[x="\r] { } b { color: red } c[y="] { }',
+    ],
+    ["a form feed in quoted text", 'a[x="\f] { } b { color: red } c[y="] { }'],
+    // In url( without a quote, CSS reads comment marks and quotes as part of the address, up to the next ")".
+    [
+      "comment marks in an unquoted url()",
+      "a { background: url(/*); color: red; background: url(*/) }",
+    ],
+    [
+      "a quote in an unquoted URL()",
+      '@media URL(x") { } a { color: red } @media URL(") { }',
+    ],
+    ["an unclosed bracket", "a { width: calc(1px }"],
     ["a closing bracket without its opening one", "a { color: red) }"],
     ["an unclosed block", "a { color: red"],
     [
