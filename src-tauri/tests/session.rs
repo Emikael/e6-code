@@ -8,6 +8,7 @@ use std::path::Path;
 use common::{TempFolder, snapshot};
 use e6_code::session::{
     DEV_IDENTIFIER, Screens, Session, WINDOW_FILE, data_folder, fresh_start_requested,
+    run_identifier,
 };
 use e6_code::window_place::{Place, Rect, Size};
 
@@ -218,6 +219,16 @@ fn the_data_folder_is_named_after_the_identifier_in_application_support() {
     assert_eq!(
         data_folder(Path::new("/Users/someone"), DEV_IDENTIFIER),
         Path::new("/Users/someone/Library/Application Support/com.e6code.desktop.dev")
+    );
+}
+
+#[test]
+fn a_debug_build_always_runs_with_the_development_identifier_and_a_release_build_with_its_own() {
+    assert_eq!(run_identifier("com.e6code.desktop", true), DEV_IDENTIFIER);
+    assert_eq!(run_identifier(DEV_IDENTIFIER, true), DEV_IDENTIFIER);
+    assert_eq!(
+        run_identifier("com.e6code.desktop", false),
+        "com.e6code.desktop"
     );
 }
 

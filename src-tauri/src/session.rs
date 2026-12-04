@@ -28,6 +28,12 @@ pub struct Screens {
     pub frame: Size,
 }
 
+/// The identifier a run uses, given the one in the app's config and whether this is a debug build.
+pub fn run_identifier(configured: &str, debug_build: bool) -> &str {
+    let _ = debug_build;
+    configured
+}
+
 /// The app's data folder for `identifier`, in the home folder `home`: the folder named after the identifier in
 /// `Library/Application Support`, where macOS apps keep the data they write for themselves.
 pub fn data_folder(home: &Path, identifier: &str) -> PathBuf {

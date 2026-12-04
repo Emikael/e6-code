@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use common::TempFolder;
 use e6_code::one_copy::{Claim, LOCK_FILE, claim};
+use e6_code::session::{self, DEV_IDENTIFIER};
 
 const FOLDER_VAR: &str = "E6_CODE_TEST_ONE_COPY_FOLDER";
 const ANSWER_DELAY_VAR: &str = "E6_CODE_TEST_ONE_COPY_ANSWER_DELAY_MS";
@@ -71,6 +72,13 @@ impl FirstCopyProcess {
         match self.said.recv_timeout(WAIT) {
             Ok(said) => assert_eq!(said, marker),
             Err(err) => panic!("the first copy never said {marker:?} ({err})"),
+        }
+    }
+
+    /// Checks that the copy says nothing for `time`: no later copy asked it for its window.
+    fn expect_silence_for(&self, time: Duration, copy: &str) {
+        if let Ok(said) = self.said.recv_timeout(time) {
+            panic!("{copy} should not have been reached, but it said {said:?}");
         }
     }
 
@@ -313,15 +321,20 @@ fn run_app(home: &Path) -> (Option<ExitStatus>, String) {
     (status, reader.join().unwrap())
 }
 
+/// `cargo test` makes a debug build of the app's program, and runs it directly, outside any app bundle. A debug build
+/// is a development run, so it uses the development folder, never a release build's. A copy holds each folder, so the
+/// program finds its folder taken whichever one it uses, and quits without opening a window.
 #[test]
-fn the_app_started_again_brings_the_first_window_to_the_front_and_quits_without_writing() {
+#[cfg_attr(
+    not(debug_assertions),
+    ignore = "`cargo test --release` makes a release build of the app"
+)]
+fn a_debug_build_started_again_brings_the_development_window_to_the_front_and_quits_without_writing()
+ {
     let temp = TempFolder::new("one-copy");
     let home = temp.path().join("home");
-    let folder = home
-        .join("Library")
-        .join("Application Support")
-        .join(identifier());
-    let first = FirstCopyProcess::start(&folder);
+    let release = FirstCopyProcess::start(&session::data_folder(&home, &identifier()));
+    let development = FirstCopyProcess::start(&session::data_folder(&home, DEV_IDENTIFIER));
     let before = listing(temp.path());
 
     let (status, errors) = run_app(&home);
@@ -330,6 +343,7 @@ fn the_app_started_again_brings_the_first_window_to_the_front_and_quits_without_
         status.is_some_and(|status| status.success()),
         "the app ended with {status:?} and wrote: {errors}"
     );
-    first.expect(SHOWN);
+    release.expect_silence_for(Duration::from_secs(2), "the release build's copy");
+    development.expect(SHOWN);
     assert_eq!(listing(temp.path()), before);
 }
