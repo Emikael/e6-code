@@ -629,6 +629,13 @@ button.repository:hover {
   text-align: start;
 }
 
+/* An offer or message takes focus only so that Esc still reaches it after a click on its words. It isn't a control,
+   so it draws no focus ring. */
+.dialog:focus,
+.inline-prompt:focus {
+  outline: none;
+}
+
 .prompt-title {
   margin: 0;
   font-size: var(--e6-type-card-title-size);

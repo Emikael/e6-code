@@ -184,6 +184,8 @@ export function PromptView({
       aria-modal={over === "window" ? true : undefined}
       aria-labelledby={titleId}
       aria-describedby={said ? linesId : undefined}
+      // A click on its words gives it focus, not the page's body, so Esc still leaves. Tab doesn't stop on it.
+      tabIndex={-1}
       onKeyDown={(event) => leaveOnEscape(event)}
     >
       <h2 className="prompt-title" id={titleId}>
