@@ -1,0 +1,609 @@
+//! Checks the flow that adds a repository: from the folder the user chose or dropped to the offer or message the app
+//! shows, and what is added and saved. The window's part is checked in the web UI's tests. Each test builds a small
+//! Mac in a temporary folder, as `folder.rs` does, and keeps the app's data in another one.
+
+mod common;
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use common::{TempFolder, snapshot};
+use e6_code::adding::{Busy, BusyStep, Flow, Job, Prompt, Tools};
+use e6_code::folder::{Places, Refusal};
+use e6_code::git::{Git, Search};
+use e6_code::repositories::{Colour, REPOSITORIES_FILE, Repositories};
+use e6_code::store::DATA_VERSION;
+
+struct Bench {
+    mac: TempFolder,
+    data: TempFolder,
+    home: PathBuf,
+    disk: PathBuf,
+    tools: Tools,
+    flow: Flow,
+}
+
+impl Bench {
+    fn new(label: &str) -> Bench {
+        let mac = TempFolder::new(label);
+        let data = TempFolder::new(&format!("{label}-data"));
+        for name in ["home", "disk"] {
+            std::fs::create_dir(mac.path().join(name)).unwrap();
+        }
+        let home = std::fs::canonicalize(mac.path().join("home")).unwrap();
+        let disk = std::fs::canonicalize(mac.path().join("disk")).unwrap();
+        let tools = Tools::new(
+            Search::this_mac(),
+            Places::new(Some(home.clone()), vec![disk.clone()]),
+        );
+        let flow = Flow::new(Repositories::load(data.path(), false));
+        Bench {
+            mac,
+            data,
+            home,
+            disk,
+            tools,
+            flow,
+        }
+    }
+
+    /// Quits and starts again with the same data.
+    fn restart(&mut self) {
+        self.flow = Flow::new(Repositories::load(self.data.path(), false));
+    }
+
+    fn folder(&self, relative: &str) -> PathBuf {
+        let path = self.mac.path().join(relative);
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::canonicalize(path).unwrap()
+    }
+
+    fn run_git(&self, folder: &Path, args: &[&str]) {
+        let git = Git::find(&Search::this_mac(), None).expect("the tests need git on this Mac");
+        let output = Command::new(git.program())
+            .args(args)
+            .current_dir(folder)
+            .env_clear()
+            .env("HOME", &self.home)
+            .env("LC_ALL", "C")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    fn repository(&self, relative: &str) -> PathBuf {
+        let top = self.folder(relative);
+        self.run_git(&top, &["init", "--quiet"]);
+        std::fs::write(top.join("README.md"), "# A repository\n").unwrap();
+        self.run_git(&top, &["add", "README.md"]);
+        self.run_git(&top, &["commit", "--quiet", "-m", "First"]);
+        top
+    }
+
+    /// Runs a job the way the app does on another thread, then hands its result back to the flow.
+    fn settle(&mut self, job: Option<Job>) {
+        if let Some(job) = job {
+            let done = job.run(&self.tools);
+            self.flow.finish(done);
+        }
+    }
+
+    /// Chooses `folder` in the folder chooser, and waits for the app to check it.
+    fn choose(&mut self, folder: &Path) {
+        assert!(self.flow.choose(), "the folder chooser opens");
+        let job = self.flow.chosen(Some(folder.to_path_buf()));
+        self.settle(job);
+    }
+
+    fn accept(&mut self) {
+        let job = self.flow.accept();
+        self.settle(job);
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.flow
+            .view()
+            .repositories
+            .into_iter()
+            .map(|item| item.name)
+            .collect()
+    }
+
+    fn prompt(&self) -> Option<Prompt> {
+        self.flow.view().prompt
+    }
+
+    /// The names stored for the next run.
+    fn stored_names(&self) -> Vec<String> {
+        Flow::new(Repositories::load(self.data.path(), false))
+            .view()
+            .repositories
+            .into_iter()
+            .map(|item| item.name)
+            .collect()
+    }
+}
+
+fn name(text: &str) -> String {
+    text.to_owned()
+}
+
+#[test]
+fn the_top_folder_of_a_git_repository_is_added_and_opens_and_its_folder_is_unchanged() {
+    let mut bench = Bench::new("adding-top");
+    let top = bench.repository("code/factory-app");
+    let before = snapshot(&top);
+    assert!(bench.flow.choose());
+    let job = bench.flow.chosen(Some(top.clone()));
+    assert_eq!(
+        bench.flow.view().busy,
+        Some(Busy {
+            name: name("factory-app"),
+            step: BusyStep::Adding
+        }),
+        "the dock shows the item with its progress line at once"
+    );
+    bench.settle(job);
+    let view = bench.flow.view();
+    assert_eq!(view.prompt, None);
+    assert_eq!(view.busy, None);
+    assert_eq!(view.repositories.len(), 1);
+    assert_eq!(view.repositories[0].name, "factory-app");
+    assert_eq!(view.repositories[0].colour, Colour::Ocean);
+    assert_eq!(view.open, Some(0));
+    assert_eq!(
+        snapshot(&top),
+        before,
+        "adding wrote into the folder or its git data"
+    );
+    assert_eq!(bench.stored_names(), ["factory-app"]);
+}
+
+#[test]
+fn a_folder_that_is_not_a_git_repository_gets_the_offer_and_stays_unchanged_until_it_is_chosen() {
+    let mut bench = Bench::new("adding-init");
+    std::fs::write(
+        bench.home.join(".gitconfig"),
+        "[init]\n\tdefaultBranch = zebra-trunk\n",
+    )
+    .unwrap();
+    let folder = bench.folder("code/notes");
+    std::fs::write(folder.join("todo.txt"), "Buy milk\n").unwrap();
+    let before = snapshot(&folder);
+
+    bench.choose(&folder);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::OfferInit {
+            name: name("notes")
+        })
+    );
+    assert_eq!(snapshot(&folder), before);
+    assert!(bench.names().is_empty());
+
+    bench.flow.leave();
+    assert_eq!(bench.prompt(), None);
+    assert_eq!(snapshot(&folder), before);
+    assert!(bench.names().is_empty());
+    assert!(bench.stored_names().is_empty());
+
+    bench.choose(&folder);
+    let job = bench.flow.accept();
+    assert_eq!(
+        bench.flow.view().busy,
+        Some(Busy {
+            name: name("notes"),
+            step: BusyStep::SettingUp
+        }),
+        "the dock shows the item with its progress line while git is set up"
+    );
+    assert_eq!(bench.prompt(), None);
+    bench.settle(job);
+    assert_eq!(bench.flow.view().busy, None);
+    assert_eq!(bench.names(), ["notes"]);
+    assert_eq!(bench.flow.view().open, Some(0));
+    assert_eq!(
+        std::fs::read_to_string(folder.join(".git").join("HEAD")).unwrap(),
+        "ref: refs/heads/zebra-trunk\n"
+    );
+    let after = snapshot(&folder);
+    let outside_git: std::collections::BTreeMap<_, _> = after
+        .into_iter()
+        .filter(|(path, _)| !path.starts_with(".git"))
+        .collect();
+    assert_eq!(outside_git, before);
+    assert_eq!(bench.stored_names(), ["notes"]);
+}
+
+#[test]
+fn an_added_folder_added_again_shows_the_already_message_and_open_it_opens_it() {
+    let mut bench = Bench::new("adding-already");
+    let first = bench.repository("code/Factory-App");
+    let second = bench.repository("code/second");
+    bench.choose(&first);
+    bench.choose(&second);
+    assert_eq!(bench.flow.view().open, Some(1));
+
+    let link = bench.mac.path().join("link");
+    std::os::unix::fs::symlink(&first, &link).unwrap();
+    let other_case = bench.mac.path().join("code").join("factory-app");
+    assert!(
+        other_case.is_dir(),
+        "the temporary folder's disk ignores letter case"
+    );
+    for again in [first.clone(), link, other_case, first.join("src")] {
+        std::fs::create_dir_all(first.join("src")).unwrap();
+        bench.choose(&again);
+        assert_eq!(
+            bench.prompt(),
+            Some(Prompt::Already {
+                name: name("Factory-App")
+            }),
+            "{}",
+            again.display()
+        );
+        bench.flow.leave();
+    }
+    bench.choose(&first);
+    bench.flow.open_it().unwrap();
+    let view = bench.flow.view();
+    assert_eq!(view.prompt, None);
+    assert_eq!(view.open, Some(0));
+    assert_eq!(view.repositories.len(), 2);
+    assert_eq!(view.repositories[0].colour, Colour::Ocean);
+}
+
+#[test]
+fn an_unreadable_folder_a_dropped_file_and_a_failed_git_setup_add_nothing() {
+    let mut bench = Bench::new("adding-failures");
+    let locked = bench.folder("code/locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    bench.choose(&locked);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Unreadable {
+            name: name("locked")
+        })
+    );
+    assert!(
+        bench.flow.choose_another(),
+        "Choose another folder opens the chooser"
+    );
+    assert_eq!(bench.prompt(), None);
+    assert!(bench.flow.chosen(None).is_none());
+
+    let broken = bench.folder("code/broken");
+    std::fs::create_dir(broken.join(".git")).unwrap();
+    bench.choose(&broken);
+    assert!(
+        matches!(&bench.prompt(), Some(Prompt::Failed { name, message }) if name == "broken" && !message.is_empty()),
+        "{:?}",
+        bench.prompt()
+    );
+    bench.flow.leave();
+
+    let file = bench.mac.path().join("notes.txt");
+    std::fs::write(&file, "A file\n").unwrap();
+    let job = bench.flow.dropped(vec![file]);
+    bench.settle(job);
+    assert_eq!(bench.prompt(), Some(Prompt::NotAFolder));
+    bench.flow.leave();
+
+    let read_only = bench.folder("code/read-only");
+    bench.choose(&read_only);
+    std::fs::set_permissions(&read_only, std::fs::Permissions::from_mode(0o555)).unwrap();
+    bench.accept();
+    std::fs::set_permissions(&read_only, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let view = bench.flow.view();
+    assert!(
+        matches!(&view.prompt, Some(Prompt::InitFailed { name, message }) if name == "read-only" && !message.is_empty()),
+        "{:?}",
+        view.prompt
+    );
+    assert_eq!(view.busy, None, "the dock item goes");
+    assert!(view.repositories.is_empty());
+    assert!(!read_only.join(".git").exists());
+    assert!(bench.stored_names().is_empty());
+}
+
+#[test]
+fn a_folder_below_a_top_and_a_linked_worktree_get_offers_and_refusals_write_nothing() {
+    let mut bench = Bench::new("adding-offers");
+    let top = bench.repository("code/factory-app");
+    let below = bench.folder("code/factory-app/src");
+    let worktree_path = bench.mac.path().join("code/factory-app-fix");
+    bench.run_git(
+        &top,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "fix",
+            worktree_path.to_str().unwrap(),
+        ],
+    );
+    let below_worktree = bench.folder("code/factory-app-fix/docs");
+    let bare = bench.folder("code/archive.git");
+    bench.run_git(&bare, &["init", "--quiet", "--bare"]);
+    let home = bench.home.clone();
+    let before = snapshot(bench.mac.path());
+
+    bench.choose(&below);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::OfferTop {
+            name: name("src"),
+            top: name("factory-app")
+        })
+    );
+    bench.flow.leave();
+    bench.choose(&worktree_path);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::OfferMain {
+            name: name("factory-app-fix"),
+            main: name("factory-app")
+        })
+    );
+    bench.flow.leave();
+    bench.choose(&below_worktree);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::OfferMain {
+            name: name("docs"),
+            main: name("factory-app")
+        })
+    );
+    bench.flow.leave();
+    bench.choose(&bare);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Refused {
+            name: name("archive.git"),
+            reason: Refusal::Bare
+        })
+    );
+    bench.flow.leave();
+    bench.choose(&home);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::HomeOrDiskTop { name: name("home") })
+    );
+    bench.flow.leave();
+    assert!(bench.names().is_empty());
+    assert_eq!(
+        snapshot(bench.mac.path()),
+        before,
+        "an offer or a refusal wrote something"
+    );
+
+    bench.choose(&below);
+    bench.accept();
+    assert_eq!(bench.names(), ["factory-app"]);
+    bench.choose(&worktree_path);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Already {
+            name: name("factory-app")
+        }),
+        "the offer's folder is already there"
+    );
+}
+
+#[test]
+fn accepting_the_offer_for_a_linked_worktree_adds_the_main_repository() {
+    let mut bench = Bench::new("adding-worktree");
+    let top = bench.repository("code/factory-app");
+    let worktree_path = bench.mac.path().join("code/fix");
+    bench.run_git(
+        &top,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "fix",
+            worktree_path.to_str().unwrap(),
+        ],
+    );
+    bench.choose(&worktree_path);
+    bench.accept();
+    assert_eq!(bench.names(), ["factory-app"]);
+    assert_eq!(
+        bench.flow.view().repositories[0].path,
+        top.to_str().unwrap()
+    );
+}
+
+#[test]
+fn with_no_git_several_dropped_folders_or_a_failed_save_nothing_is_added_also_after_a_restart() {
+    let mut bench = Bench::new("adding-nothing");
+    let top = bench.repository("code/factory-app");
+    let notes = bench.folder("code/notes");
+
+    let mut no_git = Bench::new("adding-no-git");
+    no_git.tools = Tools::new(
+        Search {
+            path: Some("".into()),
+            usual_places: vec![],
+            developer_dir: None,
+        },
+        Places::new(Some(no_git.home.clone()), vec![no_git.disk.clone()]),
+    );
+    no_git.choose(&top);
+    assert_eq!(no_git.prompt(), Some(Prompt::NoGit));
+    no_git.restart();
+    assert!(no_git.names().is_empty());
+
+    let job = bench.flow.dropped(vec![top.clone(), notes.clone()]);
+    bench.settle(job);
+    assert_eq!(bench.prompt(), Some(Prompt::SeveralFolders));
+    bench.flow.leave();
+    assert!(bench.stored_names().is_empty());
+
+    let newer = format!("{{\"dataVersion\":{},\"data\":{{}}}}", DATA_VERSION + 1);
+    std::fs::write(bench.data.path().join(REPOSITORIES_FILE), &newer).unwrap();
+    bench.restart();
+    bench.choose(&top);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::NotSaved {
+            name: name("factory-app")
+        })
+    );
+    assert!(bench.names().is_empty());
+    bench.restart();
+    assert!(bench.names().is_empty());
+    assert_eq!(
+        std::fs::read_to_string(bench.data.path().join(REPOSITORIES_FILE)).unwrap(),
+        newer
+    );
+}
+
+#[test]
+fn when_the_save_fails_after_git_was_set_up_git_stays_and_adding_again_adds_the_repository() {
+    let mut bench = Bench::new("adding-init-not-saved");
+    let notes = bench.folder("code/notes");
+    bench.choose(&notes);
+    let job = bench.flow.accept().expect("setting git up runs as a job");
+    std::fs::set_permissions(bench.data.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let done = job.run(&bench.tools);
+    bench.flow.finish(done);
+    std::fs::set_permissions(bench.data.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::GitSetUpNotAdded {
+            name: name("notes")
+        })
+    );
+    assert!(notes.join(".git").is_dir(), "git's data stays");
+    assert!(bench.names().is_empty());
+    bench.restart();
+    assert!(bench.names().is_empty());
+
+    bench.choose(&notes);
+    assert_eq!(bench.prompt(), None, "it is a git repository now");
+    assert_eq!(bench.names(), ["notes"]);
+}
+
+#[test]
+fn with_repositories_present_a_dropped_folder_adds_nothing() {
+    let mut bench = Bench::new("adding-drop-later");
+    let first = bench.repository("code/first");
+    let second = bench.repository("code/second");
+    let job = bench.flow.dropped(vec![first]);
+    bench.settle(job);
+    assert_eq!(bench.names(), ["first"], "a drop on first run adds");
+    assert!(bench.flow.dropped(vec![second]).is_none());
+    assert_eq!(bench.prompt(), None);
+    assert_eq!(bench.names(), ["first"]);
+}
+
+#[test]
+fn one_flow_at_a_time_and_cancelling_the_chooser_changes_nothing() {
+    let mut bench = Bench::new("adding-one-at-a-time");
+    let notes = bench.folder("code/notes");
+    assert!(bench.flow.choose());
+    assert!(bench.flow.view().choosing);
+    assert!(!bench.flow.choose(), "the chooser is already open");
+    assert!(bench.flow.chosen(None).is_none());
+    assert!(!bench.flow.view().choosing);
+    assert_eq!(bench.prompt(), None);
+
+    bench.choose(&notes);
+    let offer = bench.prompt();
+    assert!(matches!(offer, Some(Prompt::OfferInit { .. })));
+    assert!(bench.flow.choose(), "⌘O works while an offer shows");
+    assert_eq!(
+        bench.prompt(),
+        offer,
+        "the offer stays while the chooser is open"
+    );
+    assert!(bench.flow.chosen(None).is_none());
+    assert_eq!(bench.prompt(), offer, "cancelling leaves the offer");
+
+    let job = bench.flow.accept();
+    assert!(job.is_some());
+    assert!(
+        !bench.flow.choose(),
+        "nothing else starts while git is set up"
+    );
+    assert!(bench.flow.dropped(vec![notes.clone()]).is_none());
+    bench.settle(job);
+    assert_eq!(bench.names(), ["notes"]);
+}
+
+#[test]
+fn opening_another_repository_is_kept_after_a_restart() {
+    let mut bench = Bench::new("adding-open");
+    let first = bench.repository("code/first");
+    let second = bench.repository("code/second");
+    bench.choose(&first);
+    bench.choose(&second);
+    bench.flow.open(0).unwrap();
+    assert_eq!(bench.flow.view().open, Some(0));
+    bench.restart();
+    assert_eq!(bench.flow.view().open, Some(0));
+    assert_eq!(bench.names(), ["first", "second"]);
+}
+
+#[test]
+fn the_view_is_sent_to_the_window_with_these_names() {
+    let mut bench = Bench::new("adding-view");
+    let top = bench.repository("code/factory-app");
+    bench.choose(&top);
+    let below = bench.folder("code/factory-app/src");
+    bench.choose(&below);
+    let view = serde_json::to_value(bench.flow.view()).unwrap();
+    assert_eq!(
+        view,
+        serde_json::json!({
+            "repositories": [{ "path": top, "name": "factory-app", "colour": "ocean" }],
+            "open": 0,
+            "busy": null,
+            "prompt": { "kind": "already", "name": "factory-app" },
+            "choosing": false,
+        })
+    );
+    bench.flow.leave();
+    let reasons: Vec<_> = [
+        Refusal::Bare,
+        Refusal::MainBare,
+        Refusal::MainGone,
+        Refusal::MainAtHomeOrDiskTop,
+        Refusal::GitDataAtHomeOrDiskTop,
+    ]
+    .into_iter()
+    .map(|reason| serde_json::to_value(reason).unwrap())
+    .collect();
+    assert_eq!(
+        reasons,
+        [
+            "bare",
+            "mainBare",
+            "mainGone",
+            "mainAtHomeOrDiskTop",
+            "gitDataAtHomeOrDiskTop"
+        ]
+    );
+    let busy = Busy {
+        name: name("notes"),
+        step: BusyStep::SettingUp,
+    };
+    assert_eq!(
+        serde_json::to_value(busy).unwrap(),
+        serde_json::json!({ "name": "notes", "step": "settingUp" })
+    );
+}
