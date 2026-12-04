@@ -5,7 +5,8 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
 
-use crate::window_place::{Place, Rect, Size};
+use crate::store::{Found, Store};
+use crate::window_place::{Place, Rect, Size, fit};
 
 /// The identifier of development runs. Only they can start fresh.
 pub const DEV_IDENTIFIER: &str = "com.e6code.desktop.dev";
@@ -26,35 +27,61 @@ pub struct Screens {
 
 /// Whether a run with this identifier, and this value of the fresh start variable, starts with no stored data.
 pub fn fresh_start_requested(identifier: &str, value: Option<&OsStr>) -> bool {
-    let _ = (identifier, value);
-    todo!("decide on a fresh start")
+    identifier == DEV_IDENTIFIER && value == Some(OsStr::new("1"))
 }
 
 /// One run of the app.
 #[derive(Debug)]
-pub struct Session {}
+pub struct Session {
+    store: Store,
+    /// Where the window is now.
+    place: Place,
+    /// The place last read or saved.
+    stored: Option<Place>,
+}
 
 impl Session {
     /// Starts a run that keeps its data in `folder`. With `fresh`, stored data is set aside first.
     pub fn start(folder: &Path, screens: &Screens, fresh: bool) -> Session {
-        let _ = (folder, screens, fresh);
-        todo!("start a run")
+        let (store, found) = if fresh {
+            Store::open_fresh(folder, WINDOW_FILE)
+        } else {
+            Store::open(folder, WINDOW_FILE)
+        };
+        let stored = match found {
+            Found::Data(place) => Some(place),
+            Found::Nothing
+            | Found::SetAside { .. }
+            | Found::Newer { .. }
+            | Found::LeftAlone { .. } => None,
+        };
+        Session {
+            store,
+            place: fit(stored, screens.main, &screens.all, screens.frame),
+            stored,
+        }
     }
 
     /// Where the window is now.
     pub fn place(&self) -> Place {
-        todo!("the window's place")
+        self.place
     }
 
     /// Records that the window moved or was resized.
     pub fn window_changed(&mut self, place: Place) {
-        let _ = place;
-        todo!("record the window's place")
+        self.place = place;
     }
 
     /// Saves the window's place, unless it is the one last read or saved, or the stored data must not be saved over.
     /// Returns whether it wrote.
     pub fn save(&mut self) -> io::Result<bool> {
-        todo!("save the window's place")
+        if self.stored == Some(self.place) {
+            return Ok(false);
+        }
+        let wrote = self.store.save(&self.place)?;
+        if wrote {
+            self.stored = Some(self.place);
+        }
+        Ok(wrote)
     }
 }

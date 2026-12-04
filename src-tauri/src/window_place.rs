@@ -3,6 +3,8 @@
 //! All values are logical points, the units macOS uses to place windows. A screen is its work area: the part the
 //! menu bar and the Dock leave free.
 
+use serde::{Deserialize, Serialize};
+
 /// The size of the window's content at the first start, and when its saved place is on no screen.
 pub const DEFAULT_SIZE: Size = Size {
     width: 800.0,
@@ -32,7 +34,7 @@ pub struct Rect {
 }
 
 /// Where the window is: the top-left corner of its frame, title bar included, and the size of its content.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub x: f64,
     pub y: f64,

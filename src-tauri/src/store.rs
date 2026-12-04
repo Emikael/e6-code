@@ -40,7 +40,7 @@ pub enum Found<T> {
     Nothing,
     /// Data of this data version.
     Data(T),
-    /// The file wasn't data of this data version, so it was moved, bytes unchanged, to `copy`.
+    /// The file was moved, bytes unchanged, to `copy`: it wasn't data of this data version, or the run started fresh.
     SetAside { copy: PathBuf },
     /// The file was written by a newer data version. It stays as it is.
     Newer { version: u64 },
@@ -71,6 +71,25 @@ impl Store {
         if matches!(found, Found::Newer { .. } | Found::LeftAlone { .. }) {
             store.can_save = false;
         }
+        (store, found)
+    }
+
+    /// Reads like `open`, then sets the data aside, so the run starts with none. Data from a newer data version, and
+    /// a file that can't be read, stay where they are, and nothing is saved over them.
+    pub fn open_fresh<T: DeserializeOwned>(folder: &Path, name: &str) -> (Store, Found<T>) {
+        let (mut store, found) = Store::open(folder, name);
+        let found = match found {
+            Found::Data(_) => match store.set_aside("fresh-start") {
+                Ok(copy) => Found::SetAside { copy },
+                Err(err) => {
+                    store.can_save = false;
+                    Found::LeftAlone {
+                        error: format!("could not set the file aside: {err}"),
+                    }
+                }
+            },
+            other => other,
+        };
         (store, found)
     }
 
