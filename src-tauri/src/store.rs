@@ -13,15 +13,20 @@
 //! the file, under a name no earlier copy has. Data from a newer data version, and a file that can't be opened, are
 //! left where they are, and nothing is saved over them.
 //!
+//! The data version is read on its own, before the data. A file is from a newer data version when it is one JSON
+//! object with a whole number above this version at `dataVersion`, whatever its other values hold: they are skipped,
+//! not read. A file that isn't JSON, cut short for example, is unreadable.
+//!
 //! A save is all or nothing: it writes the new bytes to a file beside the stored one, syncs them to the disk, and
 //! renames that file over the stored one. A save stopped at any point leaves the old file or the new one, whole.
 
+use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
@@ -104,7 +109,7 @@ impl Store {
                 };
             }
         };
-        // The version first, read loosely: newer data is left alone whatever else it holds.
+        // The version first, on its own: newer data is left alone whatever its data holds.
         match data_version(&bytes) {
             Some(version) if version > DATA_VERSION => return Found::Newer { version },
             Some(DATA_VERSION) => {
@@ -185,12 +190,82 @@ struct Stored<T> {
     data: T,
 }
 
-/// The data version in a stored file, if it is a JSON object with a whole number there.
+/// The data version a stored file gives, read on its own. `None` when the bytes aren't one JSON object, or when it has
+/// no whole number at `dataVersion`.
 fn data_version(bytes: &[u8]) -> Option<u64> {
-    serde_json::from_slice::<serde_json::Value>(bytes)
-        .ok()?
-        .get("dataVersion")?
-        .as_u64()
+    serde_json::from_slice::<TopLevel>(bytes).ok()?.version
+}
+
+/// The top level of a stored file, as far as the version goes: the other values are skipped, not read, so numbers
+/// out of range and deep nesting there don't matter. When `dataVersion` is given more than once, the largest whole
+/// number counts, so a file that may be newer is left alone.
+struct TopLevel {
+    version: Option<u64>,
+}
+
+impl<'de> Deserialize<'de> for TopLevel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<TopLevel, D::Error> {
+        deserializer.deserialize_map(TopLevelVisitor)
+    }
+}
+
+struct TopLevelVisitor;
+
+impl<'de> Visitor<'de> for TopLevelVisitor {
+    type Value = TopLevel;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a JSON object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<TopLevel, A::Error> {
+        let mut version = None;
+        while let Some(key) = map.next_key::<String>()? {
+            if key == "dataVersion" {
+                let VersionNumber(this) = map.next_value()?;
+                version = version.max(this);
+            } else {
+                map.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(TopLevel { version })
+    }
+}
+
+/// One `dataVersion` value: `Some` when it is a whole number not below 0. One too large to hold counts as the largest.
+struct VersionNumber(Option<u64>);
+
+/// 2 to the 64th, the first whole number a `u64` can't hold.
+const BEYOND_U64: f64 = 18_446_744_073_709_551_616.0;
+
+impl<'de> Deserialize<'de> for VersionNumber {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<VersionNumber, D::Error> {
+        deserializer.deserialize_any(VersionNumberVisitor)
+    }
+}
+
+struct VersionNumberVisitor;
+
+impl Visitor<'_> for VersionNumberVisitor {
+    type Value = VersionNumber;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a number")
+    }
+
+    fn visit_u64<E>(self, number: u64) -> Result<VersionNumber, E> {
+        Ok(VersionNumber(Some(number)))
+    }
+
+    fn visit_i64<E>(self, number: i64) -> Result<VersionNumber, E> {
+        Ok(VersionNumber(u64::try_from(number).ok()))
+    }
+
+    /// A whole number too large for a `u64` arrives as a float.
+    fn visit_f64<E>(self, number: f64) -> Result<VersionNumber, E> {
+        let too_large = number.fract() == 0.0 && number >= BEYOND_U64;
+        Ok(VersionNumber(too_large.then_some(u64::MAX)))
+    }
 }
 
 /// The points a save passes, in order. Tests stop a save at each one.
