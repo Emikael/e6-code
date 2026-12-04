@@ -1,6 +1,7 @@
 # BD-001: local data
 
-Version 1. Spec: [Platform](../SPEC.md#platform). Feature: local data and privacy, first part.
+Version 2: two limits written out (the one-copy check failing; a file the app can't open). Spec:
+[Platform](../SPEC.md#platform). Feature: local data and privacy, first part.
 
 ## Goal
 
@@ -27,9 +28,12 @@ the same guarantees.
 - **No half-written data.** A save either completes or leaves the previous data in place. A crash, a forced quit or a
   power loss during a save never leaves data the app can't read.
 - **One copy at a time.** If the app starts while a copy with the same identifier runs, the running window comes to
-  the front and the new copy quits without writing anything.
+  the front and the new copy quits without writing anything. If the app can't check for a running copy, it starts
+  anyway (decided by the maintainer, 2026-12-04). Two copies could then both save the window's place; the last save
+  wins, and nothing is damaged.
 - **Unreadable data is kept.** If stored data can't be read, the app sets it aside in its own data folder, starts with
-  defaults, and never deletes or overwrites the set-aside copy.
+  defaults, and never deletes or overwrites the set-aside copy. A file the app can't open stays where it is, and the
+  app saves nothing over it.
 - **Newer data is left alone.** Stored data records the data version that wrote it. Data from a newer data version
   than the app knows is left byte for byte unchanged; the app runs with defaults and saves nothing over it.
 - **Upgrades keep a copy.** This slice ships the first data version. From the next one on, a slice that changes the
