@@ -2,9 +2,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
+import { installPageGuards } from "./page-guards.ts";
 import { followAppearance } from "./theme/appearance.ts";
 import "./theme/values.css";
 import "./styles.css";
+
+// A Mac app, not a web page: a release build shows no web page menu, and nothing dropped replaces the page.
+installPageGuards(window, { release: import.meta.env.PROD });
 
 // Sets the appearance before React draws, then follows macOS while the app runs.
 followAppearance(

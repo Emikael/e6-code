@@ -10,6 +10,10 @@
   font-family: var(--e6-font-text);
   font-size: var(--e6-type-body-size);
   line-height: var(--e6-type-body-line-height);
+  /* A Mac app, not a web page (BD-002): interface text can't be selected, and the pointer over it is the arrow. */
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
 }
 
 html,
@@ -17,6 +21,18 @@ body,
 #root {
   height: 100%;
   margin: 0;
+}
+
+/* The page never scrolls or bounces as a whole. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Images can't be dragged out of the window. */
+img {
+  -webkit-user-drag: none;
 }
 
 /* The shell (BD-002): the dock on the left, on the window background, and the content filling the rest. The glow
