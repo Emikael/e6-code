@@ -1,5 +1,6 @@
 //! The values the app gives the core's own plugin as it starts (BD-002, "A Mac app, not a web page" and "Reduce
-//! Transparency"): only a development build loads the development server's page.
+//! Transparency"): only a development build loads the development server's page, and the page starts marked as the Mac
+//! reports Reduce Transparency.
 //!
 //! A debug build is a development build and a release build isn't, so a debug run can't tell a release build's value
 //! from a development build's. CI runs this file on a release build too.
@@ -7,6 +8,7 @@
 use std::path::Path;
 
 use e6_code::shell::{self, Shell};
+use e6_code::transparency::transparency_script;
 use tauri::plugin::{Plugin, TauriPlugin};
 use tauri::test::{MockRuntime, mock_app};
 use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
@@ -44,4 +46,22 @@ fn only_a_debug_build_loads_the_development_servers_page() {
         if debug { "debug" } else { "release" },
         if debug { "refuses" } else { "loads" },
     );
+}
+
+/// The value the Mac reports at start, whichever it is, is the page's first mark.
+#[test]
+fn the_page_starts_marked_as_the_mac_reports_reduce_transparency() {
+    for reported in [false, true] {
+        let plugin: TauriPlugin<MockRuntime> = shell::plugin(Shell::of_this_build(
+            Some(dev_url()),
+            move || reported,
+            |_| {},
+        ));
+        assert_eq!(
+            plugin.initialization_script().as_deref(),
+            Some(transparency_script(reported)),
+            "the page's first mark when the Mac reports Reduce Transparency {}",
+            if reported { "on" } else { "off" }
+        );
+    }
 }
