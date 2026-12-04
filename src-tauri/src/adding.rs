@@ -360,7 +360,11 @@ impl Flow {
                 let name = folder_name(&top);
                 match self.repositories.add(top) {
                     Ok(Added::New(_)) => None,
-                    Ok(Added::Held(index)) => Some((Prompt::Already { name }, Next::Open(index))),
+                    Ok(Added::Held(index)) => {
+                        // Named as the list holds it, as `Job::already` names it.
+                        let name = self.repositories.list()[index].name();
+                        Some((Prompt::Already { name }, Next::Open(index)))
+                    }
                     Err(_) if set_up => Some((Prompt::GitSetUpNotAdded { name }, Next::Nothing)),
                     Err(_) => Some((Prompt::NotSaved { name }, Next::Nothing)),
                 }

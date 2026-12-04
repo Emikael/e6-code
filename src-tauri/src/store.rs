@@ -62,7 +62,8 @@ pub enum Found<T> {
     Nothing,
     /// Data of this data version.
     Data(T),
-    /// Data of an older data version, upgraded to this one and saved. `copy` holds the file as it was.
+    /// Data of an older data version, upgraded to this one, and saved when the save works. `copy` holds the file as it
+    /// was.
     Upgraded { data: T, from: u64, copy: PathBuf },
     /// The file was moved, bytes unchanged, to `copy`: it wasn't data of this data version, or the run started fresh.
     SetAside { copy: PathBuf },
