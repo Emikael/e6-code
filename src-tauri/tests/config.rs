@@ -105,6 +105,26 @@ fn the_window_opens_at_the_default_size_and_cannot_be_made_smaller_than_the_mini
     assert_eq!(size("minHeight"), MIN_SIZE.height);
 }
 
+/// BD-002, the frame: no visible title bar, the content runs to the top edge, and the macOS window controls sit 20 px
+/// from the left and top edges. The title isn't drawn, but the window keeps it for the Window menu, Mission Control and
+/// VoiceOver. An overlay title bar keeps the frame's decorations, which the controls' position needs.
+#[test]
+fn the_window_has_no_visible_title_bar_and_its_controls_sit_20_px_in() {
+    let config = read_config(RELEASE_CONFIG);
+    let window = &config["app"]["windows"][0];
+    assert_eq!(window["titleBarStyle"], "Overlay");
+    assert_eq!(window["hiddenTitle"], true);
+    assert_eq!(
+        window["trafficLightPosition"],
+        serde_json::json!({ "x": 20, "y": 20 })
+    );
+    assert!(
+        window.get("decorations").is_none() || window["decorations"] == true,
+        "the window must keep its decorations"
+    );
+    assert_eq!(window["title"], "E6 Code");
+}
+
 /// The app shows the window once it has moved it to its saved place, so it never shows at the default place first.
 #[test]
 fn the_window_starts_hidden() {
