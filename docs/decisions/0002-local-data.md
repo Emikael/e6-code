@@ -1,8 +1,9 @@
 # 0002: Local data choices
 
-Status: proposed, awaiting the maintainer's approval. Task ENG-411, for [BD-001](../behaviour/BD-001-local-data.md)
-version 2, released on `main` at `e777e01`. Choice 3, one copy per identifier, follows the Manager's ruling of
-2026-12-03: the check stays inside the app's own data folder, with no exception to acceptance criterion 8.
+Status: approved by the maintainer on 2026-12-04: all five choices below, as proposed. Task ENG-411, for
+[BD-001](../behaviour/BD-001-local-data.md) version 2, released on `main` at `e777e01`. Choice 3, one copy per
+identifier, follows the Manager's ruling of 2026-12-03: the check stays inside the app's own data folder, with no
+exception to acceptance criterion 8.
 
 BD-001 asks for tools that are widely used and well documented. This slice adds two libraries to the app: serde, the
 common Rust library for reading and writing data, and libc, Rust's bindings to the system's C functions, which the
