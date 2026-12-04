@@ -162,6 +162,30 @@ describe("the shared set of values", () => {
     });
   });
 
+  it("has the repository glyph's white letter, its top highlight white at 25%, and each colour's shadow, its fill at 33%", () => {
+    // Design §6, Repository glyph. 33% of 255 is 84, 0x54 in an 8-digit hex colour.
+    const values = Object.fromEntries(block(":root"));
+    expect(values).toMatchObject({
+      "--e6-repository-letter": "#ffffff",
+      "--e6-repository-glyph-highlight": "rgba(255, 255, 255, 0.25)",
+    });
+    for (const { name, fill } of palette.repository_colours.colours) {
+      expect(values[`--e6-repository-${name.toLowerCase()}-shadow`], name).toBe(
+        `${fill.toLowerCase()}54`,
+      );
+    }
+  });
+
+  it("has the primary button's Iris shadow, the same in both themes: Iris at 33%, as the glyph's (decision 0004)", () => {
+    const iris = APPEARANCES.map((appearance) =>
+      palette.themes[appearance].colours.iris?.hex.toLowerCase(),
+    );
+    expect(new Set(iris).size).toBe(1);
+    expect(Object.fromEntries(block(":root"))).toMatchObject({
+      "--e6-button-primary-shadow": `0 4px 14px ${iris[0]}54`,
+    });
+  });
+
   it("makes every glass value a solid surface colour and hides the glow under Reduce Transparency", () => {
     // BD-002 "Reduce Transparency", with the Manager's answer of 2026-12-04: the panel's top, bottom and highlight
     // become bg-surface, the border border-subtle, and there is no shadow, backdrop blur or glow.

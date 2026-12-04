@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
+import {
+  clearMocks,
+  fakeCore,
+  listed,
+  settle,
+  view,
+} from "./test-support/core.ts";
 import { declarations } from "./test-support/css.ts";
 
 // BD-002 "Moving the window": dragging the top 56 px of the dock, or the top 28 px of the rest of the window, moves
@@ -14,20 +20,18 @@ import { declarations } from "./test-support/css.ts";
 // Vite rewrites new URL(…, import.meta.url) to a web address, so paths are built from this file's.
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The commands the page sent to the core, in order. */
-const sent: string[] = [];
+/** The commands the page sent to the core, in order, but for those that keep it up to date with the core. */
+let sent: () => string[] = () => [];
 
 beforeEach(() => {
-  mockWindows("main");
-  mockIPC((command) => {
-    sent.push(command);
-  });
+  sent = fakeCore(
+    view({ repositories: [listed("factory-app")], open: 0 }),
+  ).commands;
 });
 
 afterEach(() => {
   cleanup();
   clearMocks();
-  sent.length = 0;
 });
 
 function strips() {
@@ -37,9 +41,6 @@ function strips() {
   if (!dock || !top) throw new Error("a drag strip is missing");
   return { container, dock, top };
 }
-
-/** Lets the page's promises settle, so any command it was going to send has been sent. */
-const settle = () => new Promise((done) => setTimeout(done, 0));
 
 describe("the drag strips", () => {
   it("are the dock's top, inside the dock so they follow its width, and the window's top, which VoiceOver skips", () => {
@@ -57,7 +58,7 @@ describe("the drag strips", () => {
       const strip = strips()[which];
       fireEvent.mouseDown(strip, { button: 0, detail: 1 });
       await vi.waitFor(() =>
-        expect(sent).toEqual(["plugin:window|start_dragging"]),
+        expect(sent()).toEqual(["plugin:window|start_dragging"]),
       );
     },
   );
@@ -67,7 +68,9 @@ describe("the drag strips", () => {
     async (which) => {
       const strip = strips()[which];
       fireEvent.mouseDown(strip, { button: 0, detail: 2 });
-      await vi.waitFor(() => expect(sent).toEqual(["title_bar_double_click"]));
+      await vi.waitFor(() =>
+        expect(sent()).toEqual(["title_bar_double_click"]),
+      );
     },
   );
 
@@ -76,7 +79,7 @@ describe("the drag strips", () => {
     fireEvent.mouseDown(dock, { button: 2, detail: 1 });
     fireEvent.mouseDown(top, { button: 1, detail: 1 });
     await settle();
-    expect(sent).toEqual([]);
+    expect(sent()).toEqual([]);
   });
 });
 
@@ -111,7 +114,8 @@ describe("the drag strips' styles", () => {
 });
 
 describe("the main window's permissions", () => {
-  it("let the page start moving the window, and nothing else", () => {
+  // BD-003: the page also hears the core's changes to the repositories, and drops from Finder, which are events.
+  it("let the page start moving the window and hear the core's events, and nothing else", () => {
     const capability = JSON.parse(
       readFileSync(
         join(HERE, "../src-tauri/capabilities/main-window.json"),
@@ -120,6 +124,8 @@ describe("the main window's permissions", () => {
     ) as { permissions: unknown };
     expect(capability.permissions).toEqual([
       "core:window:allow-start-dragging",
+      "core:event:allow-listen",
+      "core:event:allow-unlisten",
     ]);
   });
 });

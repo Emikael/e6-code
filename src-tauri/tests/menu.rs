@@ -215,16 +215,49 @@ fn page_files() -> Vec<PathBuf> {
     files
 }
 
-/// A line that listens for keys in the page's code.
+/// The one way the page may hear keys: a key-down prop on an element, which hears only the keys pressed while focus is
+/// inside it. BD-002 doesn't count plain keys inside a focused control as shortcuts; the page's tests check that each
+/// such handler does nothing with ⌘, ⌃ or ⌥ held.
+const FOCUSED_KEY_PROP: &str = "onKeyDown={";
+
+/// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or
+/// key-press, or a key-down named any other way.
+fn hears_keys_beyond_focus(line: &str) -> bool {
+    let lower = line.replace(FOCUSED_KEY_PROP, "").to_lowercase();
+    ["keydown", "keyup", "keypress"]
+        .iter()
+        .any(|event| lower.contains(event))
+}
+
+#[test]
+fn the_key_scan_lets_only_a_focused_elements_key_down_prop_through() {
+    for line in [
+        r#"<ul className="repository-list" onKeyDown={moveOrOpen}>"#,
+        "      onKeyDown={leaveOnEsc}",
+        "const label = 'Add a repository';",
+    ] {
+        assert!(!hears_keys_beyond_focus(line), "{line}");
+    }
+    for line in [
+        r#"window.addEventListener("keydown", listener);"#,
+        "document.addEventListener('keyup', listener);",
+        "document.onkeydown = listener;",
+        "<input onKeyPress={type} />",
+        "<div onKeyUp={leave}>",
+        "<div onKeyDownCapture={leave}>",
+        "<div onKeyDown={a} onKeyUp={b}>",
+        "useHotkeys('keydown', open);",
+    ] {
+        assert!(hears_keys_beyond_focus(line), "{line}");
+    }
+}
+
+/// A line that hears keys in the page's code, other than through a focused element's key-down prop.
 fn page_key_listeners() -> Vec<String> {
     let mut found = Vec::new();
     for file in page_files() {
         for (number, line) in read_path(&file).lines().enumerate() {
-            let lower = line.to_lowercase();
-            if ["keydown", "keyup", "keypress"]
-                .iter()
-                .any(|event| lower.contains(event))
-            {
+            if hears_keys_beyond_focus(line) {
                 found.push(format!(
                     "page {}:{}: {}",
                     file.display(),
