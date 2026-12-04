@@ -28,8 +28,9 @@ const NAMED_COLOURS = new Set(
  * are kept whole. The rest is cut at each brace and semicolon. A piece that ends where a block opens is a selector or
  * an at-rule; any other piece is a declaration, and its value is what follows its first colon outside quoted text and
  * brackets. So that no part of the sheet goes unchecked, it throws on text it can't read this way: an unclosed comment,
- * quote, bracket or block, a line break in quoted text, a closing bracket or brace without its opening one, an escape
- * outside quoted text, or a piece that isn't a declaration.
+ * quote, bracket or block, a line break (line feed, carriage return or form feed) in quoted text, a closing bracket or
+ * brace without its opening one, an escape outside quoted text, a url( whose address isn't quoted, as CSS reads comment
+ * marks and quotes there as part of the address, or a piece that isn't a declaration.
  */
 function declarationValues(css: string): string[] {
   const values: string[] = [];
@@ -37,6 +38,8 @@ function declarationValues(css: string): string[] {
   let blocks = 0;
   let piece = "";
   let colon = -1;
+  // After url(, CSS reads the address by its own rules unless CSS white space and then a quote come first.
+  const quotedAddress = /[ \t\n\r\f]*["']/y;
 
   function refuse(what: string, at: number): never {
     throw new Error(`can't read the style sheet at character ${at}: ${what}`);
@@ -61,7 +64,7 @@ function declarationValues(css: string): string[] {
       let end = at + 1;
       for (; css.charAt(end) !== char; end++) {
         if (end >= css.length) refuse("unclosed quoted text", at);
-        if (css.charAt(end) === "\n")
+        if (/[\n\r\f]/.test(css.charAt(end)))
           refuse("a line break in quoted text", end);
         if (css.charAt(end) === "\\") end++;
       }
@@ -70,6 +73,10 @@ function declarationValues(css: string): string[] {
     } else if (char === "\\") {
       refuse("an escape outside quoted text", at);
     } else if (char === "(" || char === "[") {
+      quotedAddress.lastIndex = at + 1;
+      if (char === "(" && /url$/i.test(piece) && !quotedAddress.test(css)) {
+        refuse("a url( whose address isn't quoted", at);
+      }
       closers.push(char === "(" ? ")" : "]");
       piece += char;
     } else if (char === ")" || char === "]") {
