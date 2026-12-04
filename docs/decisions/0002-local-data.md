@@ -74,11 +74,12 @@ What the user sees:
 - **A long path:** no limit applies. The test `a_copy_in_a_folder_with_a_long_path_is_reached` uses a lock file whose
   path is longer than 104 bytes.
 
-**When the check itself fails**, the app writes the reason to standard error and runs without the check. That happens
-with no home folder, a data folder that can't be made, or a system that refuses the lock call, for example on a volume
-without record locks. Quitting instead would keep two copies apart, but the app couldn't start at all on such a Mac,
-and the user wouldn't see why. The cost of running: two copies could then run at once, and their saves could clash
-(choice 2 relies on one copy at a time). The app runs: decided by the maintainer, 2026-12-04.
+**When the check itself fails**, the app writes the reason to standard error and starts anyway, without the check.
+That happens with no home folder, a data folder that can't be made, or a system that refuses the lock call, for example
+on a volume without record locks. Quitting instead would keep two copies apart, but the app couldn't start at all on
+such a Mac, and the user wouldn't see why. The cost of starting anyway: two copies could then run at once, and their
+saves could clash (choice 2 relies on one copy at a time). The app starts anyway: decided by the maintainer,
+2026-12-04.
 
 Limits, for review and for later slices:
 
@@ -87,8 +88,9 @@ Limits, for review and for later slices:
 - **Programs the app starts inherit the ignored SIGUSR1.** An ignored signal stays ignored across `execve(2)`. A later
   slice that starts agents or tools must set SIGUSR1 back to its default action in them.
 - **A process id can be reused.** Suppose the running copy quits between the second copy's look and its signal, and
-  the system gives the same id to a new process of the same user in that moment. That process gets SIGUSR1. This is
-  very unlikely; noted for review.
+  the system gives the same id to a new process of the same user in that moment. That process gets SIGUSR1, which ends
+  it unless it handles or ignores the signal. This is very unlikely, and no call closes the gap: `kill(2)` names a
+  process only by its id.
 - **Deleting `instance.lock` by hand while the app runs** lets the next copy make a new file, lock it, and run too.
 - **SIGUSR1 sent by hand** (`kill -USR1`) brings the window to the front. Harmless.
 - **`tauri dev` restarts:** if the old process hasn't ended when `tauri dev` starts the new one after a Rust change, the
