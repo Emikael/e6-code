@@ -7,6 +7,7 @@ pub mod one_copy;
 pub mod session;
 pub mod store;
 pub mod title_bar;
+pub mod transparency;
 pub mod window_place;
 
 use std::error::Error;
@@ -53,6 +54,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![title_bar::title_bar_double_click])
         .setup(move |app| {
             open_main_window(app.handle(), folder.as_deref());
+            follow_transparency(app.handle());
             if let Some(mut first) = first {
                 let handle = app.handle().clone();
                 if let Err(err) = first.answer(move || bring_to_front(&handle)) {
@@ -88,9 +90,14 @@ pub fn run() {
         });
 }
 
-/// The core's own plugin, which keeps the window on the app's own page (BD-002, "A Mac app, not a web page").
+/// The core's own plugin. It marks the page for Reduce Transparency before the page's own scripts run, so the first
+/// frame already follows the setting, and it keeps the window on the app's own page (BD-002, "A Mac app, not a web
+/// page").
 fn shell_plugin(dev_server: Option<Url>) -> TauriPlugin<Wry> {
     tauri::plugin::Builder::new("e6-shell")
+        .js_init_script(transparency::transparency_script(
+            transparency::reduced_now(),
+        ))
         .on_navigation(move |_, url| {
             let allowed = navigation::is_app_page(url, dev_server.as_ref());
             if !allowed {
@@ -99,6 +106,19 @@ fn shell_plugin(dev_server: Option<Url>) -> TauriPlugin<Wry> {
             allowed
         })
         .build()
+}
+
+/// Marks the page again each time Reduce Transparency changes while the app runs.
+fn follow_transparency(app: &AppHandle) {
+    let app = app.clone();
+    transparency::follow_changes(move |reduced| {
+        let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+            return;
+        };
+        if let Err(err) = window.eval(transparency::transparency_script(reduced)) {
+            eprintln!("E6 Code could not follow the Reduce Transparency setting: {err}");
+        }
+    });
 }
 
 /// What this start of the app does.
