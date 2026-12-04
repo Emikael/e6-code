@@ -34,16 +34,5 @@ fn the_shared_set_reads_the_mark_the_core_sets() {
     assert!(read("../src/theme/values.css").contains(r#":root[data-transparency="reduced"] {"#));
 }
 
-/// The mark is in place before the page's own scripts run, and the core follows the setting while the app runs.
-#[test]
-fn the_core_marks_the_page_at_start_and_follows_changes() {
-    let lib = read("src/lib.rs");
-    assert!(
-        lib.contains(".js_init_script(transparency::transparency_script("),
-        "the page isn't marked before it draws"
-    );
-    assert!(
-        lib.contains("transparency::follow_changes("),
-        "the core doesn't follow the setting while the app runs"
-    );
-}
+// That the core marks the page before it draws and follows the setting while the app runs is checked on the plugin
+// that does it, in `shell.rs`.
