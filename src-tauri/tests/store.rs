@@ -219,6 +219,45 @@ fn a_version_given_twice_or_too_large_to_hold_is_left_alone() {
     );
 }
 
+/// What each `dataVersion` value gives, at the edges. A value that isn't a number, or a number beyond a float's
+/// range, makes the whole file unreadable, even beside a version. A number written with a fraction or an exponent
+/// gives no version, unless it is a whole number of 2^64 or more, which counts as the largest version, as a plain
+/// whole number of 2^64 or more does. A value that gives no version is passed over beside one that does; with no
+/// version at all, the file is unreadable.
+#[test]
+fn version_numbers_at_the_edges_set_the_file_aside_or_leave_it_alone() {
+    let digits = |count: usize| format!("1{}", "0".repeat(count - 1));
+    let set_aside = [
+        r#"{"dataVersion":1e400,"data":{}}"#.to_owned(),
+        format!(r#"{{"dataVersion":{},"data":{{}}}}"#, digits(400)),
+        r#"{"dataVersion":2.0,"data":{}}"#.to_owned(),
+        r#"{"dataVersion":2e0,"data":{}}"#.to_owned(),
+        r#"{"dataVersion":2,"dataVersion":null,"data":{}}"#.to_owned(),
+    ];
+    for sample in set_aside {
+        let temp = TempFolder::new("store");
+        let folder = temp.path();
+        std::fs::write(folder.join(NAME), &sample).unwrap();
+        let (store, found) = open(folder);
+        let start: String = sample.chars().take(80).collect();
+        let copy = folder.join("set-aside").join("note-unreadable-1.json");
+        assert_eq!(found, Found::SetAside { copy: copy.clone() }, "{start}");
+        assert!(store.can_save(), "{start}");
+        assert_eq!(std::fs::read_to_string(copy).unwrap(), sample, "{start}");
+    }
+
+    assert_left_alone_as_newer(
+        r#"{"dataVersion":18446744073709551616,"data":{}}"#,
+        u64::MAX,
+    );
+    assert_left_alone_as_newer(
+        &format!(r#"{{"dataVersion":{},"data":{{}}}}"#, digits(300)),
+        u64::MAX,
+    );
+    assert_left_alone_as_newer(r#"{"dataVersion":1e20,"data":{}}"#, u64::MAX);
+    assert_left_alone_as_newer(r#"{"dataVersion":2,"dataVersion":2.0,"data":{}}"#, 2);
+}
+
 #[test]
 fn a_file_that_cannot_be_read_is_left_alone_and_nothing_is_saved_over_it() {
     let temp = TempFolder::new("store");
