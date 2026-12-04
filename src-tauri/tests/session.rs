@@ -39,9 +39,10 @@ fn place(x: f64, y: f64, width: f64, height: f64) -> Place {
     }
 }
 
-/// The default size, centred on `MAIN` with its title bar.
+/// The default size, 1280 × 800 since BD-002, centred on `MAIN` with its title bar: (1440 - 1280) / 2 = 80 across,
+/// and 25 + (875 - 800 - 28) / 2 = 48.5 down.
 fn centred_default() -> Place {
-    place(320.0, 148.5, 800.0, 600.0)
+    place(80.0, 48.5, 1280.0, 800.0)
 }
 
 fn start(folder: &Path) -> Session {
@@ -71,7 +72,7 @@ fn the_first_start_opens_at_the_default_place_and_the_quit_saves_it() {
         stored,
         serde_json::json!({
             "dataVersion": 1,
-            "data": { "x": 320.0, "y": 148.5, "width": 800.0, "height": 600.0 }
+            "data": { "x": 80.0, "y": 48.5, "width": 1280.0, "height": 800.0 }
         })
     );
 }
