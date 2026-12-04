@@ -305,6 +305,20 @@ describe("the theme tiles (criteria 3, 4 and 12)", () => {
   });
 });
 
+describe("the theme tiles' previews", () => {
+  it("draws each tile in its own theme, and System half light and half dark, from the shared set", () => {
+    drawApp("system", "dark");
+    openFromMenu();
+    const group = screen.getByRole("group", { name: "Theme" });
+    const halves = [...group.querySelectorAll("label")].map((tile) =>
+      [...tile.querySelectorAll("[data-appearance]")].map((half) =>
+        half.getAttribute("data-appearance"),
+      ),
+    );
+    expect(halves).toEqual([["light", "dark"], ["light"], ["dark"]]);
+  });
+});
+
 describe("the theme chip (criteria 4 and 12)", () => {
   const icon = () =>
     themeChip().querySelector("svg")?.getAttribute("data-icon");
