@@ -10,6 +10,7 @@ use e6_code::session::{
     DEV_IDENTIFIER, Screens, Session, WINDOW_FILE, data_folder, fresh_start_requested,
     run_identifier,
 };
+use e6_code::store::DATA_VERSION;
 use e6_code::window_place::{Place, Rect, Size};
 
 const MAIN: Rect = Rect {
@@ -71,7 +72,7 @@ fn the_first_start_opens_at_the_default_place_and_the_quit_saves_it() {
     assert_eq!(
         stored,
         serde_json::json!({
-            "dataVersion": 1,
+            "dataVersion": DATA_VERSION,
             "data": { "x": 80.0, "y": 48.5, "width": 1280.0, "height": 800.0 }
         })
     );
@@ -165,7 +166,10 @@ fn newer_data_is_byte_for_byte_unchanged_after_a_resize_and_a_quit() {
     let folder = temp.path();
     store(
         folder,
-        "{\"dataVersion\":2,\"data\":{\"x\":1,\"y\":2,\"width\":900,\"height\":700,\"tabs\":[]}}",
+        &format!(
+            "{{\"dataVersion\":{},\"data\":{{\"x\":1,\"y\":2,\"width\":900,\"height\":700,\"tabs\":[]}}}}",
+            DATA_VERSION + 1
+        ),
     );
     let before = snapshot(folder);
 
@@ -175,6 +179,34 @@ fn newer_data_is_byte_for_byte_unchanged_after_a_resize_and_a_quit() {
     assert!(!session.save().unwrap());
 
     assert_eq!(snapshot(folder), before);
+}
+
+/// BD-003, criterion 11: the window's place stored before BD-003, under data version 1, is upgraded at the start. A
+/// copy of the file is kept as it was, and the window opens where it was.
+#[test]
+fn a_place_stored_before_bd_003_is_upgraded_with_a_copy_and_the_window_opens_there() {
+    assert!(DATA_VERSION > 1, "BD-003 needs the next data version");
+    let temp = TempFolder::new("session");
+    let folder = temp.path();
+    let bytes =
+        r#"{ "dataVersion": 1, "data": { "x": 100, "y": 200, "width": 900, "height": 500 } }"#;
+    store(folder, bytes);
+
+    let mut session = start(folder);
+    assert_eq!(session.place(), place(100.0, 200.0, 900.0, 500.0));
+    let copy = folder.join("set-aside").join("window-version-1-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), bytes);
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(WINDOW_FILE)).unwrap()).unwrap();
+    assert_eq!(
+        stored,
+        serde_json::json!({
+            "dataVersion": DATA_VERSION,
+            "data": { "x": 100.0, "y": 200.0, "width": 900.0, "height": 500.0 }
+        })
+    );
+    assert!(!session.save().unwrap(), "saved the upgraded place again");
+    assert_eq!(start(folder).place(), place(100.0, 200.0, 900.0, 500.0));
 }
 
 #[test]
@@ -204,7 +236,10 @@ fn a_fresh_start_sets_the_stored_data_aside_and_opens_at_the_default_place() {
 fn a_fresh_start_leaves_newer_data_alone() {
     let temp = TempFolder::new("session");
     let folder = temp.path();
-    store(folder, r#"{ "dataVersion": 3, "data": {} }"#);
+    store(
+        folder,
+        &format!(r#"{{ "dataVersion": {}, "data": {{}} }}"#, DATA_VERSION + 1),
+    );
     let before = snapshot(folder);
 
     let mut session = start_fresh(folder);
