@@ -321,8 +321,8 @@ fn adding_a_repository_runs_nothing_its_hooks_or_git_settings_name_and_writes_no
         ("credential.helper", marker),
         ("diff.external", marker),
         ("filter.mark.clean", marker),
+        // No `filter.mark.process`: git would wait for the marker's handshake.
         ("filter.mark.smudge", marker),
-        ("filter.mark.process", marker),
         ("gpg.program", marker),
     ] {
         mac.run_git(&top, &["config", key, value]);
