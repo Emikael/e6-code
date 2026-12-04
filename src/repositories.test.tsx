@@ -798,8 +798,9 @@ describe("using the list (criterion 13)", () => {
       expect(
         fireEvent.keyDown(beta, { key: "ArrowUp", [modifier]: true }),
       ).toBe(true);
+      // Return's default would be the button's own click, which WebKit makes and jsdom doesn't: it is kept back.
       expect(fireEvent.keyDown(beta, { key: "Enter", [modifier]: true })).toBe(
-        true,
+        false,
       );
       expect(document.activeElement).toBe(beta);
       await settle();
