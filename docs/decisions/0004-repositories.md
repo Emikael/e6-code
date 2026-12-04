@@ -2,8 +2,7 @@
 
 Status: proposed, for the maintainer's approval. Task ENG-414, for
 [BD-003](../behaviour/BD-003-add-repository.md) version 1, released on `main` at `ce99a8e` with the design in
-`docs/design/`. BD-003 asks for this record as `0004-repositories.md`; the task names it `0004-add-repository.md`, the
-name used here.
+`docs/design/`.
 
 This slice adds one crate and one npm package, both shipped: tauri-plugin-dialog, Tauri's own plugin, for the macOS
 folder chooser, and @phosphor-icons/react, the icon set the design names. The rest uses the git already on the Mac,

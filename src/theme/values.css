@@ -41,7 +41,7 @@
   --e6-repository-cobalt-shadow: #2478c454;
 
   /* §6 Buttons: the primary button's Iris shadow, which the design doesn't size. As the glyph's: 0 4 14 at 33%, with
-     Iris the same in both themes. Proposed in docs/decisions/0004-add-repository.md. */
+     Iris the same in both themes. Proposed in docs/decisions/0004-repositories.md. */
   --e6-button-primary-shadow: 0 4px 14px #655ce454;
 
   /* §5.3: panels blur what is behind them; glows are blurred. */
