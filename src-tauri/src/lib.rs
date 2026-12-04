@@ -2,6 +2,7 @@
 
 pub mod appearance;
 pub mod front;
+pub mod menu;
 pub mod navigation;
 pub mod one_copy;
 pub mod session;
@@ -51,6 +52,7 @@ pub fn run() {
         .filter(|_| cfg!(debug_assertions));
     tauri::Builder::default()
         .plugin(shell_plugin(dev_server))
+        .menu(menu::build)
         .invoke_handler(tauri::generate_handler![title_bar::title_bar_double_click])
         .setup(move |app| {
             open_main_window(app.handle(), folder.as_deref());
