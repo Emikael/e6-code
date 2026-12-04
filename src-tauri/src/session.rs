@@ -11,6 +11,9 @@ use crate::window_place::{Place, Rect, Size, fit};
 /// The identifier of development runs. Only they can start fresh.
 pub const DEV_IDENTIFIER: &str = "com.e6code.desktop.dev";
 
+/// The variable that asks a development run to start with no stored data, when set to `1`.
+pub const FRESH_START_VAR: &str = "E6_CODE_FRESH_START";
+
 /// The stored file that holds the window's place.
 pub const WINDOW_FILE: &str = "window.json";
 

@@ -2,6 +2,8 @@
 
 use std::path::Path;
 
+use e6_code::session::FRESH_START_VAR;
+use e6_code::window_place::{DEFAULT_SIZE, MIN_SIZE};
 use serde_json::Value;
 
 const RELEASE_CONFIG: &str = "tauri.conf.json";
@@ -85,6 +87,40 @@ fn the_app_has_one_window_titled_e6_code() {
         .expect("app.windows must be a list");
     assert_eq!(windows.len(), 1, "expected exactly one window");
     assert_eq!(windows[0]["title"], "E6 Code");
+}
+
+#[test]
+fn the_window_opens_at_the_default_size_and_cannot_be_made_smaller_than_the_minimum() {
+    let config = read_config(RELEASE_CONFIG);
+    let window = &config["app"]["windows"][0];
+    let size = |key: &str| {
+        window[key]
+            .as_f64()
+            .unwrap_or_else(|| panic!("the window's {key} must be a number"))
+    };
+    assert_eq!(size("width"), DEFAULT_SIZE.width);
+    assert_eq!(size("height"), DEFAULT_SIZE.height);
+    assert_eq!(size("minWidth"), MIN_SIZE.width);
+    assert_eq!(size("minHeight"), MIN_SIZE.height);
+}
+
+/// The app shows the window once it has moved it to its saved place, so it never shows at the default place first.
+#[test]
+fn the_window_starts_hidden() {
+    let config = read_config(RELEASE_CONFIG);
+    assert_eq!(config["app"]["windows"][0]["visible"], false);
+}
+
+/// `pnpm dev:fresh` is `pnpm dev` with the variable that asks for a fresh start.
+#[test]
+fn dev_fresh_is_a_development_run_that_starts_with_no_stored_data() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../package.json");
+    let package: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let scripts = &package["scripts"];
+    let dev = scripts["dev"]
+        .as_str()
+        .expect("package.json has no dev script");
+    assert_eq!(scripts["dev:fresh"], format!("{FRESH_START_VAR}=1 {dev}"));
 }
 
 #[test]
