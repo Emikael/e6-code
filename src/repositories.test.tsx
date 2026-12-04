@@ -551,6 +551,24 @@ describe("offers and messages with repositories present (criterion 8)", () => {
     expect(core.commands()).toEqual(["leave_offer"]);
   });
 
+  it("take focus themselves on a click outside their buttons, so Esc still leaves", async () => {
+    const { core } = await start(
+      view({
+        repositories: ONE,
+        open: 0,
+        prompt: { kind: "offerInit", name: "notes" },
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    // WebKit gives a click's focus to the nearest element that can take it.
+    expect(dialog.getAttribute("tabindex")).toBe("-1");
+    dialog.focus();
+    expect(document.activeElement).toBe(dialog);
+    expect(fireEvent.keyDown(dialog, { key: "Escape" })).toBe(false);
+    await settle();
+    expect(core.commands()).toEqual(["leave_offer"]);
+  });
+
   it("give focus back to where it was when they go", async () => {
     const { core } = await start(view({ repositories: ONE, open: 0 }));
     const add = within(dock()).getByRole("button", {
@@ -598,6 +616,21 @@ describe("offers and messages on first run", () => {
         name: "Bring your first repository",
       }),
     ).toBeDefined();
+  });
+
+  it("take focus themselves on a click outside their buttons, so Esc still leaves", async () => {
+    const { core } = await start(
+      view({ prompt: { kind: "offerInit", name: "notes" } }),
+    );
+    const shown = within(content()).getByRole("group", {
+      name: "notes isn't a git repository",
+    });
+    expect(shown.getAttribute("tabindex")).toBe("-1");
+    shown.focus();
+    expect(document.activeElement).toBe(shown);
+    expect(fireEvent.keyDown(shown, { key: "Escape" })).toBe(false);
+    await settle();
+    expect(core.commands()).toEqual(["leave_offer"]);
   });
 
   it("show the reason in the offer to set up git", async () => {
