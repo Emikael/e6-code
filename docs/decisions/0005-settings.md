@@ -41,7 +41,8 @@ macOS's appearance change. The rest uses React, plain CSS, WebKit and Tauri.
   props still fail. **Gaps:** the scan reads text, so a listener added under another name, or a key handled in an
   `onKeyDown` prop that acts as a shortcut, passes it; review catches those.
 - **The narrow dock's foot** (BD-002's criterion 4) shows the Loop and both chips, as BD-005 says.
-- **The shared set's selectors** in `values.test.ts` follow the change to `[data-appearance]`.
+- **The shared set's selectors** in `values.test.ts` follow the change to `[data-appearance]`, and so does the core's
+  reader of `bg-base` (`src-tauri/src/appearance.rs`).
 - **Tests that draw the shell** give it a theme, as the app does.
 
 ## Known limits
