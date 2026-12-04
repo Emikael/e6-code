@@ -409,6 +409,51 @@ fn an_upgrade_copy_is_never_overwritten() {
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), bytes);
 }
 
+/// When the upgraded data can't be saved, the run still has it and the older file stays. Each later start upgrades it
+/// again and keeps the one copy made the first time: a save that keeps failing doesn't add a copy at every start.
+#[test]
+fn an_upgrade_whose_save_fails_keeps_the_older_file_and_one_copy_until_a_save_works() {
+    let from = older_versions()[0];
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let set_aside = folder.join("set-aside");
+    std::fs::create_dir(&set_aside).unwrap();
+    let bytes = format!("{{\"dataVersion\":{from},\"data\":{{\"text\":\"old\"}}}}");
+    std::fs::write(folder.join(NAME), &bytes).unwrap();
+    let upgraded = note(&format!(
+        "old{}",
+        "+".repeat((DATA_VERSION - from) as usize)
+    ));
+    let copy = set_aside.join(format!("note-version-{from}-1.json"));
+    let expected = Found::Upgraded {
+        data: upgraded.clone(),
+        from,
+        copy: copy.clone(),
+    };
+
+    // A save writes a file of its own beside the stored one: a read-only folder refuses it.
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let starts: Vec<_> = (0..3)
+        .map(|_| open_upgrading(folder, &every_step()).1)
+        .collect();
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for found in starts {
+        assert_eq!(found, expected);
+    }
+    assert_eq!(std::fs::read_to_string(folder.join(NAME)).unwrap(), bytes);
+    let copies = || std::fs::read_dir(&set_aside).unwrap().count();
+    assert_eq!(copies(), 1, "a failed save added copies");
+
+    // Once a save works, the data is upgraded and saved, still with the one copy.
+    assert_eq!(open_upgrading(folder, &every_step()).1, expected);
+    assert_eq!(copies(), 1);
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), bytes);
+    assert_eq!(
+        open_upgrading(folder, &every_step()).1,
+        Found::Data(upgraded)
+    );
+}
+
 /// Older data that no step leads from, that a step refuses, or that the steps turn into something that isn't data of
 /// this version, is unreadable: it is set aside, and the run starts with none.
 #[test]
