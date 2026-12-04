@@ -1,7 +1,7 @@
 //! The values the app gives the core's own plugin as it starts (BD-002, "A Mac app, not a web page" and "Reduce
 //! Transparency"): only a development build loads the development server's page, the page starts marked as the Mac
-//! reports Reduce Transparency, and each change the Mac reports reaches the page. The app's start registers the
-//! plugin with these values.
+//! reports Reduce Transparency, and the shell follows its changes with the Mac's follower. The app's start registers
+//! the plugin with these values.
 //!
 //! A debug build is a development build and a release build isn't, so a debug run can't tell a release build's value
 //! from a development build's. CI runs this file on a release build too.
@@ -68,9 +68,11 @@ fn the_page_starts_marked_as_the_mac_reports_reduce_transparency() {
     }
 }
 
-/// Each change the Mac's follower reports reaches the callback the plugin gives it.
+/// The shell follows Reduce Transparency with the follower it is made with: each change that follower reports reaches
+/// the callback given to the shell's follower. The plugin's own callback, which marks the page, isn't checked here: the
+/// mock app doesn't show what a page evaluated.
 #[test]
-fn each_change_the_macs_follower_reports_reaches_the_plugin() {
+fn the_shell_follows_changes_with_the_follower_it_is_made_with() {
     let heard = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&heard);
     let shell = Shell::of_this_build(
@@ -90,7 +92,7 @@ fn each_change_the_macs_follower_reports_reaches_the_plugin() {
     assert_eq!(
         *heard.lock().unwrap(),
         [true, false],
-        "the plugin doesn't hear the changes of Reduce Transparency"
+        "the shell's follower doesn't pass on the changes of Reduce Transparency"
     );
 }
 
