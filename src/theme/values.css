@@ -161,3 +161,18 @@
   --e6-glass-shadow: 0 18px 40px rgba(40, 40, 90, 0.12);
   --e6-glow-opacity: 0.35;
 }
+
+/*
+ * Reduce Transparency (BD-002): the core sets data-transparency="reduced" while the macOS setting is on. Every glass
+ * value becomes a solid surface colour of the current appearance, and there is no shadow, backdrop blur or glow.
+ * This block comes after both appearances, so its values win over theirs.
+ */
+:root[data-transparency="reduced"] {
+  --e6-glass-panel-top: var(--e6-bg-surface);
+  --e6-glass-panel-bottom: var(--e6-bg-surface);
+  --e6-glass-highlight: var(--e6-bg-surface);
+  --e6-glass-border: var(--e6-border-subtle);
+  --e6-glass-shadow: none;
+  --e6-glass-blur: 0px;
+  --e6-glow-opacity: 0;
+}
