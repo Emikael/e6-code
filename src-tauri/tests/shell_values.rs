@@ -96,8 +96,8 @@ fn the_shell_follows_changes_with_the_follower_it_is_made_with() {
     );
 }
 
-/// Rust source without its comments and with each string emptied, so text the compiler doesn't run as code is left
-/// out. Block comments nest, as they do in Rust.
+/// Rust source without its comments and with each plain string emptied. Block comments nest, as they do in Rust. It
+/// doesn't know char literals or raw strings: a quote in one throws it off, and the text after it counts as code.
 fn code_only(source: &str) -> String {
     let mut code = String::new();
     let mut open_comments = 0;
