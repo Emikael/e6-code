@@ -318,9 +318,10 @@ impl Flow {
         }
     }
 
-    /// Accepts the offer that shows: sets git up, or adds the folder it offers.
+    /// Accepts the offer that shows: sets git up, or adds the folder it offers. Not while the folder chooser is open or
+    /// a job runs.
     pub fn accept(&mut self) -> Option<Job> {
-        if self.busy.is_some() {
+        if self.choosing || self.busy.is_some() {
             return None;
         }
         let (folder, task) = match &self.prompt {
