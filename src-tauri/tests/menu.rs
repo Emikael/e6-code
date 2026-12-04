@@ -70,15 +70,42 @@ fn built_menus() -> Menus {
         .collect()
 }
 
+/// BD-003, "Changes to earlier slices": the File menu gains the item for ⌘O. Its title is decision 0004's.
+const ADD_ITEM: (&str, &str) = ("Add Repository…", "⌘O");
+
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
-    let described = described_menus();
+    let mut described = described_menus();
     assert_eq!(
         described.len(),
         4,
         "the description's list wasn't read: {described:?}"
     );
+    assert!(
+        read("../docs/behaviour/BD-003-add-repository.md")
+            .contains("The File menu gains the item for ⌘O"),
+        "BD-003 no longer adds the ⌘O item to the File menu"
+    );
+    let (_, file) = described
+        .iter_mut()
+        .find(|(title, _)| title == "File")
+        .expect("the description has no File menu");
+    file.insert(0, (ADD_ITEM.0.to_owned(), Some(ADD_ITEM.1.to_owned())));
     assert_eq!(built_menus(), described);
+}
+
+/// BD-003: ⌘O is a File menu item, the app's own rather than one of macOS's standard ones, so the core takes it.
+#[test]
+fn the_core_takes_the_file_menus_own_item_and_has_the_folder_chooser() {
+    let lib = read("src/lib.rs");
+    assert!(
+        lib.contains(".on_menu_event("),
+        "the core takes no menu item"
+    );
+    assert!(
+        lib.contains(".plugin(tauri_plugin_dialog::init())"),
+        "the core has no folder chooser"
+    );
 }
 
 /// Separators only part groups of items, as in macOS's own menus.
