@@ -18,8 +18,26 @@ export const NAMED_COLOURS = new Set(
   yellowgreen`.split(/\s+/),
 );
 
+/** One declaration of a style sheet, with the blocks it sits in. */
+export interface Declaration {
+  /**
+   * The selector or at-rule that opens each block around the declaration, outermost first, with each run of white
+   * space folded to one space: `["@media (prefers-reduced-motion: reduce)", "::view-transition-old(root)"]`.
+   */
+  blocks: string[];
+  /** The property's name, or the name of an at-rule that ends at a semicolon, with its @: "color", "@import". */
+  property: string;
+  /** The text after the colon, or after the at-rule's name: "Canvas" for `background-color: Canvas;`. */
+  value: string;
+}
+
+/** The values of every declaration in a style sheet, at any nesting level. See declarations. */
+export function declarationValues(css: string): string[] {
+  return declarations(css).map((declaration) => declaration.value);
+}
+
 /**
- * The values of every declaration in a style sheet, at any nesting level: "Canvas" for `background-color: Canvas;`.
+ * Every declaration in a style sheet, at any nesting level, in the order written.
  * Reads the sheet one character at a time. Comments are dropped. Quoted text, with its escapes, and text in brackets
  * are kept whole. The rest is cut at each brace and semicolon. A piece that ends where a block opens is a selector or
  * an at-rule. Any other piece that starts with @ is an at-rule that ends at a semicolon, such as @import or @layer, and
@@ -31,10 +49,10 @@ export const NAMED_COLOURS = new Set(
  * a custom property (--name:) whose value holds a block, which CSS reads as a declaration and not as a selector, or a
  * piece that isn't a declaration.
  */
-export function declarationValues(css: string): string[] {
-  const values: string[] = [];
+export function declarations(css: string): Declaration[] {
+  const found: Declaration[] = [];
   const closers: string[] = [];
-  let blocks = 0;
+  const blocks: string[] = [];
   let piece = "";
   let colon = -1;
   // After url(, CSS reads the address by its own rules unless CSS white space and then a quote come first.
@@ -52,11 +70,18 @@ export function declarationValues(css: string): string[] {
       refuse(`"${piece.trim()}" is a custom property holding a block`, at);
     }
     const text = piece.trim();
-    if (!opensBlock && text.startsWith("@")) {
-      values.push(text.replace(/^@[\w-]*/, "").trim());
-    } else if (!opensBlock && text !== "") {
+    const around = [...blocks];
+    if (opensBlock) {
+      blocks.push(text.replace(/\s+/g, " "));
+    } else if (text.startsWith("@")) {
+      const name = /^@[\w-]*/.exec(text)?.[0] ?? "@";
+      const value = text.slice(name.length).trim();
+      found.push({ blocks: around, property: name, value });
+    } else if (text !== "") {
       if (colon === -1) refuse(`"${text}" isn't a declaration`, at);
-      values.push(piece.slice(colon + 1).trim());
+      const property = piece.slice(0, colon).trim();
+      const value = piece.slice(colon + 1).trim();
+      found.push({ blocks: around, property, value });
     }
     piece = "";
     colon = -1;
@@ -96,11 +121,10 @@ export function declarationValues(css: string): string[] {
       piece += char;
     } else if (char === "{") {
       endPiece(at, true);
-      blocks += 1;
     } else if (char === "}") {
-      if (blocks === 0) refuse("a closing brace without its block", at);
+      if (blocks.length === 0) refuse("a closing brace without its block", at);
       endPiece(at, false);
-      blocks -= 1;
+      blocks.pop();
     } else if (char === ";") {
       endPiece(at, false);
     } else {
@@ -109,7 +133,7 @@ export function declarationValues(css: string): string[] {
     }
   }
   if (closers.length > 0) refuse("an unclosed bracket", css.length);
-  if (blocks > 0) refuse("an unclosed block", css.length);
+  if (blocks.length > 0) refuse("an unclosed block", css.length);
   endPiece(css.length, false);
-  return values;
+  return found;
 }
