@@ -63,9 +63,11 @@ pub fn run() {
         .plugin(theme::plugin(&theme, theme::follow_macos))
         .manage(Mutex::new(theme))
         .menu(menu::build)
+        .on_menu_event(menu::on_menu_event)
         .invoke_handler(tauri::generate_handler![
             title_bar::title_bar_double_click,
-            theme::choose_theme
+            theme::choose_theme,
+            menu::shortcuts
         ])
         .setup(move |app| {
             open_main_window(app.handle(), folder.as_deref());
