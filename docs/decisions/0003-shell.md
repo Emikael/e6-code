@@ -1,6 +1,6 @@
 # 0003: Shell choices
 
-Status: proposed, awaiting the maintainer's approval. Task ENG-413, for [BD-002](../behaviour/BD-002-shell.md) version
+Status: approved by the maintainer, 2026-12-04. Task ENG-413, for [BD-002](../behaviour/BD-002-shell.md) version
 1, released on `main` at `cc48812` with the design in `docs/design/`.
 
 BD-002 asks for tools that are widely used and well documented. This slice adds no npm package. It adds three crates
