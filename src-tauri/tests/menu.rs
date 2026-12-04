@@ -1,9 +1,13 @@
 //! BD-002, "Menus and shortcuts" and criterion 6: the menu bar has the standard macOS menus and items with their
-//! standard keys, and every key combination the app reacts to is a menu item's key equivalent.
+//! standard keys, and every key combination the app reacts to is a menu item's key equivalent. BD-005 adds Settings…
+//! (⌘,) to the E6 Code menu, and the list of shortcuts that Settings shows, built from the menus.
 
 use std::path::{Path, PathBuf};
 
-use e6_code::menu::{Item, MENUS};
+use e6_code::menu::{
+    self, Command, Group, Item, MENUS, Menu, OPEN_SETTINGS_SCRIPT, SETTINGS, Shortcut,
+    shortcut_list,
+};
 
 /// A menu as a title and its items, each with its key when it has one. Separators aren't items.
 type Menus = Vec<(String, Vec<(String, Option<String>)>)>;
@@ -70,15 +74,127 @@ fn built_menus() -> Menus {
         .collect()
 }
 
+/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu. BD-005 says only "in the E6 Code menu"; it
+/// stands after About, between separators, where Mac apps put it.
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
-    let described = described_menus();
+    let mut described = described_menus();
     assert_eq!(
         described.len(),
         4,
         "the description's list wasn't read: {described:?}"
     );
+    let (title, app_items) = &mut described[0];
+    assert_eq!(title, "E6 Code");
+    assert_eq!(app_items[0].0, "About E6 Code");
+    app_items.insert(1, ("Settings…".to_owned(), Some("⌘,".to_owned())));
     assert_eq!(built_menus(), described);
+}
+
+#[test]
+fn settings_stands_after_about_between_separators() {
+    assert_eq!(
+        MENUS[0].items[..4],
+        [
+            Item::About,
+            Item::Separator,
+            Item::Own(&SETTINGS),
+            Item::Separator
+        ]
+    );
+}
+
+/// BD-005: Esc closes Settings, and isn't a menu item.
+#[test]
+fn no_menu_item_has_esc() {
+    for item in MENUS.iter().flat_map(|menu| menu.items) {
+        let key = item.key().unwrap_or_default();
+        assert!(
+            !key.contains("Esc") && !key.contains('⎋'),
+            "{} has Esc",
+            item.title()
+        );
+    }
+}
+
+/// BD-005 criterion 9: the list holds each of E6 Code's own menu shortcuts once, with the keys the menu has, one
+/// keycap per key, under the name and group screen 7 draws. The standard macOS items aren't listed.
+#[test]
+fn the_shortcut_list_holds_the_apps_own_menu_shortcuts() {
+    assert_eq!(
+        shortcut_list(MENUS),
+        [Shortcut {
+            name: "Open settings",
+            group: Group::App,
+            keys: vec!["⌘".to_owned(), ",".to_owned()],
+        }]
+    );
+    let keys: Vec<String> = shortcut_list(MENUS)
+        .iter()
+        .map(|row| row.keys.concat())
+        .collect();
+    for standard in MENUS
+        .iter()
+        .flat_map(|menu| menu.items)
+        .filter(|item| !matches!(item, Item::Own(_)))
+        .filter_map(|item| item.key())
+    {
+        assert!(!keys.contains(&standard.to_owned()), "{standard} is listed");
+    }
+}
+
+/// A shortcut a later slice adds to the menus shows in the list, without being written into it.
+#[test]
+fn a_shortcut_added_to_the_menus_is_in_the_list() {
+    const ADDED: Command = Command {
+        id: "test-added",
+        title: "Added…",
+        key: "⇧⌘K",
+        key_equivalent: "CmdOrCtrl+Shift+K",
+        name: "Added in a test",
+        group: Group::Repositories,
+    };
+    let mut menus: Vec<Menu> = MENUS.to_vec();
+    menus.push(Menu {
+        title: "Test",
+        items: &[Item::Own(&ADDED), Item::Separator, Item::Own(&ADDED)],
+    });
+    let list = shortcut_list(&menus);
+    assert_eq!(list.len(), 2, "{list:?}");
+    assert_eq!(
+        list[1],
+        Shortcut {
+            name: "Added in a test",
+            group: Group::Repositories,
+            keys: vec!["⇧".to_owned(), "⌘".to_owned(), "K".to_owned()],
+        }
+    );
+}
+
+/// The page gets the list as JSON, with the groups as lower-case names.
+#[test]
+fn the_page_gets_the_list_as_json() {
+    assert_eq!(
+        serde_json::to_value(shortcut_list(MENUS)).unwrap(),
+        serde_json::json!([{ "name": "Open settings", "group": "app", "keys": ["⌘", ","] }])
+    );
+}
+
+/// Choosing Settings… in the menu, or pressing ⌘,, tells the page to open Settings. Other items tell the page nothing.
+#[test]
+fn the_settings_item_opens_settings_in_the_page() {
+    assert_eq!(
+        menu::page_script_for(SETTINGS.id),
+        Some(OPEN_SETTINGS_SCRIPT)
+    );
+    assert_eq!(
+        OPEN_SETTINGS_SCRIPT,
+        r#"window.dispatchEvent(new Event("e6-open-settings"));"#
+    );
+    assert_eq!(menu::page_script_for("about"), None);
+    let lib = read("src/lib.rs");
+    assert!(lib.contains(".on_menu_event(menu::on_menu_event)"));
+    assert!(lib.contains("menu::shortcuts"));
 }
 
 /// Separators only part groups of items, as in macOS's own menus.
