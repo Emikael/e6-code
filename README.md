@@ -48,7 +48,8 @@ Run these from the repository root.
   run offline.
 - `pnpm dev` runs the app from `target/debug/E6 Code Dev.app`, a bundle with the identifier `com.e6code.desktop.dev`.
   Its data folders are named after that identifier, so it never shares data with a release build
-  (`com.e6code.desktop`).
+  (`com.e6code.desktop`). Every debug build keeps its data in the development folder, also when
+  `target/debug/e6-code` runs on its own; only a release build, such as `pnpm bundle` makes, uses the release folder.
 - Development runs keep their data in `~/Library/Application Support/com.e6code.desktop.dev/`. For now that is
   `window.json`, the window's size and place, a `set-aside/` folder with copies of data the app couldn't use, and
   `instance.lock`, an empty file that marks the copy that runs. Release builds use
