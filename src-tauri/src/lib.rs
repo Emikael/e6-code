@@ -5,6 +5,7 @@ pub mod front;
 pub mod menu;
 pub mod navigation;
 pub mod one_copy;
+pub mod repositories;
 pub mod session;
 pub mod shell;
 pub mod store;
