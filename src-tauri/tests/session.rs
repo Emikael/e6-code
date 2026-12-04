@@ -10,6 +10,7 @@ use e6_code::session::{
     DEV_IDENTIFIER, Screens, Session, WINDOW_FILE, data_folder, fresh_start_requested,
     run_identifier,
 };
+use e6_code::store::DATA_VERSION;
 use e6_code::window_place::{Place, Rect, Size};
 
 const MAIN: Rect = Rect {
@@ -71,7 +72,7 @@ fn the_first_start_opens_at_the_default_place_and_the_quit_saves_it() {
     assert_eq!(
         stored,
         serde_json::json!({
-            "dataVersion": 1,
+            "dataVersion": DATA_VERSION,
             "data": { "x": 80.0, "y": 48.5, "width": 1280.0, "height": 800.0 }
         })
     );
@@ -113,7 +114,9 @@ fn a_stored_place_on_no_screen_opens_centred_at_the_default_size() {
     let folder = temp.path();
     store(
         folder,
-        r#"{ "dataVersion": 1, "data": { "x": 5000, "y": 200, "width": 900, "height": 500 } }"#,
+        &format!(
+            r#"{{ "dataVersion": {DATA_VERSION}, "data": {{ "x": 5000, "y": 200, "width": 900, "height": 500 }} }}"#
+        ),
     );
     assert_eq!(start(folder).place(), centred_default());
 }
@@ -124,7 +127,9 @@ fn a_stored_place_no_window_can_have_is_fitted_to_the_screen() {
     let folder = temp.path();
     store(
         folder,
-        r#"{ "dataVersion": 1, "data": { "x": 100, "y": -40, "width": 0, "height": 1e300 } }"#,
+        &format!(
+            r#"{{ "dataVersion": {DATA_VERSION}, "data": {{ "x": 100, "y": -40, "width": 0, "height": 1e300 }} }}"#
+        ),
     );
     assert_eq!(start(folder).place(), place(100.0, 25.0, 600.0, 847.0));
 }
@@ -133,7 +138,7 @@ fn a_stored_place_no_window_can_have_is_fitted_to_the_screen() {
 fn unreadable_data_is_set_aside_and_later_starts_keep_the_copy() {
     let temp = TempFolder::new("session");
     let folder = temp.path();
-    let first = b"{ \"dataVersion\": 1, \"data\": { \"x\": ".to_vec();
+    let first = format!(r#"{{ "dataVersion": {DATA_VERSION}, "data": {{ "x": "#).into_bytes();
     std::fs::write(folder.join(WINDOW_FILE), &first).unwrap();
 
     let mut session = start(folder);
@@ -165,7 +170,10 @@ fn newer_data_is_byte_for_byte_unchanged_after_a_resize_and_a_quit() {
     let folder = temp.path();
     store(
         folder,
-        "{\"dataVersion\":2,\"data\":{\"x\":1,\"y\":2,\"width\":900,\"height\":700,\"tabs\":[]}}",
+        &format!(
+            r#"{{"dataVersion":{},"data":{{"x":1,"y":2,"width":900,"height":700,"tabs":[]}}}}"#,
+            DATA_VERSION + 1
+        ),
     );
     let before = snapshot(folder);
 
@@ -204,7 +212,10 @@ fn a_fresh_start_sets_the_stored_data_aside_and_opens_at_the_default_place() {
 fn a_fresh_start_leaves_newer_data_alone() {
     let temp = TempFolder::new("session");
     let folder = temp.path();
-    store(folder, r#"{ "dataVersion": 3, "data": {} }"#);
+    store(
+        folder,
+        &format!(r#"{{ "dataVersion": {}, "data": {{}} }}"#, DATA_VERSION + 2),
+    );
     let before = snapshot(folder);
 
     let mut session = start_fresh(folder);

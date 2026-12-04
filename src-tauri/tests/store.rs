@@ -6,7 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use common::{TempFolder, snapshot};
-use e6_code::store::{Found, Store};
+use e6_code::store::{DATA_VERSION, Found, Store};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -15,6 +15,11 @@ struct Note {
 }
 
 const NAME: &str = "note.json";
+
+/// The data version this build writes.
+const V: u64 = DATA_VERSION;
+/// A data version newer than this build's.
+const NEWER: u64 = DATA_VERSION + 1;
 
 fn note(text: &str) -> Note {
     Note {
@@ -48,7 +53,7 @@ fn saved_data_reads_back_and_records_its_data_version() {
         serde_json::from_slice(&std::fs::read(folder.join(NAME)).unwrap()).unwrap();
     assert_eq!(
         stored,
-        serde_json::json!({ "dataVersion": 1, "data": { "text": "second" } })
+        serde_json::json!({ "dataVersion": V, "data": { "text": "second" } })
     );
     assert_eq!(open(&folder).1, Found::Data(note("second")));
 }
@@ -110,21 +115,21 @@ fn a_set_aside_copy_is_never_overwritten() {
 #[test]
 fn json_that_is_not_data_of_this_version_is_set_aside() {
     let samples = [
-        "[]",
-        "{}",
-        r#"{ "data": { "text": "no version" } }"#,
-        r#"{ "dataVersion": "1", "data": { "text": "version as text" } }"#,
-        r#"{ "dataVersion": 0, "data": { "text": "version 0" } }"#,
-        r#"{ "dataVersion": 1.5, "data": { "text": "version 1.5" } }"#,
-        r#"{ "dataVersion": -2, "data": { "text": "negative version" } }"#,
-        r#"{ "dataVersion": 1 }"#,
-        r#"{ "dataVersion": 1, "data": "not a note" }"#,
-        r#"{ "dataVersion": 1, "data": { "text": 7 } }"#,
+        "[]".to_owned(),
+        "{}".to_owned(),
+        r#"{ "data": { "text": "no version" } }"#.to_owned(),
+        format!(r#"{{ "dataVersion": "{V}", "data": {{ "text": "version as text" }} }}"#),
+        r#"{ "dataVersion": 0, "data": { "text": "version 0" } }"#.to_owned(),
+        r#"{ "dataVersion": 1.5, "data": { "text": "version 1.5" } }"#.to_owned(),
+        r#"{ "dataVersion": -2, "data": { "text": "negative version" } }"#.to_owned(),
+        format!(r#"{{ "dataVersion": {V} }}"#),
+        format!(r#"{{ "dataVersion": {V}, "data": "not a note" }}"#),
+        format!(r#"{{ "dataVersion": {V}, "data": {{ "text": 7 }} }}"#),
     ];
     for sample in samples {
         let temp = TempFolder::new("store");
         let folder = temp.path();
-        std::fs::write(folder.join(NAME), sample).unwrap();
+        std::fs::write(folder.join(NAME), &sample).unwrap();
         let (store, found) = open(folder);
         assert!(
             matches!(found, Found::SetAside { .. }),
@@ -140,12 +145,14 @@ fn json_that_is_not_data_of_this_version_is_set_aside() {
 fn newer_data_is_left_byte_for_byte_and_nothing_is_saved_over_it() {
     let samples = [
         (
-            2,
-            "{\"dataVersion\":2,\"data\":{\"text\":\"newer\"}}".to_owned(),
+            NEWER,
+            format!("{{\"dataVersion\":{NEWER},\"data\":{{\"text\":\"newer\"}}}}"),
         ),
         (
-            2,
-            "{\n  \"data\": [1, 2, 3],\n  \"dataVersion\": 2,\n  \"more\": true\n}\n".to_owned(),
+            NEWER,
+            format!(
+                "{{\n  \"data\": [1, 2, 3],\n  \"dataVersion\": {NEWER},\n  \"more\": true\n}}\n"
+            ),
         ),
         (99, r#"{ "dataVersion": 99 }"#.to_owned()),
     ];
@@ -186,16 +193,16 @@ fn assert_left_alone_as_newer(sample: &str, version: u64) {
 fn newer_data_is_left_alone_whatever_its_data_holds() {
     let nested = |depth: usize| {
         format!(
-            "{{\"data\":{}0{},\"dataVersion\":2}}",
+            "{{\"data\":{}0{},\"dataVersion\":{NEWER}}}",
             "{\"a\":".repeat(depth),
             "}".repeat(depth)
         )
     };
     let samples = [
-        r#"{"dataVersion":2,"data":1e400}"#.to_owned(),
-        r#"{"data":[-1e400,{"x":1e999}],"dataVersion":2}"#.to_owned(),
+        format!(r#"{{"dataVersion":{NEWER},"data":1e400}}"#),
+        format!(r#"{{"data":[-1e400,{{"x":1e999}}],"dataVersion":{NEWER}}}"#),
         format!(
-            "{{\"dataVersion\":2,\"data\":{}{}}}",
+            "{{\"dataVersion\":{NEWER},\"data\":{}{}}}",
             "[".repeat(200),
             "]".repeat(200)
         ),
@@ -203,7 +210,7 @@ fn newer_data_is_left_alone_whatever_its_data_holds() {
         nested(100_000),
     ];
     for sample in samples {
-        assert_left_alone_as_newer(&sample, 2);
+        assert_left_alone_as_newer(&sample, NEWER);
     }
 }
 
@@ -211,8 +218,17 @@ fn newer_data_is_left_alone_whatever_its_data_holds() {
 /// `u64` that a float can hold counts as the largest version: the file is left alone.
 #[test]
 fn a_version_given_twice_or_too_large_to_hold_is_left_alone() {
-    assert_left_alone_as_newer(r#"{"dataVersion":2,"dataVersion":1,"data":{}}"#, 2);
-    assert_left_alone_as_newer(r#"{"dataVersion":1,"data":{},"dataVersion":3}"#, 3);
+    assert_left_alone_as_newer(
+        &format!(r#"{{"dataVersion":{NEWER},"dataVersion":{V},"data":{{}}}}"#),
+        NEWER,
+    );
+    assert_left_alone_as_newer(
+        &format!(
+            r#"{{"dataVersion":{V},"data":{{}},"dataVersion":{}}}"#,
+            NEWER + 1
+        ),
+        NEWER + 1,
+    );
     assert_left_alone_as_newer(
         r#"{"dataVersion":18446744073709551616,"data":{}}"#,
         u64::MAX,
@@ -232,7 +248,7 @@ fn version_numbers_at_the_edges_set_the_file_aside_or_leave_it_alone() {
         format!(r#"{{"dataVersion":{},"data":{{}}}}"#, digits(400)),
         r#"{"dataVersion":2.0,"data":{}}"#.to_owned(),
         r#"{"dataVersion":2e0,"data":{}}"#.to_owned(),
-        r#"{"dataVersion":2,"dataVersion":null,"data":{}}"#.to_owned(),
+        format!(r#"{{"dataVersion":{NEWER},"dataVersion":null,"data":{{}}}}"#),
     ];
     for sample in set_aside {
         let temp = TempFolder::new("store");
@@ -255,7 +271,10 @@ fn version_numbers_at_the_edges_set_the_file_aside_or_leave_it_alone() {
         u64::MAX,
     );
     assert_left_alone_as_newer(r#"{"dataVersion":1e20,"data":{}}"#, u64::MAX);
-    assert_left_alone_as_newer(r#"{"dataVersion":2,"dataVersion":2.0,"data":{}}"#, 2);
+    assert_left_alone_as_newer(
+        &format!(r#"{{"dataVersion":{NEWER},"dataVersion":2.0,"data":{{}}}}"#),
+        NEWER,
+    );
 }
 
 #[test]
@@ -273,14 +292,12 @@ fn a_file_that_cannot_be_read_is_left_alone_and_nothing_is_saved_over_it() {
     let temp = TempFolder::new("store");
     let folder = temp.path();
     let path = folder.join(NAME);
-    std::fs::write(&path, b"{\"dataVersion\":1,\"data\":{\"text\":\"locked\"}}").unwrap();
+    let locked = format!(r#"{{"dataVersion":{V},"data":{{"text":"locked"}}}}"#);
+    std::fs::write(&path, &locked).unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
     let (store, found) = open(folder);
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
     assert!(matches!(found, Found::LeftAlone { .. }), "{found:?}");
     assert!(!store.save(&note("over a locked file")).unwrap());
-    assert_eq!(
-        std::fs::read(&path).unwrap(),
-        b"{\"dataVersion\":1,\"data\":{\"text\":\"locked\"}}"
-    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), locked);
 }
