@@ -214,6 +214,8 @@ describe("system appearance", () => {
     // \72 is an escaped "r", so this reads "color: red".
     ["an escape outside quoted text", String.raw`a { color: \72 ed }`],
     ["text that isn't a declaration", "a { red }"],
+    // A custom property's value may hold a block, so CSS reads this as --x with the value "red { }".
+    ["a custom property with a block in its value", "a { --x: red { } }"],
   ])(
     "refuses a sheet with %s, instead of skipping part of it",
     (_what, sheet) => {
