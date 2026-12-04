@@ -1,6 +1,7 @@
 //! The values the app gives the core's own plugin as it starts (BD-002, "A Mac app, not a web page" and "Reduce
 //! Transparency"): only a development build loads the development server's page, the page starts marked as the Mac
-//! reports Reduce Transparency, and each change the Mac reports reaches the page.
+//! reports Reduce Transparency, and each change the Mac reports reaches the page. The app's start registers the
+//! plugin with these values.
 //!
 //! A debug build is a development build and a release build isn't, so a debug run can't tell a release build's value
 //! from a development build's. CI runs this file on a release build too.
@@ -90,5 +91,38 @@ fn each_change_the_macs_follower_reports_reaches_the_plugin() {
         *heard.lock().unwrap(),
         [true, false],
         "the plugin doesn't hear the changes of Reduce Transparency"
+    );
+}
+
+/// `run()`'s code without its comment lines and with no spaces, so the way it is laid out doesn't matter.
+fn run_code() -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
+    let (_, from_run) = text
+        .split_once("pub fn run() {")
+        .expect("the core has no run()");
+    let (body, _) = from_run.split_once("\n}\n").expect("run() doesn't end");
+    body.lines()
+        .filter(|line| !line.trim_start().starts_with("//"))
+        .flat_map(str::chars)
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .replace(",)", ")")
+}
+
+/// The checks above call `Shell::of_this_build` themselves. The app's start must register the plugin it makes, with
+/// the config's development server and the Mac's own reader and follower of Reduce Transparency.
+#[test]
+fn the_app_starts_with_the_core_plugin_of_this_build() {
+    assert!(
+        run_code().contains(
+            "tauri::Builder::default()\
+             .plugin(shell::plugin(Shell::of_this_build(\
+             context.config().build.dev_url.clone(),\
+             transparency::reduced_now,\
+             transparency::follow_changes)))"
+        ),
+        "run() doesn't register the core's plugin with this build's values"
     );
 }
