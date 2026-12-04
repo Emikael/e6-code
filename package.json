@@ -6,6 +6,7 @@
   "scripts": {
     "postinstall": "cargo fetch --locked",
     "dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "dev:fresh": "E6_CODE_FRESH_START=1 tauri dev --config src-tauri/tauri.dev.conf.json",
     "test": "cargo test --workspace --locked && vitest run",
     "check": "pnpm check:format && pnpm check:lint && pnpm check:types && pnpm check:licences && pnpm check:private",
     "check:format": "prettier --check . && cargo fmt --all --check",
