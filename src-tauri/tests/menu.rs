@@ -134,7 +134,29 @@ fn keys_the_app_reacts_to() -> Vec<String> {
     keys.extend(page_key_listeners());
     keys.extend(core_key_handlers());
     keys.extend(shortcut_plugins());
+    keys.extend(web_view_zoom_keys());
     keys
+}
+
+/// The web view's own zoom keys (⌘+, ⌘- and ⌘0), which a window's config can turn on. The development config is
+/// laid over the main one, so both are read.
+fn web_view_zoom_keys() -> Vec<String> {
+    ["tauri.conf.json", "tauri.dev.conf.json"]
+        .iter()
+        .flat_map(|file| {
+            let config: serde_json::Value = serde_json::from_str(&read(file))
+                .unwrap_or_else(|err| panic!("{file} isn't JSON: {err}"));
+            let windows = config["app"]["windows"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            windows
+                .into_iter()
+                .filter(|window| window["zoomHotkeysEnabled"] == serde_json::Value::Bool(true))
+                .map(|window| format!("web view zoom keys {file}: window {}", window["title"]))
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 /// The files in a folder of the repository and in its subfolders.
