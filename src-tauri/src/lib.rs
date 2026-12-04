@@ -103,16 +103,13 @@ fn start(folder: Option<&Path>) -> Start {
     }
 }
 
-/// Brings the window to the front: back from the Dock if it is minimized, shown, and focused.
+/// Brings the window to the front: shows the app if it is hidden, brings the window back from the Dock if it is
+/// minimized, shows it, and focuses it.
 fn bring_to_front(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
-    let shown = window
-        .unminimize()
-        .and_then(|()| window.show())
-        .and_then(|()| window.set_focus());
-    if let Err(err) = shown {
+    if let Err(err) = front::bring_to_front(&window) {
         eprintln!("E6 Code could not bring its window to the front: {err}");
     }
 }
