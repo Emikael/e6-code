@@ -24,3 +24,19 @@ body,
 .app p {
   margin: 0;
 }
+
+/* The theme crossfade: the page's old and new looks fade into each other over 200 ms. It's the only motion. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+/* Under Reduce Motion the change is instant. The script doesn't start a crossfade then; this holds if one runs. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
