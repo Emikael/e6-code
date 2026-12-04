@@ -38,19 +38,59 @@ fn open_at(saved: Place) -> Place {
     fit(Some(saved), MAIN, &[MAIN, LEFT], FRAME)
 }
 
-/// The default size, 800 × 600, centred on the main screen's work area, title bar included.
+/// The default size, 1280 × 800, centred on the main screen's work area, title bar included.
 fn centred_default() -> Place {
     place(
-        (1440.0 - 800.0) / 2.0,
-        25.0 + (875.0 - 628.0) / 2.0,
+        (1440.0 - 1280.0) / 2.0,
+        25.0 + (875.0 - 828.0) / 2.0,
+        1280.0,
         800.0,
-        600.0,
     )
+}
+
+/// A main screen's work area of the given width, under a 25-point menu bar, as the only screen.
+fn main_screen(width: f64) -> Rect {
+    Rect {
+        x: 0.0,
+        y: 25.0,
+        width,
+        height: 875.0,
+    }
 }
 
 #[test]
 fn with_no_saved_place_the_window_opens_centred_on_the_main_screen_at_the_default_size() {
     assert_eq!(fit(None, MAIN, &[MAIN, LEFT], FRAME), centred_default());
+}
+
+/// BD-002 changes BD-001: with no saved place, the window opens at least 1120 px wide when the main screen allows it,
+/// so the full dock shows.
+#[test]
+fn with_no_saved_place_on_a_main_screen_1120_wide_the_window_opens_1120_wide() {
+    let main = main_screen(1120.0);
+    assert_eq!(
+        fit(None, main, &[main], FRAME),
+        place(0.0, 25.0 + (875.0 - 828.0) / 2.0, 1120.0, 800.0)
+    );
+}
+
+#[test]
+fn with_no_saved_place_the_window_opens_at_least_1120_wide_on_every_main_screen_that_allows_it() {
+    for width in [1120.0, 1180.0, 1280.0, 1366.0, 1440.0, 1728.0, 2560.0] {
+        let main = main_screen(width);
+        let opened = fit(None, main, &[main], FRAME);
+        assert!(
+            opened.width >= 1120.0,
+            "on a main screen {width} wide the window opens {} wide",
+            opened.width
+        );
+    }
+}
+
+#[test]
+fn with_no_saved_place_on_a_main_screen_narrower_than_1120_the_window_fills_its_width() {
+    let main = main_screen(1024.0);
+    assert_eq!(fit(None, main, &[main], FRAME).width, 1024.0);
 }
 
 #[test]
