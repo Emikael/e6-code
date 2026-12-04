@@ -10,3 +10,4 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | Id | Slice | Version | Status |
 |---|---|---|---|
 | [BD-000](BD-000-foundation.md) | Project foundation: an empty app, tests, checks and CI | 2 | released |
+| [BD-001](BD-001-local-data.md) | Local data: the window's size and place, and the storage guarantees | 1 | released |

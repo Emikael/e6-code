@@ -64,6 +64,17 @@ the description. Don't tweak the flagged lines to get under the check.
 - Dependency licences (below).
 - An audit of the clean agents' work sessions.
 
+## Commits
+
+- Each commit that touches code or tests ends with exactly one `Clean-agent:` trailer that names you
+  (`factory-builder` or `factory-reviewer`) and exactly one `Task:` trailer with the Linear issue id, for example
+  `Task: ENG-411`.
+- Commit unsigned: `git -c commit.gpgsign=false commit`. A signed commit from a clean agent is a review item.
+- A commit with a `Clean-agent:` trailer doesn't touch `docs/behaviour/`, `docs/SPEC.md` or this page.
+  `docs/provenance/` is allowed.
+- After an amend, rebase, cherry-pick or squash, run `git log --oneline <base>..HEAD`, so that every final commit
+  shows in your work session. The audit matches each commit to it.
+
 ## Dependency licences
 
 Every dependency must let E6 redistribute it under E6's own terms (noncommercial and commercial), and ship it in a
