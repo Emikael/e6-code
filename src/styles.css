@@ -119,6 +119,23 @@ img {
   pointer-events: none;
 }
 
+/* The drag strips: pressing one moves the window. Each lies across the top of what holds it: the dock's strip follows
+   the dock's width, and the window's strip, last in the page, lies over everything else. */
+.drag-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.drag-strip-dock {
+  height: 56px;
+}
+
+.drag-strip-top {
+  height: 28px;
+}
+
 /* Under Reduce Transparency there are no glows. */
 :root[data-transparency="reduced"] .glow {
   display: none;

@@ -1,6 +1,6 @@
 {
   "identifier": "main-window",
-  "description": "Lets the main window read the app version, and nothing else.",
+  "description": "Lets the main window's drag strips start moving the window, and nothing else.",
   "windows": ["main"],
-  "permissions": ["core:app:allow-version"]
+  "permissions": ["core:window:allow-start-dragging"]
 }
