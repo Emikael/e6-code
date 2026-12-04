@@ -819,6 +819,9 @@ describe("using the list (criterion 13)", () => {
 
 describe("the styles of first run and the dock", () => {
   const sheet = declarations(readFileSync(join(HERE, "styles.css"), "utf8"));
+  /** A value as CSS reads it, without the line breaks Prettier puts in a long one: no space after "(" or before ")". */
+  const unwrapped = (value: string) =>
+    value.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")");
   const rule = (selector: string) =>
     Object.fromEntries(
       sheet
@@ -827,7 +830,10 @@ describe("the styles of first run and the dock", () => {
             declaration.blocks.length === 1 &&
             declaration.blocks[0] === selector,
         )
-        .map((declaration) => [declaration.property, declaration.value]),
+        .map((declaration) => [
+          declaration.property,
+          unwrapped(declaration.value),
+        ]),
     );
 
   it("gives the Repositories label the eyebrow's type", () => {
