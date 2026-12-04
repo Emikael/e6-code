@@ -96,18 +96,56 @@ fn the_shell_follows_changes_with_the_follower_it_is_made_with() {
     );
 }
 
-/// `run()`'s code without its comment lines and with no spaces, so the way it is laid out doesn't matter.
+/// Rust source without its comments and with each string emptied, so text the compiler doesn't run as code is left
+/// out. Block comments nest, as they do in Rust.
+fn code_only(source: &str) -> String {
+    let mut code = String::new();
+    let mut open_comments = 0;
+    let mut chars = source.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (c, chars.peek()) {
+            ('/', Some('*')) => {
+                chars.next();
+                open_comments += 1;
+            }
+            ('*', Some('/')) if open_comments > 0 => {
+                chars.next();
+                open_comments -= 1;
+            }
+            _ if open_comments > 0 => {}
+            ('/', Some('/')) => {
+                chars.by_ref().find(|&c| c == '\n');
+                code.push('\n');
+            }
+            ('"', _) => {
+                while let Some(c) = chars.next() {
+                    match c {
+                        '\\' => {
+                            chars.next();
+                        }
+                        '"' => break,
+                        _ => {}
+                    }
+                }
+                code.push_str("\"\"");
+            }
+            _ => code.push(c),
+        }
+    }
+    code
+}
+
+/// `run()`'s code without comments or string text, and with no spaces, so the way it is laid out doesn't matter.
 fn run_code() -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs");
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
-    let (_, from_run) = text
+    let code = code_only(&text);
+    let (_, from_run) = code
         .split_once("pub fn run() {")
         .expect("the core has no run()");
     let (body, _) = from_run.split_once("\n}\n").expect("run() doesn't end");
-    body.lines()
-        .filter(|line| !line.trim_start().starts_with("//"))
-        .flat_map(str::chars)
+    body.chars()
         .filter(|c| !c.is_whitespace())
         .collect::<String>()
         .replace(",)", ")")
