@@ -1,4 +1,5 @@
-// Code that runs in Node: the tests, the scripts and the tool configs.
+// Code that runs in Node: the tests, the scripts and the tool configs. The tests run through Vite, which also loads the
+// app's files they import, so Vite's types for those files (such as an image import) apply here too.
 {
   "compilerOptions": {
     "target": "ES2024",
@@ -6,7 +7,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "jsx": "react-jsx",
-    "types": ["node"],
+    "types": ["node", "vite/client"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,

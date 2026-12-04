@@ -1,50 +1,178 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "./App.tsx";
+import { declarations } from "./test-support/css.ts";
 
-vi.mock("@tauri-apps/api/app", () => ({
-  getVersion: vi.fn(() => Promise.resolve("9.8.7")),
-}));
-
-const never = () => new Promise<string>(() => {});
-
-afterEach(cleanup);
-
-describe("App", () => {
-  it("shows the app name as the page heading", () => {
-    render(<App loadVersion={never} />);
-    expect(
-      screen.getByRole("heading", { level: 1, name: "E6 Code" }),
-    ).toBeDefined();
+/** Sets the window's width, as the web view reports it, and tells the page it was resized. */
+function setWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
   });
+  window.dispatchEvent(new Event("resize"));
+}
 
-  it("shows the version it loads", async () => {
-    render(<App loadVersion={() => Promise.resolve("1.2.3")} />);
-    expect(await screen.findByText("Version 1.2.3")).toBeDefined();
-  });
+/** The state the dock is drawn in, from the element that holds it. */
+const dockState = () =>
+  screen
+    .getByRole("navigation")
+    .closest("[data-dock]")
+    ?.getAttribute("data-dock");
 
-  it("reads the version from the app's own version setting by default", async () => {
+// The shell's style sheet, read from the file. Under jsdom, Vite rewrites new URL(…, import.meta.url) to a web
+// address, so the path is built from this file's.
+const SHELL_STYLES = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "styles.css"),
+  "utf8",
+);
+
+/** Applies the shell's style sheet to the page until the test ends. */
+function useShellStyles() {
+  const style = document.createElement("style");
+  style.textContent = SHELL_STYLES;
+  document.head.append(style);
+}
+
+afterEach(() => {
+  cleanup();
+  setWidth(1440);
+  document.head.replaceChildren();
+  delete document.documentElement.dataset.appearance;
+});
+
+describe("the shell", () => {
+  it("puts the dock, a navigation region, before the content, the main region", () => {
     render(<App />);
-    expect(await screen.findByText("Version 9.8.7")).toBeDefined();
+    const dock = screen.getByRole("navigation");
+    const content = screen.getByRole("main");
+    expect(
+      dock.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
   });
 
-  it("shows nothing but the name and the version", async () => {
-    const { container } = render(
-      <App loadVersion={() => Promise.resolve("1.2.3")} />,
-    );
-    await screen.findByText("Version 1.2.3");
-    expect(container.textContent).toBe("E6 CodeVersion 1.2.3");
-  });
-
-  it("shows only the name when the version can't be read", async () => {
-    const report = vi.spyOn(console, "error").mockImplementation(() => {});
-    const failed = Promise.reject(new Error("no version"));
-    const { container } = render(<App loadVersion={() => failed} />);
-    await failed.catch(() => {});
+  it("leaves the content empty, and shows no version: the version is in the About window", () => {
+    const { container } = render(<App />);
+    expect(screen.getByRole("main").childNodes).toHaveLength(0);
     expect(container.textContent).toBe("E6 Code");
-    expect(report).toHaveBeenCalledOnce();
-    report.mockRestore();
+  });
+
+  it.each([
+    ["light", "loop-mark.svg"],
+    ["dark", "loop-mark-on-dark.svg"],
+  ])(
+    "shows the Loop from the art in the dock's foot: in %s, %s and no other",
+    (appearance, file) => {
+      useShellStyles();
+      document.documentElement.dataset.appearance = appearance;
+      render(<App />);
+      const shown = [...screen.getByRole("navigation").querySelectorAll("img")]
+        .filter((image) => getComputedStyle(image).display !== "none")
+        .map((image) => image.getAttribute("src")?.split("/").at(-1));
+      expect(shown).toEqual([file]);
+    },
+  );
+
+  it("draws one glow, which VoiceOver doesn't read", () => {
+    const { container } = render(<App />);
+    const glows = container.querySelectorAll(".glow");
+    expect(glows).toHaveLength(1);
+    expect(glows[0]?.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+describe("the dock's width", () => {
+  it("is full at 1120 px: the Loop is decorative, so E6 Code is read once", () => {
+    setWidth(1120);
+    render(<App />);
+    expect(dockState()).toBe("full");
+    expect(screen.getAllByText("E6 Code")).toHaveLength(1);
+    expect(screen.queryAllByRole("img")).toEqual([]);
+  });
+
+  it("is narrow at 1119 px: the foot shows only the Loop, with E6 Code as its VoiceOver label and tooltip", () => {
+    setWidth(1119);
+    render(<App />);
+    expect(dockState()).toBe("narrow");
+    const loop = screen.getByRole("img", { name: "E6 Code" });
+    expect(loop.getAttribute("title")).toBe("E6 Code");
+    expect(screen.queryByText("E6 Code")).toBeNull();
+    expect(screen.getAllByRole("img")).toEqual([loop]);
+  });
+
+  it("follows the window while it is resized across 1120 px", () => {
+    setWidth(1440);
+    render(<App />);
+    expect(dockState()).toBe("full");
+    act(() => setWidth(1119));
+    expect(dockState()).toBe("narrow");
+    expect(screen.getByRole("img", { name: "E6 Code" })).toBeDefined();
+    act(() => setWidth(1120));
+    expect(dockState()).toBe("full");
+    expect(screen.getAllByText("E6 Code")).toHaveLength(1);
+  });
+});
+
+describe("the shell's styles", () => {
+  const sheet = declarations(SHELL_STYLES);
+  /** The properties declared directly in the top-level rule with this selector. */
+  const rule = (selector: string) =>
+    Object.fromEntries(
+      sheet
+        .filter(
+          (declaration) =>
+            declaration.blocks.length === 1 &&
+            declaration.blocks[0] === selector,
+        )
+        .map((declaration) => [declaration.property, declaration.value]),
+    );
+
+  it("gives the dock the design's width, padding and gap, and a narrow width below 1120 px", () => {
+    expect(rule(".dock")).toMatchObject({
+      width: "264px",
+      padding: "56px 14px 14px",
+      gap: "10px",
+    });
+    expect(rule('.shell[data-dock="narrow"] .dock')).toMatchObject({
+      width: "82px",
+    });
+  });
+
+  // The test setup (jsdom) doesn't lay pages out, so the margin is pinned here, in the style sheet.
+  it("gives the content a 26 px right margin", () => {
+    expect(rule(".content")).toMatchObject({ "margin-right": "26px" });
+  });
+
+  it("draws the Loop at 24 px", () => {
+    expect(rule(".loop")).toMatchObject({ width: "24px", height: "24px" });
+  });
+
+  it("gives the foot's text only the text-primary or text-secondary role, at full strength", () => {
+    const ROLES = ["var(--e6-text-primary)", "var(--e6-text-secondary)"];
+    const foot = sheet.filter((declaration) =>
+      declaration.blocks.some((block) => /\.dock-(foot|name)\b/.test(block)),
+    );
+    expect(rule(".dock-name")).toHaveProperty("color");
+    for (const { property, value } of foot) {
+      if (/^(color|-webkit-text-fill-color)$/.test(property)) {
+        expect(ROLES, property).toContain(value);
+      }
+      expect(["opacity", "filter", "mix-blend-mode"]).not.toContain(property);
+    }
+  });
+
+  it("blurs one Iris glow with the shared set's blur and opacity, and draws none under Reduce Transparency", () => {
+    expect(rule(".glow")).toMatchObject({
+      background: "var(--e6-iris)",
+      filter: "blur(var(--e6-glow-blur))",
+      opacity: "var(--e6-glow-opacity)",
+    });
+    expect(rule(':root[data-transparency="reduced"] .glow')).toEqual({
+      display: "none",
+    });
   });
 });

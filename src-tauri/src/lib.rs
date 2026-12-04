@@ -1,24 +1,32 @@
 //! The Rust core of E6 Code.
 
+pub mod appearance;
 pub mod front;
+pub mod menu;
+pub mod navigation;
 pub mod one_copy;
 pub mod session;
+pub mod shell;
 pub mod store;
+pub mod title_bar;
+pub mod transparency;
 pub mod window_place;
 
 use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
+use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, WebviewWindow, Window,
-    WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Theme, WebviewWindow,
+    Window, WindowEvent,
 };
 
 use one_copy::{Claim, FirstCopy};
 use session::{
     FRESH_START_VAR, Screens, Session, data_folder, fresh_start_requested, run_identifier,
 };
+use shell::Shell;
 use window_place::{Place, Rect, Size};
 
 /// The label of the app's one window.
@@ -36,7 +44,16 @@ pub fn run() {
     let Start::Run(first) = start(folder.as_deref()) else {
         return;
     };
+    let shell = Shell {
+        dev_url: context.config().build.dev_url.clone(),
+        development_build: cfg!(debug_assertions),
+        reduced_transparency: transparency::reduced_now(),
+        follow_transparency: Box::new(transparency::follow_changes),
+    };
     tauri::Builder::default()
+        .plugin(shell::plugin(shell))
+        .menu(menu::build)
+        .invoke_handler(tauri::generate_handler![title_bar::title_bar_double_click])
         .setup(move |app| {
             open_main_window(app.handle(), folder.as_deref());
             if let Some(mut first) = first {
@@ -55,6 +72,11 @@ pub fn run() {
             match event {
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
                 WindowEvent::CloseRequested { .. } => save(window.app_handle()),
+                WindowEvent::ThemeChanged(theme) => {
+                    if let Some(webview) = window.app_handle().get_webview_window(MAIN_WINDOW) {
+                        paint_background(&webview, *theme);
+                    }
+                }
                 _ => {}
             }
         })
@@ -114,8 +136,9 @@ fn bring_to_front(app: &AppHandle) {
     }
 }
 
-/// Starts the run and moves the window to its place, then shows it. The window starts hidden, so it never shows at
-/// the default place first, and it shows even when its place can't be read or set.
+/// Starts the run, moves the window to its place and paints its background, then shows it. The window starts
+/// hidden, so it never shows at the default place or without its background first, and it shows even when its place
+/// can't be read or set.
 fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
@@ -123,8 +146,24 @@ fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
     if let Err(err) = start_session(app, &window, folder) {
         eprintln!("E6 Code could not restore the window's place: {err}");
     }
+    match window.theme() {
+        Ok(theme) => paint_background(&window, theme),
+        Err(err) => eprintln!("E6 Code could not read the window's appearance: {err}"),
+    }
     if let Err(err) = window.show() {
         eprintln!("E6 Code could not show its window: {err}");
+    }
+}
+
+/// Paints the window's own background, under the page, in the appearance's `bg-base` (BD-002, "No flash"). The
+/// window paints it again whenever the macOS appearance changes.
+fn paint_background(window: &WebviewWindow, theme: Theme) {
+    let Some([red, green, blue]) = appearance::window_background(theme.into()) else {
+        eprintln!("E6 Code found no window background in its shared set");
+        return;
+    };
+    if let Err(err) = window.set_background_color(Some(Color(red, green, blue, u8::MAX))) {
+        eprintln!("E6 Code could not paint the window's background: {err}");
     }
 }
 

@@ -12,12 +12,15 @@
     "windows": [
       {
         "title": "E6 Code",
-        "width": 800,
-        "height": 600,
+        "width": 1280,
+        "height": 800,
         "minWidth": 600,
         "minHeight": 400,
         "center": true,
-        "visible": false
+        "visible": false,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "trafficLightPosition": { "x": 20, "y": 29 }
       }
     ],
     "security": {
@@ -28,6 +31,9 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
-    "icon": ["icons/icon.icns", "icons/icon.png"]
+    "icon": [
+      "../assets/tauri-icons/icon.icns",
+      "../assets/tauri-icons/icon.png"
+    ]
   }
 }

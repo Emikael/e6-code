@@ -5,13 +5,15 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The size of the window's content at the first start, and when its saved place is on no screen.
+/// The size of the window's content at the first start, and when its saved place is on no screen. It is wider than
+/// 1120 points, the width from which the full dock shows (BD-002), and a main screen narrower than it gets a window as
+/// wide as the screen.
 pub const DEFAULT_SIZE: Size = Size {
-    width: 800.0,
-    height: 600.0,
+    width: 1280.0,
+    height: 800.0,
 };
 
-/// The smallest size of the window's content.
+/// The smallest size of the window's content. The shell's layout holds at this size, with the narrow dock.
 pub const MIN_SIZE: Size = Size {
     width: 600.0,
     height: 400.0,

@@ -3,9 +3,10 @@
 E6 Code is a desktop app where AI coding agents work in your repositories. You pick a repository, hand work to your
 agents, watch and steer them, review what they changed, and merge the pull requests, all in one place.
 
-**Status: early development.** The project foundation is in place: an empty app window, tests, checks and CI. The
-window opens at the size and place it had when the app quit. There are no product screens and no release yet. The
-product spec is in [docs/SPEC.md](docs/SPEC.md).
+**Status: early development.** The app shell is in place: the window with its dock and an empty content column, in
+light and dark, with the standard macOS menus, plus tests, checks and CI. The window opens at the size and place it had
+when the app quit. There are no product screens and no release yet. The product spec is in
+[docs/SPEC.md](docs/SPEC.md).
 
 ## What it will do
 
@@ -61,7 +62,13 @@ Run these from the repository root.
   release build's data.
 - `pnpm check` also checks that no npm package or crate in the repository can be published. The licence check skips
   our own crates, and fails when a crate outside the Cargo workspace sets `publish = false`.
-- `pnpm bundle` writes `target/release/bundle/macos/E6 Code.app`.
+- `pnpm bundle` writes `target/release/bundle/macos/E6 Code.app`. CI then checks it with
+  `node scripts/check-bundle.ts "target/release/bundle/macos/E6 Code.app" dist`: its icon is the art's, byte for byte,
+  and it holds no font file.
+- Development builds keep the web inspector and the page's right-click menu, which holds Inspect Element. Release
+  builds have neither.
+- The art in `assets/` is copied unchanged from `docs/design/art/`, and a test checks each file's SHA-256 against
+  `docs/design/art/SHA256SUMS`. Every colour the app draws comes from `src/theme/values.css`.
 - `pnpm format` fixes the formatting that `pnpm check` reports.
 
 ## Licence

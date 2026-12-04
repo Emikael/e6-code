@@ -1,9 +1,19 @@
-/* The page follows the system's light or dark setting: system colours change with it, live. */
+/* The page draws from the shared set (theme/values.css) for the current appearance: a vertical gradient from bg-base
+   at the top to bg-sunken at the bottom, and body text in text-primary with the system font. */
 :root {
-  color-scheme: light dark;
-  background-color: Canvas;
-  color: CanvasText;
-  font-family: system-ui, sans-serif;
+  background: linear-gradient(
+    to bottom,
+    var(--e6-bg-base),
+    var(--e6-bg-sunken)
+  );
+  color: var(--e6-text-primary);
+  font-family: var(--e6-font-text);
+  font-size: var(--e6-type-body-size);
+  line-height: var(--e6-type-body-line-height);
+  /* A Mac app, not a web page (BD-002): interface text can't be selected, and the pointer over it is the arrow. */
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
 }
 
 html,
@@ -13,14 +23,136 @@ body,
   margin: 0;
 }
 
-.app {
-  display: grid;
-  place-content: center;
-  height: 100%;
-  text-align: center;
+/* The page never scrolls or bounces as a whole. */
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
-.app h1,
-.app p {
-  margin: 0;
+/* Images can't be dragged out of the window. */
+img {
+  -webkit-user-drag: none;
+}
+
+/* The shell (BD-002): the dock on the left, on the window background, and the content filling the rest. The glow
+   comes first in the page, so it is drawn behind both, and the shell clips it at the window's edges. */
+.shell {
+  position: relative;
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* §6 Dock: 264 px wide, padding 56 at the top and 14 at the sides, gap 10. Above the foot it is empty in this slice,
+   so the foot sits at the bottom. Below 1120 px the dock is narrow: 82 px holds a 30 px glyph with the item's 12 px
+   padding and the dock's 14 px sides (decision 0003), and the window controls. */
+.dock {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 264px;
+  padding: 56px 14px 14px;
+  gap: 10px;
+}
+
+.shell[data-dock="narrow"] .dock {
+  width: 82px;
+}
+
+/* §6 Dock · footer: the Loop and "E6 Code". The Loop's centre lines up with the centre of a dock item's glyph, in both
+   widths. Text outside a panel uses only text-primary or text-secondary, at full strength. */
+.dock-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 15px;
+}
+
+.dock-name {
+  color: var(--e6-text-primary);
+  font-size: var(--e6-type-dock-foot-size);
+  font-weight: var(--e6-type-dock-foot-weight);
+  white-space: nowrap;
+}
+
+/* The Loop at 24 px: loop-mark.svg in light, loop-mark-on-dark.svg in dark. */
+.loop {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.loop-on-dark,
+:root[data-appearance="dark"] .loop-on-light {
+  display: none;
+}
+
+:root[data-appearance="dark"] .loop-on-dark {
+  display: block;
+}
+
+/* The content column fills the rest, with a 26 px right margin. It draws nothing in this slice. */
+.content {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-right: 26px;
+}
+
+/* One Iris glow at the top right of the content column: a 420 px circle whose centre sits 120 px in from the
+   column's top right corner (decision 0003), with the shared set's blur and the appearance's opacity. */
+.glow {
+  position: absolute;
+  top: -90px;
+  right: -64px;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: var(--e6-iris);
+  filter: blur(var(--e6-glow-blur));
+  opacity: var(--e6-glow-opacity);
+  pointer-events: none;
+}
+
+/* The drag strips: pressing one moves the window. Each lies across the top of what holds it: the dock's strip follows
+   the dock's width, and the window's strip, last in the page, lies over everything else. */
+.drag-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
+.drag-strip-dock {
+  height: 56px;
+}
+
+.drag-strip-top {
+  height: 28px;
+}
+
+/* Under Reduce Transparency there are no glows. */
+:root[data-transparency="reduced"] .glow {
+  display: none;
+}
+
+/* The theme crossfade: the page's old and new looks fade into each other over 200 ms. It's the only motion. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 200ms;
+}
+
+/* Under Reduce Motion the change is instant. The script doesn't start a crossfade then; this holds if one runs. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
 }

@@ -105,6 +105,29 @@ fn the_window_opens_at_the_default_size_and_cannot_be_made_smaller_than_the_mini
     assert_eq!(size("minHeight"), MIN_SIZE.height);
 }
 
+/// BD-002, the frame: no visible title bar, the content runs to the top edge, and the macOS window controls sit 20 px
+/// from the left and top edges. The title isn't drawn, but the window keeps it for the Window menu, Mission Control and
+/// VoiceOver. An overlay title bar keeps the frame's decorations, which the controls' position needs.
+///
+/// The position's x is the controls' left edge, but its y isn't their top edge: on the Mac the top edge sits 9 px above
+/// y. Measured on the running app: y 20 puts it 11 px from the window's top, y 30 at 21 px and y 29 at 20 px.
+#[test]
+fn the_window_has_no_visible_title_bar_and_its_controls_sit_20_px_in() {
+    let config = read_config(RELEASE_CONFIG);
+    let window = &config["app"]["windows"][0];
+    assert_eq!(window["titleBarStyle"], "Overlay");
+    assert_eq!(window["hiddenTitle"], true);
+    assert_eq!(
+        window["trafficLightPosition"],
+        serde_json::json!({ "x": 20, "y": 29 })
+    );
+    assert!(
+        window.get("decorations").is_none() || window["decorations"] == true,
+        "the window must keep its decorations"
+    );
+    assert_eq!(window["title"], "E6 Code");
+}
+
 /// The app shows the window once it has moved it to its saved place, so it never shows at the default place first.
 #[test]
 fn the_window_starts_hidden() {
@@ -205,4 +228,26 @@ fn the_policy_parser_reads_directives_and_sources() {
             ),
         ]
     );
+}
+
+/// BD-002, "A Mac app, not a web page": the web inspector doesn't open in a release build. Tauri allows the inspector
+/// only in development builds unless its `devtools` feature is on. The check reads this package's manifest, which
+/// doesn't name that feature, and the release config, whose windows don't ask for the inspector. It doesn't read
+/// other packages' manifests.
+#[test]
+fn release_builds_have_no_web_inspector() {
+    let manifest_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let manifest = std::fs::read_to_string(&manifest_path)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", manifest_path.display()));
+    assert!(
+        !manifest.contains("devtools"),
+        "Cargo.toml turns on the web inspector"
+    );
+    let config = read_config(RELEASE_CONFIG);
+    for window in config["app"]["windows"].as_array().unwrap() {
+        assert_ne!(
+            window["devtools"], true,
+            "the window asks for the web inspector"
+        );
+    }
 }

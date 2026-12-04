@@ -16,6 +16,8 @@ export default defineConfig({
   build: {
     // macOS WebKit is the only webview E6 Code runs in.
     target: "safari16",
+    // Images ship as files, never as data: addresses, which the content security policy (default-src 'self') blocks.
+    assetsInlineLimit: 0,
     outDir: "dist",
     emptyOutDir: true,
   },
