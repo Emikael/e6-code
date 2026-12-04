@@ -21,7 +21,8 @@ fn read(file: &str) -> String {
     read_path(&path(file))
 }
 
-/// The menus as the description lists them, in lines such as "  - File: Close Window (⌘W)".
+/// The menus as the description lists them, in lines such as "  - File: Close Window (⌘W)". Its items are parted by
+/// semicolons in one menu and by commas in the others.
 fn described_menus() -> Menus {
     let description = read("../docs/behaviour/BD-002-shell.md");
     let (_, section) = description
@@ -37,7 +38,8 @@ fn described_menus() -> Menus {
                 .split_once(": ")
                 .unwrap_or_else(|| panic!("no menu title in {line:?}"));
             let items = items
-                .split("; ")
+                .split([';', ','])
+                .map(str::trim)
                 .map(|item| {
                     match item
                         .strip_suffix(')')
@@ -135,26 +137,32 @@ fn keys_the_app_reacts_to() -> Vec<String> {
     keys
 }
 
-/// The page's code, without its tests: `src/`, except test files and test support, and `index.html`.
-fn page_files() -> Vec<PathBuf> {
+/// The files in a folder of the repository and in its subfolders.
+fn files_under(folder: &str) -> Vec<PathBuf> {
     fn walk(folder: &Path, files: &mut Vec<PathBuf>) {
         let entries = std::fs::read_dir(folder)
             .unwrap_or_else(|err| panic!("cannot list {}: {err}", folder.display()));
         for entry in entries {
-            let entry = entry.unwrap();
-            let path = entry.path();
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if entry.file_type().unwrap().is_dir() {
-                if name != "test-support" {
-                    walk(&path, files);
-                }
-            } else if !name.contains(".test.") {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, files);
+            } else {
                 files.push(path);
             }
         }
     }
+    let mut files = Vec::new();
+    walk(&path(folder), &mut files);
+    files
+}
+
+/// The page's code, without its tests: `src/`, except test files and test support, and `index.html`.
+fn page_files() -> Vec<PathBuf> {
     let mut files = vec![path("../index.html")];
-    walk(&path("../src"), &mut files);
+    files.extend(files_under("../src").into_iter().filter(|file| {
+        let name = file.to_string_lossy();
+        !name.contains(".test.") && !name.contains("/test-support/")
+    }));
     files
 }
 
@@ -183,9 +191,7 @@ fn page_key_listeners() -> Vec<String> {
 /// A line of the core's code that handles a key or sets up a key of its own.
 fn core_key_handlers() -> Vec<String> {
     let mut found = Vec::new();
-    let folder = path("src");
-    for entry in std::fs::read_dir(&folder).unwrap() {
-        let file = entry.unwrap().path();
+    for file in files_under("src") {
         for (number, line) in read_path(&file).lines().enumerate() {
             let code = line.trim();
             if code.starts_with("//") {
