@@ -28,6 +28,9 @@
   "bundle": {
     "active": true,
     "targets": ["app"],
-    "icon": ["icons/icon.icns", "icons/icon.png"]
+    "icon": [
+      "../assets/tauri-icons/icon.icns",
+      "../assets/tauri-icons/icon.png"
+    ]
   }
 }

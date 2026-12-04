@@ -144,8 +144,9 @@ describe("the app's build", () => {
   });
 
   it("checks the bundle in CI, right after building it", () => {
+    // Each step starts on a line of its own, indented, with "- name:". Blank lines between steps stay in the step above.
     const steps = read("../.github/workflows/ci.yml").split(
-      /\n(?=\s+- name: )/,
+      /\n(?=[ \t]+- name: )/,
     );
     const build = steps.findIndex((step) => step.includes("run: pnpm bundle"));
     expect(build).toBeGreaterThan(-1);

@@ -47,3 +47,6 @@ jobs:
 
       - name: Build the app bundle
         run: pnpm bundle
+
+      - name: Check the app bundle
+        run: node scripts/check-bundle.ts "target/release/bundle/macos/E6 Code.app" dist
