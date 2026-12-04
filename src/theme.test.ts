@@ -195,7 +195,8 @@ describe("system appearance", () => {
 
   it.each([
     ["an unclosed comment", "a { color: CanvasText } /* red"],
-    ["unclosed quoted text", 'a { content: "red }'],
+    // No block, so only the quoted text is left open.
+    ["unclosed quoted text", 'content: "red'],
     ["a line break in quoted text", 'a { content: "a\nred" }'],
     // CSS ends quoted text at a carriage return or form feed too, so the rest of the line is read as rules.
     [
