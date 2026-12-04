@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { declarationValues, NAMED_COLOURS } from "./css.ts";
+import { declarations, declarationValues, NAMED_COLOURS } from "./css.ts";
 
 describe("the style sheet reader", () => {
   it("reads the declaration values, not the selectors or comments, for the colour checks", () => {
@@ -103,4 +103,43 @@ describe("the style sheet reader", () => {
       expect(() => declarationValues(sheet)).toThrow();
     },
   );
+});
+
+describe("the style sheet reader's declarations", () => {
+  it("gives each declaration its property and the blocks around it, outermost first", () => {
+    const sheet = `:root[data-appearance="dark"] { --e6-bg-base: #121318; }
+      @media (prefers-reduced-motion: reduce) {
+        ::view-transition-old(root) { animation: none }
+      }
+      a { color: red }`;
+    expect(declarations(sheet)).toEqual([
+      {
+        blocks: [':root[data-appearance="dark"]'],
+        property: "--e6-bg-base",
+        value: "#121318",
+      },
+      {
+        blocks: [
+          "@media (prefers-reduced-motion: reduce)",
+          "::view-transition-old(root)",
+        ],
+        property: "animation",
+        value: "none",
+      },
+      { blocks: ["a"], property: "color", value: "red" },
+    ]);
+  });
+
+  it("writes a block's selector with its white space folded to single spaces", () => {
+    expect(declarations("html,\n  body  >  p { margin: 0 }")).toEqual([
+      { blocks: ["html, body > p"], property: "margin", value: "0" },
+    ]);
+  });
+
+  it("names an at-rule that ends at a semicolon by its name, and gives its text as the value", () => {
+    expect(declarations("@layer base, app; a { @apply red; }")).toEqual([
+      { blocks: [], property: "@layer", value: "base, app" },
+      { blocks: ["a"], property: "@apply", value: "red" },
+    ]);
+  });
 });
