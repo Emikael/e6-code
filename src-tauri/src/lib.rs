@@ -2,6 +2,7 @@
 
 pub mod appearance;
 pub mod front;
+pub mod navigation;
 pub mod one_copy;
 pub mod session;
 pub mod store;
@@ -11,10 +12,11 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
+use tauri::plugin::TauriPlugin;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Theme, WebviewWindow,
-    Window, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Theme, Url, WebviewWindow,
+    Window, WindowEvent, Wry,
 };
 
 use one_copy::{Claim, FirstCopy};
@@ -38,7 +40,15 @@ pub fn run() {
     let Start::Run(first) = start(folder.as_deref()) else {
         return;
     };
+    // Only a development build loads the development server's page.
+    let dev_server = context
+        .config()
+        .build
+        .dev_url
+        .clone()
+        .filter(|_| cfg!(debug_assertions));
     tauri::Builder::default()
+        .plugin(shell_plugin(dev_server))
         .setup(move |app| {
             open_main_window(app.handle(), folder.as_deref());
             if let Some(mut first) = first {
@@ -74,6 +84,19 @@ pub fn run() {
             RunEvent::Reopen { .. } => bring_to_front(app),
             _ => {}
         });
+}
+
+/// The core's own plugin, which keeps the window on the app's own page (BD-002, "A Mac app, not a web page").
+fn shell_plugin(dev_server: Option<Url>) -> TauriPlugin<Wry> {
+    tauri::plugin::Builder::new("e6-shell")
+        .on_navigation(move |_, url| {
+            let allowed = navigation::is_app_page(url, dev_server.as_ref());
+            if !allowed {
+                eprintln!("E6 Code kept its page and did not load another address");
+            }
+            allowed
+        })
+        .build()
 }
 
 /// What this start of the app does.
