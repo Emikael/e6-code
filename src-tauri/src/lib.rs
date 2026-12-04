@@ -6,6 +6,7 @@ pub mod menu;
 pub mod navigation;
 pub mod one_copy;
 pub mod session;
+pub mod shell;
 pub mod store;
 pub mod title_bar;
 pub mod transparency;
@@ -15,17 +16,17 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use tauri::plugin::TauriPlugin;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Theme, Url, WebviewWindow,
-    Window, WindowEvent, Wry,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Theme, WebviewWindow,
+    Window, WindowEvent,
 };
 
 use one_copy::{Claim, FirstCopy};
 use session::{
     FRESH_START_VAR, Screens, Session, data_folder, fresh_start_requested, run_identifier,
 };
+use shell::Shell;
 use window_place::{Place, Rect, Size};
 
 /// The label of the app's one window.
@@ -43,20 +44,18 @@ pub fn run() {
     let Start::Run(first) = start(folder.as_deref()) else {
         return;
     };
-    // Only a development build loads the development server's page.
-    let dev_server = context
-        .config()
-        .build
-        .dev_url
-        .clone()
-        .filter(|_| cfg!(debug_assertions));
+    let shell = Shell {
+        dev_url: context.config().build.dev_url.clone(),
+        development_build: cfg!(debug_assertions),
+        reduced_transparency: transparency::reduced_now(),
+        follow_transparency: Box::new(transparency::follow_changes),
+    };
     tauri::Builder::default()
-        .plugin(shell_plugin(dev_server))
+        .plugin(shell::plugin(shell))
         .menu(menu::build)
         .invoke_handler(tauri::generate_handler![title_bar::title_bar_double_click])
         .setup(move |app| {
             open_main_window(app.handle(), folder.as_deref());
-            follow_transparency(app.handle());
             if let Some(mut first) = first {
                 let handle = app.handle().clone();
                 if let Err(err) = first.answer(move || bring_to_front(&handle)) {
@@ -90,37 +89,6 @@ pub fn run() {
             RunEvent::Reopen { .. } => bring_to_front(app),
             _ => {}
         });
-}
-
-/// The core's own plugin. It marks the page for Reduce Transparency before the page's own scripts run, so the first
-/// frame already follows the setting, and it keeps the window on the app's own page (BD-002, "A Mac app, not a web
-/// page").
-fn shell_plugin(dev_server: Option<Url>) -> TauriPlugin<Wry> {
-    tauri::plugin::Builder::new("e6-shell")
-        .js_init_script(transparency::transparency_script(
-            transparency::reduced_now(),
-        ))
-        .on_navigation(move |_, url| {
-            let allowed = navigation::is_app_page(url, dev_server.as_ref());
-            if !allowed {
-                eprintln!("E6 Code kept its page and did not load another address");
-            }
-            allowed
-        })
-        .build()
-}
-
-/// Marks the page again each time Reduce Transparency changes while the app runs.
-fn follow_transparency(app: &AppHandle) {
-    let app = app.clone();
-    transparency::follow_changes(move |reduced| {
-        let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
-            return;
-        };
-        if let Err(err) = window.eval(transparency::transparency_script(reduced)) {
-            eprintln!("E6 Code could not follow the Reduce Transparency setting: {err}");
-        }
-    });
 }
 
 /// What this start of the app does.
