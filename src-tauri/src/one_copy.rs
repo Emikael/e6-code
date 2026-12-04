@@ -213,15 +213,26 @@ fn holder(file: &File) -> io::Result<Holder> {
     Ok(Pid::new(found.l_pid).map_or(Holder::Unnamed, Holder::Process))
 }
 
-/// The id of one process, the only kind of id a copy may signal.
+/// The id of one process, the only kind of id the app may signal.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Pid(libc::pid_t);
+pub(crate) struct Pid(libc::pid_t);
 
 impl Pid {
     /// Only a positive id names one process. kill(2) takes 0 as this process's group, and a negative id as a group or
     /// as every process of the user.
-    fn new(id: libc::pid_t) -> Option<Pid> {
+    pub(crate) fn new(id: libc::pid_t) -> Option<Pid> {
         (id > 0).then_some(Pid(id))
+    }
+
+    /// Whether the process has ended: the system has no process with this id. A process that exists but that this
+    /// one may not signal still runs.
+    pub(crate) fn has_ended(self) -> bool {
+        // SAFETY: kill takes plain numbers, and `self.0` is positive, so it names one process. Signal 0 sends
+        // nothing; the call only checks that the process exists.
+        if unsafe { libc::kill(self.0, 0) } == 0 {
+            return false;
+        }
+        io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
     }
 
     /// Asks the process to bring its window to the front.

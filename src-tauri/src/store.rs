@@ -17,17 +17,23 @@
 //! object with a whole number above this version at `dataVersion`, whatever its other values hold: they are skipped,
 //! not read. A file that isn't JSON, cut short for example, is unreadable.
 //!
-//! A save is all or nothing: it writes the new bytes to a file beside the stored one, syncs them to the disk, and
-//! renames that file over the stored one. A save stopped at any point leaves the old file or the new one, whole.
+//! A save is all or nothing: it writes the new bytes to a file of its own beside the stored one, syncs them to the
+//! disk, and renames that file over the stored one. A save stopped at any point leaves the old file or the new one,
+//! whole. Two saves at once, even from two copies of the app, write two files: the last rename wins, and the stored
+//! file always holds one whole save. A file that a stopped save left is removed at a later start, once the process
+//! that wrote it has ended.
 
 use std::fmt;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use serde::de::{DeserializeOwned, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Serialize};
+
+use crate::one_copy::Pid;
 
 #[cfg(test)]
 mod tests;
@@ -59,12 +65,13 @@ pub struct Store {
     folder: PathBuf,
     name: String,
     can_save: bool,
-    /// Held during a save, so two saves never write the same file at once.
+    /// Held during a save, so saves through one store take turns and the last one called wins.
     saving: Mutex<()>,
 }
 
 impl Store {
-    /// Reads the file `name` in `folder`. Writes nothing, unless the file must be set aside.
+    /// Reads the file `name` in `folder`. Writes nothing, unless the file must be set aside or a stopped save left a
+    /// file to remove.
     pub fn open<T: DeserializeOwned>(folder: &Path, name: &str) -> (Store, Found<T>) {
         let mut store = Store {
             folder: folder.to_path_buf(),
@@ -75,6 +82,8 @@ impl Store {
         let found = store.read();
         if matches!(found, Found::Newer { .. } | Found::LeftAlone { .. }) {
             store.can_save = false;
+        } else {
+            store.remove_ended_saves();
         }
         (store, found)
     }
@@ -148,6 +157,24 @@ impl Store {
             }
         }
         unreachable!("the numbers ran out")
+    }
+
+    /// Removes the files that saves stopped part way left, `.<name>.<process id>-<n>.saving`, once the process that
+    /// wrote each has ended. A file of a process still running may be in use, so it stays, and so does any other name.
+    /// Errors are ignored: a file left here takes only space.
+    fn remove_ended_saves(&self) {
+        let Ok(entries) = fs::read_dir(&self.folder) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let file_name = entry.file_name();
+            let writer = file_name
+                .to_str()
+                .and_then(|file_name| saving_process(&self.name, file_name));
+            if writer.is_some_and(Pid::has_ended) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
 
     /// Whether `save` writes. It doesn't when the file holds newer data, or when it was left alone.
@@ -283,13 +310,23 @@ enum Step {
 
 /// Makes the file `name` in `folder` hold `bytes`, all or nothing, calling `at` at each step.
 ///
-/// The bytes go to `.<name>.saving` in the same folder first, and are synced to the disk. A rename then puts that file
-/// in place of the old one in a single step, and syncing the folder records the rename on the disk. A file left
-/// half-written by an earlier save that was stopped is simply written over.
+/// The bytes go first to a new file in the same folder, named for this process and this save, and are synced to the
+/// disk. A rename then puts that file in place of the old one in a single step, and syncing the folder records the
+/// rename on the disk. If the save fails before the rename, its file is removed.
 fn write_file(folder: &Path, name: &str, bytes: &[u8], at: &mut dyn FnMut(Step)) -> io::Result<()> {
-    let saving = folder.join(format!(".{name}.saving"));
+    let (saving, file) = create_saving_file(folder, name)?;
+    let replaced = fill(file, bytes, at).and_then(|()| fs::rename(&saving, folder.join(name)));
+    if let Err(err) = replaced {
+        let _ = fs::remove_file(&saving);
+        return Err(err);
+    }
+    at(Step::Replaced);
+    File::open(folder)?.sync_all()
+}
+
+/// Writes `bytes` to `file` and syncs them to the disk.
+fn fill(mut file: File, bytes: &[u8], at: &mut dyn FnMut(Step)) -> io::Result<()> {
     let (first, rest) = bytes.split_at(bytes.len() / 2);
-    let mut file = File::create(&saving)?;
     file.write_all(first)?;
     at(Step::PartWritten);
     file.write_all(rest)?;
@@ -297,7 +334,36 @@ fn write_file(folder: &Path, name: &str, bytes: &[u8], at: &mut dyn FnMut(Step))
     file.sync_all()?;
     drop(file);
     at(Step::Synced);
-    fs::rename(&saving, folder.join(name))?;
-    at(Step::Replaced);
-    File::open(folder)?.sync_all()
+    Ok(())
+}
+
+/// Counts this process's saves, so each one names its file differently.
+static SAVES: AtomicU64 = AtomicU64::new(0);
+
+/// Creates the file one save writes, `.<name>.<process id>-<n>.saving`, under a name no file has.
+fn create_saving_file(folder: &Path, name: &str) -> io::Result<(PathBuf, File)> {
+    loop {
+        let number = SAVES.fetch_add(1, Ordering::Relaxed);
+        let path = folder.join(format!(".{name}.{}-{number}.saving", std::process::id()));
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => return Ok((path, file)),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+/// The process that wrote `file_name`, if it is the name of a file a save of `name` writes.
+fn saving_process(name: &str, file_name: &str) -> Option<Pid> {
+    let middle = file_name
+        .strip_prefix('.')?
+        .strip_prefix(name)?
+        .strip_prefix('.')?
+        .strip_suffix(".saving")?;
+    let (id, number) = middle.split_once('-')?;
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
+    if !digits(id) || !digits(number) {
+        return None;
+    }
+    Pid::new(id.parse().ok()?)
 }
