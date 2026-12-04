@@ -152,6 +152,19 @@ impl Job {
         })
     }
 
+    /// What the job ends with when it stops before it is done: the message that it failed. Nothing was added.
+    pub fn stopped(&self) -> Done {
+        let name = folder_name(&self.folder);
+        let message = "E6 Code stopped before it was done".to_owned();
+        Done(Outcome::Show(
+            match self.task {
+                Task::Add => Prompt::Failed { name, message },
+                Task::SetUp => Prompt::InitFailed { name, message },
+            },
+            Next::Nothing,
+        ))
+    }
+
     fn check(&self, tools: &Tools) -> Outcome {
         if let Some(index) = self.held_at(&self.folder) {
             return self.already(index);

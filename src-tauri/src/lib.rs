@@ -2,6 +2,7 @@
 
 pub mod adding;
 pub mod appearance;
+pub mod dock;
 pub mod folder;
 pub mod front;
 pub mod git;
@@ -18,7 +19,7 @@ pub mod window_place;
 
 use std::error::Error;
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tauri::window::Color;
 use tauri::{
@@ -26,7 +27,10 @@ use tauri::{
     Window, WindowEvent,
 };
 
+use adding::{Flow, Tools};
+use dock::{Dock, MainWindow};
 use one_copy::{Claim, FirstCopy};
+use repositories::Repositories;
 use session::{
     FRESH_START_VAR, Screens, Session, data_folder, fresh_start_requested, run_identifier,
 };
@@ -34,7 +38,7 @@ use shell::Shell;
 use window_place::{Place, Rect, Size};
 
 /// The label of the app's one window.
-const MAIN_WINDOW: &str = "main";
+pub(crate) const MAIN_WINDOW: &str = "main";
 
 /// Starts the app and runs it until it quits. When another copy runs for the same identifier, asks it for its window
 /// and quits before it writes or opens anything.
@@ -56,10 +60,38 @@ pub fn run() {
     };
     tauri::Builder::default()
         .plugin(shell::plugin(shell))
+        .plugin(tauri_plugin_dialog::init())
         .menu(menu::build)
-        .invoke_handler(tauri::generate_handler![title_bar::title_bar_double_click])
+        .on_menu_event(|app, event| {
+            if let Some(dock) = app.try_state::<Arc<Dock>>() {
+                dock.menu_item_chosen(event.id().as_ref());
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            title_bar::title_bar_double_click,
+            dock::repositories,
+            dock::add_repository,
+            dock::choose_another_folder,
+            dock::add_dropped,
+            dock::accept_offer,
+            dock::leave_offer,
+            dock::open_added,
+            dock::open_repository,
+        ])
         .setup(move |app| {
-            open_main_window(app.handle(), folder.as_deref());
+            let fresh = fresh_start_requested(
+                &app.config().identifier,
+                std::env::var_os(FRESH_START_VAR).as_deref(),
+            );
+            if let Some(folder) = folder.as_deref() {
+                let flow = Flow::new(Repositories::load(folder, fresh));
+                app.manage(Dock::new(
+                    flow,
+                    MainWindow(app.handle().clone()),
+                    Tools::this_mac,
+                ));
+            }
+            open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
                 let handle = app.handle().clone();
                 if let Err(err) = first.answer(move || bring_to_front(&handle)) {
@@ -143,11 +175,11 @@ fn bring_to_front(app: &AppHandle) {
 /// Starts the run, moves the window to its place and paints its background, then shows it. The window starts
 /// hidden, so it never shows at the default place or without its background first, and it shows even when its place
 /// can't be read or set.
-fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
+fn open_main_window(app: &AppHandle, folder: Option<&Path>, fresh: bool) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
-    if let Err(err) = start_session(app, &window, folder) {
+    if let Err(err) = start_session(app, &window, folder, fresh) {
         eprintln!("E6 Code could not restore the window's place: {err}");
     }
     match window.theme() {
@@ -175,13 +207,10 @@ fn start_session(
     app: &AppHandle,
     window: &WebviewWindow,
     folder: Option<&Path>,
+    fresh: bool,
 ) -> Result<(), Box<dyn Error>> {
     let folder = folder.ok_or("the home folder is unknown")?;
     let screens = screens(window)?;
-    let fresh = fresh_start_requested(
-        &app.config().identifier,
-        std::env::var_os(FRESH_START_VAR).as_deref(),
-    );
     let session = Session::start(folder, &screens, fresh);
     let place = session.place();
     app.manage(Mutex::new(session));
