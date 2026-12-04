@@ -20,6 +20,9 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+mod tests;
+
 /// The data version this app writes. A later slice that changes stored data raises it.
 pub const DATA_VERSION: u64 = 1;
 
@@ -128,6 +131,11 @@ impl Store {
 
     /// Saves `data` with this data version, creating the folder if needed. Returns whether it wrote.
     pub fn save<T: Serialize>(&self, data: &T) -> io::Result<bool> {
+        self.save_with(data, &mut |_| {})
+    }
+
+    /// Saves like `save`, calling `at` at each step of the save.
+    fn save_with<T: Serialize>(&self, data: &T, at: &mut dyn FnMut(Step)) -> io::Result<bool> {
         if !self.can_save {
             return Ok(false);
         }
@@ -137,7 +145,7 @@ impl Store {
         })?;
         bytes.push(b'\n');
         fs::create_dir_all(&self.folder)?;
-        write_file(&self.path(), &bytes, &mut |_| {})?;
+        write_file(&self.path(), &bytes, at)?;
         Ok(true)
     }
 }
