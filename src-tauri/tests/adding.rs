@@ -550,6 +550,35 @@ fn one_flow_at_a_time_and_cancelling_the_chooser_changes_nothing() {
     assert_eq!(bench.names(), ["notes"]);
 }
 
+/// The list is checked again when a job ends: a folder the list came to hold while its job ran isn't added twice, and
+/// the "already" message shows instead.
+#[test]
+fn a_folder_held_by_the_time_its_job_ends_shows_the_already_message_and_is_not_added_twice() {
+    let mut bench = Bench::new("adding-held-at-the-end");
+    let other = bench.repository("code/other");
+    let top = bench.repository("code/Factory-App");
+    bench.choose(&other);
+    assert!(bench.flow.choose());
+    let job = bench.flow.chosen(Some(top.clone())).expect("a job runs");
+    let (first, second) = (job.run(&bench.tools), job.run(&bench.tools));
+    bench.flow.finish(first);
+    assert_eq!(bench.names(), ["other", "Factory-App"]);
+    bench.flow.open(0).unwrap();
+
+    bench.flow.finish(second);
+    assert_eq!(bench.names(), ["other", "Factory-App"]);
+    assert_eq!(bench.stored_names(), ["other", "Factory-App"]);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Already {
+            name: name("Factory-App")
+        })
+    );
+    assert_eq!(bench.flow.view().open, Some(0));
+    bench.flow.open_it().unwrap();
+    assert_eq!(bench.flow.view().open, Some(1));
+}
+
 /// One flow at a time: while the folder chooser is open, the offer that still shows can't be accepted.
 #[test]
 fn an_offer_cannot_be_accepted_while_the_folder_chooser_is_open() {
