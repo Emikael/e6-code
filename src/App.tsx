@@ -1,9 +1,21 @@
+import { Gear } from "@phosphor-icons/react/dist/csr/Gear";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type MouseEvent, useSyncExternalStore } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import loopOnDark from "../assets/loop/loop-mark-on-dark.svg";
 import loopOnLight from "../assets/loop/loop-mark.svg";
+import { ThemeChip } from "./dock/ThemeChip.tsx";
+import { Settings } from "./settings/Settings.tsx";
+import type { ThemeStore } from "./theme/appearance.ts";
 
 /** From this window width up, in points, the full dock shows; below it the dock is narrow (BD-002, narrow windows). */
 export const FULL_DOCK_FROM = 1120;
@@ -33,46 +45,116 @@ function onDragStripPress(event: MouseEvent) {
   });
 }
 
-/** What the foot says in the narrow dock, where the Loop stands alone: its VoiceOver label and its tooltip. */
-const NARROW_FOOT = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
+/** What the Loop says in the narrow dock, where it stands without the name: its VoiceOver label and its tooltip. */
+const NARROW_LOOP = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
+
+/** The menu item "Settings…" and its shortcut ⌘, send this event to the page (src-tauri/src/menu.rs). */
+const OPEN_SETTINGS_EVENT = "e6-open-settings";
 
 /**
- * The app shell (BD-002): the dock, a navigation region, then the content, the main region, which stays empty in
- * this slice. Behind them one Iris glow, and over them the drag strips: the dock's top 56 px and the window's top
- * 28 px. VoiceOver skips the glow and the strips. The dock's foot holds the Loop and "E6 Code"; in the narrow dock
- * the Loop stands alone and carries the name. Both of the art's Loops are in the page, and the style sheet shows the
- * one for the current appearance.
+ * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris glow,
+ * and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and the
+ * strips. The dock's foot holds the Loop, "E6 Code", and the theme and settings chips (BD-005); in the narrow dock the
+ * Loop carries the name and the chips stack under it. Both of the art's Loops are in the page, and the style sheet
+ * shows the one for the current appearance.
+ *
+ * Settings (BD-005) shows in the content column. It opens from the menu item, ⌘, or the settings chip, and closes with
+ * the back button or Esc; focus then returns to where it was opened from. The shell hears Esc through its own key-down
+ * prop, so Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme menu, takes
+ * it first and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out of the page.
  */
-export function App() {
+export function App({ theme }: { readonly theme: ThemeStore }) {
   const dock = useSyncExternalStore(followResize, dockWidth);
   const narrow = dock === "narrow";
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openedFrom = useRef<HTMLElement | null>(null);
+
+  const openSettings = useCallback(
+    (opener: Element | null) => {
+      if (settingsOpen) return;
+      openedFrom.current = opener instanceof HTMLElement ? opener : null;
+      setSettingsOpen(true);
+    },
+    [settingsOpen],
+  );
+
+  const closeSettings = () => {
+    const opener = openedFrom.current;
+    openedFrom.current = null;
+    setSettingsOpen(false);
+    if (opener?.isConnected) opener.focus();
+  };
+
+  useEffect(() => {
+    const openFromMenu = () => openSettings(document.activeElement);
+    window.addEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
+  }, [openSettings]);
+
+  /** Esc closes Settings while it is open: a plain Esc, not one a control inside took, and not with ⌘, ⌃ or ⌥. */
+  const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      !settingsOpen ||
+      event.key !== "Escape" ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.defaultPrevented
+    ) {
+      return;
+    }
+    event.preventDefault();
+    closeSettings();
+  };
 
   return (
-    <div className="shell" data-dock={dock}>
+    <div
+      className="shell"
+      data-dock={dock}
+      tabIndex={-1}
+      onKeyDown={closeOnEscape}
+    >
       <div className="glow" aria-hidden="true" />
-      <nav className="dock">
+      <nav className="dock" aria-label="Dock">
         <div
           className="drag-strip drag-strip-dock"
           aria-hidden="true"
           onMouseDown={onDragStripPress}
         />
-        <div className="dock-foot" {...(narrow ? NARROW_FOOT : {})}>
-          <img
-            className="loop loop-on-light"
-            src={loopOnLight}
-            alt=""
-            draggable={false}
-          />
-          <img
-            className="loop loop-on-dark"
-            src={loopOnDark}
-            alt=""
-            draggable={false}
-          />
+        <div className="dock-foot">
+          <span className="loop-holder" {...(narrow ? NARROW_LOOP : {})}>
+            <img
+              className="loop loop-on-light"
+              src={loopOnLight}
+              alt=""
+              draggable={false}
+            />
+            <img
+              className="loop loop-on-dark"
+              src={loopOnDark}
+              alt=""
+              draggable={false}
+            />
+          </span>
           {!narrow && <span className="dock-name">E6 Code</span>}
+          <div className="dock-chips">
+            <ThemeChip theme={theme} />
+            <button
+              type="button"
+              className="chip"
+              aria-label="Settings"
+              title="Settings"
+              aria-current={settingsOpen ? "page" : undefined}
+              onClick={(event) => openSettings(event.currentTarget)}
+            >
+              <Gear aria-hidden="true" size={14} />
+            </button>
+          </div>
         </div>
       </nav>
-      <main className="content" />
+      <main className="content">
+        {settingsOpen && <Settings theme={theme} onClose={closeSettings} />}
+      </main>
       <div
         className="drag-strip drag-strip-top"
         aria-hidden="true"

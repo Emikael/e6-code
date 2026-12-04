@@ -12,7 +12,7 @@ import "./styles.css";
 installPageGuards(window, { release: import.meta.env.PROD });
 
 // Sets the appearance before React draws, from the core's marks, then follows the choice and macOS while the app runs.
-followTheme({
+const theme = followTheme({
   root: document.documentElement,
   events: window,
   media: (query) => window.matchMedia(query),
@@ -28,6 +28,6 @@ if (!container) throw new Error("index.html has no element with id root.");
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <App theme={theme} />
   </StrictMode>,
 );

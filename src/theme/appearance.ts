@@ -11,6 +11,13 @@ export type Crossfade = (update: () => void) => unknown;
 /** The theme the user chose (BD-005). */
 export type ThemeChoice = "system" | "light" | "dark";
 
+/** Each choice's name, as the tiles, the theme chip and its menu show it. */
+export const THEME_LABELS: Readonly<Record<ThemeChoice, string>> = {
+  system: "System",
+  light: "Light",
+  dark: "Dark",
+};
+
 /** A theme as drawn: light or dark. */
 export type Appearance = "light" | "dark";
 
