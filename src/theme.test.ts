@@ -30,7 +30,8 @@ const NAMED_COLOURS = new Set(
  * brackets. So that no part of the sheet goes unchecked, it throws on text it can't read this way: an unclosed comment,
  * quote, bracket or block, a line break (line feed, carriage return or form feed) in quoted text, a closing bracket or
  * brace without its opening one, an escape outside quoted text, a url( whose address isn't quoted, as CSS reads comment
- * marks and quotes there as part of the address, or a piece that isn't a declaration.
+ * marks and quotes there as part of the address, a custom property (--name:) whose value holds a block, which CSS
+ * reads as a declaration and not as a selector, or a piece that isn't a declaration.
  */
 function declarationValues(css: string): string[] {
   const values: string[] = [];
@@ -45,6 +46,13 @@ function declarationValues(css: string): string[] {
     throw new Error(`can't read the style sheet at character ${at}: ${what}`);
   }
   function endPiece(at: number, opensBlock: boolean): void {
+    if (
+      opensBlock &&
+      colon !== -1 &&
+      piece.slice(0, colon).trim().startsWith("--")
+    ) {
+      refuse(`"${piece.trim()}" is a custom property holding a block`, at);
+    }
     if (!opensBlock && piece.trim() !== "") {
       if (colon === -1) refuse(`"${piece.trim()}" isn't a declaration`, at);
       values.push(piece.slice(colon + 1).trim());
