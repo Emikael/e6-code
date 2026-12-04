@@ -306,7 +306,7 @@ fn page_files() -> Vec<PathBuf> {
 
 /// Whether a line of the page's code listens for keys.
 fn listens_for_keys(line: &str) -> bool {
-    let lower = line.to_lowercase();
+    let lower = line.replace("onKeyDown={", "").to_lowercase();
     ["keydown", "keyup", "keypress"]
         .iter()
         .any(|event| lower.contains(event))
