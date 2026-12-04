@@ -50,8 +50,11 @@ Run these from the repository root.
   Its data folders are named after that identifier, so it never shares data with a release build
   (`com.e6code.desktop`).
 - Development runs keep their data in `~/Library/Application Support/com.e6code.desktop.dev/`. For now that is
-  `window.json`, the window's size and place, and a `set-aside/` folder with copies of data the app couldn't use.
-  Release builds use `~/Library/Application Support/com.e6code.desktop/`.
+  `window.json`, the window's size and place, a `set-aside/` folder with copies of data the app couldn't use, and
+  `instance.lock`, an empty file that marks the copy that runs. Release builds use
+  `~/Library/Application Support/com.e6code.desktop/`.
+- One copy runs at a time for each identifier: starting a second one brings the first one's window to the front, and
+  the second quits. A development run and a release build can run side by side.
 - `pnpm dev:fresh` starts a development run with no stored data. It moves the stored data, unchanged, to
   `set-aside/window-fresh-start-<n>.json` in the development folder, so you can put it back. It never touches a
   release build's data.

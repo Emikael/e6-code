@@ -1,53 +1,117 @@
 # 0002: Local data choices
 
 Status: proposed, awaiting the maintainer's approval. Task ENG-411, for [BD-001](../behaviour/BD-001-local-data.md)
-version 1. Choice 3, one copy per identifier, waits for a ruling: see "One copy per identifier: open" below.
+version 1. Choice 3, one copy per identifier, follows the Manager's ruling of 2026-12-03: the check stays inside the
+app's own data folder, with no exception to acceptance criterion 8.
 
-BD-001 asks for tools that are widely used and well documented. This slice adds one library, serde, the common Rust
-library for reading and writing data. The rest uses Rust's standard library and Tauri.
+BD-001 asks for tools that are widely used and well documented. This slice adds two libraries to the app: serde, the
+common Rust library for reading and writing data, and libc, Rust's bindings to the system's C functions, which the
+build already had through Tauri. The rest uses Rust's standard library and Tauri.
 
 ## Choices
 
 | Choice | Proposal | Licence | Shipped or dev-only | Reason | Rejected alternative |
 |---|---|---|---|---|---|
-| How data is stored | One JSON file for each kind of data, in Tauri's app data folder, `~/Library/Application Support/<identifier>`. This slice stores one file, `window.json`. Each file holds the data version that wrote it, then the data: `{"dataVersion": 1, "data": {...}}`. The window's place is in logical points: the top-left corner of its frame, and the size of its content. serde and serde_json read and write the files. | MIT OR Apache-2.0 (serde 1.0, serde_json 1.0) | Shipped | serde is the standard way to read and write data in Rust, and serde_json was already a test dependency. A person can read JSON. The app reads the version before anything else, so it knows newer data before it tries to read it. One file for each kind keeps an unreadable file from taking other data with it. Tauri names the folder after the identifier, so development and release data stay apart. | tauri-plugin-window-state 2.5 and tauri-plugin-store 2.5 (both Apache-2.0 OR MIT). Each keeps its own file format, so the rules for unreadable data, newer data and all-or-nothing saves would rest on their code, not on tests of ours. The window-state docs don't describe them. SQLite through rusqlite 0.43 (MIT). Its saves are all or nothing by design, but it adds a C library and a schema for one small record. |
+| How data is stored | One JSON file for each kind of data, in the app's data folder, `~/Library/Application Support/<identifier>`. That is the folder Tauri's `app_data_dir` names on macOS; the app builds the path itself from the home folder and the identifier in its config, because the one-copy check (choice 3) runs before Tauri starts. This slice stores one file, `window.json`. Each file holds the data version that wrote it, then the data: `{"dataVersion": 1, "data": {...}}`. The window's place is in logical points: the top-left corner of its frame, and the size of its content. serde and serde_json read and write the files. | MIT OR Apache-2.0 (serde 1.0, serde_json 1.0) | Shipped | serde is the standard way to read and write data in Rust, and serde_json was already a test dependency. A person can read JSON. The app reads the version before anything else, so it knows newer data before it tries to read it. One file for each kind keeps an unreadable file from taking other data with it. The folder is named after the identifier, so development and release data stay apart. | tauri-plugin-window-state 2.5 and tauri-plugin-store 2.5 (both Apache-2.0 OR MIT). Each keeps its own file format, so the rules for unreadable data, newer data and all-or-nothing saves would rest on their code, not on tests of ours. The window-state docs don't describe them. SQLite through rusqlite 0.43 (MIT). Its saves are all or nothing by design, but it adds a C library and a schema for one small record. |
 | How a save is all or nothing, and the proof | The save writes the new bytes to `.<name>.saving` beside the stored file, syncs that file to the disk, renames it over the stored file, then syncs the folder. Saves through one store take turns. The next save writes over a `.saving` file that a stopped save left; reading never looks at it. **Proof:** the test `a_save_stopped_at_any_step_leaves_the_data_from_before_or_after_it` in `src-tauri/src/store/tests.rs`. It runs its own test program again as a child process, which saves and waits at one of four named steps: part of the bytes written, all written, synced, renamed. The test kills the child with SIGKILL and reads the file. It does this at each step, with and without data stored before (8 cases), and expects the data from before or after the save, nothing set aside, and a next save that works. | — (Rust standard library) | The save is shipped; the test is dev-only | macOS's `rename` guarantees that the stored file always exists, even if the system crashes during the rename. Rust's `File::sync_all` calls `fcntl(F_FULLFSYNC)` on Apple systems, which also asks the drive to write out its buffers, so the new bytes are stored before the rename points at them. Named steps make each kill land at a known point; a kill at a random time rarely lands inside a save. | Writing the stored file in place: the red test showed a stop leaving half a file, which the next start set aside. A loop that kills a saving child at random times: it can't show that it hit each step. |
-| One copy per identifier | Open: waits for the maintainer's ruling. See below. | — | — | — | — |
+| One copy per identifier | The running copy holds a write lock on `instance.lock`, an empty file in its data folder. A copy that can't take the lock asks the system which process holds it, sends that process SIGUSR1, and quits before it opens a window or reads any data. The running copy watches for SIGUSR1 and brings its window to the front each time one comes. `src-tauri/src/one_copy.rs`; details below. | libc 0.2.191 (MIT OR Apache-2.0), for the system calls | Shipped | All it writes is one empty file, in the app's own data folder. The system drops the lock when the process ends, however it ends, so a crash or a forced quit leaves nothing that blocks the next start. The data folder belongs to one user, so another user's copy never meets it. There is no socket, so no path-length limit. | tauri-plugin-single-instance 2.5.5: its socket is in `/tmp`, and its name depends only on the identifier, so every user on the Mac shares it. A Unix socket in the data folder, a named pipe, and a file that holds the process id: see below. |
 | Window sizes, and fitting a size to a screen | Default content size 800 × 600 points, minimum 600 × 400. `tauri.conf.json` sets `width`, `height`, `minWidth` and `minHeight`; `src-tauri/src/window_place.rs` has the same numbers, and a test checks that they match. The window starts hidden and gets its place before it shows. With no saved place, or one that overlaps no connected screen, it opens at the default size, centred on the main screen. Otherwise it stays on the screen it overlaps most. Its size is kept between the minimum and that screen's size, and it moves just enough to lie wholly on that screen. A screen here is its work area: the part the menu bar and the Dock leave free, in logical points, each screen converted with its own scale factor. On a screen smaller than the minimum, the minimum wins. | — | Shipped | 800 × 600 is the size the window already had (BD-000). 600 × 400 leaves room for a later sidebar beside the content and still fits small screens; the design slice can change either number in one place each. macOS places windows in logical points, so screens with different scale factors compare correctly. A hidden start means the window never shows at the default place first. | Fitting in physical pixels: two screens with different scale factors would overlap wrongly. Fitting to the main screen only: a window saved on a second screen that is still connected would jump to the main one. |
 | How a development run starts with no stored data | `pnpm dev:fresh` runs the development app with `E6_CODE_FRESH_START=1`. A run with the development identifier and that variable set to `1` moves the stored file, bytes unchanged, to `set-aside/window-fresh-start-<n>.json`, and opens with the defaults. A release build ignores the variable. Newer data, and a file the app can't read, stay where they are, and that run saves nothing over them. | — | The command is dev-only; the check ships | One command, and nothing is deleted: a developer can put the old file back. The identifier check keeps a release build's data safe even if the variable is set. | Deleting the data folder by hand: the data is lost, with no copy. A config that points the data folders at a new temporary folder (`app.appDirectoriesOverride`): the run's own saves are lost after it, and it needs another config file. |
 
-### One copy per identifier: open
+### One copy per identifier
 
-- The common choice is tauri-plugin-single-instance 2.5.5 (Apache-2.0 OR MIT), from the Tauri project. Registered as
-  the first plugin, it makes a second copy pass its arguments to the running copy and quit before it opens a window.
-  The running copy's callback can then bring its window to the front.
-- Its docs don't say how it finds the running copy on macOS. Its published source does: a Unix socket at
-  `/tmp/<identifier, with dots and dashes as underscores>_si.sock`. That is `/tmp/com_e6code_desktop_si.sock` for
-  release builds and `/tmp/com_e6code_desktop_dev_si.sock` for development runs. Both are outside the app's own
-  folders, which BD-001 ("Its own folders only") and acceptance criterion 8 require.
-- The Manager was asked in writing on 2026-12-03 which way to go:
-  - **(a)** Use the plugin, and name the socket in `/tmp` here as an exception for the maintainer to approve. The
-    socket holds no data. The plugin removes it at the quit, and a new start replaces one that a crash left.
-  - **(b)** Build the same check inside the app's data folder. No exception is needed, but there is more of our own
-    code to test, and a Unix socket's path is limited to 104 bytes on macOS (`sun_path` in `sys/un.h`), which a long
-    user name could pass.
-- Either way, a second copy must quit before it reads or writes any data, so the check runs before the window and the
-  stored data are touched. Choice 2 relies on this: saves take turns within one copy of the app, and two copies running
-  at once could both write the same `.saving` file. Whether the first window comes to the front is checked by hand
-  (acceptance criterion 7).
+How it works, in `src-tauri/src/one_copy.rs`:
+
+1. Before Tauri starts, the app builds its data folder's path (choice 1), makes the folder if it is missing, and opens
+   `instance.lock` in it, creating it empty if needed. It never writes to that file.
+2. It sets SIGUSR1 to be ignored, so the signal can't end it, and opens a kernel queue (`kqueue(2)`, `EVFILT_SIGNAL`)
+   that records each SIGUSR1 sent to the process, even an ignored one.
+3. It asks for a write lock on the whole file, without waiting (`fcntl(2)`, `F_SETLK`). If it gets it, it is the first
+   copy. It opens its window, then answers each SIGUSR1 on a thread of its own: it brings the window back from the
+   Dock, shows it and focuses it. A request that came while the window was being set up waits in the queue and is
+   answered then.
+4. If another process holds the lock, the app asks the system which one (`F_GETLK`), sends it SIGUSR1 (`kill(2)`), and
+   quits. It has written nothing: opening a file that exists, without truncating it, changes neither its size nor its
+   times.
+5. If the lock changes hands between the two looks, because the holder just quit, it looks again, up to 5 times.
+
+Opening the app again from the Finder or the Dock while it runs starts no second process: macOS tells the running copy,
+and it brings its window to the front too (`RunEvent::Reopen`).
+
+Why these parts:
+
+- **A record lock (`fcntl`), not `flock(2)`.** The system drops both when the process ends. Only a record lock tells
+  another process which process holds it, and that is how the second copy finds the first. A lock taken with `flock(2)`
+  on the same file still blocks the claim, but names no process (the system gives the id -1), so the app never signals
+  it.
+- **A signal, not a message.** The second copy must write nothing. A signal writes nothing and needs no path. The
+  system lets a process signal only processes of the same user (`kill(2)`), and the data folder belongs to one user
+  anyway.
+- **The queue comes before the lock.** A copy that starts a moment after the first one can't end it, although
+  SIGUSR1's default action ends a process, and its request isn't lost.
+
+Rejected:
+
+- **tauri-plugin-single-instance 2.5.5** (Apache-2.0 OR MIT), from the Tauri project. Its docs don't say how it finds
+  the running copy on macOS. Its published source puts a Unix socket at
+  `/tmp/<identifier, with dots and dashes as underscores>_si.sock`. That is outside the app's own folders (BD-001,
+  acceptance criterion 8), and the name depends only on the identifier, so a second user's copy on the same Mac could
+  reach the first user's socket.
+- **A Unix socket in the data folder.** A socket's path is limited to 104 bytes on macOS (`sun_path` in `sys/un.h`),
+  which a long user name could pass. The build sandbox also refuses to create one (`EPERM`), so it couldn't be tested
+  here.
+- **A named pipe in the data folder.** A write to a pipe changes its modified and changed times, so the second copy
+  would change a file. Seen on this Mac.
+- **A file that holds the running copy's process id.** A crash leaves the file behind, and the next start must guess
+  whether that id still belongs to the app. Two copies that start together can both find no file and both write one.
+
+What the user sees:
+
+- **Usual case:** the running window comes to the front, and the new copy quits without opening a window.
+- **The request can't be sent:** the lock names no process, the system refuses the signal, or the lock kept changing
+  hands. The new copy still quits without writing, so the guarantee holds, but the user sees nothing happen. The
+  reason goes to standard error; the app's log is a later slice.
+- **A long path:** no limit applies. The test `a_copy_in_a_folder_with_a_long_path_is_reached` uses a lock file whose
+  path is longer than 104 bytes.
+
+**When the check itself fails**, the app writes the reason to standard error and runs without the check. That happens
+with no home folder, a data folder that can't be made, or a system that refuses the lock call, for example on a volume
+without record locks. Quitting instead would keep two copies apart, but the app couldn't start at all on such a Mac,
+and the user wouldn't see why. The cost of running: two copies could then run at once, and their saves could clash
+(choice 2 relies on one copy at a time). The maintainer may prefer to quit; that is a small change in `start` in
+`src-tauri/src/lib.rs`.
+
+Limits, for review and for later slices:
+
+- **One claim per process.** Closing any descriptor a process has for the lock file drops all its locks on that file
+  (`fcntl(2)`). So nothing else in the app may open `instance.lock`, and the claim is made once.
+- **Programs the app starts inherit the ignored SIGUSR1.** An ignored signal stays ignored across `execve(2)`. A later
+  slice that starts agents or tools must set SIGUSR1 back to its default action in them.
+- **A process id can be reused.** Suppose the running copy quits between the second copy's look and its signal, and
+  the system gives the same id to a new process of the same user in that moment. That process gets SIGUSR1. This is
+  very unlikely; noted for review.
+- **Deleting `instance.lock` by hand while the app runs** lets the next copy make a new file, lock it, and run too.
+- **SIGUSR1 sent by hand** (`kill -USR1`) brings the window to the front. Harmless.
+- **`tauri dev` restarts:** if the old process hasn't ended when `tauri dev` starts the new one after a Rust change, the
+  new one quits as a second copy. Not observed.
+
+Choice 2 relies on this check: saves take turns within one copy of the app, and two copies running at once could both
+write the same `.saving` file. How acceptance criterion 7 was tried, and what wasn't, is in the pull request.
 
 ## What follows from these
 
 - **Dependencies:** serde 1.0.229 with its `derive` feature is new and shipped. serde_json 1.0.154 moves from a test
-  dependency to a shipped one. Both are MIT OR Apache-2.0 and pass the licence check.
+  dependency to a shipped one. libc 0.2.191 is new as a direct dependency; the build already had it through Tauri, so
+  the lockfile only adds it to the app's own list. All three are MIT OR Apache-2.0 and pass the licence check.
 - **Window config:** `visible: false`, `minWidth: 600` and `minHeight: 400`. `center: true` stays, so the window opens
   centred at the default size if the app can't read the screens.
 - **When the place is saved:** when the main window is asked to close, and when the app exits, and only if the place
   changed since the start or the last save. Moves and resizes are only noted in memory until then. A minimized or
   full-screen window keeps the place it had before. A crash loses the moves since the last save; the stored data
   stays readable.
-- **Where data goes:** development runs use `~/Library/Application Support/com.e6code.desktop.dev/`: `window.json`,
-  `.window.json.saving` during a save, and `set-aside/`. Release builds use the same names under `com.e6code.desktop`.
+- **Where data goes:** development runs use `~/Library/Application Support/com.e6code.desktop.dev/`: `instance.lock`,
+  which stays empty, `window.json`, `.window.json.saving` during a save, and `set-aside/`. Release builds use the same
+  names under `com.e6code.desktop`. `instance.lock` stays after the quit; its lock doesn't.
   WebKit keeps its own folders, named after the identifier (see [decision 0001](0001-foundation.md)). The full list of
   folders written comes from a live run, for acceptance criterion 8.
 - **Unreadable data:** a file that isn't JSON, has no whole-number `dataVersion`, or is version 1 but doesn't match
@@ -60,9 +124,10 @@ library for reading and writing data. The rest uses Rust's standard library and 
 - **Upgrades:** this slice ships data version 1, so nothing upgrades yet. Proposed for later: the slice that raises the
   version keeps its copy of the old data in `set-aside/` too.
 - **Not tested here:** a power cut during a save, which rests on the two syncs above; and the live checks for
-  acceptance criteria 1, 7, 8 and 9, which need the built app on a Mac and are described in the pull request.
-- **Errors at the start** (no screen found, no data folder) go to standard error, and the window still shows. The
-  app's log is a later slice.
+  acceptance criteria 1, 7 (with the app's window as the first copy), 8 and 9, which need the built app on a Mac and
+  are described in the pull request.
+- **Errors at the start** (no screen found, no data folder, no check for another copy) go to standard error, and the
+  window still shows. The app's log is a later slice.
 - **`pnpm dev:fresh` and restarts:** `tauri dev` restarts the app after a Rust change, with the same environment, so
   each restart is expected to be a new fresh start that sets another copy aside. Not observed yet.
 
@@ -85,6 +150,9 @@ None yet. Points found after the approval go here.
 - Rust `File::sync_all`, `rename` and `hard_link`: https://doc.rust-lang.org/std/fs/struct.File.html,
   https://doc.rust-lang.org/std/fs/fn.rename.html and https://doc.rust-lang.org/std/fs/fn.hard_link.html
 - `sync_all` on Apple systems: https://github.com/rust-lang/rust/blob/1.100.1/library/std/src/sys/fs/unix.rs
-- macOS manual pages `rename(2)` and `fcntl(2)` (`F_FULLFSYNC`), and `sys/un.h` in the macOS SDK (`sun_path`)
-- crates.io metadata for serde, serde_json, tauri-plugin-single-instance, tauri-plugin-window-state,
+- Rust `std::env::home_dir`: https://doc.rust-lang.org/std/env/fn.home_dir.html
+- libc 0.2.191 for Apple systems (`fcntl`, `flock`, `kqueue`, `kevent`, `kill`, `signal`): https://docs.rs/libc/0.2.191/
+- macOS manual pages `rename(2)`, `fcntl(2)` (`F_FULLFSYNC`, `F_SETLK`, `F_GETLK`), `flock(2)`, `kqueue(2)`, `kill(2)`,
+  `execve(2)`, `signal(3)` and `unix(4)`, and `sys/un.h` in the macOS SDK (`sun_path`)
+- crates.io metadata for serde, serde_json, libc, tauri-plugin-single-instance, tauri-plugin-window-state,
   tauri-plugin-store and rusqlite: https://crates.io/
