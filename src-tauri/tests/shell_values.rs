@@ -1,0 +1,47 @@
+//! The values the app gives the core's own plugin as it starts (BD-002, "A Mac app, not a web page" and "Reduce
+//! Transparency"): only a development build loads the development server's page.
+//!
+//! A debug build is a development build and a release build isn't, so a debug run can't tell a release build's value
+//! from a development build's. CI runs this file on a release build too.
+
+use std::path::Path;
+
+use e6_code::shell::{self, Shell};
+use tauri::plugin::{Plugin, TauriPlugin};
+use tauri::test::{MockRuntime, mock_app};
+use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
+
+/// The development server's address, the config's `build.devUrl`.
+fn dev_url() -> Url {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
+    let config: serde_json::Value = serde_json::from_str(&text)
+        .unwrap_or_else(|err| panic!("{} isn't JSON: {err}", path.display()));
+    let address = config["build"]["devUrl"]
+        .as_str()
+        .expect("the config has no build.devUrl");
+    Url::parse(address).unwrap_or_else(|err| panic!("{address} isn't an address: {err}"))
+}
+
+/// Whether the plugin lets the app's window load the address.
+fn loads(plugin: &mut TauriPlugin<MockRuntime>, address: &Url) -> bool {
+    let app = mock_app();
+    let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+        .build()
+        .expect("the mock window doesn't build");
+    plugin.on_navigation(window.as_ref(), address)
+}
+
+#[test]
+fn only_a_debug_build_loads_the_development_servers_page() {
+    let mut plugin = shell::plugin(Shell::of_this_build(Some(dev_url()), || false, |_| {}));
+    let debug = cfg!(debug_assertions);
+    assert_eq!(
+        loads(&mut plugin, &dev_url()),
+        debug,
+        "a {} build {} the development server's page",
+        if debug { "debug" } else { "release" },
+        if debug { "refuses" } else { "loads" },
+    );
+}
