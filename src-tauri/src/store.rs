@@ -15,8 +15,9 @@
 //!
 //! Data from an older data version is upgraded when it is read, by the steps the caller gives for that file, one data
 //! version at a time. A copy of the file as it was goes into the `set-aside` folder first, then the upgraded data is
-//! saved under this data version. Older data that can't be copied is left where it is; older data the steps can't
-//! upgrade is unreadable.
+//! saved under this data version. When that save fails, the older file stays, and the next start upgrades it again
+//! with the same copy. Older data that can't be copied is left where it is; older data the steps can't upgrade is
+//! unreadable.
 //!
 //! The data version is read on its own, before the data. A file is from a newer data version when it is one JSON
 //! object whose `dataVersion` gives a version above this one (see `VersionNumber`), whatever its other values hold:
@@ -31,6 +32,7 @@
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -175,12 +177,14 @@ impl Store {
     }
 
     /// Keeps a copy of the older file as it was, then saves `data`, its upgrade, under this data version. Without a
-    /// copy the file is left alone. A save that fails leaves the older file, which the next start upgrades again; this
-    /// run still has the upgraded data.
+    /// copy the file is left alone. A save that fails is not an error: this run still has the upgraded data, and the
+    /// older file stays, so the next start upgrades it again and keeps the same copy (see `copy_aside`).
     fn keep_upgraded<T: Serialize>(&self, data: T, from: u64) -> Found<T> {
         match self.copy_aside(&format!("version-{from}")) {
             Ok(copy) => {
-                let _ = self.save(&data);
+                if let Err(err) = self.save(&data) {
+                    eprintln!("E6 Code could not save the upgraded {}: {err}", self.name);
+                }
                 Found::Upgraded { data, from, copy }
             }
             Err(err) => Found::LeftAlone {
@@ -198,7 +202,8 @@ impl Store {
 
     /// Links the file, bytes unchanged, into the set-aside folder, under the first name `<stem>-<label>-<n><ext>` that
     /// no earlier copy has. A hard link refuses a name that exists, so no copy is ever overwritten. A save replaces the
-    /// stored file with a new one, so it never changes the copy.
+    /// stored file with a new one, so it never changes the copy. An earlier copy under such a name that is still this
+    /// very file, the same file number on the same disk, is the copy: the file hasn't changed since it was made.
     fn copy_aside(&self, label: &str) -> io::Result<PathBuf> {
         let folder = self.folder.join(SET_ASIDE_FOLDER);
         fs::create_dir_all(&folder)?;
@@ -210,7 +215,11 @@ impl Store {
             let copy = folder.join(format!("{stem}-{label}-{number}{extension}"));
             match fs::hard_link(self.path(), &copy) {
                 Ok(()) => return Ok(copy),
-                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
+                    if same_file(&self.path(), &copy) {
+                        return Ok(copy);
+                    }
+                }
                 Err(err) => return Err(err),
             }
         }
@@ -381,6 +390,16 @@ enum Step {
     Synced,
     /// The file holds the new data.
     Replaced,
+}
+
+/// Whether `one` and `other` are the same file: the same file number on the same disk.
+fn same_file(one: &Path, other: &Path) -> bool {
+    let identity = |path: &Path| {
+        fs::symlink_metadata(path)
+            .ok()
+            .map(|metadata| (metadata.dev(), metadata.ino()))
+    };
+    identity(one).is_some_and(|found| identity(other) == Some(found))
 }
 
 /// Makes the file `name` in `folder` hold `bytes`, all or nothing, calling `at` at each step.
