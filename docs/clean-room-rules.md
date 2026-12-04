@@ -26,7 +26,12 @@ from the inputs listed below. This page is the rule sheet for them.
 4. Public documentation and specifications for what E6 Code works with: git, the GitHub REST and GraphQL APIs and
    GitHub Apps, the Model Context Protocol, the AI providers' command-line tool docs, Tauri, Rust, WebKit, WCAG, and the
    docs of the dependencies you use. Matching a public protocol is fine. Build it from the public spec.
-5. Open-source packages, used as dependencies (never copied in), under the licence policy below.
+5. Open-source packages, used as dependencies (never copied in), under the licence policy below. To check how a
+   dependency, or a package you are considering, behaves, you may read its source in the local package cache inside
+   your workspace (`node_modules/`, or `registry/` under your `CARGO_HOME`). This doesn't cover packages from another
+   coding-agent or AI-agent application. List each file you read in the feature's provenance note. Don't download
+   source from the web, and don't copy or paraphrase what you read. Before the push, Security compares your code
+   with the files you read.
 6. General programming knowledge.
 
 ## Forbidden
