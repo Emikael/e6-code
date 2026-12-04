@@ -1,7 +1,7 @@
 //! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys. Every
 //! key combination the app reacts to is one of these items' key equivalents; the page listens for no key.
 
-use tauri::menu::{AboutMetadata, Menu as MenuBar, PredefinedMenuItem, Submenu};
+use tauri::menu::{AboutMetadata, Menu as MenuBar, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
 use tauri::{AppHandle, Runtime};
 
 /// One entry in a menu.
@@ -74,7 +74,6 @@ pub const MENUS: &[Menu] = &[
 ];
 
 /// The title of the Window menu, which macOS fills with the open windows.
-#[cfg(target_os = "macos")]
 const WINDOW_MENU: &str = "Window";
 
 impl Item {
@@ -157,13 +156,15 @@ impl Item {
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuBar<R>> {
     let bar = MenuBar::new(app)?;
     for menu in MENUS {
-        let submenu = Submenu::new(app, menu.title, true)?;
+        // macOS takes a windows menu only from the installed menu bar, so the app can't name it while building the
+        // bar. Tauri names the submenu with this id once it has installed the bar.
+        let submenu = if menu.title == WINDOW_MENU {
+            Submenu::with_id(app, WINDOW_SUBMENU_ID, menu.title, true)?
+        } else {
+            Submenu::new(app, menu.title, true)?
+        };
         for item in menu.items {
             submenu.append(&item.build(app)?)?;
-        }
-        #[cfg(target_os = "macos")]
-        if menu.title == WINDOW_MENU {
-            submenu.set_as_windows_menu_for_nsapp()?;
         }
         bar.append(&submenu)?;
     }
