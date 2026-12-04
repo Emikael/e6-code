@@ -158,13 +158,18 @@ separate files. How acceptance criterion 7 was tried, and what wasn't, is in the
   and `version_numbers_at_the_edges_set_the_file_aside_or_leave_it_alone` in `src-tauri/tests/store.rs`.
 - **Upgrades:** this slice ships data version 1, so nothing upgrades yet. Proposed for later: the slice that raises the
   version keeps its copy of the old data in `set-aside/` too.
-- **Not tested here:** a power cut during a save, which rests on the two syncs above; and the live checks for
-  acceptance criteria 1, 7 (with the app's window as the first copy, also while the app is hidden), 8 and 9, which need
-  the built app on a Mac and are described in the pull request.
+- **Not tested here:** a power cut during a save, which rests on the two syncs above.
+- **Checked live:** acceptance criteria 1, 3, 7 (with the app's window as the first copy, in all 4 window states:
+  covered by another app, minimized, hidden, and minimized then hidden), 8 and 9 were checked by the maintainer on the
+  built app at `c90a948`, and passed: see
+  [the maintainer's comment on the pull request](https://github.com/Emikael/e6-code/pull/7#issuecomment-7411196150).
+  These checks are not automated tests.
 - **Errors at the start** (no screen found, no data folder, no check for another copy) go to standard error, and the
   window still shows. The app's log is a later slice.
-- **`pnpm dev:fresh` and restarts:** `tauri dev` restarts the app after a Rust change, with the same environment, so
-  each restart is expected to be a new fresh start that sets another copy aside. Not observed yet.
+- **`pnpm dev:fresh` and restarts:** one `pnpm dev:fresh` run was observed live: it set the stored file aside, with the
+  same SHA-256 as before, and opened at the defaults, and the next `pnpm dev` opened where the fresh run left the
+  window. `tauri dev` restarts the app after a Rust change, with the same environment, so each restart is expected to
+  be a new fresh start that sets another copy aside. A restart after a Rust change is not observed yet.
 
 ## Added during the build
 
