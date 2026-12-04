@@ -7,7 +7,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{TempFolder, snapshot};
-use e6_code::repositories::{Colour, REPOSITORIES_FILE, Repositories};
+use e6_code::repositories::{Added, Colour, REPOSITORIES_FILE, Repositories};
 use e6_code::store::{DATA_VERSION, SET_ASIDE_FOLDER};
 use serde_json::json;
 
@@ -129,7 +129,7 @@ fn a_repository_added_last_is_open() {
     let mut list = load(data.path());
     add_all(&mut list, 3);
     assert_eq!(list.open(), Some(2));
-    assert_eq!(list.add(folder(3)).unwrap(), 3);
+    assert_eq!(list.add(folder(3)).unwrap(), Added::New(3));
     assert_eq!(list.open(), Some(3));
 }
 

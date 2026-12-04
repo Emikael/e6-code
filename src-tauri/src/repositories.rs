@@ -118,6 +118,15 @@ impl fmt::Display for NotSaved {
 
 impl std::error::Error for NotSaved {}
 
+/// What adding a folder did, with where its repository is in the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Added {
+    /// The folder is added last, and open.
+    New(usize),
+    /// The list already holds the folder. Nothing changed.
+    Held(usize),
+}
+
 /// The repository list of this run of the app.
 #[derive(Debug)]
 pub struct Repositories {
@@ -173,8 +182,11 @@ impl Repositories {
     }
 
     /// Adds the folder `path` last, with the next colour, and opens it. The new list is saved first: when it can't be,
-    /// nothing changes. Returns where the repository is in the list.
-    pub fn add(&mut self, path: PathBuf) -> Result<usize, NotSaved> {
+    /// nothing changes. A folder the list already holds isn't added again, and nothing changes.
+    pub fn add(&mut self, path: PathBuf) -> Result<Added, NotSaved> {
+        if let Some(index) = self.position_of(&path) {
+            return Ok(Added::Held(index));
+        }
         let colour = Colour::next(self.list.iter().map(|item| item.colour));
         let mut list = self.list.clone();
         list.push(Repository { path, colour });
@@ -182,7 +194,7 @@ impl Repositories {
         self.save(&list, Some(index))?;
         self.list = list;
         self.open = Some(index);
-        Ok(index)
+        Ok(Added::New(index))
     }
 
     /// Opens the repository at `index`, and saves that it is open. Returns whether it wrote: not over stored data that

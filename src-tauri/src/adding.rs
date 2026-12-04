@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::folder::{self, InitFailure, Kind, Places, Refusal};
 use crate::git::{Git, Search};
-use crate::repositories::{Colour, Repositories, folder_name};
+use crate::repositories::{Added, Colour, Repositories, folder_name};
 
 /// What adding needs from the Mac: where git is looked for, and the folders that are never added.
 #[derive(Clone, Debug)]
@@ -359,7 +359,8 @@ impl Flow {
             Outcome::Add { top, set_up } => {
                 let name = folder_name(&top);
                 match self.repositories.add(top) {
-                    Ok(_) => None,
+                    Ok(Added::New(_)) => None,
+                    Ok(Added::Held(index)) => Some((Prompt::Already { name }, Next::Open(index))),
                     Err(_) if set_up => Some((Prompt::GitSetUpNotAdded { name }, Next::Nothing)),
                     Err(_) => Some((Prompt::NotSaved { name }, Next::Nothing)),
                 }
