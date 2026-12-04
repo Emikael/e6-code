@@ -1,9 +1,8 @@
 # 0002: Local data choices
 
 Status: proposed, awaiting the maintainer's approval. Task ENG-411, for [BD-001](../behaviour/BD-001-local-data.md)
-version 1, and the guarantee that version 2 adds for when the one-copy check fails, which the Manager sent ahead of its
-release. Choice 3, one copy per identifier, follows the Manager's ruling of 2026-12-03: the check stays inside the
-app's own data folder, with no exception to acceptance criterion 8.
+version 2, released on `main` at `e777e01`. Choice 3, one copy per identifier, follows the Manager's ruling of
+2026-12-03: the check stays inside the app's own data folder, with no exception to acceptance criterion 8.
 
 BD-001 asks for tools that are widely used and well documented. This slice adds two libraries to the app: serde, the
 common Rust library for reading and writing data, and libc, Rust's bindings to the system's C functions, which the
@@ -132,20 +131,31 @@ separate files. How acceptance criterion 7 was tried, and what wasn't, is in the
     that program was not checked.
   - A bundle made with `tauri build --debug` would keep the release identifier in its Info.plist, while its own data
     goes to the development folder. The repository's scripts make no such bundle.
-- **Unreadable data:** a file that isn't one JSON object (cut short, for example), has no whole-number `dataVersion`,
-  has `dataVersion` 0, or is version 1 but doesn't match the format. It is moved, bytes unchanged, to
+- **Unreadable data:** a file that isn't one JSON object (cut short, for example), has a `dataVersion` value that
+  can't be read or no `dataVersion` value that gives a version (both under newer data, below), has `dataVersion` 0, or
+  is version 1 but doesn't match the format. It is moved, bytes unchanged, to
   `set-aside/window-unreadable-<n>.json`, under the first number no earlier copy has. A hard link makes the copy and
   refuses a name that exists, so no copy is ever written over; then the original name is removed. If that fails, the
   file stays where it is, and the run saves nothing over it. A file that can't be opened at all, for example for lack
-  of permission, is also left where it is.
-- **Newer data:** a JSON object whose `dataVersion` is a whole number above 1. The app reads only the top level of the
+  of permission, is also left where it is, and the run saves nothing over it, as BD-001 version 2 asks. Test:
+  `a_file_that_cannot_be_read_is_left_alone_and_nothing_is_saved_over_it` in `src-tauri/tests/store.rs`.
+- **Newer data:** a JSON object whose `dataVersion` gives a version above 1. The app reads only the top level of the
   file for it and skips the other values without reading them, so newer data is left alone, byte for byte, whatever its
-  data holds: a number too large for any number type, or nesting deeper than a full read allows. A `dataVersion` given
-  twice counts as the larger, and a whole number too large to hold counts as newer. The rest of the file must still be
-  JSON: a newer file cut short is unreadable, and is set aside with its bytes unchanged. With newer data, the run uses
-  the defaults, saves nothing, and removes no file a stopped save left. Tests:
-  `newer_data_is_left_alone_whatever_its_data_holds` and `a_version_given_twice_or_too_large_to_hold_is_left_alone` in
-  `src-tauri/tests/store.rs`.
+  data holds: a number too large for any number type, or nesting deeper than a full read allows. The rest of the file
+  must still be JSON: a newer file cut short is unreadable, and is set aside with its bytes unchanged. With newer data,
+  the run uses the defaults, saves nothing, and removes no file a stopped save left. What a `dataVersion` value gives:
+  - A whole number written without a fraction or an exponent, from 0 to 2^64 − 1, is that version.
+  - A number that a 64-bit float holds as a whole number of 2^64 or more, however it is written
+    (`18446744073709551616`, a whole number of 300 digits, `1e20`), counts as the largest version, so the file is left
+    alone.
+  - Any other number, such as `2.0`, `2e0`, `1.5` or `-2`, gives no version.
+  - A value that isn't a number (`null`, text), or a number beyond a float's range (`1e400`, a whole number of 400
+    digits), can't be read, and the whole file is unreadable, even when another `dataVersion` value is a version.
+  - When `dataVersion` is given more than once, the largest version among the values counts, and a value that gives no
+    version is passed over. With no version at all, the file is unreadable.
+
+  Tests: `newer_data_is_left_alone_whatever_its_data_holds`, `a_version_given_twice_or_too_large_to_hold_is_left_alone`
+  and `version_numbers_at_the_edges_set_the_file_aside_or_leave_it_alone` in `src-tauri/tests/store.rs`.
 - **Upgrades:** this slice ships data version 1, so nothing upgrades yet. Proposed for later: the slice that raises the
   version keeps its copy of the old data in `set-aside/` too.
 - **Not tested here:** a power cut during a save, which rests on the two syncs above; and the live checks for

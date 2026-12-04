@@ -207,8 +207,8 @@ fn newer_data_is_left_alone_whatever_its_data_holds() {
     }
 }
 
-/// When it is unclear which version wrote a file, the file is left alone: a `dataVersion` given twice counts as the
-/// larger one, and a whole number too large to hold counts as newer.
+/// When `dataVersion` is given twice, each value a version, the larger one counts, and a whole number too large for a
+/// `u64` that a float can hold counts as the largest version: the file is left alone.
 #[test]
 fn a_version_given_twice_or_too_large_to_hold_is_left_alone() {
     assert_left_alone_as_newer(r#"{"dataVersion":2,"dataVersion":1,"data":{}}"#, 2);

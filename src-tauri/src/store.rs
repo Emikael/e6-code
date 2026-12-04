@@ -14,8 +14,8 @@
 //! left where they are, and nothing is saved over them.
 //!
 //! The data version is read on its own, before the data. A file is from a newer data version when it is one JSON
-//! object with a whole number above this version at `dataVersion`, whatever its other values hold: they are skipped,
-//! not read. A file that isn't JSON, cut short for example, is unreadable.
+//! object whose `dataVersion` gives a version above this one (see `VersionNumber`), whatever its other values hold:
+//! they are skipped, not read. A file that isn't JSON, cut short for example, is unreadable.
 //!
 //! A save is all or nothing: it writes the new bytes to a file of its own beside the stored one, syncs them to the
 //! disk, and renames that file over the stored one. A save stopped at any point leaves the old file or the new one,
@@ -217,15 +217,16 @@ struct Stored<T> {
     data: T,
 }
 
-/// The data version a stored file gives, read on its own. `None` when the bytes aren't one JSON object, or when it has
-/// no whole number at `dataVersion`.
+/// The data version a stored file gives, read on its own. `None` when the bytes aren't one JSON object, when a
+/// `dataVersion` value can't be read, or when none gives a version (see `VersionNumber`).
 fn data_version(bytes: &[u8]) -> Option<u64> {
     serde_json::from_slice::<TopLevel>(bytes).ok()?.version
 }
 
 /// The top level of a stored file, as far as the version goes: the other values are skipped, not read, so numbers
-/// out of range and deep nesting there don't matter. When `dataVersion` is given more than once, the largest whole
-/// number counts, so a file that may be newer is left alone.
+/// out of range and deep nesting there don't matter. When `dataVersion` is given more than once, the largest version
+/// among the values counts, and a value that gives no version is passed over; a value that can't be read fails the
+/// whole file.
 struct TopLevel {
     version: Option<u64>,
 }
@@ -259,7 +260,10 @@ impl<'de> Visitor<'de> for TopLevelVisitor {
     }
 }
 
-/// One `dataVersion` value: `Some` when it is a whole number not below 0. One too large to hold counts as the largest.
+/// One `dataVersion` value. A whole number written without a fraction or an exponent, up to `u64::MAX`, arrives as an
+/// integer: `Some` from 0 up, `None` below 0. Any other number arrives as a float: `Some(u64::MAX)` when it is a whole
+/// number of 2^64 or more, `None` otherwise, `2.0` included. A value that isn't a number, or a number beyond a float's
+/// range, fails to read.
 struct VersionNumber(Option<u64>);
 
 /// 2 to the 64th, the first whole number a `u64` can't hold.
@@ -288,7 +292,7 @@ impl Visitor<'_> for VersionNumberVisitor {
         Ok(VersionNumber(u64::try_from(number).ok()))
     }
 
-    /// A whole number too large for a `u64` arrives as a float.
+    /// Numbers written with a fraction or an exponent, and whole numbers no integer type holds, arrive as floats.
     fn visit_f64<E>(self, number: f64) -> Result<VersionNumber, E> {
         let too_large = number.fract() == 0.0 && number >= BEYOND_U64;
         Ok(VersionNumber(too_large.then_some(u64::MAX)))
