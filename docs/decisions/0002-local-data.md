@@ -78,8 +78,7 @@ What the user sees:
 with no home folder, a data folder that can't be made, or a system that refuses the lock call, for example on a volume
 without record locks. Quitting instead would keep two copies apart, but the app couldn't start at all on such a Mac,
 and the user wouldn't see why. The cost of running: two copies could then run at once, and their saves could clash
-(choice 2 relies on one copy at a time). The maintainer may prefer to quit; that is a small change in `start` in
-`src-tauri/src/lib.rs`.
+(choice 2 relies on one copy at a time). The app runs: decided by the maintainer, 2026-12-04.
 
 Limits, for review and for later slices:
 
