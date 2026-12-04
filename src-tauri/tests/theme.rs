@@ -9,7 +9,9 @@ use std::path::Path;
 use common::{TempFolder, snapshot};
 use e6_code::appearance::Appearance;
 use e6_code::store::DATA_VERSION;
-use e6_code::theme::{Choice, SETTINGS_FILE, ThemeChoice};
+use e6_code::theme::{self, Choice, SETTINGS_FILE, Theme, ThemeChoice, page_script};
+use tauri::plugin::{Plugin, TauriPlugin};
+use tauri::test::MockRuntime;
 
 fn start(folder: &Path) -> ThemeChoice {
     ThemeChoice::start(Some(folder), false)
@@ -130,4 +132,76 @@ fn the_apps_own_macos_parts_follow_the_choice() {
     assert_eq!(Choice::System.app_theme(), None);
     assert_eq!(Choice::Light.app_theme(), Some(tauri::Theme::Light));
     assert_eq!(Choice::Dark.app_theme(), Some(tauri::Theme::Dark));
+}
+
+const CHOICES: [Choice; 3] = [Choice::System, Choice::Light, Choice::Dark];
+const APPEARANCES: [Appearance; 2] = [Appearance::Light, Appearance::Dark];
+
+/// The core marks the page with the choice and macOS's own appearance, which the page can't read itself while the app
+/// draws in a chosen theme, then tells the page the marks changed.
+#[test]
+fn the_page_is_marked_with_the_choice_and_macos_appearance() {
+    assert_eq!(
+        page_script(Choice::Light, Appearance::Dark),
+        "(() => { const root = document.documentElement; root.dataset.themeChoice = \"light\"; \
+         root.dataset.macosAppearance = \"dark\"; window.dispatchEvent(new Event(\"e6-theme\")); })();"
+    );
+    for choice in CHOICES {
+        for macos in APPEARANCES {
+            let script = page_script(choice, macos);
+            let choice_name = serde_json::to_string(&choice).unwrap();
+            let macos_name = if macos == Appearance::Dark {
+                "dark"
+            } else {
+                "light"
+            };
+            assert!(script.contains(&format!("root.dataset.themeChoice = {choice_name};")));
+            assert!(script.contains(&format!("root.dataset.macosAppearance = \"{macos_name}\";")));
+        }
+    }
+}
+
+/// BD-005 criterion 4, core part: with Light chosen while macOS is dark, the theme shown is light, and a later change in
+/// macOS leaves it; System follows macOS again.
+#[test]
+fn a_chosen_theme_stays_while_macos_changes_and_system_follows_it() {
+    let temp = TempFolder::new("theme");
+    let mut theme = Theme::start(Some(temp.path()), false, Appearance::Dark);
+    assert_eq!(theme.choice(), Choice::System);
+    assert_eq!(theme.shown(), Appearance::Dark);
+
+    theme.choose(Choice::Light);
+    assert_eq!(theme.shown(), Appearance::Light);
+    theme.macos_changed(Appearance::Light);
+    theme.macos_changed(Appearance::Dark);
+    assert_eq!(theme.shown(), Appearance::Light);
+    assert_eq!(theme.macos(), Appearance::Dark);
+    assert_eq!(
+        theme.page_script(),
+        page_script(Choice::Light, Appearance::Dark)
+    );
+
+    theme.choose(Choice::System);
+    assert_eq!(theme.shown(), Appearance::Dark);
+    theme.macos_changed(Appearance::Light);
+    assert_eq!(theme.shown(), Appearance::Light);
+
+    assert_eq!(start(temp.path()).choice(), Choice::System);
+}
+
+/// The page's first marks are the stored choice and macOS's appearance at start, so the first frame shows the chosen
+/// theme.
+#[test]
+fn the_page_starts_marked_with_the_stored_choice() {
+    let temp = TempFolder::new("theme");
+    start(temp.path()).choose(Choice::Dark);
+    for macos in APPEARANCES {
+        let theme = Theme::start(Some(temp.path()), false, macos);
+        let plugin: TauriPlugin<MockRuntime> = theme::plugin(&theme, |_| {});
+        assert_eq!(
+            plugin.initialization_script(),
+            Some(page_script(Choice::Dark, macos)),
+            "the page's first marks with Dark stored and macOS {macos:?}"
+        );
+    }
 }
