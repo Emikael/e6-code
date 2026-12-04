@@ -26,12 +26,14 @@ const NAMED_COLOURS = new Set(
  * The values of every declaration in a style sheet, at any nesting level: "Canvas" for `background-color: Canvas;`.
  * Reads the sheet one character at a time. Comments are dropped. Quoted text, with its escapes, and text in brackets
  * are kept whole. The rest is cut at each brace and semicolon. A piece that ends where a block opens is a selector or
- * an at-rule; any other piece is a declaration, and its value is what follows its first colon outside quoted text and
- * brackets. So that no part of the sheet goes unchecked, it throws on text it can't read this way: an unclosed comment,
- * quote, bracket or block, a line break (line feed, carriage return or form feed) in quoted text, a closing bracket or
- * brace without its opening one, an escape outside quoted text, a url( whose address isn't quoted, as CSS reads comment
- * marks and quotes there as part of the address, a custom property (--name:) whose value holds a block, which CSS
- * reads as a declaration and not as a selector, or a piece that isn't a declaration.
+ * an at-rule. Any other piece that starts with @ is an at-rule that ends at a semicolon, such as @import or @layer, and
+ * the text after its name is read as a value, so it is checked too. Any other piece is a declaration, and its value is
+ * what follows its first colon outside quoted text and brackets. So that no part of the sheet goes unchecked, it
+ * throws on text it can't read this way: an unclosed comment, quote, bracket or block, a line break (line feed,
+ * carriage return or form feed) in quoted text, a closing bracket or brace without its opening one, an escape outside
+ * quoted text, a url( whose address isn't quoted, as CSS reads comment marks and quotes there as part of the address,
+ * a custom property (--name:) whose value holds a block, which CSS reads as a declaration and not as a selector, or a
+ * piece that isn't a declaration.
  */
 function declarationValues(css: string): string[] {
   const values: string[] = [];
@@ -53,8 +55,11 @@ function declarationValues(css: string): string[] {
     ) {
       refuse(`"${piece.trim()}" is a custom property holding a block`, at);
     }
-    if (!opensBlock && piece.trim() !== "") {
-      if (colon === -1) refuse(`"${piece.trim()}" isn't a declaration`, at);
+    const text = piece.trim();
+    if (!opensBlock && text.startsWith("@")) {
+      values.push(text.replace(/^@[\w-]*/, "").trim());
+    } else if (!opensBlock && text !== "") {
+      if (colon === -1) refuse(`"${text}" isn't a declaration`, at);
       values.push(piece.slice(colon + 1).trim());
     }
     piece = "";
