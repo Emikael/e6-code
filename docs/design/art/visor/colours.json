@@ -1,0 +1,125 @@
+{
+ "presets": {
+  "graphite": {
+   "hex": "#5e636f",
+   "oklch": [
+    0.5,
+    0.02,
+    265
+   ]
+  },
+  "clay": {
+   "hex": "#c3704f",
+   "oklch": [
+    0.63,
+    0.115,
+    42
+   ]
+  },
+  "moss": {
+   "hex": "#77954d",
+   "oklch": [
+    0.63,
+    0.105,
+    128
+   ]
+  },
+  "lagoon": {
+   "hex": "#2b9191",
+   "oklch": [
+    0.6,
+    0.09,
+    195
+   ]
+  },
+  "denim": {
+   "hex": "#4479a9",
+   "oklch": [
+    0.56,
+    0.095,
+    248
+   ]
+  },
+  "plum": {
+   "hex": "#954e87",
+   "oklch": [
+    0.53,
+    0.12,
+    335
+   ]
+  },
+  "ochre": {
+   "hex": "#c49548",
+   "oklch": [
+    0.7,
+    0.11,
+    78
+   ]
+  }
+ },
+ "automatic_hues": {
+  "hue-15": "#ef7d88",
+  "hue-50": "#e9884d",
+  "hue-85": "#e4b750",
+  "hue-130": "#87b651",
+  "hue-175": "#00c0a0",
+  "hue-215": "#00b8d6",
+  "hue-250": "#4697e4",
+  "hue-325": "#d084d5"
+ },
+ "automatic_rule": "OKLCH: L 0.80 and C 0.13 for hues 70-115; L 0.66 for hues 230-260; else L 0.72; C 0.14",
+ "name_rule": "name text: OKLCH lightness max(L, 0.72) in dark, min(L, 0.48) in light; same hue and chroma",
+ "name_contrast_lowest": {
+  "dark": [
+   {
+    "ratio": 5.25,
+    "colour": "hue-325",
+    "text": "#d084d5",
+    "on": "iris-soft (on raised)"
+   },
+   {
+    "ratio": 5.26,
+    "colour": "hue-15",
+    "text": "#ef7d88",
+    "on": "iris-soft (on raised)"
+   },
+   {
+    "ratio": 5.3,
+    "colour": "plum",
+    "text": "#d387c2",
+    "on": "iris-soft (on raised)"
+   }
+  ],
+  "light": [
+   {
+    "ratio": 4.78,
+    "colour": "hue-175",
+    "text": "#006e5b",
+    "on": "iris-soft (on base)"
+   },
+   {
+    "ratio": 4.81,
+    "colour": "lagoon",
+    "text": "#006c6c",
+    "on": "iris-soft (on base)"
+   },
+   {
+    "ratio": 4.83,
+    "colour": "hue-130",
+    "text": "#446b00",
+    "on": "iris-soft (on base)"
+   }
+  ]
+ },
+ "min_delta_e_between_colours": {
+  "value": 6.9,
+  "pair": [
+   "ochre",
+   "hue-50"
+  ]
+ },
+ "min_delta_e_to_iris": {
+  "value": 13.1,
+  "colour": "denim"
+ }
+}
