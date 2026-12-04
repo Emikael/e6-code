@@ -163,6 +163,15 @@ describe("system appearance", () => {
     ).toEqual(["CanvasText", "blue"]);
   });
 
+  it("reads an at-rule that ends at a semicolon, and checks its text like a value", () => {
+    expect(
+      declarationValues(
+        '@layer base, app; @import url("./x.css"); a { color: CanvasText }',
+      ),
+    ).toEqual(["base, app", 'url("./x.css")', "CanvasText"]);
+    expect(declarationValues("a { @apply red; }")).toEqual(["red"]);
+  });
+
   it("keeps quoted text and brackets whole, so a colour inside url() stays in its value", () => {
     const image = `url("data:image/svg+xml;utf8,<svg fill='#ff0000'/>")`;
     expect(
