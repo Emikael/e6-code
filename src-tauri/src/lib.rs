@@ -6,6 +6,7 @@ pub mod store;
 pub mod window_place;
 
 use std::error::Error;
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
 use tauri::{
@@ -13,20 +14,31 @@ use tauri::{
     WindowEvent,
 };
 
-use session::{FRESH_START_VAR, Screens, Session, fresh_start_requested};
+use one_copy::{Claim, FirstCopy};
+use session::{FRESH_START_VAR, Screens, Session, data_folder, fresh_start_requested};
 use window_place::{Place, Rect, Size};
 
 /// The label of the app's one window.
 const MAIN_WINDOW: &str = "main";
 
-/// Starts the app and runs it until it quits.
+/// Starts the app and runs it until it quits. When another copy runs for the same identifier, asks it for its window
+/// and quits before it writes or opens anything.
 pub fn run() {
-    if another_copy_runs() {
+    let context = tauri::generate_context!();
+    let folder = std::env::home_dir().map(|home| data_folder(&home, &context.config().identifier));
+    let Start::Run(first) = start(folder.as_deref()) else {
         return;
-    }
+    };
     tauri::Builder::default()
-        .setup(|app| {
-            open_main_window(app.handle());
+        .setup(move |app| {
+            open_main_window(app.handle(), folder.as_deref());
+            if let Some(mut first) = first {
+                let handle = app.handle().clone();
+                if let Err(err) = first.answer(move || bring_to_front(&handle)) {
+                    eprintln!("E6 Code could not listen for other copies of itself: {err}");
+                }
+                app.manage(first);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -39,27 +51,72 @@ pub fn run() {
                 _ => {}
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("could not set up the E6 Code window and event loop")
-        .run(|app, event| {
-            if let RunEvent::Exit = event {
-                save(app);
-            }
+        .run(|app, event| match event {
+            RunEvent::Exit => save(app),
+            // The app was opened again from the Finder or the Dock while it runs.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => bring_to_front(app),
+            _ => {}
         });
 }
 
-/// Whether another copy of the app runs, so this one quits at once. Not built yet.
-fn another_copy_runs() -> bool {
-    todo!("check for a running copy")
+/// What this start of the app does.
+enum Start {
+    /// Runs the app, with the claim on the data folder when it could be taken.
+    Run(Option<FirstCopy>),
+    /// Quits at once: another copy runs.
+    Quit,
+}
+
+/// Claims the data folder for this copy, or asks the copy that has it for its window. When the check itself fails,
+/// the app runs without it rather than not at all.
+fn start(folder: Option<&Path>) -> Start {
+    let Some(folder) = folder else {
+        eprintln!(
+            "E6 Code could not find the home folder, so it can't check for another copy of itself"
+        );
+        return Start::Run(None);
+    };
+    match one_copy::claim(folder) {
+        Ok(Claim::First(first)) => Start::Run(Some(first)),
+        Ok(Claim::Running { asked }) => {
+            if let Err(err) = asked {
+                eprintln!(
+                    "E6 Code is already running, but could not ask it to show its window: {err}"
+                );
+            }
+            Start::Quit
+        }
+        Err(err) => {
+            eprintln!("E6 Code could not check for another copy of itself: {err}");
+            Start::Run(None)
+        }
+    }
+}
+
+/// Brings the window to the front: back from the Dock if it is minimized, shown, and focused.
+fn bring_to_front(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+        return;
+    };
+    let shown = window
+        .unminimize()
+        .and_then(|()| window.show())
+        .and_then(|()| window.set_focus());
+    if let Err(err) = shown {
+        eprintln!("E6 Code could not bring its window to the front: {err}");
+    }
 }
 
 /// Starts the run and moves the window to its place, then shows it. The window starts hidden, so it never shows at
 /// the default place first, and it shows even when its place can't be read or set.
-fn open_main_window(app: &AppHandle) {
+fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
-    if let Err(err) = start_session(app, &window) {
+    if let Err(err) = start_session(app, &window, folder) {
         eprintln!("E6 Code could not restore the window's place: {err}");
     }
     if let Err(err) = window.show() {
@@ -67,14 +124,18 @@ fn open_main_window(app: &AppHandle) {
     }
 }
 
-fn start_session(app: &AppHandle, window: &WebviewWindow) -> Result<(), Box<dyn Error>> {
-    let folder = app.path().app_data_dir()?;
+fn start_session(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    folder: Option<&Path>,
+) -> Result<(), Box<dyn Error>> {
+    let folder = folder.ok_or("the home folder is unknown")?;
     let screens = screens(window)?;
     let fresh = fresh_start_requested(
         &app.config().identifier,
         std::env::var_os(FRESH_START_VAR).as_deref(),
     );
-    let session = Session::start(&folder, &screens, fresh);
+    let session = Session::start(folder, &screens, fresh);
     let place = session.place();
     app.manage(Mutex::new(session));
     window.set_size(LogicalSize::new(place.width, place.height))?;
