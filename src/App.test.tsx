@@ -24,9 +24,25 @@ const dockState = () =>
     .closest("[data-dock]")
     ?.getAttribute("data-dock");
 
+// The shell's style sheet, read from the file. Under jsdom, Vite rewrites new URL(…, import.meta.url) to a web
+// address, so the path is built from this file's.
+const SHELL_STYLES = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "styles.css"),
+  "utf8",
+);
+
+/** Applies the shell's style sheet to the page until the test ends. */
+function useShellStyles() {
+  const style = document.createElement("style");
+  style.textContent = SHELL_STYLES;
+  document.head.append(style);
+}
+
 afterEach(() => {
   cleanup();
   setWidth(1440);
+  document.head.replaceChildren();
+  delete document.documentElement.dataset.appearance;
 });
 
 describe("the shell", () => {
@@ -45,16 +61,21 @@ describe("the shell", () => {
     expect(container.textContent).toBe("E6 Code");
   });
 
-  it("shows the Loop from the art in the dock's foot: loop-mark.svg in light and loop-mark-on-dark.svg in dark", () => {
-    render(<App />);
-    const sources = [
-      ...screen.getByRole("navigation").querySelectorAll("img"),
-    ].map((image) => image.getAttribute("src"));
-    expect(sources).toEqual([
-      expect.stringMatching(/\/assets\/loop\/loop-mark\.svg$/),
-      expect.stringMatching(/\/assets\/loop\/loop-mark-on-dark\.svg$/),
-    ]);
-  });
+  it.each([
+    ["light", "loop-mark.svg"],
+    ["dark", "loop-mark-on-dark.svg"],
+  ])(
+    "shows the Loop from the art in the dock's foot: in %s, %s and no other",
+    (appearance, file) => {
+      useShellStyles();
+      document.documentElement.dataset.appearance = appearance;
+      render(<App />);
+      const shown = [...screen.getByRole("navigation").querySelectorAll("img")]
+        .filter((image) => getComputedStyle(image).display !== "none")
+        .map((image) => image.getAttribute("src")?.split("/").at(-1));
+      expect(shown).toEqual([file]);
+    },
+  );
 
   it("draws one glow, which VoiceOver doesn't read", () => {
     const { container } = render(<App />);
@@ -97,13 +118,7 @@ describe("the dock's width", () => {
 });
 
 describe("the shell's styles", () => {
-  // Under jsdom, Vite rewrites new URL(…, import.meta.url) to a web address, so the path is built from this file's.
-  const sheet = declarations(
-    readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "styles.css"),
-      "utf8",
-    ),
-  );
+  const sheet = declarations(SHELL_STYLES);
   /** The properties declared directly in the top-level rule with this selector. */
   const rule = (selector: string) =>
     Object.fromEntries(
