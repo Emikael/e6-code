@@ -212,7 +212,8 @@ describe("system appearance", () => {
       "a quote in an unquoted URL()",
       '@media URL(x") { } a { color: red } @media URL(") { }',
     ],
-    ["an unclosed bracket", "a { width: calc(1px }"],
+    // No block, so only the bracket is left open.
+    ["an unclosed bracket", "width: calc(1px"],
     ["a closing bracket without its opening one", "a { color: red) }"],
     ["an unclosed block", "a { color: red"],
     [
