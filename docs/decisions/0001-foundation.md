@@ -78,8 +78,15 @@ pull request.
 - **A not-published check.** `pnpm check:private`, part of `pnpm check`, fails when an npm package isn't private or a
   crate doesn't set `publish = false`. It reads `pnpm ls --recursive` and `cargo metadata --no-deps`.
 - **Only our own crates skip the Rust licence check.** cargo-deny skips every crate that sets `publish = false`,
-  wherever it comes from. `scripts/check-rust-licences.ts` runs cargo-deny and fails when such a crate is outside the
-  workspace, as a path or git dependency could be.
+  wherever it comes from. `scripts/check-rust-licences.ts` runs cargo-deny and fails when such a crate isn't listed in
+  `[workspace] members` of the workspace manifest. That covers a path or git dependency outside the workspace, and a
+  path dependency inside the workspace folder, which cargo makes a member without it being listed. The script reads
+  the list in one plain form only (`members = ["…"]` in a `[workspace]` table, no wildcards) and fails on any other.
+- **No licence exceptions outside `deny.toml`.** cargo-deny also reads exceptions from `deny.exceptions.toml`,
+  `.deny.exceptions.toml` and `.cargo/deny.exceptions.toml`. Tried with sample workspaces, version 0.22.2 reads them
+  in the folder it starts from (that of `--manifest-path`, else the current one) and in every folder above it. The
+  script fails when one is in the start folder or a folder above it up to the workspace folder, and a test checks that
+  the repository root has none. Folders above the workspace folder, outside the repository, aren't checked.
 - **The Rust licence check covers every target platform.** `deny.toml` sets no target filter, so the crates that Tauri
   uses only on other platforms (Linux, Windows, Android, iOS) are checked too, not only the macOS ones.
 - **CI details.** The runner is `macos-26` (arm64), a fixed version rather than `macos-latest`. cargo-deny is pinned to

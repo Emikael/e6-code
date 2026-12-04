@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -199,6 +199,18 @@ describe("the Rust licence policy in deny.toml", () => {
       "include-dev",
       "unused-allowed-license",
     ]);
+  });
+
+  it("has no file beside it that adds exceptions, which cargo-deny would read too", () => {
+    for (const file of [
+      "deny.exceptions.toml",
+      ".deny.exceptions.toml",
+      ".cargo/deny.exceptions.toml",
+    ]) {
+      expect(existsSync(new URL(`../${file}`, import.meta.url)), file).toBe(
+        false,
+      );
+    }
   });
 
   it("allows for crates exactly the licences the rules allow for shipped packages", () => {

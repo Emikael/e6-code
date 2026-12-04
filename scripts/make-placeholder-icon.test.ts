@@ -100,7 +100,7 @@ describe("the placeholder app icon", { timeout: 60_000 }, () => {
     const tries: string[][] = [
       [],
       ["first.png", "second.png"],
-      ["--side", "64", "first.png"],
+      ["--side=64", "first.png"],
     ];
     for (const args of tries) {
       const refused = runIconScript(args, workDir);

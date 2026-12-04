@@ -23,22 +23,99 @@ const NAMED_COLOURS = new Set(
 );
 
 /**
- * The values of every declaration in a style sheet, at any nesting level, comments removed: "Canvas" for
- * `background-color: Canvas;`. The sheet is cut at each brace and semicolon outside quoted text and brackets. A piece
- * that ends where a block opens is a selector or an at-rule; any other piece with a colon is a declaration.
+ * The values of every declaration in a style sheet, at any nesting level: "Canvas" for `background-color: Canvas;`.
+ * Reads the sheet one character at a time. Comments are dropped. Quoted text, with its escapes, and text in brackets
+ * are kept whole. The rest is cut at each brace and semicolon. A piece that ends where a block opens is a selector or
+ * an at-rule. Any other piece that starts with @ is an at-rule that ends at a semicolon, such as @import or @layer, and
+ * the text after its name is read as a value, so it is checked too. Any other piece is a declaration, and its value is
+ * what follows its first colon outside quoted text and brackets. So that no part of the sheet goes unchecked, it
+ * throws on text it can't read this way: an unclosed comment, quote, bracket or block, a line break (line feed,
+ * carriage return or form feed) in quoted text, a closing bracket or brace without its opening one, an escape outside
+ * quoted text, a url( whose address isn't quoted, as CSS reads comment marks and quotes there as part of the address,
+ * a custom property (--name:) whose value holds a block, which CSS reads as a declaration and not as a selector, or a
+ * piece that isn't a declaration.
  */
 function declarationValues(css: string): string[] {
-  const code = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const quoted = `"[^"]*"|'[^']*'`;
-  const bracketed = `\\((?:${quoted}|[^)"'])*\\)`;
-  const pieces = new RegExp(
-    `((?:${quoted}|${bracketed}|[^{};"'(])*)([{};]|$)`,
-    "g",
-  );
-  return [...code.matchAll(pieces)].flatMap(([, piece = "", end]) => {
-    const colon = piece.indexOf(":");
-    return end === "{" || colon === -1 ? [] : [piece.slice(colon + 1).trim()];
-  });
+  const values: string[] = [];
+  const closers: string[] = [];
+  let blocks = 0;
+  let piece = "";
+  let colon = -1;
+  // After url(, CSS reads the address by its own rules unless CSS white space and then a quote come first.
+  const quotedAddress = /[ \t\n\r\f]*["']/y;
+
+  function refuse(what: string, at: number): never {
+    throw new Error(`can't read the style sheet at character ${at}: ${what}`);
+  }
+  function endPiece(at: number, opensBlock: boolean): void {
+    if (
+      opensBlock &&
+      colon !== -1 &&
+      piece.slice(0, colon).trim().startsWith("--")
+    ) {
+      refuse(`"${piece.trim()}" is a custom property holding a block`, at);
+    }
+    const text = piece.trim();
+    if (!opensBlock && text.startsWith("@")) {
+      values.push(text.replace(/^@[\w-]*/, "").trim());
+    } else if (!opensBlock && text !== "") {
+      if (colon === -1) refuse(`"${text}" isn't a declaration`, at);
+      values.push(piece.slice(colon + 1).trim());
+    }
+    piece = "";
+    colon = -1;
+  }
+
+  for (let at = 0; at < css.length; at++) {
+    const char = css.charAt(at);
+    if (css.startsWith("/*", at)) {
+      const end = css.indexOf("*/", at + 2);
+      if (end === -1) refuse("an unclosed comment", at);
+      piece += " ";
+      at = end + 1;
+    } else if (char === '"' || char === "'") {
+      let end = at + 1;
+      for (; css.charAt(end) !== char; end++) {
+        if (end >= css.length) refuse("unclosed quoted text", at);
+        if (/[\n\r\f]/.test(css.charAt(end)))
+          refuse("a line break in quoted text", end);
+        if (css.charAt(end) === "\\") end++;
+      }
+      piece += css.slice(at, end + 1);
+      at = end;
+    } else if (char === "\\") {
+      refuse("an escape outside quoted text", at);
+    } else if (char === "(" || char === "[") {
+      quotedAddress.lastIndex = at + 1;
+      if (char === "(" && /url$/i.test(piece) && !quotedAddress.test(css)) {
+        refuse("a url( whose address isn't quoted", at);
+      }
+      closers.push(char === "(" ? ")" : "]");
+      piece += char;
+    } else if (char === ")" || char === "]") {
+      if (closers.pop() !== char)
+        refuse(`a "${char}" without its opening one`, at);
+      piece += char;
+    } else if (closers.length > 0) {
+      piece += char;
+    } else if (char === "{") {
+      endPiece(at, true);
+      blocks += 1;
+    } else if (char === "}") {
+      if (blocks === 0) refuse("a closing brace without its block", at);
+      endPiece(at, false);
+      blocks -= 1;
+    } else if (char === ";") {
+      endPiece(at, false);
+    } else {
+      if (char === ":" && colon === -1) colon = piece.length;
+      piece += char;
+    }
+  }
+  if (closers.length > 0) refuse("an unclosed bracket", css.length);
+  if (blocks > 0) refuse("an unclosed block", css.length);
+  endPiece(css.length, false);
+  return values;
 }
 
 describe("system appearance", () => {
@@ -91,6 +168,15 @@ describe("system appearance", () => {
     ).toEqual(["CanvasText", "blue"]);
   });
 
+  it("reads an at-rule that ends at a semicolon, and checks its text like a value", () => {
+    expect(
+      declarationValues(
+        '@layer base, app; @import url("./x.css"); a { color: CanvasText }',
+      ),
+    ).toEqual(["base, app", 'url("./x.css")', "CanvasText"]);
+    expect(declarationValues("a { @apply red; }")).toEqual(["red"]);
+  });
+
   it("keeps quoted text and brackets whole, so a colour inside url() stays in its value", () => {
     const image = `url("data:image/svg+xml;utf8,<svg fill='#ff0000'/>")`;
     expect(
@@ -104,6 +190,62 @@ describe("system appearance", () => {
       declarationValues(`a { background: ${image}; color: CanvasText }`),
     ).toEqual([image, "CanvasText"]);
   });
+
+  // String.raw keeps the backslash of \" in the sheets below.
+  it.each([
+    [`a { content: "/*"; color: red } /* end */`, ['"/*"', "red"]],
+    [
+      String.raw`a { background: #ff0000 url("a\"b") }`,
+      [String.raw`#ff0000 url("a\"b")`],
+    ],
+    [String.raw`a { font: #ff0000 "a\"b" }`, [String.raw`#ff0000 "a\"b"`]],
+    [`a { background: url( "/*" ); color: red }`, ['url( "/*" )', "red"]],
+  ])(
+    "reads quoted text whole, with its escapes and any comment marks inside it: %s",
+    (sheet, values) => {
+      expect(declarationValues(sheet)).toEqual(values);
+    },
+  );
+
+  it.each([
+    ["an unclosed comment", "a { color: CanvasText } /* red"],
+    // No block, so only the quoted text is left open.
+    ["unclosed quoted text", 'content: "red'],
+    ["a line break in quoted text", 'a { content: "a\nred" }'],
+    // CSS ends quoted text at a carriage return or form feed too, so the rest of the line is read as rules.
+    [
+      "a carriage return in quoted text",
+      'a[x="\r] { } b { color: red } c[y="] { }',
+    ],
+    ["a form feed in quoted text", 'a[x="\f] { } b { color: red } c[y="] { }'],
+    // In url( without a quote, CSS reads comment marks and quotes as part of the address, up to the next ")".
+    [
+      "comment marks in an unquoted url()",
+      "a { background: url(/*); color: red; background: url(*/) }",
+    ],
+    [
+      "a quote in an unquoted URL()",
+      '@media URL(x") { } a { color: red } @media URL(") { }',
+    ],
+    // No block, so only the bracket is left open.
+    ["an unclosed bracket", "width: calc(1px"],
+    ["a closing bracket without its opening one", "a { color: red) }"],
+    ["an unclosed block", "a { color: red"],
+    [
+      "a closing brace without its block",
+      "a { color: Canvas } } b { color: red }",
+    ],
+    // \72 is an escaped "r", so this reads "color: red".
+    ["an escape outside quoted text", String.raw`a { color: \72 ed }`],
+    ["text that isn't a declaration", "a { red }"],
+    // A custom property's value may hold a block, so CSS reads this as --x with the value "red { }".
+    ["a custom property with a block in its value", "a { --x: red { } }"],
+  ])(
+    "refuses a sheet with %s, instead of skipping part of it",
+    (_what, sheet) => {
+      expect(() => declarationValues(sheet)).toThrow();
+    },
+  );
 });
 
 describe("page", () => {

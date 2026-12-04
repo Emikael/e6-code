@@ -1,12 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const script = join(import.meta.dirname, "check-rust-licences.ts");
 
 let folder: string;
+
+const LISTS_APP = '[workspace]\nmembers = ["app"]\nresolver = "3"\n';
 
 function writeCrate(dir: string, manifest: string, source: string): void {
   mkdirSync(join(dir, "src"), { recursive: true });
@@ -14,19 +16,50 @@ function writeCrate(dir: string, manifest: string, source: string): void {
   writeFileSync(join(dir, "src", source), "");
 }
 
+/** A crate for the sample workspace's app to depend on, and its folder, relative to the workspace folder. */
+interface Dependency {
+  name: string;
+  manifest: string;
+  folder: string;
+}
+
+function dependency(
+  name: string,
+  licence: string,
+  publishLine: string,
+  folder = "../outside",
+): Dependency {
+  const manifest = [
+    "[package]",
+    `name = "${name}"`,
+    'version = "0.1.0"',
+    'edition = "2024"',
+    `license = "${licence}"`,
+    publishLine,
+    "",
+  ].join("\n");
+  return { name, manifest, folder };
+}
+
+/** A crate in a folder next to the workspace, so outside it. */
+function outsideCrate(licence: string, publishLine: string): Dependency {
+  return dependency("outside-crate", licence, publishLine);
+}
+
 /**
- * Writes a sample workspace and returns its manifest. Its one crate sets publish = false, as E6 Code's own crates do,
- * and depends on the crate `outsideManifest` in a folder next to the workspace, so outside it.
+ * Writes a sample workspace and returns its manifest. Its crate app sets publish = false, as E6 Code's own crates do,
+ * and depends by path on the crate `dep`. The workspace manifest lists only app, unless `workspaceManifest` says else.
  */
-function writeWorkspace(name: string, outsideManifest: string): string {
-  const root = join(folder, name);
-  mkdirSync(join(root, "workspace"), { recursive: true });
-  writeFileSync(
-    join(root, "workspace", "Cargo.toml"),
-    '[workspace]\nmembers = ["app"]\nresolver = "3"\n',
-  );
+function writeWorkspace(
+  name: string,
+  dep: Dependency,
+  workspaceManifest = LISTS_APP,
+): string {
+  const root = join(folder, name, "workspace");
+  mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "Cargo.toml"), workspaceManifest);
   writeCrate(
-    join(root, "workspace", "app"),
+    join(root, "app"),
     [
       "[package]",
       'name = "sample-app"',
@@ -35,30 +68,18 @@ function writeWorkspace(name: string, outsideManifest: string): string {
       "publish = false",
       "",
       "[dependencies]",
-      'outside = { path = "../../outside", package = "outside-crate" }',
+      `${dep.name} = { path = "../${dep.folder}" }`,
       "",
     ].join("\n"),
     "lib.rs",
   );
-  writeCrate(join(root, "outside"), outsideManifest, "lib.rs");
+  writeCrate(join(root, dep.folder), dep.manifest, "lib.rs");
   const lock = spawnSync("cargo", ["generate-lockfile", "--offline"], {
-    cwd: join(root, "workspace"),
+    cwd: root,
     encoding: "utf8",
   });
   expect(lock.status, lock.stderr).toBe(0);
-  return join(root, "workspace", "Cargo.toml");
-}
-
-function outsideCrate(licence: string, publishLine: string): string {
-  return [
-    "[package]",
-    'name = "outside-crate"',
-    'version = "0.1.0"',
-    'edition = "2024"',
-    `license = "${licence}"`,
-    publishLine,
-    "",
-  ].join("\n");
+  return join(root, "Cargo.toml");
 }
 
 function runCheck(...args: string[]) {
@@ -72,6 +93,8 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
   let skippedOutside: string;
   let checkedOutside: string;
   let rejectedOutside: string;
+  let skippedInside: string;
+  let listedInside: string;
 
   beforeAll(() => {
     folder = mkdtempSync(join(tmpdir(), "rust-licences-"));
@@ -83,6 +106,15 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
     rejectedOutside = writeWorkspace(
       "rejected-outside",
       outsideCrate("GPL-3.0-only", ""),
+    );
+    skippedInside = writeWorkspace(
+      "skipped-inside",
+      dependency("inside-crate", "GPL-3.0-only", "publish = false", "vendored"),
+    );
+    listedInside = writeWorkspace(
+      "listed-inside",
+      dependency("listed-crate", "GPL-3.0-only", "publish = false", "lib"),
+      '[workspace]\nmembers = ["app", "lib"]\nresolver = "3"\n',
     );
   }, 60_000);
 
@@ -120,7 +152,9 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
 
   it("fails when cargo-deny rejects the licence of a crate it checks", () => {
     const result = runCheck("--manifest-path", rejectedOutside);
-    expect(result.output).toContain("0 skipped outside the workspace");
+    expect(result.output).toContain(
+      "0 skipped that the workspace doesn't list",
+    );
     expect(result.output).toContain("outside-crate");
     expect(result.status, result.output).not.toBe(0);
   });
@@ -128,5 +162,98 @@ describe("the Rust licence check", { timeout: 60_000 }, () => {
   it("passes when only the workspace's own crates are skipped and every other licence is allowed", () => {
     const result = runCheck("--manifest-path", checkedOutside);
     expect(result.status, result.output).toBe(0);
+  });
+
+  it("fails when a crate in the workspace folder sets publish = false and the workspace doesn't list it, though cargo makes it a member", () => {
+    const result = runCheck("--manifest-path", skippedInside);
+    expect(result.status, result.output).not.toBe(0);
+    expect(result.output).toContain("inside-crate");
+  });
+
+  it("still skips a crate in the workspace folder that the workspace lists in its members", () => {
+    const result = runCheck("--manifest-path", listedInside);
+    expect(result.status, result.output).toBe(0);
+  });
+
+  it.each([
+    [
+      "a wildcard",
+      "wildcard",
+      '[workspace]\nmembers = ["ap*"]\nresolver = "3"\n',
+    ],
+    [
+      "an inline table",
+      "inline-table",
+      'workspace = { members = ["app"], resolver = "3" }\n',
+    ],
+    [
+      "dotted keys",
+      "dotted-keys",
+      'workspace.members = ["app"]\nworkspace.resolver = "3"\n',
+    ],
+    [
+      "a quoted key",
+      "quoted-key",
+      '[workspace]\n"members" = ["app"]\nresolver = "3"\n',
+    ],
+  ])(
+    "fails when the workspace manifest lists its members with %s, which the check doesn't read",
+    (_way, name, workspaceManifest) => {
+      const manifest = writeWorkspace(
+        name,
+        outsideCrate("MIT", ""),
+        workspaceManifest,
+      );
+      const result = runCheck("--manifest-path", manifest);
+      expect(result.status, result.output).not.toBe(0);
+      expect(result.output).toContain("members");
+    },
+  );
+
+  // cargo-deny also reads licence exceptions from these files. The sample's outside crate is GPL and publishable, so
+  // cargo-deny rejects it unless such a file allows it.
+  const ALLOWS_GPL =
+    'exceptions = [{ allow = ["GPL-3.0-only"], crate = "outside-crate" }]\n';
+
+  function writeExceptions(path: string): void {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, ALLOWS_GPL);
+  }
+
+  it.each([
+    ["deny.exceptions.toml", "plain"],
+    [".deny.exceptions.toml", "hidden"],
+    [join(".cargo", "deny.exceptions.toml"), "cargo-folder"],
+  ])(
+    "fails when %s beside the workspace manifest adds licence exceptions",
+    (file, name) => {
+      const manifest = writeWorkspace(
+        `exceptions-${name}`,
+        outsideCrate("GPL-3.0-only", ""),
+      );
+      const exceptions = join(dirname(manifest), file);
+      writeExceptions(exceptions);
+      const result = runCheck("--manifest-path", manifest);
+      expect(result.status, result.output).not.toBe(0);
+      expect(result.output).toContain(exceptions);
+    },
+  );
+
+  it("fails when such a file is beside the member manifest it is given, or in a folder above it in the workspace", () => {
+    const manifest = writeWorkspace(
+      "exceptions-member",
+      outsideCrate("GPL-3.0-only", ""),
+    );
+    const member = join(dirname(manifest), "app", "Cargo.toml");
+    for (const exceptions of [
+      join(dirname(member), "deny.exceptions.toml"),
+      join(dirname(manifest), "deny.exceptions.toml"),
+    ]) {
+      writeExceptions(exceptions);
+      const result = runCheck("--manifest-path", member);
+      expect(result.status, result.output).not.toBe(0);
+      expect(result.output).toContain(exceptions);
+      rmSync(exceptions);
+    }
   });
 });
