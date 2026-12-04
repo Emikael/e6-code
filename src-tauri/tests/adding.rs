@@ -550,6 +550,33 @@ fn one_flow_at_a_time_and_cancelling_the_chooser_changes_nothing() {
     assert_eq!(bench.names(), ["notes"]);
 }
 
+/// One flow at a time: while the folder chooser is open, the offer that still shows can't be accepted.
+#[test]
+fn an_offer_cannot_be_accepted_while_the_folder_chooser_is_open() {
+    let mut bench = Bench::new("adding-accept-while-choosing");
+    let notes = bench.folder("code/notes");
+    bench.choose(&notes);
+    let offer = bench.prompt();
+    assert!(matches!(offer, Some(Prompt::OfferInit { .. })), "{offer:?}");
+
+    assert!(bench.flow.choose());
+    assert!(
+        bench.flow.accept().is_none(),
+        "the offer was accepted while the chooser was open"
+    );
+    let view = bench.flow.view();
+    assert_eq!(view.busy, None);
+    assert_eq!(view.prompt, offer);
+    assert!(view.choosing);
+    assert!(bench.names().is_empty());
+    assert!(!notes.join(".git").exists());
+
+    // Once the chooser closes without a folder, the offer can be accepted again.
+    assert!(bench.flow.chosen(None).is_none());
+    bench.accept();
+    assert_eq!(bench.names(), ["notes"]);
+}
+
 #[test]
 fn opening_another_repository_is_kept_after_a_restart() {
     let mut bench = Bench::new("adding-open");
