@@ -19,16 +19,93 @@ body,
   margin: 0;
 }
 
-.app {
-  display: grid;
-  place-content: center;
+/* The shell (BD-002): the dock on the left, on the window background, and the content filling the rest. The glow
+   comes first in the page, so it is drawn behind both, and the shell clips it at the window's edges. */
+.shell {
+  position: relative;
+  display: flex;
   height: 100%;
-  text-align: center;
+  overflow: hidden;
 }
 
-.app h1,
-.app p {
-  margin: 0;
+/* §6 Dock: 264 px wide, padding 56 at the top and 14 at the sides, gap 10. Above the foot it is empty in this slice,
+   so the foot sits at the bottom. Below 1120 px the dock is narrow: 82 px holds a 30 px glyph with the item's 12 px
+   padding and the dock's 14 px sides (decision 0003), and the window controls. */
+.dock {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  width: 264px;
+  padding: 56px 14px 14px;
+  gap: 10px;
+}
+
+.shell[data-dock="narrow"] .dock {
+  width: 82px;
+}
+
+/* §6 Dock · footer: the Loop and "E6 Code". The Loop's centre lines up with the centre of a dock item's glyph, in both
+   widths. Text outside a panel uses only text-primary or text-secondary, at full strength. */
+.dock-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 15px;
+}
+
+.dock-name {
+  color: var(--e6-text-primary);
+  font-size: var(--e6-type-dock-foot-size);
+  font-weight: var(--e6-type-dock-foot-weight);
+  white-space: nowrap;
+}
+
+/* The Loop at 24 px: loop-mark.svg in light, loop-mark-on-dark.svg in dark. */
+.loop {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.loop-on-dark,
+:root[data-appearance="dark"] .loop-on-light {
+  display: none;
+}
+
+:root[data-appearance="dark"] .loop-on-dark {
+  display: block;
+}
+
+/* The content column fills the rest, with a 26 px right margin. It draws nothing in this slice. */
+.content {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin-right: 26px;
+}
+
+/* One Iris glow at the top right of the content column: a 420 px circle whose centre sits 120 px in from the
+   column's top right corner (decision 0003), with the shared set's blur and the appearance's opacity. */
+.glow {
+  position: absolute;
+  top: -90px;
+  right: -64px;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: var(--e6-iris);
+  filter: blur(var(--e6-glow-blur));
+  opacity: var(--e6-glow-opacity);
+  pointer-events: none;
+}
+
+/* Under Reduce Transparency there are no glows. */
+:root[data-transparency="reduced"] .glow {
+  display: none;
 }
 
 /* The theme crossfade: the page's old and new looks fade into each other over 200 ms. It's the only motion. */
