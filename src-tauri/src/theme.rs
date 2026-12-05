@@ -238,10 +238,11 @@ pub fn choose<R: Runtime>(app: &AppHandle<R>, screen: &impl Screen, choice: Choi
     }
 }
 
-/// macOS's appearance is now `macos`: the run's theme records it, and the window and the page show the result.
+/// macOS's appearance is now `macos`: the run's theme records it, the window's background is painted in the theme
+/// shown, and the page is marked. How macOS draws the app's own parts follows the choice, which didn't change.
 pub fn macos_changed<R: Runtime>(app: &AppHandle<R>, screen: &impl Screen, macos: Appearance) {
     if let Some(((), now)) = update(app, |theme| theme.macos_changed(macos)) {
-        apply(screen, &now);
+        screen.paint_background(now.shown);
         screen.run_in_page(&now.script);
     }
 }
