@@ -4,6 +4,7 @@ import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
 import {
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   useEffect,
   useRef,
   useState,
@@ -89,12 +90,21 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
     }
   };
 
+  /**
+   * In WebKit a press doesn't focus a button: it moves focus to the shell, which would close the menu through the blur
+   * above, and the chip's click would open it again. A press inside the chip and its menu keeps focus where it is.
+   */
+  const keepFocusOnPress = (event: MouseEvent<HTMLDivElement>) => {
+    event.preventDefault();
+  };
+
   return (
     <div
       ref={holder}
       className="theme-chip-holder"
       onBlur={closeOnFocusAway}
       onKeyDown={moveOrClose}
+      onMouseDown={keepFocusOnPress}
     >
       <button
         ref={chip}
@@ -104,7 +114,10 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
         title={name}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => {
+          if (open) closeMenu();
+          else setOpen(true);
+        }}
       >
         {state.shown === "dark" ? (
           <Moon aria-hidden="true" data-icon="moon" size={14} />
