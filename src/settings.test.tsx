@@ -97,6 +97,25 @@ function clickBlank(element: Element) {
   fireEvent.click(element);
 }
 
+/**
+ * A pointer press as WebKit does it on macOS: a press on a button doesn't focus the button. Unless the press's
+ * mouse-down is cancelled, focus moves to the nearest other element that can take it (the shell), or to the body.
+ */
+function pressInWebKit(element: Element) {
+  fireEvent.pointerDown(element);
+  if (fireEvent.mouseDown(element)) {
+    const focusable = element.closest<HTMLElement>("[tabindex]:not(button)");
+    act(() => {
+      if (focusable) focusable.focus();
+      else if (document.activeElement instanceof HTMLElement)
+        document.activeElement.blur();
+    });
+  }
+  fireEvent.pointerUp(element);
+  fireEvent.mouseUp(element);
+  fireEvent.click(element);
+}
+
 const MODIFIERS = [
   ["⌘", { metaKey: true }],
   ["⌃", { ctrlKey: true }],
@@ -473,6 +492,25 @@ describe("the theme chip (criteria 4 and 12)", () => {
     expect(screen.queryByRole("menu")).not.toBeNull();
     press("Escape");
     expect(screen.queryByRole("menu")).toBeNull();
+    expect(settings()).not.toBeNull();
+  });
+
+  it("opens and closes on each press of the chip, stays open on a press on its padding, and Esc then closes only the menu, as in WebKit", () => {
+    drawApp("system", "dark");
+    openFromMenu();
+    const menu = () => screen.queryByRole("menu", { name: "Theme" });
+    pressInWebKit(themeChip());
+    expect(menu()).not.toBeNull();
+    pressInWebKit(themeChip());
+    expect(menu()).toBeNull();
+    pressInWebKit(themeChip());
+    expect(menu()).not.toBeNull();
+
+    const padding = menu();
+    if (padding) pressInWebKit(padding);
+    expect(menu()).not.toBeNull();
+    press("Escape");
+    expect(menu()).toBeNull();
     expect(settings()).not.toBeNull();
   });
 
