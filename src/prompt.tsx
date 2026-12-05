@@ -172,9 +172,11 @@ export function PromptView({
     },
     [focusedBefore],
   );
+  // Each view the core sends brings its own prompt, so a message that comes again, with the same words, takes focus
+  // again too.
   useEffect(() => {
     primary.current?.focus();
-  }, [words.title]);
+  }, [prompt]);
 
   const said = words.lines.length > 0 || words.detail !== undefined;
   const body = (
