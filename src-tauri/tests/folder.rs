@@ -339,6 +339,45 @@ fn a_repository_at_the_home_folder_or_a_disk_s_top_does_not_count_for_the_folder
 }
 
 #[test]
+fn the_git_data_of_a_repository_at_the_home_folder_or_a_disk_s_top_is_refused_and_never_offers_that_folder()
+ {
+    let mac = Mac::new("folder-home-git-data");
+    mac.repository("home");
+    mac.repository("disk");
+    for folder in [
+        mac.folder("home/.git"),
+        mac.folder("home/.git/objects"),
+        mac.folder("disk/.git"),
+        mac.folder("disk/.git/refs"),
+    ] {
+        assert_eq!(
+            mac.classify(&folder),
+            Kind::Refused(Refusal::GitDataAtHomeOrDiskTop),
+            "{}",
+            folder.display()
+        );
+    }
+}
+
+/// `/dev` is where macOS mounts its device file system, so it is a disk's top folder that `Places` isn't told about.
+#[test]
+fn a_folder_a_disk_is_mounted_at_gets_no_offer() {
+    let mac = Mac::new("folder-mount-point");
+    let dev = Path::new("/dev");
+    let disk_of =
+        |path: &Path| std::os::unix::fs::MetadataExt::dev(&std::fs::metadata(path).unwrap());
+    assert_ne!(
+        disk_of(dev),
+        disk_of(Path::new("/")),
+        "the control: a disk of its own is mounted at /dev"
+    );
+    assert_eq!(
+        classify(dev, &mac.git(), &mac.places()),
+        Kind::HomeOrDiskTop
+    );
+}
+
+#[test]
 fn a_folder_the_app_cannot_read_and_a_file_are_told_apart() {
     let mac = Mac::new("folder-unreadable");
     let locked = mac.folder("code/locked");
