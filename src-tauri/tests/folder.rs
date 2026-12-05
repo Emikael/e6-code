@@ -330,6 +330,24 @@ fn a_submodule_s_git_data_whose_worktree_setting_names_the_git_data_itself_is_re
     );
 }
 
+/// A submodule's git data whose `core.worktree` names one of its own linked worktrees: that folder works with the git
+/// data as a linked worktree, not as its main folder, so it isn't offered, for the git data or for itself.
+#[test]
+fn a_submodule_s_git_data_whose_worktree_setting_names_its_linked_worktree_is_refused() {
+    let mac = Mac::new("folder-submodule-own-worktree");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    mac.set_work_tree(&git_data, worktree.to_str().unwrap());
+    assert_eq!(
+        (mac.classify(&git_data), mac.classify(&worktree)),
+        (
+            Kind::Refused(Refusal::GitDataWithoutFolder),
+            Kind::Refused(Refusal::MainGone)
+        )
+    );
+}
+
 /// Each git command that tells what a folder is stops its search for a repository before the home folder, the one
 /// that reads the git data's `core.worktree` included.
 #[test]
