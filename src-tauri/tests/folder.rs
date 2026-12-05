@@ -146,16 +146,15 @@ impl Mac {
 
     /// Sets the `core.worktree` in the `config` of the git data at `git_data` to `value`, as a user can by hand.
     fn set_work_tree(&self, git_data: &Path, value: &str) {
-        let config = git_data.join("config");
+        self.set_in(git_data, "config", "core.worktree", value);
+    }
+
+    /// Sets `key` to `value` in the settings file `file` of the git data at `git_data`, as a user can by hand.
+    fn set_in(&self, git_data: &Path, file: &str, key: &str, value: &str) {
+        let file = git_data.join(file);
         self.run_git(
             git_data,
-            &[
-                "config",
-                "--file",
-                config.to_str().unwrap(),
-                "core.worktree",
-                value,
-            ],
+            &["config", "--file", file.to_str().unwrap(), key, value],
         );
     }
 }
@@ -279,6 +278,27 @@ fn a_submodule_with_a_sparse_checkout_offers_its_folder_for_its_git_data_and_lin
     assert!(
         !setting("config") && setting("config.worktree"),
         "git left core.worktree where it was"
+    );
+    assert_eq!(
+        (mac.classify(&git_data), mac.classify(&worktree)),
+        (Kind::BelowTop(lib.clone()), Kind::LinkedWorktree(lib))
+    );
+}
+
+/// Git reads the git data's `config.worktree` only while `extensions.worktreeConfig` is on; turning it off after a
+/// sparse checkout leaves the file in place. A `core.worktree` there that names another repository changes nothing.
+#[test]
+fn a_submodule_s_config_worktree_counts_only_while_its_extension_is_on() {
+    let mac = Mac::new("folder-submodule-extension-off");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    let other = mac.repository("code/other");
+    mac.set_in(
+        &git_data,
+        "config.worktree",
+        "core.worktree",
+        other.to_str().unwrap(),
     );
     assert_eq!(
         (mac.classify(&git_data), mac.classify(&worktree)),
