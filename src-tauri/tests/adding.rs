@@ -886,6 +886,12 @@ fn a_git_that_gives_no_answer_is_stopped_and_adding_can_start_again() {
     assert!(bench.names().is_empty());
 }
 
+/// The tests above stop git sooner, so this one holds the app's own limit to the 30 seconds decision 0004 gives.
+#[test]
+fn the_app_stops_a_git_command_after_30_seconds() {
+    assert_eq!(TIME_LIMIT, Duration::from_secs(30));
+}
+
 /// The same while git is set up after "Initialize git": the message says git couldn't be set up, and nothing is added.
 #[test]
 fn a_git_init_that_gives_no_answer_is_stopped_and_nothing_is_added() {
