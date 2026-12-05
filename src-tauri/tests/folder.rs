@@ -143,6 +143,21 @@ impl Mac {
         self.run_git(&top, &["commit", "--quiet", "-m", "First"]);
         top
     }
+
+    /// Sets the `core.worktree` in the `config` of the git data at `git_data` to `value`, as a user can by hand.
+    fn set_work_tree(&self, git_data: &Path, value: &str) {
+        let config = git_data.join("config");
+        self.run_git(
+            git_data,
+            &[
+                "config",
+                "--file",
+                config.to_str().unwrap(),
+                "core.worktree",
+                value,
+            ],
+        );
+    }
 }
 
 #[test]
@@ -287,16 +302,25 @@ fn a_submodule_s_git_data_whose_worktree_setting_names_another_repository_is_ref
     let git_data = mac.folder("code/factory-app/.git/modules/lib");
     let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
     let other = mac.repository("code/other");
-    mac.run_git(
-        &git_data,
-        &[
-            "config",
-            "--file",
-            git_data.join("config").to_str().unwrap(),
-            "core.worktree",
-            other.to_str().unwrap(),
-        ],
+    mac.set_work_tree(&git_data, other.to_str().unwrap());
+    assert_eq!(
+        (mac.classify(&git_data), mac.classify(&worktree)),
+        (
+            Kind::Refused(Refusal::GitDataWithoutFolder),
+            Kind::Refused(Refusal::MainGone)
+        )
     );
+}
+
+/// A submodule's git data whose `core.worktree` is `.`: git then works in the git data itself, which is never offered,
+/// for the git data or for the submodule's linked worktree.
+#[test]
+fn a_submodule_s_git_data_whose_worktree_setting_names_the_git_data_itself_is_refused() {
+    let mac = Mac::new("folder-submodule-itself");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    mac.set_work_tree(&git_data, ".");
     assert_eq!(
         (mac.classify(&git_data), mac.classify(&worktree)),
         (
