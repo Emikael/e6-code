@@ -37,8 +37,10 @@ For review, the rest that BD-003 and the design leave open:
   drop only on first run. The units are tried live (criterion 14).
 - **Offers and messages:** on first run, under the folder card. With repositories, a dialog in the middle of the window,
   with no dimming; the dock and the content can't be reached meanwhile. Focus goes to the last button, which is the
-  primary one, each time the core sends one, the same message again included, and back where it was afterwards. A
-  click on the words gives the offer or message focus, so Esc still leaves.
+  primary one, each time the core shows one, the same message again included, and back where it was afterwards. The
+  core gives each one it shows a new number, `promptSerial` in the view, and keeps it while the prompt stays; the page
+  moves focus only when the number changes. So focus moved to "Choose folder…" stays there while the folder chooser
+  opens and closes. A click on the words gives the offer or message focus, so Esc still leaves.
 - **After the first add:** when first run goes with focus in it, focus moves to the open dock item. When the add
   started from the dock's Add card, focus stays on the Add row that takes its place.
 - **Drag strips:** the dock's top strip and the window's top strip sit outside the dock and the content, so they still
@@ -60,7 +62,10 @@ For review, the rest that BD-003 and the design leave open:
   in the git data with "It's inside git's own data, and E6 Code can't find the folder that data belongs to." The
   second is also the reason when a submodule's folder is left empty, as `git submodule deinit` leaves it. When that
   folder is gone, git can't read the git data, and the message for a folder that couldn't be added shows git's words. A
-  linked worktree whose submodule's folder is gone or empty is refused as one whose main repository is gone.
+  linked worktree whose submodule's folder is gone or empty is refused as one whose main repository is gone. The folder
+  that git lists or `core.worktree` names counts only when the repository there works with this same git data. One
+  that leads to another repository is refused the same way, as git data without its folder, or for a linked worktree,
+  as one whose main repository is gone.
 - **First run's glow:** an Iris glow behind the Loop replaces the shell's glow while first run shows. It goes under
   Reduce Transparency.
 - **Buttons:** a plain button has the hover fill and the subtle border. The primary one is Iris, with a shadow
