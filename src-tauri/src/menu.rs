@@ -1,12 +1,18 @@
-//! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys. Every
-//! key combination the app reacts to is one of these items' key equivalents; the page listens for no key.
+//! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys, and the
+//! app's own File item for ⌘O (BD-003). Every key combination the app reacts to is one of these items' key
+//! equivalents; the page listens for no key combination.
 
-use tauri::menu::{AboutMetadata, Menu as MenuBar, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
+use tauri::menu::{
+    AboutMetadata, Menu as MenuBar, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
+    WINDOW_SUBMENU_ID,
+};
 use tauri::{AppHandle, Runtime};
 
 /// One entry in a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
+    /// The app's own item, which opens the folder chooser (BD-003).
+    AddRepository,
     About,
     Hide,
     HideOthers,
@@ -48,7 +54,7 @@ pub const MENUS: &[Menu] = &[
     },
     Menu {
         title: "File",
-        items: &[Item::CloseWindow],
+        items: &[Item::AddRepository, Item::Separator, Item::CloseWindow],
     },
     Menu {
         title: "Edit",
@@ -76,10 +82,14 @@ pub const MENUS: &[Menu] = &[
 /// The title of the Window menu, which macOS fills with the open windows.
 const WINDOW_MENU: &str = "Window";
 
+/// The id the Add Repository item sends when it is chosen.
+const ADD_REPOSITORY_ID: &str = "add-repository";
+
 impl Item {
     /// The item's title in its menu.
     pub fn title(self) -> &'static str {
         match self {
+            Self::AddRepository => "Add Repository…",
             Self::About => "About E6 Code",
             Self::Hide => "Hide E6 Code",
             Self::HideOthers => "Hide Others",
@@ -99,10 +109,11 @@ impl Item {
         }
     }
 
-    /// The item's key equivalent, as macOS shows it in the menu. These are the keys the menu library, muda 0.22.1,
-    /// gives each standard item on macOS; the app sets no key of its own.
+    /// The item's key equivalent, as macOS shows it in the menu. The standard items have the keys the menu library,
+    /// muda 0.22.1, gives them on macOS; the app sets only its own item's key.
     pub fn key(self) -> Option<&'static str> {
         match self {
+            Self::AddRepository => Some("⌘O"),
             Self::Hide => Some("⌘H"),
             Self::HideOthers => Some("⌥⌘H"),
             Self::Quit => Some("⌘Q"),
@@ -120,10 +131,39 @@ impl Item {
         }
     }
 
-    /// The standard macOS item, which does the system's own action for it.
-    fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<PredefinedMenuItem<R>> {
-        let title = Some(self.title());
+    /// The id the app's own item sends when it is chosen. macOS does the standard items' actions itself, so they
+    /// have none.
+    pub fn id(self) -> Option<&'static str> {
         match self {
+            Self::AddRepository => Some(ADD_REPOSITORY_ID),
+            _ => None,
+        }
+    }
+
+    /// The app's own item that sends `id`.
+    pub fn from_id(id: &str) -> Option<Item> {
+        MENUS
+            .iter()
+            .flat_map(|menu| menu.items)
+            .copied()
+            .find(|item| item.id() == Some(id))
+    }
+
+    /// The app's own item, or the standard macOS item, which does the system's own action for it.
+    fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<MenuItemKind<R>> {
+        let title = Some(self.title());
+        let standard = match self {
+            // "CmdOrCtrl" is ⌘ on macOS, as `key` shows it.
+            Self::AddRepository => {
+                return MenuItem::with_id(
+                    app,
+                    ADD_REPOSITORY_ID,
+                    self.title(),
+                    true,
+                    Some("CmdOrCtrl+O"),
+                )
+                .map(MenuItemKind::MenuItem);
+            }
             Self::About => {
                 let about = AboutMetadata {
                     name: Some(app.package_info().name.clone()),
@@ -147,7 +187,8 @@ impl Item {
             Self::Zoom => PredefinedMenuItem::zoom(app, title),
             Self::BringAllToFront => PredefinedMenuItem::bring_all_to_front(app, title),
             Self::Separator => PredefinedMenuItem::separator(app),
-        }
+        };
+        standard.map(MenuItemKind::Predefined)
     }
 }
 

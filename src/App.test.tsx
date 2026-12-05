@@ -3,9 +3,16 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { App } from "./App.tsx";
+import {
+  clearMocks,
+  fakeCore,
+  listed,
+  settle,
+  view,
+} from "./test-support/core.ts";
 import { declarations } from "./test-support/css.ts";
 
 /** Sets the window's width, as the web view reports it, and tells the page it was resized. */
@@ -38,16 +45,30 @@ function useShellStyles() {
   document.head.append(style);
 }
 
+// BD-003 fills the dock above the foot, and shows first run while no repository is held. The shell is tested here with
+// one repository open, whose content column BD-004 fills; first run has its own tests (repositories.test.tsx).
+beforeEach(() => {
+  fakeCore(view({ repositories: [listed("factory-app")], open: 0 }));
+});
+
+/** Draws the app, and waits until it shows the core's answer. */
+async function renderApp() {
+  const drawn = render(<App />);
+  await settle();
+  return drawn;
+}
+
 afterEach(() => {
   cleanup();
+  clearMocks();
   setWidth(1440);
   document.head.replaceChildren();
   delete document.documentElement.dataset.appearance;
 });
 
 describe("the shell", () => {
-  it("puts the dock, a navigation region, before the content, the main region", () => {
-    render(<App />);
+  it("puts the dock, a navigation region, before the content, the main region", async () => {
+    await renderApp();
     const dock = screen.getByRole("navigation");
     const content = screen.getByRole("main");
     expect(
@@ -55,10 +76,12 @@ describe("the shell", () => {
     ).not.toBe(0);
   });
 
-  it("leaves the content empty, and shows no version: the version is in the About window", () => {
-    const { container } = render(<App />);
+  it("leaves the content empty with a repository open, and shows no version: the version is in the About window", async () => {
+    const { container } = await renderApp();
     expect(screen.getByRole("main").childNodes).toHaveLength(0);
-    expect(container.textContent).toBe("E6 Code");
+    expect(container.textContent).toBe(
+      "RepositoriesFfactory-appAdd a repositoryE6 Code",
+    );
   });
 
   it.each([
@@ -66,10 +89,10 @@ describe("the shell", () => {
     ["dark", "loop-mark-on-dark.svg"],
   ])(
     "shows the Loop from the art in the dock's foot: in %s, %s and no other",
-    (appearance, file) => {
+    async (appearance, file) => {
       useShellStyles();
       document.documentElement.dataset.appearance = appearance;
-      render(<App />);
+      await renderApp();
       const shown = [...screen.getByRole("navigation").querySelectorAll("img")]
         .filter((image) => getComputedStyle(image).display !== "none")
         .map((image) => image.getAttribute("src")?.split("/").at(-1));
@@ -77,8 +100,8 @@ describe("the shell", () => {
     },
   );
 
-  it("draws one glow, which VoiceOver doesn't read", () => {
-    const { container } = render(<App />);
+  it("draws one glow, which VoiceOver doesn't read", async () => {
+    const { container } = await renderApp();
     const glows = container.querySelectorAll(".glow");
     expect(glows).toHaveLength(1);
     expect(glows[0]?.getAttribute("aria-hidden")).toBe("true");
@@ -86,17 +109,17 @@ describe("the shell", () => {
 });
 
 describe("the dock's width", () => {
-  it("is full at 1120 px: the Loop is decorative, so E6 Code is read once", () => {
+  it("is full at 1120 px: the Loop is decorative, so E6 Code is read once", async () => {
     setWidth(1120);
-    render(<App />);
+    await renderApp();
     expect(dockState()).toBe("full");
     expect(screen.getAllByText("E6 Code")).toHaveLength(1);
     expect(screen.queryAllByRole("img")).toEqual([]);
   });
 
-  it("is narrow at 1119 px: the foot shows only the Loop, with E6 Code as its VoiceOver label and tooltip", () => {
+  it("is narrow at 1119 px: the foot shows only the Loop, with E6 Code as its VoiceOver label and tooltip", async () => {
     setWidth(1119);
-    render(<App />);
+    await renderApp();
     expect(dockState()).toBe("narrow");
     const loop = screen.getByRole("img", { name: "E6 Code" });
     expect(loop.getAttribute("title")).toBe("E6 Code");
@@ -104,9 +127,9 @@ describe("the dock's width", () => {
     expect(screen.getAllByRole("img")).toEqual([loop]);
   });
 
-  it("follows the window while it is resized across 1120 px", () => {
+  it("follows the window while it is resized across 1120 px", async () => {
     setWidth(1440);
-    render(<App />);
+    await renderApp();
     expect(dockState()).toBe("full");
     act(() => setWidth(1119));
     expect(dockState()).toBe("narrow");

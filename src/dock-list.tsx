@@ -1,0 +1,199 @@
+// The icon's own entry, as in first-run.tsx.
+import { PlusIcon } from "@phosphor-icons/react/Plus";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+
+import { letterOf } from "./letter.ts";
+import { type Busy, type Listed, send } from "./repositories.ts";
+
+const ADD = "Add a repository";
+const ADD_HELP = "A git repository on this Mac. Your repositories show here.";
+
+/** The short progress line of a folder being added (decision 0004). */
+const STEPS: Record<Busy["step"], string> = {
+  adding: "Adding…",
+  settingUp: "Setting up git…",
+};
+
+/** An item's tooltip: its name, and its folder's path when another repository has the same name. */
+function tooltipOf(repository: Listed, repositories: Listed[]): string {
+  const shared = repositories.some(
+    (other) => other !== repository && other.name === repository.name,
+  );
+  return shared ? `${repository.name}\n${repository.path}` : repository.name;
+}
+
+/** Where Tab enters the list: the item moved to with the arrows, while the same repository stays open. */
+interface TabStop {
+  index: number;
+  open: number | null;
+}
+
+/**
+ * The dock above its foot (BD-003): the Repositories label, the list, and the Add card on first run or the Add row
+ * under the items. In the narrow dock each item is its glyph alone, named by its label and tooltip, and the Add
+ * control is its icon. The list is one Tab stop; ↑ and ↓ move in it and Return opens the focused repository. When
+ * the first repository is added, first run goes, and with it Choose folder… if it had focus: focus then moves to the
+ * open repository.
+ */
+export function DockList({
+  repositories,
+  open,
+  busy,
+  narrow,
+}: {
+  repositories: Listed[];
+  open: number | null;
+  busy: Busy | null;
+  narrow: boolean;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const [moved, setMoved] = useState<TabStop | null>(null);
+  const tabStop =
+    moved !== null && moved.open === open && moved.index < repositories.length
+      ? moved.index
+      : (open ?? 0);
+  const empty = repositories.length === 0;
+  const wasEmpty = useRef(empty);
+
+  useEffect(() => {
+    const lost =
+      document.activeElement === null ||
+      document.activeElement === document.body;
+    if (wasEmpty.current && !empty && lost) {
+      list.current
+        ?.querySelectorAll<HTMLButtonElement>("button.repository")
+        .item(tabStop)
+        ?.focus();
+    }
+    wasEmpty.current = empty;
+  }, [empty, tabStop]);
+
+  function moveOrOpen(event: KeyboardEvent, index: number) {
+    const modified = event.metaKey || event.ctrlKey || event.altKey;
+    if (event.key === "Enter") {
+      // Return opens. With ⌘, ⌃ or ⌥ held it does nothing, so the button's own click on Return is kept back too.
+      event.preventDefault();
+      if (!modified) send("open_repository", { index });
+      return;
+    }
+    if (modified) return;
+    const step =
+      event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const to = Math.min(Math.max(index + step, 0), repositories.length - 1);
+    setMoved({ index: to, open });
+    const buttons =
+      list.current?.querySelectorAll<HTMLButtonElement>("button.repository");
+    buttons?.item(to).focus();
+  }
+
+  return (
+    <>
+      {!narrow && (
+        <div className="dock-eyebrow" aria-hidden="true">
+          Repositories
+        </div>
+      )}
+      <ul className="repository-list" aria-label="Repositories" ref={list}>
+        {repositories.map((repository, index) => (
+          <li key={repository.path}>
+            <button
+              type="button"
+              className="repository"
+              aria-current={index === open ? "page" : undefined}
+              aria-label={narrow ? repository.name : undefined}
+              title={tooltipOf(repository, repositories)}
+              tabIndex={index === tabStop ? 0 : -1}
+              onClick={() => send("open_repository", { index })}
+              onKeyDown={(event) => moveOrOpen(event, index)}
+            >
+              <span
+                className="glyph"
+                data-colour={repository.colour}
+                aria-hidden="true"
+              >
+                {letterOf(repository.name)}
+              </span>
+              {!narrow && (
+                <span className="repository-name">{repository.name}</span>
+              )}
+            </button>
+          </li>
+        ))}
+        {busy && (
+          <li className="repository repository-busy" title={busy.name}>
+            <span className="glyph" aria-hidden="true">
+              {letterOf(busy.name)}
+            </span>
+            <span
+              className={narrow ? "busy-text visually-hidden" : "busy-text"}
+            >
+              <span className="busy-name">{busy.name}</span>
+              <span className="busy-step">{STEPS[busy.step]}</span>
+            </span>
+          </li>
+        )}
+      </ul>
+      <AddButton firstRun={empty} narrow={narrow} />
+    </>
+  );
+}
+
+/**
+ * The Add control, which opens the folder chooser: on first run a card that says what to add, with repositories
+ * present a row under them; in the narrow dock either is its icon alone, named by its label and tooltip.
+ */
+function AddButton({
+  firstRun,
+  narrow,
+}: {
+  firstRun: boolean;
+  narrow: boolean;
+}) {
+  const titleId = useId();
+  const helpId = useId();
+  const kind = firstRun ? "add-card" : "add-row";
+  const add = () => send("add_repository");
+
+  if (narrow) {
+    return (
+      <button
+        type="button"
+        className={kind}
+        aria-label={ADD}
+        title={ADD}
+        onClick={add}
+      >
+        <PlusIcon className="add-icon" aria-hidden="true" />
+      </button>
+    );
+  }
+  if (firstRun) {
+    return (
+      <button
+        type="button"
+        className={kind}
+        aria-labelledby={titleId}
+        aria-describedby={helpId}
+        onClick={add}
+      >
+        <PlusIcon className="add-icon" aria-hidden="true" />
+        <span className="add-card-words">
+          <span className="add-card-title" id={titleId}>
+            {ADD}
+          </span>
+          <span className="add-card-help" id={helpId}>
+            {ADD_HELP}
+          </span>
+        </span>
+      </button>
+    );
+  }
+  return (
+    <button type="button" className={kind} onClick={add}>
+      <PlusIcon className="add-icon" aria-hidden="true" />
+      <span className="add-row-label">{ADD}</span>
+    </button>
+  );
+}

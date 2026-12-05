@@ -1,7 +1,7 @@
 //! The double-click on a drag strip (BD-002, "Moving the window"): it does what macOS's setting for a double-click on a
 //! title bar says, as a double-click on a real title bar does.
 
-use tauri::WebviewWindow;
+use tauri::{Runtime, WebviewWindow};
 
 /// What a double-click on the title bar does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub fn double_click_action(setting: Option<&str>, minimize_switch: bool) -> Doub
 
 /// The page's drag strips send this on the second press of a double-click.
 #[tauri::command]
-pub fn title_bar_double_click(window: WebviewWindow) -> Result<(), String> {
+pub fn title_bar_double_click<R: Runtime>(window: WebviewWindow<R>) -> Result<(), String> {
     let done = match action_from_settings() {
         DoubleClick::Zoom => window.is_maximized().and_then(|zoomed| {
             if zoomed {
