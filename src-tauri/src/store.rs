@@ -154,7 +154,7 @@ impl Store {
         let Some(data) = upgrade(version, data) else {
             return self.set_aside_unreadable();
         };
-        let copy = match self.copy_aside(&format!("version-{version}")) {
+        let copy = match self.keep_copy(&format!("version-{version}")) {
             Ok(copy) => copy,
             Err(err) => {
                 return Found::LeftAlone {
@@ -162,7 +162,8 @@ impl Store {
                 };
             }
         };
-        // A failed save leaves the older file in place, next to its copy; the next start upgrades it again.
+        // A failed save leaves the older file in place, next to its copy; the next start upgrades it again and finds
+        // that copy.
         let _ = self.save(&data);
         Found::Upgraded { data, copy }
     }
@@ -222,13 +223,34 @@ impl Store {
     /// Copies the file, bytes unchanged, into the set-aside folder, under the first name `<stem>-<label>-<n><ext>` that
     /// no earlier copy has. The copy is a hard link: a save renames a new file over the stored one, so the copy keeps
     /// the bytes it had. A hard link refuses a name that exists, so no copy is ever overwritten.
+    /// A copy of the file under `label` in the set-aside folder: the first one that holds the same bytes, when an
+    /// earlier start kept one, or a new one.
+    fn keep_copy(&self, label: &str) -> io::Result<PathBuf> {
+        let bytes = fs::read(self.path())?;
+        let (stem, extension) = self.stem_and_extension();
+        let folder = self.folder.join(SET_ASIDE_FOLDER);
+        for number in 1.. {
+            let copy = folder.join(format!("{stem}-{label}-{number}{extension}"));
+            match fs::read(&copy) {
+                Ok(kept) if kept == bytes => return Ok(copy),
+                Ok(_) => continue,
+                Err(_) => break,
+            }
+        }
+        self.copy_aside(label)
+    }
+
+    fn stem_and_extension(&self) -> (&str, &str) {
+        match self.name.rfind('.') {
+            Some(dot) if dot > 0 => self.name.split_at(dot),
+            _ => (self.name.as_str(), ""),
+        }
+    }
+
     fn copy_aside(&self, label: &str) -> io::Result<PathBuf> {
         let folder = self.folder.join(SET_ASIDE_FOLDER);
         fs::create_dir_all(&folder)?;
-        let (stem, extension) = match self.name.rfind('.') {
-            Some(dot) if dot > 0 => self.name.split_at(dot),
-            _ => (self.name.as_str(), ""),
-        };
+        let (stem, extension) = self.stem_and_extension();
         for number in 1.. {
             let copy = folder.join(format!("{stem}-{label}-{number}{extension}"));
             match fs::hard_link(self.path(), &copy) {
