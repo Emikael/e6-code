@@ -834,6 +834,7 @@ describe("the tile's letter (criterion 9)", () => {
     ["u\u0308ber", "Ü"],
     ["_tools", "T"],
     ["🚀launch", "L"],
+    ["2fa", "F"],
     ["2048", "2"],
     ["--", "#"],
     ["ßeta", "ß"],
