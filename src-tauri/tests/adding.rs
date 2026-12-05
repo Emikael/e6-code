@@ -147,6 +147,11 @@ impl Bench {
         self.flow.view().prompt
     }
 
+    /// The number the window gets with the prompt that shows.
+    fn prompt_serial(&self) -> serde_json::Value {
+        serde_json::to_value(self.flow.view()).unwrap()["promptSerial"].clone()
+    }
+
     /// The names stored for the next run.
     fn stored_names(&self) -> Vec<String> {
         Flow::new(Repositories::load(self.data.path(), false))
@@ -926,6 +931,36 @@ fn opening_another_repository_is_kept_after_a_restart() {
     assert_eq!(bench.names(), ["first", "second"]);
 }
 
+/// Each prompt the window shows comes with a number, so the page gives a prompt focus when it shows, the same words
+/// again included, and leaves focus where the user moved it while the folder chooser opens and closes.
+#[test]
+fn a_prompt_keeps_its_number_while_the_folder_chooser_opens_and_closes_and_gets_a_new_one_when_it_shows_again()
+ {
+    let mut bench = Bench::new("adding-prompt-serial");
+    let notes = bench.folder("code/notes");
+    bench.choose(&notes);
+    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
+    let offered = bench.prompt_serial();
+    assert!(
+        offered.is_u64(),
+        "the view has no number for the prompt: {offered}"
+    );
+
+    assert!(bench.flow.choose());
+    assert_eq!(bench.prompt_serial(), offered, "the folder chooser opened");
+    assert!(bench.flow.chosen(None).is_none());
+    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
+    assert_eq!(bench.prompt_serial(), offered, "the folder chooser closed");
+
+    bench.choose(&notes);
+    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
+    assert_ne!(
+        bench.prompt_serial(),
+        offered,
+        "the same offer showed again"
+    );
+}
+
 #[test]
 fn the_view_is_sent_to_the_window_with_these_names() {
     let mut bench = Bench::new("adding-view");
@@ -941,6 +976,7 @@ fn the_view_is_sent_to_the_window_with_these_names() {
             "open": 0,
             "busy": null,
             "prompt": { "kind": "already", "name": "factory-app" },
+            "promptSerial": 1,
             "choosing": false,
         })
     );
