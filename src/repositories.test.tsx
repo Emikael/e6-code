@@ -9,7 +9,7 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { App } from "./App.tsx";
 import {
@@ -42,11 +42,15 @@ function setPixelRatio(ratio: number) {
   });
 }
 
+// Each test starts in the design's 1440 pt window on a 1x screen, whichever test ran before it, or none.
+beforeEach(() => {
+  setWidth(1440);
+  setPixelRatio(1);
+});
+
 afterEach(() => {
   cleanup();
   clearMocks();
-  setWidth(1440);
-  setPixelRatio(1);
 });
 
 const dock = () => screen.getByRole("navigation");
