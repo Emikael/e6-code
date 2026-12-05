@@ -2,6 +2,7 @@ import { Check } from "@phosphor-icons/react/dist/csr/Check";
 import { Moon } from "@phosphor-icons/react/dist/csr/Moon";
 import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
 import {
+  type FocusEvent,
   type KeyboardEvent,
   useEffect,
   useRef,
@@ -53,6 +54,16 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
     chip.current?.focus();
   };
 
+  /**
+   * Focus moving to another control (Tab out of the menu) closes the menu, so it can't stay open behind the focus.
+   * A blur with nowhere to go is a press, which the pointer listener handles; closing here too would let a press on the
+   * chip close the menu and then open it again.
+   */
+  const closeOnFocusAway = (event: FocusEvent<HTMLDivElement>) => {
+    const to = event.relatedTarget;
+    if (to instanceof Node && !holder.current?.contains(to)) setOpen(false);
+  };
+
   /** Esc closes the menu, and only the menu; the arrow keys move between the choices. Nothing with ⌘, ⌃ or ⌥ held. */
   const moveOrClose = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -76,7 +87,7 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
   };
 
   return (
-    <div ref={holder} className="theme-chip-holder">
+    <div ref={holder} className="theme-chip-holder" onBlur={closeOnFocusAway}>
       <button
         ref={chip}
         type="button"
