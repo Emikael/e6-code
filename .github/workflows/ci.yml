@@ -45,6 +45,10 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # A debug build is a development build and a release build isn't, so the shell's values are checked on both.
+      - name: Test the shell values on a release build
+        run: cargo test --release --locked -p e6-code --test shell_values
+
       - name: Build the app bundle
         run: pnpm bundle
 

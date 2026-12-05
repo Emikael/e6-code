@@ -53,14 +53,12 @@ pub fn run() {
     let Start::Run(first) = start(folder.as_deref()) else {
         return;
     };
-    let shell = Shell {
-        dev_url: context.config().build.dev_url.clone(),
-        development_build: cfg!(debug_assertions),
-        reduced_transparency: transparency::reduced_now(),
-        follow_transparency: Box::new(transparency::follow_changes),
-    };
     tauri::Builder::default()
-        .plugin(shell::plugin(shell))
+        .plugin(shell::plugin(Shell::of_this_build(
+            context.config().build.dev_url.clone(),
+            transparency::reduced_now,
+            transparency::follow_changes,
+        )))
         .plugin(tauri_plugin_dialog::init())
         .menu(menu::build)
         .on_menu_event(|app, event| {
