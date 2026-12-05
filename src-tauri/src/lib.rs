@@ -159,8 +159,8 @@ fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
     if let Err(err) = start_session(app, &window, folder) {
         eprintln!("E6 Code could not restore the window's place: {err}");
     }
-    if let Some(theme) = app.try_state::<Mutex<Theme>>() {
-        theme::apply(app, &theme.lock().unwrap_or_else(PoisonError::into_inner));
+    if let Some(((), now)) = theme::update(app, |_| ()) {
+        theme::apply(app, &now);
     }
     if let Err(err) = window.show() {
         eprintln!("E6 Code could not show its window: {err}");

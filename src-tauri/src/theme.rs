@@ -163,6 +163,34 @@ impl Theme {
     pub fn page_script(&self) -> String {
         page_script(self.choice(), self.macos)
     }
+
+    fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            choice: self.choice(),
+            shown: self.shown(),
+            script: self.page_script(),
+        }
+    }
+}
+
+/// What the calls into Tauri need from the run's theme, copied out so that no lock is held across them. macOS can tell
+/// the window of a theme change while `set_theme` runs, on the same thread, and that handler takes the lock too.
+pub(crate) struct Snapshot {
+    choice: Choice,
+    shown: Appearance,
+    script: String,
+}
+
+/// Changes the run's theme with `change` under its lock, and returns what `change` gave with a snapshot taken after.
+/// The lock is released when this returns. `None` when the app keeps no theme.
+pub(crate) fn update<R: Runtime, T>(
+    app: &AppHandle<R>,
+    change: impl FnOnce(&mut Theme) -> T,
+) -> Option<(T, Snapshot)> {
+    let state = app.try_state::<Mutex<Theme>>()?;
+    let mut theme = state.lock().unwrap_or_else(PoisonError::into_inner);
+    let given = change(&mut theme);
+    Some((given, theme.snapshot()))
 }
 
 /// The script that marks the page's root with the choice, `data-theme-choice`, and macOS's own appearance,
@@ -194,13 +222,10 @@ pub fn plugin<R: Runtime>(
         .setup(move |app, _| {
             let app = app.clone();
             follow_macos(Box::new(move |macos| {
-                let Some(state) = app.try_state::<Mutex<Theme>>() else {
-                    return;
-                };
-                let mut theme = state.lock().unwrap_or_else(PoisonError::into_inner);
-                theme.macos_changed(macos);
-                apply(&app, &theme);
-                mark_page(&app, &theme);
+                if let Some(((), now)) = update(&app, |theme| theme.macos_changed(macos)) {
+                    apply(&app, &now);
+                    mark_page(&app, &now);
+                }
             }));
             Ok(())
         })
@@ -211,44 +236,40 @@ pub fn plugin<R: Runtime>(
 /// its distributed notifications. With System chosen, the run's theme takes it as macOS's appearance and marks the page;
 /// the window's background is painted in the theme shown either way.
 pub fn window_theme_changed<R: Runtime>(app: &AppHandle<R>, window: Appearance) {
-    let Some(state) = app.try_state::<Mutex<Theme>>() else {
+    let Some((changed, now)) = update(app, |theme| theme.window_theme_changed(window)) else {
         return;
     };
-    let mut theme = state.lock().unwrap_or_else(PoisonError::into_inner);
-    let changed = theme.window_theme_changed(window);
     if let Some(webview) = app.get_webview_window(MAIN_WINDOW) {
-        paint_background(&webview, theme.shown());
+        paint_background(&webview, now.shown);
     }
     if changed {
-        mark_page(app, &theme);
+        mark_page(app, &now);
     }
 }
 
 /// The page chose a theme: it applies at once, and is kept.
 #[tauri::command]
 pub fn choose_theme(app: AppHandle, choice: Choice) {
-    let Some(state) = app.try_state::<Mutex<Theme>>() else {
-        return;
-    };
-    let mut theme = state.lock().unwrap_or_else(PoisonError::into_inner);
-    theme.choose(choice);
-    apply(&app, &theme);
-    mark_page(&app, &theme);
-}
-
-/// Asks macOS to draw the app's own parts in the chosen theme, and paints the window's background in the theme shown.
-pub fn apply<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {
-    app.set_theme(theme.choice().app_theme());
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        paint_background(&window, theme.shown());
+    if let Some(((), now)) = update(&app, |theme| theme.choose(choice)) {
+        apply(&app, &now);
+        mark_page(&app, &now);
     }
 }
 
-fn mark_page<R: Runtime>(app: &AppHandle<R>, theme: &Theme) {
+/// Asks macOS to draw the app's own parts in the chosen theme, and paints the window's background in the theme shown.
+/// Takes no lock: the caller passes a snapshot (see `update`).
+pub(crate) fn apply<R: Runtime>(app: &AppHandle<R>, now: &Snapshot) {
+    app.set_theme(now.choice.app_theme());
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        paint_background(&window, now.shown);
+    }
+}
+
+fn mark_page<R: Runtime>(app: &AppHandle<R>, now: &Snapshot) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
     };
-    if let Err(err) = window.eval(theme.page_script()) {
+    if let Err(err) = window.eval(now.script.as_str()) {
         eprintln!("E6 Code could not mark the page with the theme: {err}");
     }
 }
