@@ -34,7 +34,9 @@ macOS's appearance change. The rest uses React, plain CSS, WebKit and Tauri.
   them, and Esc, a press outside, or focus moving to another control (Tab) closes it with no change. It is a menu, not
   a popover, so it keeps a menu's width (at least 160 px), not the about 256 px of §6's popovers.
 - **No subtitle under the heading.** An earlier draft had "E6 Code on this Mac" under "Settings"; BD-005 doesn't ask
-  for it and its source couldn't be shown, so it was dropped in review.
+  for it. A search for "on this Mac" in `docs/` and `src/` finds it in the design's Settings mockup, which wasn't one of
+  the slice's inputs: line 87 of `docs/design/directions/a/7-settings.html`, a `sub` element. How the words reached the
+  code can't be shown, so the subtitle was dropped in review.
 
 ## Changes to BD-002's tests
 
