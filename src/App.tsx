@@ -43,8 +43,9 @@ const NARROW_FOOT = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
 /**
  * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris
  * glow, and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and
- * the strips. The dock's foot holds the Loop and "E6 Code"; in the narrow dock the Loop stands alone and carries the
- * name. Both of the art's Loops are in the page, and the style sheet shows the one for the current appearance.
+ * the strips. The strips sit outside the dock and the content, so they still move the window while a dialog shows.
+ * The dock's foot holds the Loop and "E6 Code"; in the narrow dock the Loop stands alone and carries the name. Both of
+ * the art's Loops are in the page, and the style sheet shows the one for the current appearance.
  *
  * BD-003 fills it from the core's repositories once the core answers: the dock lists them above the foot, and while
  * there is none the content shows first run, whose hero glow takes the shell's place. With repositories present an
@@ -62,11 +63,6 @@ export function App() {
     <div className="shell" data-dock={dock}>
       {!firstRun && <div className="glow" aria-hidden="true" />}
       <nav className="dock" inert={dialog !== null}>
-        <div
-          className="drag-strip drag-strip-dock"
-          aria-hidden="true"
-          onMouseDown={onDragStripPress}
-        />
         {shown && (
           <DockList
             repositories={shown.repositories}
@@ -91,6 +87,11 @@ export function App() {
           {!narrow && <span className="dock-name">E6 Code</span>}
         </div>
       </nav>
+      <div
+        className="drag-strip drag-strip-dock"
+        aria-hidden="true"
+        onMouseDown={onDragStripPress}
+      />
       <main className="content" inert={dialog !== null}>
         {shown && firstRun && <FirstRun prompt={shown.prompt} />}
       </main>

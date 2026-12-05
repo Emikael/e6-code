@@ -130,8 +130,15 @@ img {
   right: 0;
 }
 
+/* The dock's strip sits outside the dock, which a dialog makes inert, so it takes the dock's width in both widths. */
 .drag-strip-dock {
+  right: auto;
+  width: 264px;
   height: 56px;
+}
+
+.shell[data-dock="narrow"] .drag-strip-dock {
+  width: 82px;
 }
 
 .drag-strip-top {
