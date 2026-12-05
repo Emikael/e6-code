@@ -55,8 +55,10 @@ For review, the rest that BD-003 and the design leave open:
   that comes later still shows.
 - **Git data kept apart from its folder:** git lists such git data itself as the main worktree: a submodule's, in the
   outer repository's `.git/modules`, and git data set up with `--separate-git-dir`. A submodule's git data names its
-  folder in `core.worktree`. That folder is offered for the submodule's linked worktrees and for a folder in its git
-  data, and accepting adds it. Git data set up apart records no folder, so, as BD-003's row for a linked worktree
+  folder in `core.worktree`. The app reads it from the git data's `config`, and first from its `config.worktree` when
+  `extensions.worktreeConfig` is on, as git does: `git sparse-checkout set` in a submodule turns that on and moves the
+  setting there. That folder is offered for the submodule's linked worktrees and for a folder in its git data, and
+  accepting adds it. Git data set up apart records no folder, so, as BD-003's row for a linked worktree
   whose main repository is bare or gone has it, its linked worktrees are refused with "It's a linked worktree of a
   repository whose git data is kept apart from its folder, and git doesn't record where that folder is.", and a folder
   in the git data with "It's inside git's own data, and E6 Code can't find the folder that data belongs to." The

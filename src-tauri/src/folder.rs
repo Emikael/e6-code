@@ -367,7 +367,8 @@ fn main_folder(
 }
 
 /// The folder that the `core.worktree` of the git data at `common_dir` names, as its real path when it is there. A
-/// relative one is relative to the git data.
+/// relative one is relative to the git data. Once `extensions.worktreeConfig` is on, as `git sparse-checkout` turns it
+/// on, git also reads the main worktree's own settings from `config.worktree`, after `config`, so a setting there wins.
 fn work_tree_setting(
     git: &Git,
     folder: &Path,
@@ -375,28 +376,58 @@ fn work_tree_setting(
     places: &Places,
 ) -> Result<Option<PathBuf>, String> {
     let config = common_dir.join("config");
+    let mut files = vec![config.clone()];
+    let own_settings = setting(
+        git,
+        folder,
+        places,
+        &config,
+        &["--bool", "extensions.worktreeConfig"],
+    )?;
+    if own_settings.as_deref() == Some(b"true".as_slice()) {
+        files.insert(0, common_dir.join("config.worktree"));
+    }
+    for file in files {
+        if let Some(named) = setting(git, folder, places, &file, &["core.worktree"])? {
+            let path = common_dir.join(from_bytes(&named));
+            return Ok(Some(std::fs::canonicalize(&path).unwrap_or(path)));
+        }
+    }
+    Ok(None)
+}
+
+/// What the git settings file `file` sets the setting that ends `query` to, or `None` when it doesn't set it, or isn't
+/// there. `query` may start with how git is to give the value, as `--bool`.
+fn setting(
+    git: &Git,
+    folder: &Path,
+    places: &Places,
+    file: &Path,
+    query: &[&str],
+) -> Result<Option<Vec<u8>>, String> {
+    let mut args = vec![
+        OsStr::new("config"),
+        OsStr::new("--file"),
+        file.as_os_str(),
+        OsStr::new("--get"),
+    ];
+    args.extend(query.iter().map(OsStr::new));
     let output = git
-        .run(
-            folder,
-            &places.ceilings(folder),
-            &[
-                OsStr::new("config"),
-                OsStr::new("--file"),
-                config.as_os_str(),
-                OsStr::new("--get"),
-                OsStr::new("core.worktree"),
-            ],
-        )
+        .run(folder, &places.ceilings(folder), &args)
         .map_err(|err| err.to_string())?;
     match output.status.code() {
         Some(0) => {}
-        // `git config --get` gives 1 when the setting isn't there.
+        // `git config --get` gives 1 when the setting isn't there, the file included.
         Some(1) => return Ok(None),
         _ => return Err(git::message(&output)),
     }
-    let named = from_bytes(output.stdout.strip_suffix(b"\n").unwrap_or(&output.stdout));
-    let path = common_dir.join(named);
-    Ok(Some(std::fs::canonicalize(&path).unwrap_or(path)))
+    Ok(Some(
+        output
+            .stdout
+            .strip_suffix(b"\n")
+            .unwrap_or(&output.stdout)
+            .to_vec(),
+    ))
 }
 
 /// Whether `folder` is there and reads as a repository, not bare, whose top folder is `folder` itself and whose git
