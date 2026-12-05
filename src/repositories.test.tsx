@@ -662,7 +662,7 @@ describe("drops", () => {
     setPixelRatio(2);
     await core.drop(["/Users/someone/factory-app"], { x: 600, y: 600 });
     await settle();
-    expect(core.sent).toEqual([{ command: "add_dropped", args: undefined }]);
+    expect(core.sent).toEqual([{ command: "add_dropped", args: {} }]);
   });
 
   it("leaves several dropped things to the core, which asks for one", async () => {
@@ -673,7 +673,7 @@ describe("drops", () => {
       y: 300,
     });
     await settle();
-    expect(core.sent).toEqual([{ command: "add_dropped", args: undefined }]);
+    expect(core.sent).toEqual([{ command: "add_dropped", args: {} }]);
   });
 
   it("takes nothing dropped outside the drop zone", async () => {
