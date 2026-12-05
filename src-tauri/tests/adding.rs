@@ -964,6 +964,29 @@ fn a_prompt_keeps_its_number_while_the_folder_chooser_opens_and_closes_and_gets_
     );
 }
 
+/// The message for several dropped folders gets a new number each time it shows, so the page gives it focus again.
+#[test]
+fn several_folders_dropped_twice_show_the_message_with_a_new_number_each_time() {
+    let mut bench = Bench::new("adding-several-serial");
+    let first = bench.folder("code/first");
+    let second = bench.folder("code/second");
+    let mut serials = vec![bench.prompt_serial().as_u64().unwrap()];
+    for _ in 0..2 {
+        assert!(
+            bench
+                .flow
+                .dropped(vec![first.clone(), second.clone()])
+                .is_none()
+        );
+        assert_eq!(bench.prompt(), Some(Prompt::SeveralFolders));
+        serials.push(bench.prompt_serial().as_u64().unwrap());
+    }
+    assert!(
+        serials.windows(2).all(|pair| pair[0] < pair[1]),
+        "the numbers didn't rise with each message: {serials:?}"
+    );
+}
+
 #[test]
 fn the_view_is_sent_to_the_window_with_these_names() {
     let mut bench = Bench::new("adding-view");
