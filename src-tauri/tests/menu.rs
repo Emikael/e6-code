@@ -220,6 +220,12 @@ fn page_files() -> Vec<PathBuf> {
 /// such handler does nothing with ⌘, ⌃ or ⌥ held.
 const FOCUSED_KEY_PROP: &str = "onKeyDown={";
 
+/// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
+/// Return) and an offer or message (Esc). Another one, in these files or any other, is a change to this list, for
+/// review.
+const FOCUSED_KEY_SITES: [(&str, usize); 2] =
+    [("../src/dock-list.tsx", 1), ("../src/prompt.tsx", 1)];
+
 /// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or
 /// key-press, or a key-down named any other way.
 fn hears_keys_beyond_focus(line: &str) -> bool {
@@ -261,13 +267,26 @@ fn page_key_listeners() -> Vec<String> {
 }
 
 /// The lines of the page's file `file`, whose code is `code`, that hear keys other than through a focused element's
-/// key-down prop.
+/// key-down prop, and the file itself when it has a different number of key-down props than `FOCUSED_KEY_SITES` names.
 fn key_listeners_in(file: &Path, code: &str) -> Vec<String> {
-    code.lines()
+    let mut found: Vec<String> = code
+        .lines()
         .enumerate()
         .filter(|(_, line)| hears_keys_beyond_focus(line))
         .map(|(number, line)| format!("page {}:{}: {}", file.display(), number + 1, line.trim()))
-        .collect()
+        .collect();
+    let named = FOCUSED_KEY_SITES
+        .iter()
+        .find(|(site, _)| path(site) == file)
+        .map_or(0, |(_, count)| *count);
+    let props = code.matches(FOCUSED_KEY_PROP).count();
+    if props != named {
+        found.push(format!(
+            "page {}: {props} key-down props, where FOCUSED_KEY_SITES names {named}",
+            file.display()
+        ));
+    }
+    found
 }
 
 #[test]

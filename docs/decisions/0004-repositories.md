@@ -52,7 +52,9 @@ For review, the rest that BD-003 and the design leave open:
   is typed. A test config that resolves modules as Vite does would fix the cause; it isn't part of this slice.
 - **BD-002's tests:** the key check in `src-tauri/tests/menu.rs` now allows a focused control's own key handler and
   still fails on a key listener on the window or the document (BD-002: plain keys inside a focused control aren't
-  shortcuts). The page's shell tests run with one repository open.
+  shortcuts). Such handlers are allowed only where `FOCUSED_KEY_SITES` names them, one in `src/dock-list.tsx` and one
+  in `src/prompt.tsx`, so a new one is a change to that list. The check reads the code as text. The page's shell
+  tests run with one repository open.
 - **The main window's permissions** gain `core:event:allow-listen` and `core:event:allow-unlisten`, for the core's
   events and the drops.
 
