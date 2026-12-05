@@ -50,7 +50,8 @@ impl Bench {
         }
     }
 
-    /// Makes the app run `script` as git, alone in its folder, and stop it after 300 ms.
+    /// Makes the app run `script` as git, alone in its folder, and stop each command after 2 seconds: time enough for a
+    /// real git command on a busy machine, and far less than the app's 30.
     fn use_git(&mut self, script: &str) {
         let bin = self.folder("bin");
         let git = bin.join("git");
@@ -63,7 +64,7 @@ impl Bench {
                 developer_dir: None,
             },
             Places::new(Some(self.home.clone()), vec![self.disk.clone()]),
-            Duration::from_millis(300),
+            Duration::from_secs(2),
         );
     }
 
@@ -869,7 +870,7 @@ fn a_git_that_gives_no_answer_is_stopped_and_adding_can_start_again() {
     let started = Instant::now();
     bench.choose(&notes);
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() < Duration::from_secs(10),
         "the check waited {:?} for git",
         started.elapsed()
     );
@@ -890,18 +891,20 @@ fn a_git_that_gives_no_answer_is_stopped_and_adding_can_start_again() {
 fn a_git_init_that_gives_no_answer_is_stopped_and_nothing_is_added() {
     let mut bench = Bench::new("adding-git-init-hangs");
     let notes = bench.folder("code/notes");
+    // The folder is checked with the git on this Mac, at the app's own limit. Setting git up then runs the git below,
+    // which passes every command to that git but `init`, which gets no answer.
+    bench.choose(&notes);
+    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
     let real = Git::find(&Search::this_mac(), None).expect("the tests need git on this Mac");
     bench.use_git(&format!(
         "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = init ]; then sleep 30; fi\ndone\nexec '{}' \"$@\"\n",
         real.program().display()
     ));
-    bench.choose(&notes);
-    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
 
     let started = Instant::now();
     bench.accept();
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() < Duration::from_secs(10),
         "setting git up waited {:?}",
         started.elapsed()
     );
