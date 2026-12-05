@@ -109,10 +109,14 @@ export function App() {
         onMouseDown={onDragStripPress}
       />
       <main className="content" inert={dialog !== null}>
-        {shown && firstRun && <FirstRun prompt={shown.prompt} />}
+        {shown && firstRun && (
+          <FirstRun prompt={shown.prompt} promptSerial={shown.promptSerial} />
+        )}
         {answer === "failed" && <CouldNotShow />}
       </main>
-      {dialog && <PromptView prompt={dialog} over="window" />}
+      {shown && dialog && (
+        <PromptView prompt={dialog} serial={shown.promptSerial} over="window" />
+      )}
       <div
         className="drag-strip drag-strip-top"
         aria-hidden="true"

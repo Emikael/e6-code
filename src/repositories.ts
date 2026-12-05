@@ -54,6 +54,11 @@ export interface Shown {
   open: number | null;
   busy: Busy | null;
   prompt: Prompt | null;
+  /**
+   * A new number each time the core shows a prompt, the same words again included. It stays while the prompt stays,
+   * as when the folder chooser opens and closes, so the page moves focus to a prompt only when the number changes.
+   */
+  promptSerial: number;
 }
 
 /** The commands the page sends the core, with what each takes. */
@@ -166,17 +171,19 @@ function readPrompt(value: unknown): Prompt | null {
 /** Reads a view the core sent, and throws if it isn't one. */
 export function readShown(value: unknown): Shown {
   if (!isObject(value)) wrong("the view isn't an object");
-  const { revision, repositories, open } = value;
+  const { revision, repositories, open, promptSerial } = value;
   if (!isIndex(revision)) wrong("revision");
   if (!Array.isArray(repositories)) wrong("repositories isn't a list");
   const listed = repositories.map(readListed);
   if (open !== null && !(isIndex(open) && open < listed.length)) wrong("open");
+  if (!isIndex(promptSerial)) wrong("promptSerial");
   return {
     revision,
     repositories: listed,
     open,
     busy: readBusy(value.busy),
     prompt: readPrompt(value.prompt),
+    promptSerial,
   };
 }
 

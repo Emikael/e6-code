@@ -55,6 +55,10 @@ pub struct View {
     pub busy: Option<Busy>,
     /// The offer or message that shows.
     pub prompt: Option<Prompt>,
+    /// A new number each time a prompt shows, the same words again included. It stays while the prompt stays, as when
+    /// the folder chooser opens and closes, so the page moves focus to a prompt only when the number changes.
+    #[serde(rename = "promptSerial")]
+    pub prompt_serial: u64,
     /// Whether the folder chooser is open.
     pub choosing: bool,
 }
@@ -252,6 +256,8 @@ pub struct Flow {
     choosing: bool,
     busy: Option<Busy>,
     prompt: Option<(Prompt, Next)>,
+    /// How many prompts have shown.
+    prompt_serial: u64,
 }
 
 impl Flow {
@@ -261,6 +267,7 @@ impl Flow {
             choosing: false,
             busy: None,
             prompt: None,
+            prompt_serial: 0,
         }
     }
 
@@ -279,6 +286,7 @@ impl Flow {
             open: self.repositories.open(),
             busy: self.busy.clone(),
             prompt: self.prompt.as_ref().map(|(prompt, _)| prompt.clone()),
+            prompt_serial: self.prompt_serial,
             choosing: self.choosing,
         }
     }
@@ -297,7 +305,7 @@ impl Flow {
     pub fn choose_another(&mut self) -> bool {
         let opens = self.choose();
         if opens {
-            self.prompt = None;
+            self.show(None);
         }
         opens
     }
@@ -320,7 +328,7 @@ impl Flow {
             Ok([folder]) => Some(self.start(folder, Task::Add)),
             Err(paths) if paths.is_empty() => None,
             Err(_) => {
-                self.prompt = Some((Prompt::SeveralFolders, Next::Nothing));
+                self.show(Some((Prompt::SeveralFolders, Next::Nothing)));
                 None
             }
         }
@@ -345,13 +353,13 @@ impl Flow {
         let Some((_, Next::Open(index))) = self.prompt else {
             return Ok(());
         };
-        self.prompt = None;
+        self.show(None);
         self.open(index)
     }
 
     /// Leaves the offer, or closes the message, that shows. Nothing changes.
     pub fn leave(&mut self) {
-        self.prompt = None;
+        self.show(None);
     }
 
     /// Opens the repository at `index`, and keeps that for the next run when it can.
@@ -362,7 +370,7 @@ impl Flow {
     /// Takes what a job found: adds the repository it found, or shows its offer or message.
     pub fn finish(&mut self, done: Done) {
         self.busy = None;
-        self.prompt = match done.0 {
+        let prompt = match done.0 {
             Outcome::Show(prompt, next) => Some((prompt, next)),
             Outcome::Add { top, set_up } => {
                 let name = folder_name(&top);
@@ -378,10 +386,19 @@ impl Flow {
                 }
             }
         };
+        self.show(prompt);
+    }
+
+    /// Shows `prompt`, or none. Each prompt that shows gets a new number.
+    fn show(&mut self, prompt: Option<(Prompt, Next)>) {
+        if prompt.is_some() {
+            self.prompt_serial += 1;
+        }
+        self.prompt = prompt;
     }
 
     fn start(&mut self, folder: PathBuf, task: Task) -> Job {
-        self.prompt = None;
+        self.show(None);
         self.busy = Some(Busy {
             name: folder_name(&folder),
             step: match task {

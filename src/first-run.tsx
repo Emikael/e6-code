@@ -52,7 +52,13 @@ function useDropsOn(zone: RefObject<HTMLElement | null>) {
  * line, and one card for a local folder, with its drop zone, Choose folder… and its key. An offer or message about the
  * folder being added shows under the card.
  */
-export function FirstRun({ prompt }: { prompt: Prompt | null }) {
+export function FirstRun({
+  prompt,
+  promptSerial,
+}: {
+  prompt: Prompt | null;
+  promptSerial: number;
+}) {
   const zone = useRef<HTMLDivElement>(null);
   useDropsOn(zone);
 
@@ -104,7 +110,9 @@ export function FirstRun({ prompt }: { prompt: Prompt | null }) {
             </p>
           </div>
         </section>
-        {prompt && <PromptView prompt={prompt} over="firstRun" />}
+        {prompt && (
+          <PromptView prompt={prompt} serial={promptSerial} over="firstRun" />
+        )}
       </div>
     </div>
   );

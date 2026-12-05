@@ -155,13 +155,17 @@ function leaveOnEscape(event: KeyboardEvent) {
 /**
  * An offer or message (BD-003). On first run it shows in the first run screen, as a group; with repositories present
  * it shows as a dialog over the window, and the app keeps the dock and the content out of reach meanwhile. Focus moves
- * to the primary button, the last one, and goes back to where it was when the prompt goes.
+ * to the primary button, the last one, each time the prompt's number changes, and goes back to where it was when the
+ * prompt goes.
  */
 export function PromptView({
   prompt,
+  serial,
   over,
 }: {
   prompt: Prompt;
+  /** The prompt's number, from the core's view. */
+  serial: number;
   over: "firstRun" | "window";
 }) {
   const words = wordsOf(prompt);
@@ -176,11 +180,12 @@ export function PromptView({
     },
     [focusedBefore],
   );
-  // Each view the core sends brings its own prompt, so a message that comes again, with the same words, takes focus
-  // again too.
+  // The core gives a prompt a new number each time it shows one, the same words again included, and keeps the number
+  // in the views it sends while the prompt stays. So a message that comes again takes focus again, and focus the user
+  // moved, as to "Choose folder…", stays there while the folder chooser opens and closes.
   useEffect(() => {
     primary.current?.focus();
-  }, [prompt]);
+  }, [serial]);
 
   const said = words.lines.length > 0 || words.detail !== undefined;
   const body = (
