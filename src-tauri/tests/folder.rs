@@ -254,6 +254,34 @@ fn a_linked_worktree_of_a_submodule_whose_folder_is_gone_is_refused_as_its_main_
     );
 }
 
+/// A submodule's git data whose `core.worktree` names the folder of another repository: that folder works with its own
+/// git data, not this one, so it isn't offered for the git data or for the submodule's linked worktree.
+#[test]
+fn a_submodule_s_git_data_whose_worktree_setting_names_another_repository_is_refused() {
+    let mac = Mac::new("folder-submodule-elsewhere");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    let other = mac.repository("code/other");
+    mac.run_git(
+        &git_data,
+        &[
+            "config",
+            "--file",
+            git_data.join("config").to_str().unwrap(),
+            "core.worktree",
+            other.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(
+        (mac.classify(&git_data), mac.classify(&worktree)),
+        (
+            Kind::Refused(Refusal::GitDataWithoutFolder),
+            Kind::Refused(Refusal::MainGone)
+        )
+    );
+}
+
 #[test]
 fn git_data_kept_apart_from_its_folder_is_refused_and_so_are_its_linked_worktrees() {
     let mac = Mac::new("folder-apart");
