@@ -282,6 +282,56 @@ fn a_submodule_s_git_data_whose_worktree_setting_names_another_repository_is_ref
     );
 }
 
+/// Each git command that tells what a folder is stops its search for a repository before the home folder, the one
+/// that reads the git data's `core.worktree` included.
+#[test]
+fn every_git_command_that_tells_what_a_folder_is_stops_its_search_before_the_home_folder() {
+    let mac = Mac::new("folder-ceilings");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+
+    // A git that writes down its ceilings and what it was asked, then runs the real one.
+    let bin = TempFolder::new("folder-ceilings-bin");
+    let calls = bin.path().join("calls");
+    let recorder = bin.path().join("git");
+    std::fs::write(
+        &recorder,
+        format!(
+            "#!/bin/sh\nprintf '%s\\t%s\\n' \"${{GIT_CEILING_DIRECTORIES-none}}\" \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
+            calls.display(),
+            mac.git().program().display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&recorder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let search = Search {
+        path: Some(bin.path().as_os_str().to_owned()),
+        usual_places: vec![],
+        developer_dir: None,
+    };
+    let git = Git::find(&search, Some(mac.home.clone())).unwrap();
+    assert_eq!(git.program(), recorder);
+
+    assert_eq!(
+        classify(&git_data, &git, &mac.places()),
+        Kind::BelowTop(lib)
+    );
+    let calls = std::fs::read_to_string(&calls).unwrap();
+    assert!(
+        calls.contains("core.worktree"),
+        "git wasn't asked for core.worktree:\n{calls}"
+    );
+    for line in calls.lines() {
+        let (ceilings, args) = line.split_once('\t').unwrap();
+        assert!(
+            ceilings
+                .split(':')
+                .any(|ceiling| Path::new(ceiling) == mac.home),
+            "git searched with the ceilings {ceilings:?} for: {args}"
+        );
+    }
+}
+
 #[test]
 fn git_data_kept_apart_from_its_folder_is_refused_and_so_are_its_linked_worktrees() {
     let mac = Mac::new("folder-apart");
