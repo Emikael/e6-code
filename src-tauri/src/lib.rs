@@ -21,10 +21,11 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use tauri::ipc::Invoke;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Theme, WebviewWindow,
-    Window, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Runtime, Theme,
+    WebviewWindow, Window, WindowEvent,
 };
 
 use adding::{Flow, Tools};
@@ -126,6 +127,20 @@ pub fn run() {
             RunEvent::Reopen { .. } => bring_to_front(app),
             _ => {}
         });
+}
+
+/// The commands the page sends. Declared so the test builds; nothing is registered yet.
+fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    |_| false
+}
+
+/// Keeps the dock for the page's commands. Declared so the test builds; nothing is kept yet.
+fn manage_dock<R: Runtime>(
+    _app: &AppHandle<R>,
+    _folder: &Path,
+    _fresh: bool,
+    _window: impl dock::Window,
+) {
 }
 
 /// What this start of the app does.
@@ -292,5 +307,142 @@ fn save(app: &AppHandle) {
         .save();
     if let Err(err) = result {
         eprintln!("E6 Code could not save the window's place: {err}");
+    }
+}
+
+/// Starts the dock as the app does, in Tauri's mock runtime, and sends it each command the page sends
+/// (`Commands` in src/repositories.ts, and the title bar's), by its name and with the page's arguments.
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use serde_json::{Value, json};
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{
+        INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
+    };
+    use tauri::webview::InvokeRequest;
+    use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+    use super::{MAIN_WINDOW, commands, manage_dock};
+    use crate::dock::{self, Chosen, Dock, Shown};
+    use crate::repositories::Repositories;
+
+    /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
+    /// was asked to open.
+    struct StandIn(Arc<AtomicUsize>);
+
+    impl dock::Window for StandIn {
+        fn choose_folder(&self, chosen: Chosen) {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            drop(chosen);
+        }
+
+        fn show(&self, _shown: Shown) {}
+    }
+
+    /// A new folder under the system's temporary folder, removed when dropped.
+    struct TempFolder(PathBuf);
+
+    impl TempFolder {
+        fn new(label: &str) -> TempFolder {
+            let path =
+                std::env::temp_dir().join(format!("e6-code-test-{label}-{}", std::process::id()));
+            std::fs::create_dir(&path).unwrap();
+            TempFolder(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempFolder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// The page in `window` sends `command` with `args`, as Tauri's `invoke` does: `{}` when it gives none.
+    fn page_sends(
+        window: &WebviewWindow<MockRuntime>,
+        command: &str,
+        args: Value,
+    ) -> Result<Value, Value> {
+        let request = InvokeRequest {
+            cmd: command.to_owned(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(args),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_owned(),
+        };
+        get_ipc_response(window, request).map(|body| body.deserialize().unwrap())
+    }
+
+    #[test]
+    fn the_page_reaches_the_dock_with_each_command_it_sends_by_its_name_and_arguments() {
+        let data = TempFolder::new("startup");
+        let mut stored = Repositories::load(data.path(), false);
+        for name in ["notes", "factory-app"] {
+            let folder = data.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            stored.add(folder).unwrap();
+        }
+        let chooser_opened = Arc::new(AtomicUsize::new(0));
+        let app = mock_builder()
+            .invoke_handler(commands())
+            .build(mock_context(noop_assets()))
+            .expect("the mock app doesn't build");
+        manage_dock(
+            app.handle(),
+            data.path(),
+            false,
+            StandIn(Arc::clone(&chooser_opened)),
+        );
+        let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
+            .build()
+            .expect("the mock window doesn't build");
+        let sends = |command: &str, args: Value| {
+            page_sends(&main, command, args).unwrap_or_else(|err| {
+                panic!("the page sent {command}, and the core refused: {err}")
+            })
+        };
+
+        // The first draw: the stored list, with the last one added open.
+        let first = sends("repositories", json!({}));
+        assert_eq!((&first["revision"], &first["open"]), (&json!(0), &json!(1)));
+        assert_eq!(first["repositories"].as_array().map(Vec::len), Some(2));
+        let dock = app.try_state::<Arc<Dock>>().expect("the app keeps no dock");
+        let revision = || dock.current().revision;
+
+        // A click on the first dock item.
+        sends("open_repository", json!({ "index": 0 }));
+        assert_eq!(dock.current().view.open, Some(0));
+
+        // ⌘O or "Add a repository", then "Choose another folder": each opens the chooser, which closes at once.
+        sends("add_repository", json!({}));
+        sends("choose_another_folder", json!({}));
+        assert_eq!(chooser_opened.load(Ordering::SeqCst), 2);
+
+        // The buttons of offers and messages. None shows, so each only shows the view again.
+        for command in ["accept_offer", "leave_offer", "open_added"] {
+            let before = revision();
+            sends(command, json!({}));
+            assert_eq!(revision(), before + 1, "{command} didn't reach the dock");
+        }
+
+        // A drop on first run's drop zone. The dock has repositories, so the drop is taken and nothing is added.
+        dock.window_dropped(vec![data.path().join("notes")]);
+        let before = revision();
+        sends("add_dropped", json!({}));
+        assert_eq!(revision(), before + 1, "add_dropped didn't reach the dock");
+        assert_eq!(dock.current().view.repositories.len(), 2);
+
+        // A double-click on a drag strip.
+        sends("title_bar_double_click", json!({}));
     }
 }
