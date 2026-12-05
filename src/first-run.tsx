@@ -13,7 +13,8 @@ import { type Prompt, send } from "./repositories.ts";
 /**
  * Takes what is dropped from Finder on the drop zone, while first run shows. The web view gives a drop's place in
  * physical pixels from its top left; the page's layout is in CSS pixels, so the place is divided by the screen's scale
- * first. What is dropped elsewhere is left alone.
+ * first. What is dropped elsewhere is left alone. The page only says that the drop landed there: the core adds what
+ * macOS told it was dropped, never a folder the page names.
  */
 function useDropsOn(zone: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -30,7 +31,7 @@ function useDropsOn(zone: RefObject<HTMLElement | null>) {
           at.x <= box.right &&
           at.y >= box.top &&
           at.y <= box.bottom;
-        if (inside) send("add_dropped", { paths: event.payload.paths });
+        if (inside) send("add_dropped");
       })
       .then((stop) => {
         if (stopped) stop();

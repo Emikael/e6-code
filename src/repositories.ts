@@ -56,7 +56,8 @@ export interface Shown {
 interface Commands {
   add_repository: undefined;
   choose_another_folder: undefined;
-  add_dropped: { paths: string[] };
+  /** The last drop landed on the drop zone. The core adds what macOS says was dropped: the page names no folder. */
+  add_dropped: undefined;
   accept_offer: undefined;
   leave_offer: undefined;
   open_added: undefined;
