@@ -42,14 +42,16 @@ export interface Busy {
   step: "adding" | "settingUp";
 }
 
-/** One view of the repositories, as the core sends it. A later change has a higher revision. */
+/**
+ * One view of the repositories, as the core sends it, but for whether the folder chooser is open, which only the core
+ * uses. A later change has a higher revision.
+ */
 export interface Shown {
   revision: number;
   repositories: Listed[];
   open: number | null;
   busy: Busy | null;
   prompt: Prompt | null;
-  choosing: boolean;
 }
 
 /** The commands the page sends the core, with what each takes. */
@@ -160,19 +162,17 @@ function readPrompt(value: unknown): Prompt | null {
 /** Reads a view the core sent, and throws if it isn't one. */
 export function readShown(value: unknown): Shown {
   if (!isObject(value)) wrong("the view isn't an object");
-  const { revision, repositories, open, choosing } = value;
+  const { revision, repositories, open } = value;
   if (!isIndex(revision)) wrong("revision");
   if (!Array.isArray(repositories)) wrong("repositories isn't a list");
   const listed = repositories.map(readListed);
   if (open !== null && !(isIndex(open) && open < listed.length)) wrong("open");
-  if (typeof choosing !== "boolean") wrong("choosing");
   return {
     revision,
     repositories: listed,
     open,
     busy: readBusy(value.busy),
     prompt: readPrompt(value.prompt),
-    choosing,
   };
 }
 
