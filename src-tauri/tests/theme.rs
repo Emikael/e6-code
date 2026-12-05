@@ -3,15 +3,25 @@
 //! folder.
 
 mod common;
+#[path = "common/screen.rs"]
+mod screen;
 
 use std::path::Path;
+
+use std::sync::{Arc, Mutex};
 
 use common::{TempFolder, snapshot};
 use e6_code::appearance::Appearance;
 use e6_code::store::DATA_VERSION;
 use e6_code::theme::{self, Choice, SETTINGS_FILE, Theme, ThemeChoice, page_script};
+use screen::{Asked, Recorder};
+use serde_json::json;
+use tauri::Manager;
+use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::plugin::{Plugin, TauriPlugin};
 use tauri::test::MockRuntime;
+use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+use tauri::webview::InvokeRequest;
 
 fn start(folder: &Path) -> ThemeChoice {
     ThemeChoice::start(Some(folder), false)
@@ -173,18 +183,21 @@ fn a_chosen_theme_stays_while_macos_changes_and_system_follows_it() {
     theme.choose(Choice::Light);
     assert_eq!(theme.shown(), Appearance::Light);
     theme.macos_changed(Appearance::Light);
-    theme.macos_changed(Appearance::Dark);
     assert_eq!(theme.shown(), Appearance::Light);
-    assert_eq!(theme.macos(), Appearance::Dark);
+    assert_eq!(
+        theme.macos(),
+        Appearance::Light,
+        "macOS's appearance is kept with Light chosen"
+    );
     assert_eq!(
         theme.page_script(),
-        page_script(Choice::Light, Appearance::Dark)
+        page_script(Choice::Light, Appearance::Light)
     );
 
     theme.choose(Choice::System);
-    assert_eq!(theme.shown(), Appearance::Dark);
-    theme.macos_changed(Appearance::Light);
     assert_eq!(theme.shown(), Appearance::Light);
+    theme.macos_changed(Appearance::Dark);
+    assert_eq!(theme.shown(), Appearance::Dark);
 
     assert_eq!(start(temp.path()).choice(), Choice::System);
 }
@@ -204,4 +217,153 @@ fn the_page_starts_marked_with_the_stored_choice() {
             "the page's first marks with Dark stored and macOS {macos:?}"
         );
     }
+}
+
+/// A mock app that keeps `theme` as the run's theme, as the app does.
+fn app_with(theme: Theme) -> tauri::App<MockRuntime> {
+    mock_builder()
+        .manage(Mutex::new(theme))
+        .build(mock_context(noop_assets()))
+        .expect("the mock app builds")
+}
+
+/// BD-005 criteria 4 and 16: a choice applies at once to the app's own parts, the window's background and the page,
+/// and is kept.
+#[test]
+fn choosing_a_theme_applies_it_to_the_apps_parts_the_window_and_the_page_and_keeps_it() {
+    let temp = TempFolder::new("theme");
+    let app = app_with(Theme::start(Some(temp.path()), false, Appearance::Dark));
+    let screen = Recorder::default();
+    theme::choose(app.handle(), &screen, Choice::Light);
+    assert_eq!(
+        screen.take(),
+        [
+            Asked::AppTheme(Some(tauri::Theme::Light)),
+            Asked::Background(Appearance::Light),
+            Asked::Page(page_script(Choice::Light, Appearance::Dark)),
+        ]
+    );
+    theme::choose(app.handle(), &screen, Choice::System);
+    assert_eq!(
+        screen.take(),
+        [
+            Asked::AppTheme(None),
+            Asked::Background(Appearance::Dark),
+            Asked::Page(page_script(Choice::System, Appearance::Dark)),
+        ]
+    );
+    assert_eq!(start(temp.path()).choice(), Choice::System);
+}
+
+/// BD-005 criterion 3: a change of macOS's appearance repaints the window and marks the page. It leaves how macOS
+/// draws the app's own parts alone: that follows the choice, which didn't change.
+#[test]
+fn a_macos_change_repaints_the_window_and_marks_the_page() {
+    let temp = TempFolder::new("theme");
+    let app = app_with(Theme::start(Some(temp.path()), false, Appearance::Dark));
+    let screen = Recorder::default();
+    theme::macos_changed(app.handle(), &screen, Appearance::Light);
+    assert_eq!(
+        screen.take(),
+        [
+            Asked::Background(Appearance::Light),
+            Asked::Page(page_script(Choice::System, Appearance::Light)),
+        ]
+    );
+}
+
+/// The plugin hands `follow_macos` a callback, and macOS's appearance given to it reaches the run's theme.
+#[test]
+fn the_plugin_follows_macos_with_the_callback_it_hands_on() {
+    type Callback = Box<dyn Fn(Appearance) + Send>;
+    let temp = TempFolder::new("theme");
+    let theme = Theme::start(Some(temp.path()), false, Appearance::Dark);
+    let handed: Arc<Mutex<Option<Callback>>> = Arc::default();
+    let keep = Arc::clone(&handed);
+    let plugin: TauriPlugin<MockRuntime> = theme::plugin(&theme, move |callback| {
+        *keep.lock().unwrap() = Some(callback);
+    });
+    let app = mock_builder()
+        .plugin(plugin)
+        .manage(Mutex::new(theme))
+        .build(mock_context(noop_assets()))
+        .expect("the mock app builds");
+    let callback = handed
+        .lock()
+        .unwrap()
+        .take()
+        .expect("the plugin hands on a callback when the app starts");
+    callback(Appearance::Light);
+    let state = app.state::<Mutex<Theme>>();
+    let theme = state.lock().unwrap();
+    assert_eq!(theme.macos(), Appearance::Light);
+    assert_eq!(theme.shown(), Appearance::Light);
+}
+
+/// BD-005 criteria 15 and 16, core part: before the window first shows, the app's own parts are drawn in the stored
+/// choice and the window's background is painted in the theme shown.
+#[test]
+fn the_window_shows_the_stored_theme_at_start() {
+    let temp = TempFolder::new("theme");
+    start(temp.path()).choose(Choice::Dark);
+    let screen = Recorder::default();
+    let app = app_with(Theme::start(Some(temp.path()), false, Appearance::Light));
+    theme::show_at_start(app.handle(), &screen);
+    assert_eq!(
+        screen.take(),
+        [
+            Asked::AppTheme(Some(tauri::Theme::Dark)),
+            Asked::Background(Appearance::Dark),
+        ]
+    );
+
+    let other = TempFolder::new("theme");
+    let app = app_with(Theme::start(Some(other.path()), false, Appearance::Light));
+    theme::show_at_start(app.handle(), &screen);
+    assert_eq!(
+        screen.take(),
+        [Asked::AppTheme(None), Asked::Background(Appearance::Light)]
+    );
+}
+
+/// macOS's appearance is dark when the user's `AppleInterfaceStyle` setting says so, and light otherwise.
+#[test]
+fn macos_appearance_comes_from_the_interface_style_setting() {
+    assert_eq!(theme::appearance_of_style(Some("Dark")), Appearance::Dark);
+    assert_eq!(theme::appearance_of_style(Some("dark")), Appearance::Dark);
+    assert_eq!(theme::appearance_of_style(Some("Light")), Appearance::Light);
+    assert_eq!(theme::appearance_of_style(None), Appearance::Light);
+}
+
+/// The page saves a choice with the command `choose_theme` and its argument `choice` (`src/main.tsx`); the core takes
+/// those names and nothing else.
+#[test]
+fn the_page_chooses_with_the_choose_theme_command_and_its_choice_argument() {
+    let app = mock_builder()
+        .invoke_handler(tauri::generate_handler![theme::choose_theme])
+        .build(mock_context(noop_assets()))
+        .expect("the mock app builds");
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+        .build()
+        .expect("the mock window builds");
+    let ask = |command: &str, body: serde_json::Value| {
+        get_ipc_response(
+            &webview,
+            InvokeRequest {
+                cmd: command.into(),
+                callback: CallbackFn(0),
+                error: CallbackFn(1),
+                url: "tauri://localhost".parse().unwrap(),
+                body: InvokeBody::Json(body),
+                headers: Default::default(),
+                invoke_key: INVOKE_KEY.to_owned(),
+            },
+        )
+        .is_ok()
+    };
+    assert!(ask("choose_theme", json!({ "choice": "light" })));
+    assert!(ask("choose_theme", json!({ "choice": "system" })));
+    assert!(!ask("choose_theme", json!({ "theme": "light" })));
+    assert!(!ask("choose_theme", json!({ "choice": "sepia" })));
+    assert!(!ask("choose", json!({ "choice": "light" })));
 }

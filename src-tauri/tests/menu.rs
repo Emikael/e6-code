@@ -2,6 +2,9 @@
 //! standard keys, and every key combination the app reacts to is a menu item's key equivalent. BD-005 adds Settings…
 //! (⌘,) to the E6 Code menu, and the list of shortcuts that Settings shows, built from the menus.
 
+#[path = "common/screen.rs"]
+mod screen;
+
 use std::path::{Path, PathBuf};
 
 use e6_code::menu::{
@@ -195,6 +198,21 @@ fn the_settings_item_opens_settings_in_the_page() {
     let lib = read("src/lib.rs");
     assert!(lib.contains(".on_menu_event(menu::on_menu_event)"));
     assert!(lib.contains("menu::shortcuts"));
+}
+
+/// The Settings… item's script runs in the page when the item is chosen; other items run nothing there.
+#[test]
+fn choosing_settings_runs_its_script_in_the_page() {
+    use screen::{Asked, Recorder};
+
+    let screen = Recorder::default();
+    menu::item_chosen(&screen, SETTINGS.id);
+    assert_eq!(
+        screen.take(),
+        [Asked::Page(OPEN_SETTINGS_SCRIPT.to_owned())]
+    );
+    menu::item_chosen(&screen, "about");
+    assert_eq!(screen.take(), []);
 }
 
 /// Separators only part groups of items, as in macOS's own menus.
