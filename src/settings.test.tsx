@@ -172,7 +172,7 @@ describe("opening and closing Settings (criterion 1)", () => {
     openFromMenu();
     const view = settings();
     if (!view) throw new Error("Settings didn't open");
-    clickBlank(within(view).getByText("E6 Code on this Mac"));
+    clickBlank(within(view).getByRole("heading", { level: 1 }));
     expect(document.activeElement).not.toBe(document.body);
     press("Escape");
     expect(settings()).toBeNull();

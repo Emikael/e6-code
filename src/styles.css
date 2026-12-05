@@ -311,12 +311,6 @@ img {
   line-height: 1.2;
 }
 
-.settings-subtitle {
-  margin: 2px 0 0;
-  color: var(--e6-text-secondary);
-  font-size: var(--e6-type-meta-size);
-}
-
 .settings-body {
   display: flex;
   flex: 1;
