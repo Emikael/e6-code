@@ -282,6 +282,18 @@ fn a_macos_change_repaints_the_window_and_marks_the_page() {
             Asked::Page(page_script(Choice::System, Appearance::Light)),
         ]
     );
+
+    theme::choose(app.handle(), &screen, Choice::Light);
+    screen.take();
+    theme::macos_changed(app.handle(), &screen, Appearance::Dark);
+    assert_eq!(
+        screen.take(),
+        [
+            Asked::Background(Appearance::Light),
+            Asked::Page(page_script(Choice::Light, Appearance::Dark)),
+        ],
+        "with Light chosen, the window stays light"
+    );
 }
 
 /// The plugin hands `follow_macos` a callback, and macOS's appearance given to it reaches the run's theme.
