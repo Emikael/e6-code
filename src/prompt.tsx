@@ -32,8 +32,12 @@ const REFUSALS: Record<Refusal, string> = {
   mainGone: "It's a linked worktree whose main repository is gone.",
   mainAtHomeOrDiskTop:
     "It's a linked worktree whose main repository is at your home folder or a disk's top folder, which E6 Code doesn't add.",
+  mainUnrecorded:
+    "It's a linked worktree of a repository whose git data is kept apart from its folder, and git doesn't record where that folder is.",
   gitDataAtHomeOrDiskTop:
     "It's inside git's own data, not a folder to work in.",
+  gitDataWithoutFolder:
+    "It's inside git's own data, and E6 Code can't find the folder that data belongs to.",
 };
 
 const TRY_AGAIN = "Check the folder, then try again.";

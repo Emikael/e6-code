@@ -124,20 +124,24 @@ pub fn classify(folder: &Path, git: &Git, places: &Places) -> Kind {
         return Kind::Refused(Refusal::Bare);
     }
     if found.in_git_dir {
-        return match main_worktree(git, &folder, &ceilings) {
+        return match main_folder(git, &folder, &found.common_dir, places) {
             Err(message) => Kind::Failed(message),
-            Ok(main) if main.bare => Kind::Refused(Refusal::Bare),
-            Ok(main) if places.holds(&main.path) => Kind::Refused(Refusal::GitDataAtHomeOrDiskTop),
-            Ok(main) => Kind::BelowTop(main.path),
+            Ok(Main::Bare) => Kind::Refused(Refusal::Bare),
+            Ok(Main::Gone | Main::Unrecorded) => Kind::Refused(Refusal::GitDataWithoutFolder),
+            Ok(Main::At(top)) if places.holds(&top) => {
+                Kind::Refused(Refusal::GitDataAtHomeOrDiskTop)
+            }
+            Ok(Main::At(top)) => Kind::BelowTop(top),
         };
     }
     if found.git_dir != found.common_dir {
-        return match main_worktree(git, &folder, &ceilings) {
+        return match main_folder(git, &folder, &found.common_dir, places) {
             Err(message) => Kind::Failed(message),
-            Ok(main) if main.bare => Kind::Refused(Refusal::MainBare),
-            Ok(main) if !main.path.is_dir() => Kind::Refused(Refusal::MainGone),
-            Ok(main) if places.holds(&main.path) => Kind::Refused(Refusal::MainAtHomeOrDiskTop),
-            Ok(main) => Kind::LinkedWorktree(main.path),
+            Ok(Main::Bare) => Kind::Refused(Refusal::MainBare),
+            Ok(Main::Gone) => Kind::Refused(Refusal::MainGone),
+            Ok(Main::Unrecorded) => Kind::Refused(Refusal::MainUnrecorded),
+            Ok(Main::At(top)) if places.holds(&top) => Kind::Refused(Refusal::MainAtHomeOrDiskTop),
+            Ok(Main::At(top)) => Kind::LinkedWorktree(top),
         };
     }
     if !found.in_work_tree {
@@ -302,34 +306,111 @@ fn locate(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Result<Option<Found
     }))
 }
 
-/// The main worktree of a repository.
-struct Main {
-    path: PathBuf,
-    bare: bool,
+/// The folder a repository's git data works in, which is what can be added for it.
+enum Main {
+    /// The repository is bare.
+    Bare,
+    /// The folder, as its real path. It reads as a repository whose top folder is that folder itself.
+    At(PathBuf),
+    /// Git names a folder, but it is gone, or isn't that repository's top folder any more.
+    Gone,
+    /// The git data is kept apart from its folder, and git doesn't record where that folder is.
+    Unrecorded,
 }
 
-/// The repository's main worktree: the first one git lists.
-fn main_worktree(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Result<Main, String> {
+/// The folder that the repository of `folder`, whose shared git data is `common_dir`, works in. That is the main
+/// worktree git lists first, unless git lists the git data itself: it does so for git data that isn't a folder's
+/// `.git`, such as a submodule's, or one set up with `--separate-git-dir`. Only the git data's `core.worktree` then
+/// says where its folder is, and git sets it for a submodule but not for git data set up apart.
+fn main_folder(
+    git: &Git,
+    folder: &Path,
+    common_dir: &Path,
+    places: &Places,
+) -> Result<Main, String> {
     let output = git
-        .run(folder, ceilings, &["worktree", "list", "--porcelain", "-z"])
+        .run(
+            folder,
+            &places.ceilings(folder),
+            &["worktree", "list", "--porcelain", "-z"],
+        )
         .map_err(|err| err.to_string())?;
     if !output.status.success() {
         return Err(git::message(&output));
     }
     let mut fields = output.stdout.split(|byte| *byte == 0);
-    let Some(path) = fields
+    let Some(listed) = fields
         .next()
         .and_then(|first| first.strip_prefix(b"worktree "))
     else {
         return Err("git listed no main worktree".to_owned());
     };
-    let bare = fields
+    if fields
         .take_while(|field| !field.is_empty())
-        .any(|field| field == b"bare");
-    Ok(Main {
-        path: real(path),
-        bare,
+        .any(|field| field == b"bare")
+    {
+        return Ok(Main::Bare);
+    }
+    let mut path = real(listed);
+    if same_folder(&path, common_dir) {
+        match work_tree_setting(git, folder, common_dir)? {
+            Some(set) => path = set,
+            None => return Ok(Main::Unrecorded),
+        }
+    }
+    Ok(if is_top(git, &path, places)? {
+        Main::At(path)
+    } else {
+        Main::Gone
     })
+}
+
+/// The folder that the `core.worktree` of the git data at `common_dir` names, as its real path when it is there. A
+/// relative one is relative to the git data.
+fn work_tree_setting(
+    git: &Git,
+    folder: &Path,
+    common_dir: &Path,
+) -> Result<Option<PathBuf>, String> {
+    let config = common_dir.join("config");
+    let output = git
+        .run(
+            folder,
+            &[],
+            &[
+                OsStr::new("config"),
+                OsStr::new("--file"),
+                config.as_os_str(),
+                OsStr::new("--get"),
+                OsStr::new("core.worktree"),
+            ],
+        )
+        .map_err(|err| err.to_string())?;
+    match output.status.code() {
+        Some(0) => {}
+        // `git config --get` gives 1 when the setting isn't there.
+        Some(1) => return Ok(None),
+        _ => return Err(git::message(&output)),
+    }
+    let named = from_bytes(output.stdout.strip_suffix(b"\n").unwrap_or(&output.stdout));
+    let path = common_dir.join(named);
+    Ok(Some(std::fs::canonicalize(&path).unwrap_or(path)))
+}
+
+/// Whether `folder` is there and reads as a repository, not bare, whose top folder is `folder` itself: one that
+/// adding takes as it is.
+fn is_top(git: &Git, folder: &Path, places: &Places) -> Result<bool, String> {
+    if !folder.is_dir() {
+        return Ok(false);
+    }
+    let ceilings = places.ceilings(folder);
+    let Some(found) = locate(git, folder, &ceilings)? else {
+        return Ok(false);
+    };
+    if found.bare || found.in_git_dir || !found.in_work_tree || found.git_dir != found.common_dir {
+        return Ok(false);
+    }
+    Ok(same_folder(&top(git, folder, &ceilings)?, folder))
 }
 
 /// The top folder of the work tree that holds `folder`.

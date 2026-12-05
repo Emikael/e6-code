@@ -17,7 +17,9 @@ export type Refusal =
   | "mainBare"
   | "mainGone"
   | "mainAtHomeOrDiskTop"
-  | "gitDataAtHomeOrDiskTop";
+  | "mainUnrecorded"
+  | "gitDataAtHomeOrDiskTop"
+  | "gitDataWithoutFolder";
 
 /** An offer or a message about the folder being added. */
 export type Prompt =
@@ -106,7 +108,9 @@ const REFUSALS: readonly string[] = [
   "mainBare",
   "mainGone",
   "mainAtHomeOrDiskTop",
+  "mainUnrecorded",
   "gitDataAtHomeOrDiskTop",
+  "gitDataWithoutFolder",
 ] satisfies Refusal[];
 
 type Fields = Record<string, unknown>;

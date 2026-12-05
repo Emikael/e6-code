@@ -5,7 +5,7 @@
 //! A git that gives no answer in its time limit, on a disk that hangs for example, is stopped, so adding a folder
 //! always ends (decision 0004).
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -111,7 +111,7 @@ impl Git {
         &self,
         folder: &Path,
         ceilings: &[PathBuf],
-        args: &[&str],
+        args: &[impl AsRef<OsStr>],
     ) -> io::Result<Output> {
         let mut command = Command::new(&self.program);
         command
