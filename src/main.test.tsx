@@ -66,6 +66,7 @@ afterEach(() => {
   Reflect.deleteProperty(document, "startViewTransition");
   delete document.documentElement.dataset.appearance;
   delete document.documentElement.dataset.themeChoice;
+  delete document.documentElement.dataset.macosAppearance;
   document.body.innerHTML = "";
   clearMocks();
 });
