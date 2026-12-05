@@ -43,13 +43,33 @@ function strips() {
 }
 
 describe("the drag strips", () => {
-  it("are the dock's top, inside the dock so they follow its width, and the window's top, which VoiceOver skips", () => {
+  it("are the dock's top and the window's top, outside the dock and the content, and VoiceOver skips them", () => {
     const { container, dock, top } = strips();
     expect(container.querySelectorAll(".drag-strip")).toHaveLength(2);
-    expect(dock.parentElement).toBe(screen.getByRole("navigation"));
-    expect(dock.getAttribute("aria-hidden")).toBe("true");
-    expect(top.getAttribute("aria-hidden")).toBe("true");
-    expect(screen.getByRole("main").contains(top)).toBe(false);
+    for (const strip of [dock, top]) {
+      expect(strip.parentElement).toBe(container.querySelector(".shell"));
+      expect(strip.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  // A dialog makes the dock and the content unreachable (inert), but the window still moves.
+  it("still move the window while a dialog shows", async () => {
+    const commands = fakeCore(
+      view({
+        repositories: [listed("factory-app")],
+        open: 0,
+        prompt: { kind: "already", name: "factory-app" },
+      }),
+    ).commands;
+    const { dock, top } = strips();
+    await vi.waitFor(() => expect(screen.getByRole("dialog")).toBeDefined());
+    for (const strip of [dock, top]) {
+      expect(strip.closest("[inert]")).toBeNull();
+    }
+    fireEvent.mouseDown(dock, { button: 0, detail: 1 });
+    await vi.waitFor(() =>
+      expect(commands()).toEqual(["plugin:window|start_dragging"]),
+    );
   });
 
   it.each(["dock", "top"] as const)(
@@ -96,15 +116,21 @@ describe("the drag strips' styles", () => {
         .map((declaration) => [declaration.property, declaration.value]),
     );
 
-  it("lay each strip across the top of what holds it: the dock, or the whole window", () => {
+  it("lay each strip across the top of the window, the dock's only as wide as the dock in both its widths", () => {
     expect(rule(".drag-strip")).toMatchObject({
       position: "absolute",
       top: "0",
       left: "0",
       right: "0",
     });
-    expect(rule(".dock")).toMatchObject({ position: "relative" });
     expect(rule(".shell")).toMatchObject({ position: "relative" });
+    expect(rule(".drag-strip-dock")).toMatchObject({
+      right: "auto",
+      width: rule(".dock").width,
+    });
+    expect(rule('.shell[data-dock="narrow"] .drag-strip-dock')).toMatchObject({
+      width: rule('.shell[data-dock="narrow"] .dock').width,
+    });
   });
 
   it("make the dock's strip 56 px high and the window's 28 px", () => {
