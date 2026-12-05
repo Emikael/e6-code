@@ -311,24 +311,33 @@ fn save(app: &AppHandle) {
     }
 }
 
-/// Starts the dock as the app does, in Tauri's mock runtime, and sends it each command the page sends
-/// (`Commands` in src/repositories.ts, and the title bar's), by its name and with the page's arguments.
+/// Starts the dock as the app does, in Tauri's mock runtime. Sends it each command the page sends (`Commands` in
+/// src/repositories.ts, and the title bar's), by its name and with the page's arguments, and the window's and the menu's
+/// events as the app hears them.
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
+    use std::process::Command;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
 
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::menu::{MenuEvent, MenuId};
     use tauri::test::{
         INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
     };
     use tauri::webview::InvokeRequest;
-    use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+    use tauri::{
+        App, DragDropEvent, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+        WebviewWindowBuilder, WindowEvent,
+    };
 
-    use super::{MAIN_WINDOW, commands, manage_dock};
+    use super::{MAIN_WINDOW, commands, main_window_event, manage_dock, menu_event};
     use crate::dock::{self, Chosen, Dock, Shown};
+    use crate::git::{Git, Search};
+    use crate::menu::Item;
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
@@ -384,6 +393,47 @@ mod tests {
         get_ipc_response(window, request).map(|body| body.deserialize().unwrap())
     }
 
+    /// The app as it starts, with the repositories stored in `data`, and its main window. The folder chooser counts in
+    /// `chooser_opened`.
+    fn started(
+        data: &Path,
+        chooser_opened: &Arc<AtomicUsize>,
+    ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        let app = mock_builder()
+            .invoke_handler(commands())
+            .build(mock_context(noop_assets()))
+            .expect("the mock app doesn't build");
+        manage_dock(
+            app.handle(),
+            data,
+            false,
+            StandIn(Arc::clone(chooser_opened)),
+        );
+        let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
+            .build()
+            .expect("the mock window doesn't build");
+        (app, main)
+    }
+
+    /// Sets git up in `folder`, with the git the app finds, and `home` as the home folder.
+    fn git_init(folder: &Path, home: &Path) {
+        let git = Git::find(&Search::this_mac(), None).expect("the tests need git on this Mac");
+        let output = Command::new(git.program())
+            .args(["init", "--quiet"])
+            .current_dir(folder)
+            .env_clear()
+            .env("HOME", home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git init failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
     #[test]
     fn the_page_reaches_the_dock_with_each_command_it_sends_by_its_name_and_arguments() {
         let data = TempFolder::new("startup");
@@ -394,19 +444,7 @@ mod tests {
             stored.add(folder).unwrap();
         }
         let chooser_opened = Arc::new(AtomicUsize::new(0));
-        let app = mock_builder()
-            .invoke_handler(commands())
-            .build(mock_context(noop_assets()))
-            .expect("the mock app doesn't build");
-        manage_dock(
-            app.handle(),
-            data.path(),
-            false,
-            StandIn(Arc::clone(&chooser_opened)),
-        );
-        let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
-            .build()
-            .expect("the mock window doesn't build");
+        let (app, main) = started(data.path(), &chooser_opened);
         let sends = |command: &str, args: Value| {
             page_sends(&main, command, args).unwrap_or_else(|err| {
                 panic!("the page sent {command}, and the core refused: {err}")
@@ -445,5 +483,59 @@ mod tests {
 
         // A double-click on a drag strip.
         sends("title_bar_double_click", json!({}));
+    }
+
+    /// macOS tells the main window that a repository was dropped on it, and the page, on first run, asks for the drop.
+    #[test]
+    fn a_repository_dropped_on_the_main_window_on_first_run_is_added() {
+        let data = TempFolder::new("drop");
+        let folder = data.path().join("notes");
+        std::fs::create_dir(&folder).unwrap();
+        git_init(&folder, data.path());
+        let (app, main) = started(data.path(), &Arc::new(AtomicUsize::new(0)));
+
+        let dropped = WindowEvent::DragDrop(DragDropEvent::Drop {
+            paths: vec![folder.clone()],
+            position: PhysicalPosition::new(120.0, 80.0),
+        });
+        main_window_event(&main.as_ref().window(), &dropped);
+        page_sends(&main, "add_dropped", json!({})).expect("the core refused add_dropped");
+
+        let dock = app.state::<Arc<Dock>>();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let view = loop {
+            let view = dock.current().view;
+            if view.busy.is_none() {
+                break view;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the drop was never added: {view:?}"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let real = std::fs::canonicalize(&folder).unwrap();
+        let added: Vec<&str> = view
+            .repositories
+            .iter()
+            .map(|item| item.path.as_str())
+            .collect();
+        assert_eq!(added, [real.to_str().unwrap()], "{view:?}");
+    }
+
+    /// "Add Repository…" in the app's menu, as the app hears it, opens the folder chooser.
+    #[test]
+    fn the_menu_s_add_repository_item_opens_the_folder_chooser() {
+        let data = TempFolder::new("menu");
+        let chooser_opened = Arc::new(AtomicUsize::new(0));
+        let (app, _main) = started(data.path(), &chooser_opened);
+        let id = Item::AddRepository.id().expect("Add Repository… has no id");
+        menu_event(
+            app.handle(),
+            MenuEvent {
+                id: MenuId::new(id),
+            },
+        );
+        assert_eq!(chooser_opened.load(Ordering::SeqCst), 1);
     }
 }
