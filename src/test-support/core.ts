@@ -18,6 +18,8 @@ export interface View {
   open: number | null;
   busy: { name: string; step: "adding" | "settingUp" } | null;
   prompt: ({ kind: string } & Record<string, string>) | null;
+  /** The number of the prompt that shows: a new one each time the core shows a prompt. */
+  promptSerial: number;
   choosing: boolean;
 }
 
@@ -29,6 +31,7 @@ export function view(parts: Partial<View> = {}): View {
     open: null,
     busy: null,
     prompt: null,
+    promptSerial: 0,
     choosing: false,
     ...parts,
   };

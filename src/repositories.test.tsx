@@ -254,6 +254,17 @@ describe("when the page can't get the repositories", () => {
     saysItCouldNot();
   });
 
+  it("says so when the view has no number for its prompt", async () => {
+    const unnumbered: Partial<View> = view({
+      prompt: { kind: "severalFolders" },
+    });
+    delete unnumbered.promptSerial;
+    fakeCore(unnumbered as View);
+    render(<App />);
+    await settle();
+    saysItCouldNot();
+  });
+
   it("shows the repositories in its place when a change comes after all", async () => {
     const core = fakeCore("refuse");
     render(<App />);
@@ -781,12 +792,39 @@ describe("offers and messages on first run", () => {
 
   it("take focus again when the same message comes again", async () => {
     const several = { kind: "severalFolders" };
-    const { core } = await start(view({ prompt: several }));
+    const { core } = await start(view({ prompt: several, promptSerial: 1 }));
     const ok = () => within(content()).getByRole("button", { name: "OK" });
     expect(document.activeElement).toBe(ok());
     within(content()).getByRole("button", { name: "Choose folder…" }).focus();
-    await core.show(view({ revision: 2, prompt: { ...several } }));
+    await core.show(
+      view({ revision: 2, prompt: { ...several }, promptSerial: 2 }),
+    );
     expect(document.activeElement).toBe(ok());
+  });
+
+  it("leave focus where the user moved it while the folder chooser opens and is cancelled", async () => {
+    const offer = { kind: "offerInit", name: "notes" };
+    const { core } = await start(view({ prompt: offer, promptSerial: 1 }));
+    expect(document.activeElement).toBe(
+      within(content()).getByRole("button", { name: "Initialize git" }),
+    );
+    const choose = within(content()).getByRole("button", {
+      name: "Choose folder…",
+    });
+    choose.focus();
+    await core.show(
+      view({
+        revision: 2,
+        prompt: { ...offer },
+        promptSerial: 1,
+        choosing: true,
+      }),
+    );
+    expect(document.activeElement).toBe(choose);
+    await core.show(
+      view({ revision: 3, prompt: { ...offer }, promptSerial: 1 }),
+    );
+    expect(document.activeElement).toBe(choose);
   });
 
   it("show the reason in the offer to set up git", async () => {
