@@ -237,6 +237,17 @@ fn a_linked_worktree_whose_main_repository_is_gone_is_refused_and_so_is_a_folder
     assert_eq!(mac.classify(&below), Kind::Refused(Refusal::MainGone));
 }
 
+/// A repository whose `core.worktree` names a folder above it: git works in that folder, so the repository's own
+/// folder is no top folder any more, and its linked worktree is refused as its main repository is gone.
+#[test]
+fn a_linked_worktree_whose_main_repository_works_in_a_folder_above_it_is_refused() {
+    let mac = Mac::new("folder-worktree-main-above");
+    let main = mac.repository("code/factory-app");
+    let worktree = mac.worktree(&main, "code/fix", "fix");
+    mac.set_work_tree(&main.join(".git"), mac.folder("code").to_str().unwrap());
+    assert_eq!(mac.classify(&worktree), Kind::Refused(Refusal::MainGone));
+}
+
 #[test]
 fn a_linked_worktree_of_a_submodule_and_the_submodule_s_git_data_offer_the_submodule_s_folder() {
     let mac = Mac::new("folder-submodule");
