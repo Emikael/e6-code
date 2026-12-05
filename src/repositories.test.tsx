@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import {
   cleanup,
   fireEvent,
@@ -183,6 +184,36 @@ describe("the shell before the core answers", () => {
     expect(within(dock()).queryByRole("list")).toBeNull();
     expect(within(dock()).queryByRole("button")).toBeNull();
     expect(container.querySelectorAll(".glow")).toHaveLength(1);
+  });
+
+  it("stops listening, and asks for nothing, when it goes before the core says it listens", async () => {
+    // A core that holds the page's request to listen until the test lets it through.
+    const sent: { command: string; args: unknown }[] = [];
+    let listening: (id: number) => void = () => {};
+    mockWindows("main");
+    mockIPC((command, args) => {
+      sent.push({ command, args });
+      const asked = args as { event?: string } | undefined;
+      if (
+        command === "plugin:event|listen" &&
+        asked?.event === "repositories"
+      ) {
+        return new Promise<number>((done) => {
+          listening = done;
+        });
+      }
+      return null;
+    });
+    const { unmount } = render(<App />);
+    await settle();
+    unmount();
+    listening(7);
+    await settle();
+    expect(sent).toContainEqual({
+      command: "plugin:event|unlisten",
+      args: { event: "repositories", eventId: 7 },
+    });
+    expect(sent.map((each) => each.command)).not.toContain("repositories");
   });
 });
 
