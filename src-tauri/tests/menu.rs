@@ -314,28 +314,57 @@ fn listens_for_keys(line: &str) -> bool {
 
 /// BD-005: Esc closing Settings is the one key outside the menus, and BD-002's rule lets it through, since it has no
 /// ⌘, ⌃ or ⌥. A focused element's `onKeyDown={...}` prop hears keys only while focus is inside that element, and the
-/// page's tests check that each such handler does nothing with ⌘, ⌃ or ⌥ held. Every other way of listening counts:
-/// a window or document listener, key-up, key-press, and capture props.
+/// page's tests check that each such handler does nothing with ⌘, ⌃ or ⌥ held. Only the reviewed props are let through
+/// (review S2), each in its own file: a new one fails until it is reviewed and added to `KEY_DOWN_PROPS`. Every other
+/// way of listening counts: a window or document listener, key-up, key-press, and capture props.
 #[test]
-fn only_a_focused_elements_key_down_prop_is_let_through() {
-    for line in [
-        "<section onKeyDown={closeOnEscape}>",
-        "      onKeyDown={(event) => closeOnEscape(event)}",
+fn only_a_reviewed_key_down_prop_is_let_through() {
+    for (file, line) in [
+        ("src/App.tsx", "      onKeyDown={closeOnEscape}"),
+        (
+            "src/dock/ThemeChip.tsx",
+            "          onKeyDown={moveOrClose}",
+        ),
     ] {
-        assert!(!listens_for_keys(line), "{line} counts");
+        assert!(!listens_for_keys(file, line), "{file}: {line} counts");
     }
-    for line in [
-        r#"window.addEventListener("keydown", close);"#,
-        r#"document.addEventListener("keydown", close, true);"#,
-        r#"root.addEventListener("keyup", close);"#,
-        "document.onkeydown = close;",
-        "<section onKeyUp={close}>",
-        "<section onKeyPress={close}>",
-        "<section onKeyDownCapture={close}>",
-        "<section onKeyDown={close} onKeyUp={close}>",
-        "function closeOnKeyDown() {}",
+    for (file, line) in [
+        (
+            "src/settings/Settings.tsx",
+            "<section onKeyDown={closeOnEscape}>",
+        ),
+        ("src/App.tsx", "<div onKeyDown={openPalette}>"),
+        (
+            "src/App.tsx",
+            "      onKeyDown={(event) => closeOnEscape(event)}",
+        ),
+        ("src/dock/ThemeChip.tsx", "<div onKeyDown={closeOnEscape}>"),
+        (
+            "src/App.tsx",
+            r#"window.addEventListener("keydown", close);"#,
+        ),
+        (
+            "src/App.tsx",
+            r#"document.addEventListener("keydown", close, true);"#,
+        ),
+        ("src/App.tsx", r#"root.addEventListener("keyup", close);"#),
+        ("src/App.tsx", "document.onkeydown = close;"),
+        ("src/App.tsx", "<section onKeyUp={close}>"),
+        ("src/App.tsx", "<section onKeyPress={close}>"),
+        ("src/App.tsx", "<section onKeyDownCapture={close}>"),
+        ("src/App.tsx", "onKeyDown={closeOnEscape} onKeyUp={close}"),
+        ("src/App.tsx", "function closeOnKeyDown() {}"),
     ] {
-        assert!(listens_for_keys(line), "{line} doesn't count");
+        assert!(listens_for_keys(file, line), "{file}: {line} doesn't count");
+    }
+}
+
+/// Each reviewed prop is in its file once, so the list names only props the page has.
+#[test]
+fn each_reviewed_key_down_prop_is_in_its_file_once() {
+    for (file, prop) in KEY_DOWN_PROPS {
+        let text = read_path(&path(&format!("../{file}")));
+        assert_eq!(text.matches(prop).count(), 1, "{file}: {prop}");
     }
 }
 
