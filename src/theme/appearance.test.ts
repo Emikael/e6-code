@@ -139,6 +139,36 @@ describe("following macOS (BD-005 criteria 3 and 4)", () => {
     expect(root.dataset.appearance).toBe("dark");
   });
 
+  it("follows the web view's dark query with System even after the core marked the page", () => {
+    // macOS holds its change notice back from the core while the app isn't active; the web view's query doesn't wait.
+    const root = markedRoot("system", "light");
+    const system = fakeSystem(false);
+    const { theme, updates, runCrossfades } = start(root, system);
+    system.setDark(true);
+    expect(updates).toHaveLength(1);
+    runCrossfades();
+    expect(root.dataset.appearance).toBe("dark");
+    expect(theme.get()).toEqual({
+      choice: "system",
+      macos: "dark",
+      shown: "dark",
+    });
+  });
+
+  it("leaves the web view's dark query alone with Light or Dark chosen, since it then follows the choice", () => {
+    const root = markedRoot("light", "dark");
+    const system = fakeSystem(false);
+    const { theme, updates } = start(root, system);
+    system.setDark(true);
+    system.setDark(false);
+    expect(updates).toEqual([]);
+    expect(theme.get()).toEqual({
+      choice: "light",
+      macos: "dark",
+      shown: "light",
+    });
+  });
+
   it("tells its subscribers each time the state changes, and not when nothing changed", () => {
     const root = markedRoot("system", "dark");
     const { theme, events } = start(root);
