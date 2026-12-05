@@ -304,9 +304,21 @@ fn page_files() -> Vec<PathBuf> {
     files
 }
 
-/// Whether a line of the page's code listens for keys.
-fn listens_for_keys(line: &str) -> bool {
-    let lower = line.replace("onKeyDown={", "").to_lowercase();
+/// The `onKeyDown` props that review let through, each with the file it is in, as the file's path from the repository.
+const KEY_DOWN_PROPS: [(&str, &str); 2] = [
+    ("src/App.tsx", "onKeyDown={closeOnEscape}"),
+    ("src/dock/ThemeChip.tsx", "onKeyDown={moveOrClose}"),
+];
+
+/// Whether a line of the page's code in `file`, its path from the repository, listens for keys.
+fn listens_for_keys(file: &str, line: &str) -> bool {
+    let mut line = line.to_owned();
+    for (reviewed, prop) in KEY_DOWN_PROPS {
+        if file == reviewed {
+            line = line.replace(prop, "");
+        }
+    }
+    let lower = line.to_lowercase();
     ["keydown", "keyup", "keypress"]
         .iter()
         .any(|event| lower.contains(event))
@@ -368,12 +380,19 @@ fn each_reviewed_key_down_prop_is_in_its_file_once() {
     }
 }
 
+/// A page file's path from the repository, such as `src/App.tsx`.
+fn repository_path(file: &Path) -> String {
+    let page = path("..");
+    let file = file.strip_prefix(&page).unwrap_or(file);
+    file.to_string_lossy().into_owned()
+}
+
 /// A line that listens for keys in the page's code.
 fn page_key_listeners() -> Vec<String> {
     let mut found = Vec::new();
     for file in page_files() {
         for (number, line) in read_path(&file).lines().enumerate() {
-            if listens_for_keys(line) {
+            if listens_for_keys(&repository_path(&file), line) {
                 found.push(format!(
                     "page {}:{}: {}",
                     file.display(),
