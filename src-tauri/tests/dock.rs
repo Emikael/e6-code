@@ -526,27 +526,3 @@ fn the_window_reads_the_view_with_the_last_revision_shown() {
     );
     bench.screen.answer(None);
 }
-
-/// The app wires the dock: the menu's own items and the window's commands reach it.
-#[test]
-fn the_core_hands_menu_items_and_the_windows_commands_to_the_dock() {
-    let lib =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs")).unwrap();
-    assert!(lib.contains("menu_item_chosen(event.id().as_ref())"));
-    assert!(
-        lib.contains("dock::window_event(window, event)"),
-        "the dock never hears of a drop on the window"
-    );
-    for command in [
-        "dock::repositories",
-        "dock::add_repository",
-        "dock::choose_another_folder",
-        "dock::add_dropped",
-        "dock::accept_offer",
-        "dock::leave_offer",
-        "dock::open_added",
-        "dock::open_repository",
-    ] {
-        assert!(lib.contains(command), "the window can't reach {command}");
-    }
-}

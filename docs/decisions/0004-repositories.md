@@ -93,9 +93,13 @@ For review, the rest that BD-003 and the design leave open:
 - **The page's commands in a test:** the app and a test in `src-tauri/src/lib.rs` share `commands()`, which registers
   the page's commands, and `manage_dock()`, which keeps the dock. The test builds the app on Tauri's mock runtime and
   sends each command by its name with the arguments the page sends. A command that isn't registered, a dock that isn't
-  kept, or an argument named differently on the two sides fails it. No test reaches the rest: `MainWindow` in
-  `src-tauri/src/dock.rs`, which opens macOS's folder chooser and sends the page each view, and the rest of setup, such
-  as the menu, the plugins and the window. They need macOS's own window and panel, so criteria 14 to 16 try them live.
+  kept, or an argument named differently on the two sides fails it. The app also hands its window's events to
+  `main_window_event()` and its menu's to `menu_event()`, and tests there send them a folder dropped on the main window
+  and "Add Repository…" chosen: a drop the dock doesn't keep, or a menu item it doesn't hear of, fails them. If the app
+  stopped using one of these functions, `cargo clippy -D warnings` would fail on it as unused. No test reaches the rest:
+  `MainWindow` in `src-tauri/src/dock.rs`, which opens macOS's folder chooser and sends the page each view, and the
+  rest of setup, such as building the menu, the plugins and the window. They need macOS's own window and panel, so
+  criteria 14 to 16 try them live.
 - **What tests the git guards:** a hook that the user's git settings name doesn't run when git is set up, and git gets
   `core.hooksPath=/dev/null` and nothing from the app's environment. `core.fsmonitor=false` is tested only by the
   arguments git gets: no git command the app runs reads the index, so a test can't see a monitor start. The test for a

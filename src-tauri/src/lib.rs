@@ -22,6 +22,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tauri::ipc::Invoke;
+use tauri::menu::MenuEvent;
 use tauri::window::Color;
 use tauri::{
     AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Runtime, Theme,
@@ -61,11 +62,7 @@ pub fn run() {
         )))
         .plugin(tauri_plugin_dialog::init())
         .menu(menu::build)
-        .on_menu_event(|app, event| {
-            if let Some(dock) = app.try_state::<Arc<Dock>>() {
-                dock.menu_item_chosen(event.id().as_ref());
-            }
-        })
+        .on_menu_event(menu_event)
         .invoke_handler(commands())
         .setup(move |app| {
             let fresh = fresh_start_requested(
@@ -90,22 +87,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if window.label() != MAIN_WINDOW {
-                return;
-            }
-            match event {
-                WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
-                WindowEvent::CloseRequested { .. } => save(window.app_handle()),
-                WindowEvent::ThemeChanged(theme) => {
-                    if let Some(webview) = window.app_handle().get_webview_window(MAIN_WINDOW) {
-                        paint_background(&webview, *theme);
-                    }
-                }
-                WindowEvent::DragDrop(_) => dock::window_event(window, event),
-                _ => {}
-            }
-        })
+        .on_window_event(main_window_event)
         .build(context)
         .expect("could not set up the E6 Code window and event loop")
         .run(|app, event| match event {
@@ -115,6 +97,32 @@ pub fn run() {
             RunEvent::Reopen { .. } => bring_to_front(app),
             _ => {}
         });
+}
+
+/// An item of the app's menu was chosen: the dock acts on its own items.
+fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    if let Some(dock) = app.try_state::<Arc<Dock>>() {
+        dock.menu_item_chosen(event.id().as_ref());
+    }
+}
+
+/// Something happened to a window. For the main window, the app records its place, saves it when it closes, paints
+/// its background in the new appearance, and keeps what is dropped on it for the dock.
+fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if window.label() != MAIN_WINDOW {
+        return;
+    }
+    match event {
+        WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
+        WindowEvent::CloseRequested { .. } => save(window.app_handle()),
+        WindowEvent::ThemeChanged(theme) => {
+            if let Some(webview) = window.app_handle().get_webview_window(MAIN_WINDOW) {
+                paint_background(&webview, *theme);
+            }
+        }
+        WindowEvent::DragDrop(_) => dock::window_event(window, event),
+        _ => {}
+    }
 }
 
 /// The commands the page sends, by the names it sends them.
@@ -210,7 +218,7 @@ fn open_main_window(app: &AppHandle, folder: Option<&Path>, fresh: bool) {
 
 /// Paints the window's own background, under the page, in the appearance's `bg-base` (BD-002, "No flash"). The
 /// window paints it again whenever the macOS appearance changes.
-fn paint_background(window: &WebviewWindow, theme: Theme) {
+fn paint_background<R: Runtime>(window: &WebviewWindow<R>, theme: Theme) {
     let Some([red, green, blue]) = appearance::window_background(theme.into()) else {
         eprintln!("E6 Code found no window background in its shared set");
         return;
@@ -270,7 +278,7 @@ fn work_area(monitor: &Monitor) -> Rect {
 }
 
 /// Records where the window is now. A minimized or full-screen window keeps the place it had before.
-fn track(window: &Window) {
+fn track<R: Runtime>(window: &Window<R>) {
     let Some(session) = window.try_state::<Mutex<Session>>() else {
         return;
     };
@@ -282,7 +290,7 @@ fn track(window: &Window) {
     }
 }
 
-fn place_of(window: &Window) -> tauri::Result<Option<Place>> {
+fn place_of<R: Runtime>(window: &Window<R>) -> tauri::Result<Option<Place>> {
     if window.is_minimized()? || window.is_fullscreen()? {
         return Ok(None);
     }
@@ -298,7 +306,7 @@ fn place_of(window: &Window) -> tauri::Result<Option<Place>> {
 }
 
 /// Saves the window's place, unless it is the place last read from the file or saved (see `Session::save`).
-fn save(app: &AppHandle) {
+fn save<R: Runtime>(app: &AppHandle<R>) {
     let Some(session) = app.try_state::<Mutex<Session>>() else {
         return;
     };
