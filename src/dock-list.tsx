@@ -1,6 +1,6 @@
 // The icon's own entry, as in first-run.tsx.
 import { PlusIcon } from "@phosphor-icons/react/Plus";
-import { type KeyboardEvent, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 
 import { letterOf } from "./letter.ts";
 import { type Busy, type Listed, send } from "./repositories.ts";
@@ -31,7 +31,9 @@ interface TabStop {
 /**
  * The dock above its foot (BD-003): the Repositories label, the list, and the Add card on first run or the Add row
  * under the items. In the narrow dock each item is its glyph alone, named by its label and tooltip, and the Add
- * control is its icon. The list is one Tab stop; ↑ and ↓ move in it and Return opens the focused repository.
+ * control is its icon. The list is one Tab stop; ↑ and ↓ move in it and Return opens the focused repository. When
+ * the first repository is added, first run goes, and with it Choose folder… if it had focus: focus then moves to the
+ * open repository.
  */
 export function DockList({
   repositories,
@@ -50,6 +52,21 @@ export function DockList({
     moved !== null && moved.open === open && moved.index < repositories.length
       ? moved.index
       : (open ?? 0);
+  const empty = repositories.length === 0;
+  const wasEmpty = useRef(empty);
+
+  useEffect(() => {
+    const lost =
+      document.activeElement === null ||
+      document.activeElement === document.body;
+    if (wasEmpty.current && !empty && lost) {
+      list.current
+        ?.querySelectorAll<HTMLButtonElement>("button.repository")
+        .item(tabStop)
+        ?.focus();
+    }
+    wasEmpty.current = empty;
+  }, [empty, tabStop]);
 
   function moveOrOpen(event: KeyboardEvent, index: number) {
     const modified = event.metaKey || event.ctrlKey || event.altKey;
@@ -118,7 +135,7 @@ export function DockList({
           </li>
         )}
       </ul>
-      <AddButton firstRun={repositories.length === 0} narrow={narrow} />
+      <AddButton firstRun={empty} narrow={narrow} />
     </>
   );
 }
