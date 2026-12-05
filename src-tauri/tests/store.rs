@@ -367,6 +367,38 @@ fn a_second_upgrade_keeps_the_first_copy() {
     assert_eq!(std::fs::read_to_string(copy(2)).unwrap(), second);
 }
 
+/// Review S3: when the upgraded data can't be saved, each start upgrades the file again, and keeps the one copy it
+/// kept first rather than a new one each time.
+#[test]
+fn an_upgrade_that_cannot_be_saved_keeps_one_copy_however_often_it_starts() {
+    let temp = TempFolder::new("store");
+    let folder = temp.path();
+    let older = format!(r#"{{ "dataVersion": {FIRST_VERSION}, "data": {{ "words": "kept" }} }}"#);
+    std::fs::write(folder.join(NAME), &older).unwrap();
+    let set_aside = folder.join("set-aside");
+    std::fs::create_dir(&set_aside).unwrap();
+    // The data's folder takes no new file, so the save fails; the set-aside folder still takes the copy.
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let copy = set_aside.join(format!("note-version-{FIRST_VERSION}-1.json"));
+    for start in 1..=3 {
+        let (_, found) = Store::open_upgrading(folder, NAME, upgrade_note);
+        assert_eq!(
+            found,
+            Found::Upgraded {
+                data: note("kept"),
+                copy: copy.clone()
+            },
+            "start {start}"
+        );
+    }
+    let copies = std::fs::read_dir(&set_aside).unwrap().count();
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(copies, 1);
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    assert_eq!(std::fs::read_to_string(folder.join(NAME)).unwrap(), older);
+}
+
 #[test]
 fn older_data_that_cannot_be_upgraded_is_set_aside() {
     let temp = TempFolder::new("store");
