@@ -41,6 +41,21 @@ function onDragStripPress(event: MouseEvent) {
 const NARROW_FOOT = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
 
 /**
+ * What the content says when the page couldn't get the repositories from the core: what happened, then what to do
+ * (design §9). VoiceOver reads it out as it shows.
+ */
+function CouldNotShow() {
+  return (
+    <div className="could-not-show" role="alert">
+      <h1 className="could-not-show-title">
+        E6 Code couldn't show your repositories
+      </h1>
+      <p className="could-not-show-line">Quit E6 Code and open it again.</p>
+    </div>
+  );
+}
+
+/**
  * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris
  * glow, and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and
  * the strips. The strips sit outside the dock and the content, so they still move the window while a dialog shows.
@@ -50,12 +65,13 @@ const NARROW_FOOT = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
  * BD-003 fills it from the core's repositories once the core answers: the dock lists them above the foot, and while
  * there is none the content shows first run, whose hero glow takes the shell's place. With repositories present an
  * offer or message shows as a dialog, and the dock and the content are out of reach until it goes. The content stays
- * empty with a repository open; BD-004 fills it.
+ * empty with a repository open; BD-004 fills it. When the page can't get the repositories, the content says so.
  */
 export function App() {
   const dock = useSyncExternalStore(followResize, dockWidth);
   const narrow = dock === "narrow";
-  const shown = useRepositories();
+  const answer = useRepositories();
+  const shown = typeof answer === "string" ? null : answer;
   const firstRun = shown?.repositories.length === 0;
   const dialog = shown && !firstRun ? shown.prompt : null;
 
@@ -94,6 +110,7 @@ export function App() {
       />
       <main className="content" inert={dialog !== null}>
         {shown && firstRun && <FirstRun prompt={shown.prompt} />}
+        {answer === "failed" && <CouldNotShow />}
       </main>
       {dialog && <PromptView prompt={dialog} over="window" />}
       <div

@@ -176,13 +176,17 @@ export function readShown(value: unknown): Shown {
   };
 }
 
+/** What the page has of the repositories: no answer yet, the newest view, or the news that the first ask failed. */
+export type Answer = "waiting" | "failed" | Shown;
+
 /**
- * The newest view of the repositories, or null until the core first answers. The page listens for changes before it
- * asks for the current view, so no change is missed, and keeps only a view newer than the last one it drew: a change
- * can reach the page before the answer to its first ask.
+ * The newest view of the repositories, "waiting" until the core first answers, or "failed" when the first ask got
+ * no view the page can read. The page listens for changes before it asks for the current view, so no change is
+ * missed, and keeps only a view newer than the last one it drew: a change can reach the page before the answer to its
+ * first ask, and a change after a failed ask still shows.
  */
-export function useRepositories(): Shown | null {
-  const [shown, setShown] = useState<Shown | null>(null);
+export function useRepositories(): Answer {
+  const [answer, setAnswer] = useState<Answer>("waiting");
 
   useEffect(() => {
     let newest = -1;
@@ -196,7 +200,11 @@ export function useRepositories(): Shown | null {
       const view = readShown(value);
       if (view.revision <= newest) return;
       newest = view.revision;
-      setShown(view);
+      setAnswer(view);
+    };
+    const failed = (error: unknown) => {
+      report(error);
+      if (!stopped && newest < 0) setAnswer("failed");
     };
 
     listen<unknown>("repositories", (event) => {
@@ -214,7 +222,7 @@ export function useRepositories(): Shown | null {
         stopListening = stop;
         return invoke<unknown>("repositories").then(take);
       })
-      .catch(report);
+      .catch(failed);
 
     return () => {
       stopped = true;
@@ -222,5 +230,5 @@ export function useRepositories(): Shown | null {
     };
   }, []);
 
-  return shown;
+  return answer;
 }

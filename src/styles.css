@@ -643,6 +643,30 @@ button.repository:hover {
   outline: none;
 }
 
+/* When the page couldn't get the repositories from the core, the content says so in a message's type, centred in the
+   column (decision 0004). */
+.could-not-show {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.could-not-show-title {
+  margin: 0;
+  font-size: var(--e6-type-card-title-size);
+  font-weight: var(--e6-type-card-title-weight);
+}
+
+.could-not-show-line {
+  margin: 8px 0 0;
+  color: var(--e6-text-secondary);
+}
+
 .prompt-title {
   margin: 0;
   font-size: var(--e6-type-card-title-size);
