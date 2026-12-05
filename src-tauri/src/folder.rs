@@ -310,7 +310,8 @@ fn locate(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Result<Option<Found
 enum Main {
     /// The repository is bare.
     Bare,
-    /// The folder, as its real path. It reads as a repository whose top folder is that folder itself.
+    /// The folder, as its real path. It reads as a repository whose top folder is that folder itself, and which works
+    /// with this git data.
     At(PathBuf),
     /// Git names a folder, but it is gone, or isn't that repository's top folder any more.
     Gone,
@@ -358,7 +359,7 @@ fn main_folder(
             None => return Ok(Main::Unrecorded),
         }
     }
-    Ok(if is_top(git, &path, places)? {
+    Ok(if is_top(git, &path, common_dir, places)? {
         Main::At(path)
     } else {
         Main::Gone
@@ -397,9 +398,10 @@ fn work_tree_setting(
     Ok(Some(std::fs::canonicalize(&path).unwrap_or(path)))
 }
 
-/// Whether `folder` is there and reads as a repository, not bare, whose top folder is `folder` itself: one that
-/// adding takes as it is.
-fn is_top(git: &Git, folder: &Path, places: &Places) -> Result<bool, String> {
+/// Whether `folder` is there and reads as a repository, not bare, whose top folder is `folder` itself and whose git
+/// data is at `common_dir`: one that adding takes as it is, for that git data. A folder that `core.worktree` names, or
+/// a main folder put back after it was moved, can belong to another repository.
+fn is_top(git: &Git, folder: &Path, common_dir: &Path, places: &Places) -> Result<bool, String> {
     if !folder.is_dir() {
         return Ok(false);
     }
@@ -407,7 +409,12 @@ fn is_top(git: &Git, folder: &Path, places: &Places) -> Result<bool, String> {
     let Some(found) = locate(git, folder, &ceilings)? else {
         return Ok(false);
     };
-    if found.bare || found.in_git_dir || !found.in_work_tree || found.git_dir != found.common_dir {
+    if found.bare
+        || found.in_git_dir
+        || !found.in_work_tree
+        || found.git_dir != found.common_dir
+        || !same_folder(&found.common_dir, common_dir)
+    {
         return Ok(false);
     }
     Ok(same_folder(&top(git, folder, &ceilings)?, folder))
