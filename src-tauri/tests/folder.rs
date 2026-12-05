@@ -236,6 +236,30 @@ fn a_linked_worktree_of_a_submodule_and_the_submodule_s_git_data_offer_the_submo
     assert_eq!(mac.classify(&git_data.join("objects")), Kind::BelowTop(lib));
 }
 
+/// `git sparse-checkout set` in a submodule moves the git data's `core.worktree` out of its `config`, into its
+/// `config.worktree`, which git reads once `extensions.worktreeConfig` is on. The submodule's folder is still offered.
+#[test]
+fn a_submodule_with_a_sparse_checkout_offers_its_folder_for_its_git_data_and_linked_worktree() {
+    let mac = Mac::new("folder-submodule-sparse");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    mac.run_git(&lib, &["sparse-checkout", "set", "docs"]);
+    let setting = |file: &str| {
+        std::fs::read_to_string(git_data.join(file))
+            .unwrap_or_default()
+            .contains("worktree =")
+    };
+    assert!(
+        !setting("config") && setting("config.worktree"),
+        "git left core.worktree where it was"
+    );
+    assert_eq!(
+        (mac.classify(&git_data), mac.classify(&worktree)),
+        (Kind::BelowTop(lib.clone()), Kind::LinkedWorktree(lib))
+    );
+}
+
 #[test]
 fn a_linked_worktree_of_a_submodule_whose_folder_is_gone_is_refused_as_its_main_repository_is_gone()
 {
