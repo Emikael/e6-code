@@ -254,20 +254,38 @@ fn the_key_scan_lets_only_a_focused_elements_key_down_prop_through() {
 
 /// A line that hears keys in the page's code, other than through a focused element's key-down prop.
 fn page_key_listeners() -> Vec<String> {
-    let mut found = Vec::new();
-    for file in page_files() {
-        for (number, line) in read_path(&file).lines().enumerate() {
-            if hears_keys_beyond_focus(line) {
-                found.push(format!(
-                    "page {}:{}: {}",
-                    file.display(),
-                    number + 1,
-                    line.trim()
-                ));
-            }
-        }
-    }
-    found
+    page_files()
+        .iter()
+        .flat_map(|file| key_listeners_in(file, &read_path(file)))
+        .collect()
+}
+
+/// The lines of the page's file `file`, whose code is `code`, that hear keys other than through a focused element's
+/// key-down prop.
+fn key_listeners_in(file: &Path, code: &str) -> Vec<String> {
+    code.lines()
+        .enumerate()
+        .filter(|(_, line)| hears_keys_beyond_focus(line))
+        .map(|(number, line)| format!("page {}:{}: {}", file.display(), number + 1, line.trim()))
+        .collect()
+}
+
+#[test]
+fn the_key_scan_lets_a_key_down_prop_through_only_where_one_is_named() {
+    let named = "      onKeyDown={(event) => leaveOnEscape(event)}";
+    assert!(key_listeners_in(&path("../src/prompt.tsx"), named).is_empty());
+    let wrapper = r#"<div className="shell" onKeyDown={leave}>"#;
+    assert_eq!(
+        key_listeners_in(&path("../src/App.tsx"), wrapper).len(),
+        1,
+        "a key-down prop in a file that has none named"
+    );
+    let second = format!("{named}\n<p onKeyDown={{leave}}>");
+    assert_eq!(
+        key_listeners_in(&path("../src/prompt.tsx"), &second).len(),
+        1,
+        "a second key-down prop in a file that has one named"
+    );
 }
 
 /// A line of the core's code that handles a key or sets up a key of its own.
