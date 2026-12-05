@@ -218,35 +218,35 @@ describe("after adding (criterion 2)", () => {
     expect(core.commands()).toEqual(["add_repository"]);
   });
 
-  // First run, and the control that had focus with it, goes once a repository is added.
-  it.each([
-    [
-      "Choose folder…",
-      () => within(content()).getByRole("button", { name: "Choose folder…" }),
-    ],
-    [
-      "the dock's Add card",
-      () => within(dock()).getByRole("button", { name: "Add a repository" }),
-    ],
-  ])(
-    "moves focus to the open dock item when the first repository is added from %s",
-    async (_, button) => {
-      const { core } = await start(view());
-      button().focus();
-      await core.show(
-        view({ revision: 2, prompt: { kind: "offerInit", name: "notes" } }),
-      );
-      await core.show(
-        view({ revision: 3, busy: { name: "notes", step: "settingUp" } }),
-      );
-      await core.show(
-        view({ revision: 4, repositories: [listed("notes")], open: 0 }),
-      );
-      expect(document.activeElement).toBe(
-        within(list()).getByRole("button", { name: "notes" }),
-      );
-    },
-  );
+  // First run goes once a repository is added, and with it Choose folder…, which had focus.
+  it("moves focus to the open dock item when the first repository is added from Choose folder…", async () => {
+    const { core } = await start(view());
+    within(content()).getByRole("button", { name: "Choose folder…" }).focus();
+    await core.show(
+      view({ revision: 2, prompt: { kind: "offerInit", name: "notes" } }),
+    );
+    await core.show(
+      view({ revision: 3, busy: { name: "notes", step: "settingUp" } }),
+    );
+    await core.show(
+      view({ revision: 4, repositories: [listed("notes")], open: 0 }),
+    );
+    expect(document.activeElement).toBe(
+      within(list()).getByRole("button", { name: "notes" }),
+    );
+  });
+
+  // The dock's Add card stays, as the Add row, so focus stays on it.
+  it("keeps focus on the Add control when the first repository is added from the dock's Add card", async () => {
+    const { core } = await start(view());
+    within(dock()).getByRole("button", { name: "Add a repository" }).focus();
+    await core.show(
+      view({ revision: 2, repositories: [listed("notes")], open: 0 }),
+    );
+    expect(document.activeElement).toBe(
+      within(dock()).getByRole("button", { name: "Add a repository" }),
+    );
+  });
 
   // Whether the folder chooser is open is the core's to know: it ignores ⌘O and the Add row meanwhile.
   it("draws the dock from a view that doesn't say whether the folder chooser is open", async () => {
