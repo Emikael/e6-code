@@ -1016,6 +1016,15 @@ describe("the styles of first run and the dock", () => {
     });
   });
 
+  it("draws the open item's edge all round in the glass border under Reduce Transparency, as the folder card's", () => {
+    // The highlight on its top edge is the surface colour then, so without this the top edge would vanish.
+    expect(
+      rule(
+        ':root[data-transparency="reduced"] .repository[aria-current="page"]::before',
+      ),
+    ).toEqual({ "border-top-color": "var(--e6-glass-border)" });
+  });
+
   it("draws the glyph at 30 px with radius 9: a white letter at 800 and 0.46 × its size on a 145° gradient, with the highlight and shadow", () => {
     expect(rule(".glyph")).toMatchObject({
       width: "30px",
