@@ -68,29 +68,19 @@ pub fn run() {
                 dock.menu_item_chosen(event.id().as_ref());
             }
         })
-        .invoke_handler(tauri::generate_handler![
-            title_bar::title_bar_double_click,
-            dock::repositories,
-            dock::add_repository,
-            dock::choose_another_folder,
-            dock::add_dropped,
-            dock::accept_offer,
-            dock::leave_offer,
-            dock::open_added,
-            dock::open_repository,
-        ])
+        .invoke_handler(commands())
         .setup(move |app| {
             let fresh = fresh_start_requested(
                 &app.config().identifier,
                 std::env::var_os(FRESH_START_VAR).as_deref(),
             );
             if let Some(folder) = folder.as_deref() {
-                let flow = Flow::new(Repositories::load(folder, fresh));
-                app.manage(Dock::new(
-                    flow,
+                manage_dock(
+                    app.handle(),
+                    folder,
+                    fresh,
                     MainWindow(app.handle().clone()),
-                    Tools::this_mac,
-                ));
+                );
             }
             open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
@@ -129,18 +119,31 @@ pub fn run() {
         });
 }
 
-/// The commands the page sends. Declared so the test builds; nothing is registered yet.
+/// The commands the page sends, by the names it sends them.
 fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
-    |_| false
+    tauri::generate_handler![
+        title_bar::title_bar_double_click,
+        dock::repositories,
+        dock::add_repository,
+        dock::choose_another_folder,
+        dock::add_dropped,
+        dock::accept_offer,
+        dock::leave_offer,
+        dock::open_added,
+        dock::open_repository,
+    ]
 }
 
-/// Keeps the dock for the page's commands. Declared so the test builds; nothing is kept yet.
+/// Keeps the dock, with the repositories stored in `folder`, for the page's commands. `window` is the main window's
+/// folder chooser and page.
 fn manage_dock<R: Runtime>(
-    _app: &AppHandle<R>,
-    _folder: &Path,
-    _fresh: bool,
-    _window: impl dock::Window,
+    app: &AppHandle<R>,
+    folder: &Path,
+    fresh: bool,
+    window: impl dock::Window,
 ) {
+    let flow = Flow::new(Repositories::load(folder, fresh));
+    app.manage(Dock::new(flow, window, Tools::this_mac));
 }
 
 /// What this start of the app does.
