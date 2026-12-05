@@ -205,3 +205,50 @@ fn the_page_starts_marked_with_the_stored_choice() {
         );
     }
 }
+
+/// Review M1: macOS holds back its distributed notifications while the app isn't active, but the window's own theme
+/// changes at once. With System chosen, the window draws in macOS's appearance, so its theme change is macOS's change.
+/// With Light or Dark chosen, the window draws in the choice, and its theme says nothing about macOS.
+#[test]
+fn with_system_chosen_the_windows_theme_change_is_macos_change() {
+    let temp = TempFolder::new("theme");
+    let mut theme = Theme::start(Some(temp.path()), false, Appearance::Dark);
+    assert!(theme.window_theme_changed(Appearance::Light));
+    assert_eq!(theme.macos(), Appearance::Light);
+    assert_eq!(theme.shown(), Appearance::Light);
+    assert!(
+        !theme.window_theme_changed(Appearance::Light),
+        "the same appearance again is no change"
+    );
+
+    theme.choose(Choice::Dark);
+    assert!(!theme.window_theme_changed(Appearance::Dark));
+    assert_eq!(
+        theme.macos(),
+        Appearance::Light,
+        "a chosen theme's window says nothing about macOS"
+    );
+}
+
+/// Review M1, the app's part: a change of the window's theme reaches the run's theme, which the page is marked with.
+#[test]
+fn the_apps_theme_follows_the_windows_theme_change_while_system_is_chosen() {
+    use std::sync::Mutex;
+    use tauri::Manager;
+
+    let temp = TempFolder::new("theme");
+    let app = tauri::test::mock_app();
+    app.manage(Mutex::new(Theme::start(
+        Some(temp.path()),
+        false,
+        Appearance::Dark,
+    )));
+    theme::window_theme_changed(app.handle(), Appearance::Light);
+    let state = app.state::<Mutex<Theme>>();
+    let theme = state.lock().unwrap();
+    assert_eq!(theme.macos(), Appearance::Light);
+    assert_eq!(
+        theme.page_script(),
+        page_script(Choice::System, Appearance::Light)
+    );
+}
