@@ -290,7 +290,7 @@ pub fn shortcuts() -> Vec<Shortcut> {
     shortcut_list(MENUS)
 }
 
-/// The script that tells the page what an item of the app's own was chosen, by the item's id.
+/// The script that tells the page that one of the app's own items was chosen, by the item's id; none for other items.
 pub fn page_script_for(id: &str) -> Option<&'static str> {
     (id == SETTINGS.id).then_some(OPEN_SETTINGS_SCRIPT)
 }

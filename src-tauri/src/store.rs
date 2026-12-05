@@ -220,9 +220,6 @@ impl Store {
         Ok(copy)
     }
 
-    /// Copies the file, bytes unchanged, into the set-aside folder, under the first name `<stem>-<label>-<n><ext>` that
-    /// no earlier copy has. The copy is a hard link: a save renames a new file over the stored one, so the copy keeps
-    /// the bytes it had. A hard link refuses a name that exists, so no copy is ever overwritten.
     /// A copy of the file under `label` in the set-aside folder: the first one that holds the same bytes, when an
     /// earlier start kept one, or a new one.
     fn keep_copy(&self, label: &str) -> io::Result<PathBuf> {
@@ -247,6 +244,9 @@ impl Store {
         }
     }
 
+    /// Copies the file, bytes unchanged, into the set-aside folder, under the first name `<stem>-<label>-<n><ext>` that
+    /// no earlier copy has. The copy is a hard link: a save renames a new file over the stored one, so the copy keeps
+    /// the bytes it had. A hard link refuses a name that exists, so no copy is ever overwritten.
     fn copy_aside(&self, label: &str) -> io::Result<PathBuf> {
         let folder = self.folder.join(SET_ASIDE_FOLDER);
         fs::create_dir_all(&folder)?;
