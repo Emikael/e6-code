@@ -961,6 +961,17 @@ describe("using the list (criterion 13)", () => {
     expect(tabStops()).toEqual([0, -1, -1]);
   });
 
+  // Focus moves into the list only when first run goes (criterion 2). A later change leaves it where the user put it,
+  // on the page itself included.
+  it("leaves focus on the page when a later change moves the Tab stop", async () => {
+    const { core } = await start(view({ repositories: THREE, open: 1 }));
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    await core.show(view({ revision: 2, repositories: THREE, open: 2 }));
+    expect(tabStops()).toEqual([-1, -1, 0]);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("opens the focused repository with Return", async () => {
     const { core } = await start(view({ repositories: THREE, open: 1 }));
     const gamma = items()[2] as HTMLElement;
