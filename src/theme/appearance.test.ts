@@ -134,8 +134,8 @@ describe("following macOS (BD-005 criteria 3 and 4)", () => {
     const { events, updates, runCrossfades } = start(root, system);
     coreMarks(root, events, "system", "dark");
     system.setDark(true);
+    expect(updates).toHaveLength(1);
     runCrossfades();
-    expect(updates).toEqual([]);
     expect(root.dataset.appearance).toBe("dark");
   });
 
