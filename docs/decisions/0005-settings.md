@@ -33,10 +33,9 @@ macOS's appearance change. The rest uses React, plain CSS, WebKit and Tauri.
 - **The theme chip's menu** is solid, not glass, with the three choices as radio items; the arrow keys move between
   them, and Esc, a press outside, or focus moving to another control (Tab) closes it with no change. It is a menu, not
   a popover, so it keeps a menu's width (at least 160 px), not the about 256 px of §6's popovers.
-- **No subtitle under the heading.** An earlier draft had "E6 Code on this Mac" under "Settings"; BD-005 doesn't ask
-  for it. A search for "on this Mac" in `docs/` and `src/` finds it in the design's Settings mockup, which wasn't one of
-  the slice's inputs: line 87 of `docs/design/directions/a/7-settings.html`, a `sub` element. How the words reached the
-  code can't be shown, so the subtitle was dropped in review.
+- **The subtitle under the heading,** "E6 Code on this Mac", is the design's: it is on the render of screen 7
+  (`docs/design/directions/a/7-settings.png`), the screen BD-005 names. BD-005's text doesn't give it. It was dropped
+  for a while in review, until the audit showed the render was its source.
 
 ## Changes to BD-002's tests
 
