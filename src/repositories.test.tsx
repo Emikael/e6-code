@@ -757,6 +757,16 @@ describe("offers and messages on first run", () => {
     expect(core.commands()).toEqual(["leave_offer"]);
   });
 
+  it("take focus again when the same message comes again", async () => {
+    const several = { kind: "severalFolders" };
+    const { core } = await start(view({ prompt: several }));
+    const ok = () => within(content()).getByRole("button", { name: "OK" });
+    expect(document.activeElement).toBe(ok());
+    within(content()).getByRole("button", { name: "Choose folder…" }).focus();
+    await core.show(view({ revision: 2, prompt: { ...several } }));
+    expect(document.activeElement).toBe(ok());
+  });
+
   it("show the reason in the offer to set up git", async () => {
     await start(view({ prompt: { kind: "offerInit", name: "notes" } }));
     const shown = within(content()).getByRole("group", {
