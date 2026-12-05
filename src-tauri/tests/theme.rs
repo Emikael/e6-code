@@ -391,3 +391,17 @@ fn the_page_chooses_with_the_choose_theme_command_and_its_choice_argument() {
     assert!(!ask("choose_theme", json!({ "choice": "sepia" })));
     assert!(!ask("choose", json!({ "choice": "light" })));
 }
+
+/// BD-005 criterion 8: the command the page asks keeps the choice for the next run. Tauri's mock runtime doesn't
+/// implement setting the app's theme, so the command's run stops there, after the choice is kept; the test looks only
+/// at what was kept.
+#[test]
+fn the_choose_theme_command_keeps_the_choice() {
+    let temp = TempFolder::new("theme");
+    let app = app_with(Theme::start(Some(temp.path()), false, Appearance::Dark));
+    let handle = app.handle().clone();
+    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        theme::choose_theme(handle, Choice::Dark);
+    }));
+    assert_eq!(start(temp.path()).choice(), Choice::Dark);
+}
