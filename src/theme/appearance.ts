@@ -119,9 +119,13 @@ export function followTheme({
 
   // With System chosen, the window draws in macOS's appearance, so the web view's dark query is macOS's appearance. It
   // changes at once, while the core hears of it only when the app is active again. With Light or Dark chosen, the
-  // query follows the choice and says nothing about macOS.
+  // query follows the choice and says nothing about macOS. With no core mark, as in a browser, the query is read
+  // directly, so the page writes no mark of its own.
   const darkChanged = () => {
-    if (state.choice === "system") {
+    if (
+      state.choice === "system" &&
+      root.dataset.macosAppearance !== undefined
+    ) {
       root.dataset.macosAppearance = dark.matches ? "dark" : "light";
     }
     update();
