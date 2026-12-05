@@ -655,21 +655,17 @@ describe("drops", () => {
     zone.getBoundingClientRect = () => new DOMRect(100, 200, 400, 200);
   }
 
-  it("adds what is dropped on first run's drop zone, placed in physical pixels on a 2x screen", async () => {
+  // The page names no folder: the core adds what macOS told it was dropped, so a script in the page can't name one.
+  it("asks the core to add what was dropped on first run's drop zone, placed in physical pixels on a 2x screen", async () => {
     const { core, container } = await start(view());
     placeDropZone(container);
     setPixelRatio(2);
     await core.drop(["/Users/someone/factory-app"], { x: 600, y: 600 });
     await settle();
-    expect(core.sent).toEqual([
-      {
-        command: "add_dropped",
-        args: { paths: ["/Users/someone/factory-app"] },
-      },
-    ]);
+    expect(core.sent).toEqual([{ command: "add_dropped", args: undefined }]);
   });
 
-  it("passes several dropped things on, so the core can ask for one", async () => {
+  it("leaves several dropped things to the core, which asks for one", async () => {
     const { core, container } = await start(view());
     placeDropZone(container);
     await core.drop(["/Users/someone/a", "/Users/someone/b"], {
@@ -677,12 +673,7 @@ describe("drops", () => {
       y: 300,
     });
     await settle();
-    expect(core.sent).toEqual([
-      {
-        command: "add_dropped",
-        args: { paths: ["/Users/someone/a", "/Users/someone/b"] },
-      },
-    ]);
+    expect(core.sent).toEqual([{ command: "add_dropped", args: undefined }]);
   });
 
   it("takes nothing dropped outside the drop zone", async () => {
