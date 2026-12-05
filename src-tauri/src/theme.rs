@@ -148,6 +148,17 @@ impl Theme {
         self.macos = macos;
     }
 
+    /// The window's own theme changed to `window`. With System chosen, the window draws in macOS's appearance, so this
+    /// is macOS's appearance now; with Light or Dark chosen it says nothing about macOS. Returns whether macOS's
+    /// appearance changed.
+    pub fn window_theme_changed(&mut self, window: Appearance) -> bool {
+        if self.choice() != Choice::System || self.macos == window {
+            return false;
+        }
+        self.macos = window;
+        true
+    }
+
     /// The script that marks the page with this theme (see `page_script`).
     pub fn page_script(&self) -> String {
         page_script(self.choice(), self.macos)
@@ -194,6 +205,23 @@ pub fn plugin<R: Runtime>(
             Ok(())
         })
         .build()
+}
+
+/// The main window's theme changed. macOS tells the window at once, even while the app isn't active, when it holds back
+/// its distributed notifications. With System chosen, the run's theme takes it as macOS's appearance and marks the page;
+/// the window's background is painted in the theme shown either way.
+pub fn window_theme_changed<R: Runtime>(app: &AppHandle<R>, window: Appearance) {
+    let Some(state) = app.try_state::<Mutex<Theme>>() else {
+        return;
+    };
+    let mut theme = state.lock().unwrap_or_else(PoisonError::into_inner);
+    let changed = theme.window_theme_changed(window);
+    if let Some(webview) = app.get_webview_window(MAIN_WINDOW) {
+        paint_background(&webview, theme.shown());
+    }
+    if changed {
+        mark_page(app, &theme);
+    }
 }
 
 /// The page chose a theme: it applies at once, and is kept.
@@ -244,7 +272,10 @@ pub fn macos_now() -> Appearance {
     Appearance::Light
 }
 
-/// Calls `on_change` with macOS's appearance each time macOS says it changed, until the app quits.
+/// Calls `on_change` with macOS's appearance each time macOS says it changed, until the app quits. macOS holds these
+/// notifications back while the app isn't active and gives them when it is active again. With System chosen,
+/// `window_theme_changed` covers that time; with Light or Dark chosen, only the line that names macOS's appearance
+/// waits.
 #[cfg(target_os = "macos")]
 pub fn follow_macos(on_change: Box<dyn Fn(Appearance) + Send>) {
     use std::ptr::NonNull;

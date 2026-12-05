@@ -88,9 +88,7 @@ pub fn run() {
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
                 WindowEvent::CloseRequested { .. } => save(window.app_handle()),
                 WindowEvent::ThemeChanged(theme) => {
-                    if let Some(webview) = window.app_handle().get_webview_window(MAIN_WINDOW) {
-                        paint_background(&webview, (*theme).into());
-                    }
+                    theme::window_theme_changed(window.app_handle(), (*theme).into())
                 }
                 _ => {}
             }
