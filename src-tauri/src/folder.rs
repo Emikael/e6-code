@@ -91,8 +91,13 @@ pub enum Refusal {
     MainGone,
     /// A linked worktree whose main repository has its top at the home folder or a disk's top folder.
     MainAtHomeOrDiskTop,
+    /// A linked worktree whose main repository keeps its git data apart from its folder, and git doesn't record where
+    /// that folder is.
+    MainUnrecorded,
     /// In the git data of a repository whose top is the home folder or a disk's top folder.
     GitDataAtHomeOrDiskTop,
+    /// In git data kept apart from the folder it works in, when git doesn't record that folder, or it is gone.
+    GitDataWithoutFolder,
 }
 
 /// Tells what `folder` is. Writes nothing, and runs nothing but git, which runs nothing the repository names.

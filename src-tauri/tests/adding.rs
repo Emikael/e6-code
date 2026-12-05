@@ -452,6 +452,135 @@ fn accepting_the_offer_for_a_linked_worktree_adds_the_main_repository() {
 }
 
 #[test]
+fn a_submodule_s_linked_worktree_and_git_data_offer_its_folder_and_accepting_adds_it() {
+    let mut bench = Bench::new("adding-submodule");
+    let source = bench.repository("sources/lib");
+    let app = bench.repository("code/factory-app");
+    bench.run_git(
+        &app,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--quiet",
+            source.to_str().unwrap(),
+            "lib",
+        ],
+    );
+    let lib = app.join("lib");
+    let git_data = app.join(".git/modules/lib");
+    let worktree_path = bench.mac.path().join("code/lib-fix");
+    bench.run_git(
+        &lib,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "fix",
+            worktree_path.to_str().unwrap(),
+        ],
+    );
+
+    bench.choose(&git_data);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::OfferTop {
+            name: name("lib"),
+            top: name("lib")
+        })
+    );
+    bench.flow.leave();
+    bench.choose(&worktree_path);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::OfferMain {
+            name: name("lib-fix"),
+            main: name("lib")
+        })
+    );
+    bench.accept();
+    assert_eq!(bench.prompt(), None, "accepting the offer adds its folder");
+    assert_eq!(bench.names(), ["lib"]);
+    assert_eq!(
+        bench.flow.view().repositories[0].path,
+        lib.to_str().unwrap()
+    );
+    assert_eq!(bench.stored_names(), ["lib"]);
+    bench.choose(&git_data);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Already { name: name("lib") }),
+        "the git data's offer is for the folder now added"
+    );
+}
+
+#[test]
+fn git_data_kept_apart_from_its_folder_and_its_linked_worktrees_are_refused_and_nothing_is_added() {
+    let mut bench = Bench::new("adding-apart");
+    let code = bench.folder("code");
+    bench.run_git(
+        &code,
+        &[
+            "init",
+            "--quiet",
+            "--separate-git-dir",
+            "notes.git",
+            "notes",
+        ],
+    );
+    let notes = code.join("notes");
+    std::fs::write(notes.join("README.md"), "# Notes\n").unwrap();
+    bench.run_git(&notes, &["add", "README.md"]);
+    bench.run_git(&notes, &["commit", "--quiet", "-m", "First"]);
+    let worktree_path = code.join("notes-fix");
+    bench.run_git(
+        &notes,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "fix",
+            worktree_path.to_str().unwrap(),
+        ],
+    );
+    let before = snapshot(bench.mac.path());
+
+    bench.choose(&worktree_path);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Refused {
+            name: name("notes-fix"),
+            reason: Refusal::MainUnrecorded
+        })
+    );
+    bench.accept();
+    bench.flow.leave();
+    bench.choose(&code.join("notes.git"));
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Refused {
+            name: name("notes.git"),
+            reason: Refusal::GitDataWithoutFolder
+        })
+    );
+    bench.accept();
+    bench.flow.leave();
+    assert!(bench.names().is_empty());
+    assert!(bench.stored_names().is_empty());
+    assert_eq!(
+        snapshot(bench.mac.path()),
+        before,
+        "a refusal wrote something"
+    );
+
+    bench.choose(&notes);
+    assert_eq!(bench.names(), ["notes"], "the folder itself is added");
+}
+
+#[test]
 fn with_no_git_several_dropped_folders_or_a_failed_save_nothing_is_added_also_after_a_restart() {
     let mut bench = Bench::new("adding-nothing");
     let top = bench.repository("code/factory-app");
@@ -821,7 +950,9 @@ fn the_view_is_sent_to_the_window_with_these_names() {
         Refusal::MainBare,
         Refusal::MainGone,
         Refusal::MainAtHomeOrDiskTop,
+        Refusal::MainUnrecorded,
         Refusal::GitDataAtHomeOrDiskTop,
+        Refusal::GitDataWithoutFolder,
     ]
     .into_iter()
     .map(|reason| serde_json::to_value(reason).unwrap())
@@ -833,7 +964,9 @@ fn the_view_is_sent_to_the_window_with_these_names() {
             "mainBare",
             "mainGone",
             "mainAtHomeOrDiskTop",
-            "gitDataAtHomeOrDiskTop"
+            "mainUnrecorded",
+            "gitDataAtHomeOrDiskTop",
+            "gitDataWithoutFolder"
         ]
     );
     let busy = Busy {

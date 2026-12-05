@@ -528,9 +528,31 @@ const PROMPTS: [
   ],
   [
     "refused",
+    { name: "notes-fix", reason: "mainUnrecorded" },
+    "notes-fix can't be added",
+    [
+      /linked worktree of a repository whose git data is kept apart from its folder/i,
+      /git doesn't record where that folder is/i,
+      /choose another folder/i,
+    ],
+    [["OK", "leave_offer"]],
+  ],
+  [
+    "refused",
     { name: "hooks", reason: "gitDataAtHomeOrDiskTop" },
     "hooks can't be added",
     [/inside git's own data/i, /choose another folder/i],
+    [["OK", "leave_offer"]],
+  ],
+  [
+    "refused",
+    { name: "notes.git", reason: "gitDataWithoutFolder" },
+    "notes.git can't be added",
+    [
+      /inside git's own data/i,
+      /can't find the folder that data belongs to/i,
+      /choose another folder/i,
+    ],
     [["OK", "leave_offer"]],
   ],
   [

@@ -106,6 +106,43 @@ impl Mac {
         self.run_git(main, &["worktree", "add", "--quiet", "-b", branch, target]);
         std::fs::canonicalize(path).unwrap()
     }
+
+    /// A repository at `relative` with another one as its submodule `name`, whose git data git keeps in the outer
+    /// repository's `.git/modules`. Returns the submodule's folder.
+    fn submodule(&self, relative: &str, name: &str) -> PathBuf {
+        let source = self.repository(&format!("sources/{name}"));
+        let outer = self.repository(relative);
+        self.run_git(
+            &outer,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "--quiet",
+                source.to_str().unwrap(),
+                name,
+            ],
+        );
+        self.run_git(&outer, &["commit", "--quiet", "-m", "Submodule"]);
+        outer.join(name)
+    }
+
+    /// A repository `name` in the folder `parent`, with one commit, whose git data is kept apart from it, in
+    /// `<name>.git` beside it: what `git init --separate-git-dir` sets up.
+    fn apart(&self, parent: &str, name: &str) -> PathBuf {
+        let parent = self.folder(parent);
+        let git_data = format!("{name}.git");
+        self.run_git(
+            &parent,
+            &["init", "--quiet", "--separate-git-dir", &git_data, name],
+        );
+        let top = parent.join(name);
+        std::fs::write(top.join("README.md"), "# A repository\n").unwrap();
+        self.run_git(&top, &["add", "README.md"]);
+        self.run_git(&top, &["commit", "--quiet", "-m", "First"]);
+        top
+    }
 }
 
 #[test]
@@ -183,6 +220,64 @@ fn a_linked_worktree_whose_main_repository_is_gone_is_refused_and_so_is_a_folder
     std::fs::rename(&main, mac.root.path().join("moved")).unwrap();
     assert_eq!(mac.classify(&worktree), Kind::Refused(Refusal::MainGone));
     assert_eq!(mac.classify(&below), Kind::Refused(Refusal::MainGone));
+}
+
+#[test]
+fn a_linked_worktree_of_a_submodule_and_the_submodule_s_git_data_offer_the_submodule_s_folder() {
+    let mac = Mac::new("folder-submodule");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    let below = mac.folder("code/lib-fix/src");
+    assert_eq!(mac.classify(&lib), Kind::Repository(lib.clone()));
+    assert_eq!(mac.classify(&worktree), Kind::LinkedWorktree(lib.clone()));
+    assert_eq!(mac.classify(&below), Kind::LinkedWorktree(lib.clone()));
+    assert_eq!(mac.classify(&git_data), Kind::BelowTop(lib.clone()));
+    assert_eq!(mac.classify(&git_data.join("objects")), Kind::BelowTop(lib));
+}
+
+#[test]
+fn a_linked_worktree_of_a_submodule_whose_folder_is_gone_is_refused_as_its_main_repository_is_gone()
+{
+    let mac = Mac::new("folder-submodule-gone");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    std::fs::rename(&lib, mac.root.path().join("moved")).unwrap();
+    assert_eq!(mac.classify(&worktree), Kind::Refused(Refusal::MainGone));
+    // As `git submodule deinit` leaves it: an empty folder, in the repository around it.
+    std::fs::create_dir(&lib).unwrap();
+    assert_eq!(mac.classify(&worktree), Kind::Refused(Refusal::MainGone));
+    assert_eq!(
+        mac.classify(&git_data),
+        Kind::Refused(Refusal::GitDataWithoutFolder)
+    );
+}
+
+#[test]
+fn git_data_kept_apart_from_its_folder_is_refused_and_so_are_its_linked_worktrees() {
+    let mac = Mac::new("folder-apart");
+    let notes = mac.apart("code", "notes");
+    let git_data = mac.folder("code/notes.git");
+    let worktree = mac.worktree(&notes, "code/notes-fix", "fix");
+    let below = mac.folder("code/notes-fix/src");
+    assert_eq!(mac.classify(&notes), Kind::Repository(notes.clone()));
+    for folder in [&worktree, &below] {
+        assert_eq!(
+            mac.classify(folder),
+            Kind::Refused(Refusal::MainUnrecorded),
+            "{}",
+            folder.display()
+        );
+    }
+    for folder in [git_data.clone(), git_data.join("objects")] {
+        assert_eq!(
+            mac.classify(&folder),
+            Kind::Refused(Refusal::GitDataWithoutFolder),
+            "{}",
+            folder.display()
+        );
+    }
 }
 
 #[test]
