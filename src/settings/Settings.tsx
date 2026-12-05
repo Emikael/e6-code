@@ -84,9 +84,12 @@ export function Settings({
           <CaretLeft aria-hidden="true" data-icon="back" size={13} />
           Back
         </button>
-        <h1 id={titleId} className="settings-title">
-          Settings
-        </h1>
+        <div>
+          <h1 id={titleId} className="settings-title">
+            Settings
+          </h1>
+          <p className="settings-subtitle">E6 Code on this Mac</p>
+        </div>
       </header>
       <div className="settings-body">
         <nav aria-label="Settings sections" className="section-list">
