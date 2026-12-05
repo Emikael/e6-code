@@ -55,14 +55,15 @@ const UPDATES = new Set(["repositories"]);
 /**
  * Stands in for the core: the window is "main", events go between the page and the test, and the core answers the
  * page's first ask for the repositories with `first`, which can be a promise the test settles later. With "never" it
- * doesn't answer. Every other command is recorded.
+ * doesn't answer, and with "refuse" it answers with an error. Every other command is recorded.
  */
-export function fakeCore(first: View | Promise<View> | "never") {
+export function fakeCore(first: View | Promise<View> | "never" | "refuse") {
   const sent: Sent[] = [];
   mockWindows("main");
   mockIPC(
     (command, args) => {
       if (command === "repositories") {
+        if (first === "refuse") throw new Error("the core gave no view");
         return first === "never" ? new Promise(() => {}) : first;
       }
       if (!UPDATES.has(command)) sent.push({ command, args });

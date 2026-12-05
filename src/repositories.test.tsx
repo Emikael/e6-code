@@ -9,7 +9,7 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
 import {
@@ -183,6 +183,57 @@ describe("the shell before the core answers", () => {
     expect(within(dock()).queryByRole("list")).toBeNull();
     expect(within(dock()).queryByRole("button")).toBeNull();
     expect(container.querySelectorAll(".glow")).toHaveLength(1);
+  });
+});
+
+describe("when the page can't get the repositories", () => {
+  // The page also writes the error to the console, for whoever looks; the tests keep it out of their output.
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const saysItCouldNot = () => {
+    const alert = within(content()).getByRole("alert");
+    expect(
+      within(alert).getByRole("heading", {
+        name: "E6 Code couldn't show your repositories",
+      }),
+    ).toBeDefined();
+    expect(
+      within(alert).getByText("Quit E6 Code and open it again."),
+    ).toBeDefined();
+  };
+
+  it("says so in the content, and what to do, when the core refuses the first ask", async () => {
+    fakeCore("refuse");
+    render(<App />);
+    await settle();
+    saysItCouldNot();
+    expect(within(dock()).queryByRole("list")).toBeNull();
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it("says so when the core's first answer isn't a view the page can read", async () => {
+    fakeCore({ ...view(), revision: "first" } as unknown as View);
+    render(<App />);
+    await settle();
+    saysItCouldNot();
+  });
+
+  it("shows the repositories in its place when a change comes after all", async () => {
+    const core = fakeCore("refuse");
+    render(<App />);
+    await settle();
+    saysItCouldNot();
+    await core.show(
+      view({ revision: 2, repositories: [listed("notes")], open: 0 }),
+    );
+    expect(within(content()).queryByRole("alert")).toBeNull();
+    expect(items()).toHaveLength(1);
+    expect(within(list()).getByRole("button", { name: "notes" })).toBeDefined();
   });
 });
 
