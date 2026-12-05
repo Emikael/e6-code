@@ -354,7 +354,7 @@ fn main_folder(
     }
     let mut path = real(listed);
     if same_folder(&path, common_dir) {
-        match work_tree_setting(git, folder, common_dir)? {
+        match work_tree_setting(git, folder, common_dir, places)? {
             Some(set) => path = set,
             None => return Ok(Main::Unrecorded),
         }
@@ -372,12 +372,13 @@ fn work_tree_setting(
     git: &Git,
     folder: &Path,
     common_dir: &Path,
+    places: &Places,
 ) -> Result<Option<PathBuf>, String> {
     let config = common_dir.join("config");
     let output = git
         .run(
             folder,
-            &[],
+            &places.ceilings(folder),
             &[
                 OsStr::new("config"),
                 OsStr::new("--file"),
