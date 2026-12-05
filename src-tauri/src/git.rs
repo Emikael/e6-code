@@ -90,15 +90,6 @@ impl Git {
             })
     }
 
-    /// The git at `program`, which reads the git settings in `home`.
-    pub fn at(program: PathBuf, home: Option<PathBuf>) -> Git {
-        Git {
-            program,
-            home,
-            time_limit: TIME_LIMIT,
-        }
-    }
-
     /// The same git, stopped when one command takes longer than `limit`.
     pub fn with_time_limit(self, limit: Duration) -> Git {
         Git {

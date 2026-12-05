@@ -274,14 +274,20 @@ fn a_git_failure_other_than_no_repository_never_offers_to_set_git_up() {
     }
 
     let plain = mac.folder("code/plain");
-    let script = mac.root.path().join("failing-git");
+    let bin = mac.folder("failing-bin");
+    let script = bin.join("git");
     std::fs::write(
         &script,
         "#!/bin/sh\necho 'fatal: detected dubious ownership' >&2\nexit 128\n",
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let failing = Git::at(script, Some(mac.home.clone()));
+    let alone = Search {
+        path: Some(bin.into_os_string()),
+        usual_places: vec![],
+        developer_dir: None,
+    };
+    let failing = Git::find(&alone, Some(mac.home.clone())).expect("the failing git is found");
     let kind = classify(&plain, &failing, &mac.places());
     assert!(matches!(kind, Kind::Failed(_)), "{kind:?}");
     assert!(initialize(&plain, &failing, &mac.places()).is_err());
