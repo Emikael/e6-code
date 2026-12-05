@@ -626,6 +626,104 @@ fn an_offer_cannot_be_accepted_while_the_folder_chooser_is_open() {
     assert_eq!(bench.names(), ["notes"]);
 }
 
+/// Criterion 12 through the flow: adding and opening a repository, and setting git up in a folder, run no program that
+/// the repository or the user's git settings name, and leave the repository byte for byte unchanged.
+#[test]
+fn adding_and_opening_runs_nothing_the_repository_or_the_git_settings_name() {
+    let mut bench = Bench::new("adding-no-mark");
+    let top = bench.repository("code/factory-app");
+    let other = bench.repository("code/website");
+    let notes = bench.folder("code/notes");
+    let src = bench.folder("code/factory-app/src");
+
+    let mark = bench.mac.path().join("mark");
+    let marker = bench.mac.path().join("marker");
+    std::fs::write(
+        &marker,
+        format!(
+            "#!/bin/sh\necho \"$0 $*\" >> '{}'\ncat >/dev/null 2>&1\nexit 0\n",
+            mark.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&marker, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let hooks = bench.folder("marking-hooks");
+    for hook in [
+        "post-checkout",
+        "post-index-change",
+        "reference-transaction",
+        "post-merge",
+        "pre-auto-gc",
+        "fsmonitor-watchman",
+    ] {
+        std::fs::copy(&marker, hooks.join(hook)).unwrap();
+        std::fs::copy(&marker, top.join(".git").join("hooks").join(hook)).unwrap();
+    }
+    let marker = marker.to_str().unwrap();
+    for (key, value) in [
+        ("core.fsmonitor", marker),
+        ("core.pager", marker),
+        ("core.editor", marker),
+        ("core.sshCommand", marker),
+        ("core.askPass", marker),
+        ("credential.helper", marker),
+        ("diff.external", marker),
+        ("filter.mark.clean", marker),
+        // No `filter.mark.process`: git would wait for the marker's handshake.
+        ("filter.mark.smudge", marker),
+        ("gpg.program", marker),
+    ] {
+        bench.run_git(&top, &["config", key, value]);
+    }
+    std::fs::write(top.join(".gitattributes"), "* filter=mark diff=mark\n").unwrap();
+    // The user's own git settings name the marking hooks for every repository.
+    std::fs::write(
+        bench.home.join(".gitconfig"),
+        format!(
+            "[core]\n\thooksPath = {}\n\tfsmonitor = {marker}\n\tpager = {marker}\n",
+            hooks.display()
+        ),
+    )
+    .unwrap();
+
+    bench.run_git(&top, &["status", "--short"]);
+    assert!(
+        mark.exists(),
+        "the control: git status in this repository leaves the mark"
+    );
+    std::fs::remove_file(&mark).unwrap();
+    let before = snapshot(&top);
+
+    bench.choose(&top);
+    bench.choose(&other);
+    bench.choose(&src);
+    assert_eq!(
+        bench.prompt(),
+        Some(Prompt::Already {
+            name: name("factory-app")
+        })
+    );
+    bench.flow.leave();
+    bench.choose(&notes);
+    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
+    bench.accept();
+    bench.flow.open(0).unwrap();
+
+    assert_eq!(bench.names(), ["factory-app", "website", "notes"]);
+    assert_eq!(bench.flow.view().open, Some(0));
+    assert!(notes.join(".git").is_dir());
+    let marks = std::fs::read_to_string(&mark).unwrap_or_default();
+    assert!(
+        marks.is_empty(),
+        "adding, opening or setting git up ran a program the repository or the git settings name:\n{marks}"
+    );
+    assert_eq!(
+        snapshot(&top),
+        before,
+        "adding or opening changed the repository"
+    );
+}
+
 /// A git that gives no answer is stopped after the time limit: the job ends with a message, nothing is added, and the
 /// folder chooser opens again.
 #[test]
