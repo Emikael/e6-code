@@ -8,9 +8,9 @@ use tauri::menu::{
     AboutMetadata, Menu as MenuBar, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
     WINDOW_SUBMENU_ID,
 };
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Runtime};
 
-use crate::MAIN_WINDOW;
+use crate::screen::Screen;
 
 /// A group of Settings' shortcut list, in the order the list shows them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -297,13 +297,12 @@ pub fn page_script_for(id: &str) -> Option<&'static str> {
 
 /// Passes the app's own menu items on to the page.
 pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
-    let Some(script) = page_script_for(event.id().as_ref()) else {
-        return;
-    };
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
-        return;
-    };
-    if let Err(err) = window.eval(script) {
-        eprintln!("E6 Code could not pass a menu item on to its page: {err}");
+    item_chosen(app, event.id().as_ref());
+}
+
+/// The menu item `id` was chosen: one of the app's own items is passed on to the page; others do nothing here.
+pub fn item_chosen(screen: &impl Screen, id: &str) {
+    if let Some(script) = page_script_for(id) {
+        screen.run_in_page(script);
     }
 }

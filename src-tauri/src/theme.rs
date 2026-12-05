@@ -11,8 +11,8 @@ use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::appearance::Appearance;
+use crate::screen::Screen;
 use crate::store::{Found, Store};
-use crate::{MAIN_WINDOW, paint_background};
 
 /// The stored file that holds the theme choice.
 pub const SETTINGS_FILE: &str = "settings.json";
@@ -164,7 +164,7 @@ impl Theme {
 
 /// What the calls into Tauri need from the run's theme, copied out so that no lock is held across them, whatever those
 /// calls run before they return.
-pub(crate) struct Snapshot {
+struct Snapshot {
     choice: Choice,
     shown: Appearance,
     script: String,
@@ -172,7 +172,7 @@ pub(crate) struct Snapshot {
 
 /// Changes the run's theme with `change` under its lock, and returns what `change` gave with a snapshot taken after.
 /// The lock is released when this returns. `None` when the app keeps no theme.
-pub(crate) fn update<R: Runtime, T>(
+fn update<R: Runtime, T>(
     app: &AppHandle<R>,
     change: impl FnOnce(&mut Theme) -> T,
 ) -> Option<(T, Snapshot)> {
@@ -210,42 +210,47 @@ pub fn plugin<R: Runtime>(
         .js_init_script(theme.page_script())
         .setup(move |app, _| {
             let app = app.clone();
-            follow_macos(Box::new(move |macos| {
-                if let Some(((), now)) = update(&app, |theme| theme.macos_changed(macos)) {
-                    apply(&app, &now);
-                    mark_page(&app, &now);
-                }
-            }));
+            follow_macos(Box::new(move |macos| macos_changed(&app, &app, macos)));
             Ok(())
         })
         .build()
 }
 
+/// Shows the run's theme before the window first shows: asks macOS to draw the app's own parts in the chosen theme,
+/// and paints the window's background in the theme shown. The page is marked by the plugin's script.
+pub fn show_at_start<R: Runtime>(app: &AppHandle<R>, screen: &impl Screen) {
+    if let Some(((), now)) = update(app, |_| ()) {
+        apply(screen, &now);
+    }
+}
+
 /// The page chose a theme: it applies at once, and is kept.
 #[tauri::command]
-pub fn choose_theme(app: AppHandle, choice: Choice) {
-    if let Some(((), now)) = update(&app, |theme| theme.choose(choice)) {
-        apply(&app, &now);
-        mark_page(&app, &now);
+pub fn choose_theme<R: Runtime>(app: AppHandle<R>, choice: Choice) {
+    choose(&app, &app, choice);
+}
+
+/// Makes `choice` the run's choice and keeps it (see `Theme::choose`), applies it, and marks the page.
+pub fn choose<R: Runtime>(app: &AppHandle<R>, screen: &impl Screen, choice: Choice) {
+    if let Some(((), now)) = update(app, |theme| theme.choose(choice)) {
+        apply(screen, &now);
+        screen.run_in_page(&now.script);
+    }
+}
+
+/// macOS's appearance is now `macos`: the run's theme records it, and the window and the page show the result.
+pub fn macos_changed<R: Runtime>(app: &AppHandle<R>, screen: &impl Screen, macos: Appearance) {
+    if let Some(((), now)) = update(app, |theme| theme.macos_changed(macos)) {
+        apply(screen, &now);
+        screen.run_in_page(&now.script);
     }
 }
 
 /// Asks macOS to draw the app's own parts in the chosen theme, and paints the window's background in the theme shown.
 /// Takes no lock: the caller passes a snapshot (see `update`).
-pub(crate) fn apply<R: Runtime>(app: &AppHandle<R>, now: &Snapshot) {
-    app.set_theme(now.choice.app_theme());
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        paint_background(&window, now.shown);
-    }
-}
-
-fn mark_page<R: Runtime>(app: &AppHandle<R>, now: &Snapshot) {
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
-        return;
-    };
-    if let Err(err) = window.eval(now.script.as_str()) {
-        eprintln!("E6 Code could not mark the page with the theme: {err}");
-    }
+fn apply(screen: &impl Screen, now: &Snapshot) {
+    screen.set_app_theme(now.choice.app_theme());
+    screen.paint_background(now.shown);
 }
 
 /// macOS's appearance now, from the user's setting: dark when the setting says so, light otherwise. The app's own
@@ -256,8 +261,14 @@ pub fn macos_now() -> Appearance {
 
     let style =
         NSUserDefaults::standardUserDefaults().stringForKey(ns_string!("AppleInterfaceStyle"));
+    appearance_of_style(style.map(|style| style.to_string()).as_deref())
+}
+
+/// macOS's appearance for the user's `AppleInterfaceStyle` setting: dark when it says so, light otherwise, and with no
+/// setting.
+pub fn appearance_of_style(style: Option<&str>) -> Appearance {
     match style {
-        Some(style) if style.to_string().eq_ignore_ascii_case("dark") => Appearance::Dark,
+        Some(style) if style.eq_ignore_ascii_case("dark") => Appearance::Dark,
         _ => Appearance::Light,
     }
 }

@@ -5,6 +5,7 @@ pub mod front;
 pub mod menu;
 pub mod navigation;
 pub mod one_copy;
+pub mod screen;
 pub mod session;
 pub mod shell;
 pub mod store;
@@ -17,13 +18,10 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Runtime, WebviewWindow,
-    Window, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, WebviewWindow, Window,
+    WindowEvent,
 };
-
-use appearance::Appearance;
 
 use one_copy::{Claim, FirstCopy};
 use session::{
@@ -156,23 +154,9 @@ fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
     if let Err(err) = start_session(app, &window, folder) {
         eprintln!("E6 Code could not restore the window's place: {err}");
     }
-    if let Some(((), now)) = theme::update(app, |_| ()) {
-        theme::apply(app, &now);
-    }
+    theme::show_at_start(app, app);
     if let Err(err) = window.show() {
         eprintln!("E6 Code could not show its window: {err}");
-    }
-}
-
-/// Paints the window's own background, under the page, in the appearance's `bg-base` (BD-002, "No flash"). The
-/// window paints it again whenever the theme shown changes.
-fn paint_background<R: Runtime>(window: &WebviewWindow<R>, appearance: Appearance) {
-    let Some([red, green, blue]) = appearance::window_background(appearance) else {
-        eprintln!("E6 Code found no window background in its shared set");
-        return;
-    };
-    if let Err(err) = window.set_background_color(Some(Color(red, green, blue, u8::MAX))) {
-        eprintln!("E6 Code could not paint the window's background: {err}");
     }
 }
 
