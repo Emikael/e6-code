@@ -464,6 +464,18 @@ describe("the theme chip (criteria 4 and 12)", () => {
     expect(settings()).toBeNull();
   });
 
+  it("closes on Esc with focus back on the chip, and leaves Settings open", () => {
+    drawApp("system", "dark");
+    openFromMenu();
+    fireEvent.click(themeChip());
+    // Shift-Tab from the menu's choice lands on the chip, inside the chip and its menu.
+    act(() => themeChip().focus());
+    expect(screen.queryByRole("menu")).not.toBeNull();
+    press("Escape");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(settings()).not.toBeNull();
+  });
+
   it("moves between its choices with the arrow keys, and only with no ⌘, ⌃ or ⌥ held", () => {
     drawApp("system", "dark");
     fireEvent.click(themeChip());
