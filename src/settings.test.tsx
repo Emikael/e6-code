@@ -178,6 +178,19 @@ describe("opening and closing Settings (criterion 1)", () => {
     expect(document.activeElement).toBe(themeChip());
   });
 
+  it("returns focus to the theme chip when it was opened with ⌘, from the open theme menu", () => {
+    drawApp();
+    fireEvent.click(themeChip());
+    expect(screen.getAllByRole("menuitemradio")).toContain(
+      document.activeElement,
+    );
+    openFromMenu();
+    expect(settings()).not.toBeNull();
+    press("Escape");
+    expect(settings()).toBeNull();
+    expect(document.activeElement).toBe(themeChip());
+  });
+
   it("closes with Esc while focus is on a chip in the dock", () => {
     drawApp();
     openFromMenu();
