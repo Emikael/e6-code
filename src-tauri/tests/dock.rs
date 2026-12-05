@@ -16,9 +16,14 @@ use e6_code::git::{Search, TIME_LIMIT};
 use e6_code::menu::MENUS;
 use e6_code::repositories::Repositories;
 use tauri::ipc::{CallbackFn, InvokeBody};
-use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+use tauri::test::{
+    INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
+};
 use tauri::webview::InvokeRequest;
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    App, DragDropEvent, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
+};
 
 /// What the stand-in window was asked to do.
 #[derive(Default)]
@@ -309,10 +314,12 @@ fn a_dropped_folder_is_checked_and_its_offer_can_be_left() {
     let other = bench.folder("other");
     let before = snapshot(&notes);
 
-    bench.dock.dropped(vec![notes.clone(), other]);
+    bench.dock.window_dropped(vec![notes.clone(), other]);
+    bench.dock.dropped();
     assert_eq!(bench.screen.last().prompt, Some(Prompt::SeveralFolders));
 
-    bench.dock.dropped(vec![notes.clone()]);
+    bench.dock.window_dropped(vec![notes.clone()]);
+    bench.dock.dropped();
     bench.screen.wait_for(|view| {
         view.prompt
             == Some(Prompt::OfferInit {
@@ -327,48 +334,135 @@ fn a_dropped_folder_is_checked_and_its_offer_can_be_left() {
     bench.screen.assert_in_order();
 }
 
+/// A mock app with the dock and its `add_dropped` command, and the app's main window.
+fn mock_dock_app(dock: &Arc<Dock>) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+    let app = mock_builder()
+        .invoke_handler(tauri::generate_handler![e6_code::dock::add_dropped])
+        .build(mock_context(noop_assets()))
+        .expect("the mock app doesn't build");
+    app.manage(Arc::clone(dock));
+    let main = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+        .build()
+        .expect("the mock window doesn't build");
+    (app, main)
+}
+
+/// The page in `window` calls `command` with `args`.
+fn page_sends(window: &WebviewWindow<MockRuntime>, command: &str, args: serde_json::Value) {
+    let request = InvokeRequest {
+        cmd: command.to_owned(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: "tauri://localhost".parse().unwrap(),
+        body: InvokeBody::Json(args),
+        headers: Default::default(),
+        invoke_key: INVOKE_KEY.to_owned(),
+    };
+    if let Err(err) = get_ipc_response(window, request) {
+        panic!("{command} failed: {err}");
+    }
+}
+
+/// macOS tells the app about a drag over `window`, as Tauri passes it on.
+fn drag(window: &WebviewWindow<MockRuntime>, event: DragDropEvent) {
+    e6_code::dock::window_event(&window.as_ref().window(), &WindowEvent::DragDrop(event));
+}
+
+fn at_the_drop_zone() -> PhysicalPosition<f64> {
+    PhysicalPosition::new(400.0, 300.0)
+}
+
 #[test]
 fn a_page_that_names_a_folder_no_one_dropped_changes_nothing() {
     let bench = Bench::new("dock-unasked");
     let notes = bench.folder("notes");
     let before = snapshot(&notes);
-    let app = mock_builder()
-        .invoke_handler(tauri::generate_handler![e6_code::dock::add_dropped])
-        .build(mock_context(noop_assets()))
-        .expect("the mock app doesn't build");
-    app.manage(Arc::clone(&bench.dock));
-    let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
-        .build()
-        .expect("the mock window doesn't build");
+    let (_app, main) = mock_dock_app(&bench.dock);
 
     // A script in the page sends a folder that was never dropped on the window.
-    let _ = get_ipc_response(
-        &webview,
-        InvokeRequest {
-            cmd: "add_dropped".into(),
-            callback: CallbackFn(0),
-            error: CallbackFn(1),
-            url: "tauri://localhost".parse().unwrap(),
-            body: InvokeBody::Json(serde_json::json!({ "paths": [notes] })),
-            headers: Default::default(),
-            invoke_key: INVOKE_KEY.to_owned(),
-        },
+    page_sends(
+        &main,
+        "add_dropped",
+        serde_json::json!({ "paths": [notes] }),
     );
     let shown = bench.dock.current();
     assert_eq!(shown.revision, 0, "the dock changed: {:?}", shown.view);
     assert_eq!((shown.view.busy, shown.view.prompt), (None, None));
-
-    // So there is no offer to accept either.
-    bench.dock.accept();
-    std::thread::sleep(Duration::from_millis(200));
-    let shown = bench.dock.current();
-    assert!(shown.view.repositories.is_empty());
-    assert!(!notes.join(".git").exists(), "git was set up in notes");
-    assert_eq!(snapshot(&notes), before);
     assert!(
         bench.screen.views().is_empty(),
         "the window was shown a change"
     );
+
+    // So there is no offer to accept either.
+    bench.dock.accept();
+    std::thread::sleep(Duration::from_millis(200));
+    for view in bench.screen.views() {
+        assert_eq!((&view.busy, &view.prompt), (&None, &None), "{view:?}");
+        assert!(view.repositories.is_empty());
+    }
+    assert!(!notes.join(".git").exists(), "git was set up in notes");
+    assert_eq!(snapshot(&notes), before);
+}
+
+#[test]
+fn only_a_drop_on_the_main_window_is_added_and_only_once() {
+    let bench = Bench::new("dock-window-drop");
+    let notes = bench.folder("notes");
+    let other = bench.folder("other");
+    let (app, main) = mock_dock_app(&bench.dock);
+    let second = WebviewWindowBuilder::new(&app, "second", WebviewUrl::default())
+        .build()
+        .expect("the mock window doesn't build");
+
+    // A drop on another window, and a drag that enters the main window but isn't dropped, aren't drops on the dock.
+    drag(
+        &second,
+        DragDropEvent::Drop {
+            paths: vec![notes.clone()],
+            position: at_the_drop_zone(),
+        },
+    );
+    drag(
+        &main,
+        DragDropEvent::Enter {
+            paths: vec![notes.clone()],
+            position: at_the_drop_zone(),
+        },
+    );
+    page_sends(&main, "add_dropped", serde_json::json!({}));
+    assert_eq!(bench.dock.current().revision, 0, "something was added");
+
+    // A drop on the main window is checked, whatever folder the page names.
+    drag(
+        &main,
+        DragDropEvent::Drop {
+            paths: vec![notes.clone()],
+            position: at_the_drop_zone(),
+        },
+    );
+    page_sends(
+        &main,
+        "add_dropped",
+        serde_json::json!({ "paths": [other] }),
+    );
+    let offer = bench.screen.wait_for(|view| view.prompt.is_some());
+    assert_eq!(
+        offer.prompt,
+        Some(Prompt::OfferInit {
+            name: name("notes")
+        })
+    );
+    bench.dock.leave();
+
+    // Sent again, the command finds no drop: each drop is added once.
+    let left = bench.dock.current().revision;
+    page_sends(&main, "add_dropped", serde_json::json!({}));
+    assert_eq!(
+        bench.dock.current().revision,
+        left,
+        "the drop was used again"
+    );
+    bench.screen.assert_in_order();
 }
 
 #[test]
@@ -439,6 +533,10 @@ fn the_core_hands_menu_items_and_the_windows_commands_to_the_dock() {
     let lib =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs")).unwrap();
     assert!(lib.contains("menu_item_chosen(event.id().as_ref())"));
+    assert!(
+        lib.contains("dock::window_event(window, event)"),
+        "the dock never hears of a drop on the window"
+    );
     for command in [
         "dock::repositories",
         "dock::add_repository",
