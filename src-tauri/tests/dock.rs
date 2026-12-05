@@ -12,7 +12,7 @@ use common::{TempFolder, snapshot};
 use e6_code::adding::{Busy, BusyStep, Flow, Prompt, Tools, View};
 use e6_code::dock::{Chosen, Dock, Shown, Window};
 use e6_code::folder::Places;
-use e6_code::git::Search;
+use e6_code::git::{Search, TIME_LIMIT};
 use e6_code::menu::MENUS;
 use e6_code::repositories::Repositories;
 
@@ -150,6 +150,7 @@ impl Bench {
                 Tools::new(
                     Search::this_mac(),
                     Places::new(Some(home.clone()), vec![disk.clone()]),
+                    TIME_LIMIT,
                 )
             }),
         };

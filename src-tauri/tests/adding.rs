@@ -7,11 +7,12 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
 use e6_code::adding::{Busy, BusyStep, Flow, Job, Prompt, Tools};
 use e6_code::folder::{Places, Refusal};
-use e6_code::git::{Git, Search};
+use e6_code::git::{Git, Search, TIME_LIMIT};
 use e6_code::repositories::{Colour, REPOSITORIES_FILE, Repositories};
 use e6_code::store::DATA_VERSION;
 
@@ -36,6 +37,7 @@ impl Bench {
         let tools = Tools::new(
             Search::this_mac(),
             Places::new(Some(home.clone()), vec![disk.clone()]),
+            TIME_LIMIT,
         );
         let flow = Flow::new(Repositories::load(data.path(), false));
         Bench {
@@ -46,6 +48,23 @@ impl Bench {
             tools,
             flow,
         }
+    }
+
+    /// Makes the app run `script` as git, alone in its folder, and stop it after 300 ms.
+    fn use_git(&mut self, script: &str) {
+        let bin = self.folder("bin");
+        let git = bin.join("git");
+        std::fs::write(&git, script).unwrap();
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+        self.tools = Tools::new(
+            Search {
+                path: Some(bin.into_os_string()),
+                usual_places: vec![],
+                developer_dir: None,
+            },
+            Places::new(Some(self.home.clone()), vec![self.disk.clone()]),
+            Duration::from_millis(300),
+        );
     }
 
     /// Quits and starts again with the same data.
@@ -446,6 +465,7 @@ fn with_no_git_several_dropped_folders_or_a_failed_save_nothing_is_added_also_af
             developer_dir: None,
         },
         Places::new(Some(no_git.home.clone()), vec![no_git.disk.clone()]),
+        TIME_LIMIT,
     );
     no_git.choose(&top);
     assert_eq!(no_git.prompt(), Some(Prompt::NoGit));
@@ -604,6 +624,65 @@ fn an_offer_cannot_be_accepted_while_the_folder_chooser_is_open() {
     assert!(bench.flow.chosen(None).is_none());
     bench.accept();
     assert_eq!(bench.names(), ["notes"]);
+}
+
+/// A git that gives no answer is stopped after the time limit: the job ends with a message, nothing is added, and the
+/// folder chooser opens again.
+#[test]
+fn a_git_that_gives_no_answer_is_stopped_and_adding_can_start_again() {
+    let mut bench = Bench::new("adding-git-hangs");
+    let notes = bench.folder("code/notes");
+    bench.use_git("#!/bin/sh\nsleep 30\n");
+
+    let started = Instant::now();
+    bench.choose(&notes);
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the check waited {:?} for git",
+        started.elapsed()
+    );
+    let view = bench.flow.view();
+    assert_eq!(view.busy, None);
+    assert!(
+        matches!(&view.prompt, Some(Prompt::Failed { name, .. }) if name == "notes"),
+        "{:?}",
+        view.prompt
+    );
+    bench.flow.leave();
+    assert!(bench.flow.choose(), "the folder chooser opens again");
+    assert!(bench.names().is_empty());
+}
+
+/// The same while git is set up after "Initialize git": the message says git couldn't be set up, and nothing is added.
+#[test]
+fn a_git_init_that_gives_no_answer_is_stopped_and_nothing_is_added() {
+    let mut bench = Bench::new("adding-git-init-hangs");
+    let notes = bench.folder("code/notes");
+    let real = Git::find(&Search::this_mac(), None).expect("the tests need git on this Mac");
+    bench.use_git(&format!(
+        "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = init ]; then sleep 30; fi\ndone\nexec '{}' \"$@\"\n",
+        real.program().display()
+    ));
+    bench.choose(&notes);
+    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
+
+    let started = Instant::now();
+    bench.accept();
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "setting git up waited {:?}",
+        started.elapsed()
+    );
+    let view = bench.flow.view();
+    assert_eq!(view.busy, None);
+    assert!(
+        matches!(&view.prompt, Some(Prompt::InitFailed { name, .. }) if name == "notes"),
+        "{:?}",
+        view.prompt
+    );
+    bench.flow.leave();
+    assert!(bench.flow.choose(), "the folder chooser opens again");
+    assert!(bench.stored_names().is_empty());
 }
 
 #[test]
