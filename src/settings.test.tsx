@@ -306,16 +306,70 @@ describe("the theme tiles (criteria 3, 4 and 12)", () => {
 });
 
 describe("the theme tiles' previews", () => {
-  it("draws each tile in its own theme, and System half light and half dark, from the shared set", () => {
+  const HERE = dirname(fileURLToPath(import.meta.url));
+  const VALUES = readFileSync(join(HERE, "theme/values.css"), "utf8");
+  const STYLES = declarations(readFileSync(join(HERE, "styles.css"), "utf8"));
+  /** The shared set's value of a name in one theme's block. */
+  const setValue = (appearance: string, name: string) =>
+    declarations(VALUES).find(
+      (declaration) =>
+        declaration.blocks
+          .join(" ")
+          .endsWith(`[data-appearance="${appearance}"]`) &&
+        declaration.property === name,
+    )?.value;
+  /** The shared value a part of the preview paints its background with: `var(--e6-bg-base)` gives "--e6-bg-base". */
+  const paintedWith = (selector: string) => {
+    const background = STYLES.find(
+      (declaration) =>
+        declaration.blocks.join(" ") === selector &&
+        declaration.property === "background",
+    )?.value;
+    const name = /^var\((--e6-[a-z-]+)\)$/.exec(background ?? "")?.[1];
+    if (!name) throw new Error(`${selector} isn't painted from the shared set`);
+    return name;
+  };
+
+  it("draws each tile in its own theme, and System half light and half dark, with the shared set's values", () => {
+    const style = document.createElement("style");
+    style.textContent = VALUES;
+    document.head.append(style);
+    // The window is dark, so a light half shows light values only if the preview carries its own theme.
     drawApp("system", "dark");
     openFromMenu();
+    expect(document.documentElement.dataset.appearance).toBe("dark");
     const group = screen.getByRole("group", { name: "Theme" });
-    const halves = [...group.querySelectorAll("label")].map((tile) =>
-      [...tile.querySelectorAll("[data-appearance]")].map((half) =>
-        half.getAttribute("data-appearance"),
-      ),
+    const tiles = [...group.querySelectorAll("label")];
+    const expected = [["light", "dark"], ["light"], ["dark"]];
+    const parts = [
+      ".theme-preview-half",
+      ".theme-preview-sidebar",
+      ".theme-preview-card",
+    ];
+
+    tiles.forEach((tile, index) => {
+      const halves = [...tile.querySelectorAll(".theme-preview-half")];
+      expect(halves).toHaveLength(expected[index]?.length ?? 0);
+      halves.forEach((half, at) => {
+        const appearance = expected[index]?.[at] ?? "";
+        for (const selector of parts) {
+          const part = half.matches(selector)
+            ? half
+            : half.querySelector(selector);
+          // System's halves have no card.
+          if (!part) continue;
+          const name = paintedWith(selector);
+          const shown = getComputedStyle(part).getPropertyValue(name);
+          expect(shown, `${selector} in ${appearance}`).toBe(
+            setValue(appearance, name),
+          );
+          expect(setValue(appearance, name)).toBeDefined();
+        }
+      });
+    });
+    expect(setValue("light", "--e6-bg-base")).not.toBe(
+      setValue("dark", "--e6-bg-base"),
     );
-    expect(halves).toEqual([["light", "dark"], ["light"], ["dark"]]);
   });
 });
 
