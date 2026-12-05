@@ -113,6 +113,7 @@ pub fn run() {
                         paint_background(&webview, *theme);
                     }
                 }
+                WindowEvent::DragDrop(_) => dock::window_event(window, event),
                 _ => {}
             }
         })

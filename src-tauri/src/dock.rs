@@ -1,6 +1,9 @@
 //! The dock's side in the core (BD-003): the File menu's ⌘O item, "Choose folder…" and "Add a repository" open the
 //! folder chooser; the chosen or dropped folder is checked on another thread; and the window is shown every change.
 //!
+//! A drop is taken from macOS, not from the page: the core keeps what was last dropped on the main window, and
+//! `add_dropped` adds that, once. So a script in the page can't name a folder the user never dropped (decision 0004).
+//!
 //! The flow is locked only to change it and show the change, never while the chooser is open or a job runs, so the
 //! window stays usable while a folder is added. Each change is shown with a revision one higher than the last, so the
 //! window can tell an older view that reaches it late.
@@ -10,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, Runtime, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::MAIN_WINDOW;
@@ -51,6 +54,8 @@ pub struct Dock {
 struct Revised {
     flow: Flow,
     revision: u64,
+    /// What was last dropped on the main window, until the page asks for it to be added.
+    dropped: Option<Vec<PathBuf>>,
 }
 
 impl Dock {
@@ -60,7 +65,11 @@ impl Dock {
         tools: impl Fn() -> Tools + Send + Sync + 'static,
     ) -> Arc<Dock> {
         Arc::new(Dock {
-            state: Mutex::new(Revised { flow, revision: 0 }),
+            state: Mutex::new(Revised {
+                flow,
+                revision: 0,
+                dropped: None,
+            }),
             window: Box::new(window),
             tools: Box::new(tools),
         })
@@ -93,8 +102,18 @@ impl Dock {
         self.open_chooser(Flow::choose_another);
     }
 
-    /// Things dropped on first run's drop zone.
-    pub fn dropped(self: &Arc<Self>, paths: Vec<PathBuf>) {
+    /// macOS says that `paths` were dropped on the main window. They are kept, in place of any drop before, until the
+    /// page asks for them to be added.
+    pub fn window_dropped(&self, paths: Vec<PathBuf>) {
+        self.lock().dropped = Some(paths);
+    }
+
+    /// The last drop on the main window landed on first run's drop zone: adds it. Each drop is added once; with none
+    /// kept, nothing changes.
+    pub fn dropped(self: &Arc<Self>) {
+        let Some(paths) = self.lock().dropped.take() else {
+            return;
+        };
         let job = self.change(|flow| flow.dropped(paths));
         self.run(job);
     }
@@ -193,6 +212,19 @@ impl Drop for Answer {
     }
 }
 
+/// Keeps what is dropped on the main window, for `add_dropped`. Other windows' drops, and drags that aren't dropped,
+/// are left alone.
+pub fn window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
+    if window.label() != MAIN_WINDOW {
+        return;
+    }
+    if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event
+        && let Some(dock) = window.try_state::<Arc<Dock>>()
+    {
+        dock.window_dropped(paths.clone());
+    }
+}
+
 /// The app's window: the macOS folder chooser, as a sheet on it, and the page, which gets each change as an event.
 pub struct MainWindow(pub AppHandle);
 
@@ -230,9 +262,10 @@ pub fn choose_another_folder(dock: State<'_, Arc<Dock>>) {
     dock.choose_another();
 }
 
+/// The page saw the last drop land on the drop zone. It names no folder: the dock adds the one macOS gave it.
 #[tauri::command]
-pub fn add_dropped(dock: State<'_, Arc<Dock>>, paths: Vec<PathBuf>) {
-    dock.dropped(paths);
+pub fn add_dropped(dock: State<'_, Arc<Dock>>) {
+    dock.dropped();
 }
 
 #[tauri::command]
