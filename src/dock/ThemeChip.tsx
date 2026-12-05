@@ -64,9 +64,12 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
     if (to instanceof Node && !holder.current?.contains(to)) setOpen(false);
   };
 
-  /** Esc closes the menu, and only the menu; the arrow keys move between the choices. Nothing with ⌘, ⌃ or ⌥ held. */
+  /**
+   * While the menu is open, Esc closes the menu, and only the menu, from the chip or the menu; the arrow keys move
+   * between the choices. Nothing with ⌘, ⌃ or ⌥ held, and nothing while the menu is closed.
+   */
   const moveOrClose = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!open || event.metaKey || event.ctrlKey || event.altKey) return;
     const items = [
       ...(menu.current?.querySelectorAll<HTMLElement>(
         '[role="menuitemradio"]',
@@ -87,7 +90,12 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
   };
 
   return (
-    <div ref={holder} className="theme-chip-holder" onBlur={closeOnFocusAway}>
+    <div
+      ref={holder}
+      className="theme-chip-holder"
+      onBlur={closeOnFocusAway}
+      onKeyDown={moveOrClose}
+    >
       <button
         ref={chip}
         type="button"
@@ -105,13 +113,7 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
         )}
       </button>
       {open && (
-        <div
-          ref={menu}
-          role="menu"
-          aria-label="Theme"
-          className="theme-menu"
-          onKeyDown={moveOrClose}
-        >
+        <div ref={menu} role="menu" aria-label="Theme" className="theme-menu">
           {CHOICES.map((choice) => (
             <button
               key={choice}
