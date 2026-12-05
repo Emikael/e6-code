@@ -52,6 +52,20 @@ const NARROW_LOOP = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
 const OPEN_SETTINGS_EVENT = "e6-open-settings";
 
 /**
+ * Where focus returns when Settings closes: the element it was opened from, or, for a choice in a menu, the control
+ * that opened the menu, since the menu closes once Settings takes focus.
+ */
+function returnPoint(opener: Element | null): HTMLElement | null {
+  if (!(opener instanceof HTMLElement)) return null;
+  const menu = opener.closest('[role="menu"]');
+  if (!menu) return opener;
+  return (
+    menu.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ??
+    null
+  );
+}
+
+/**
  * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris glow,
  * and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and the
  * strips. The dock's foot holds the Loop, "E6 Code", and the theme and settings chips (BD-005); in the narrow dock the
@@ -72,7 +86,7 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
   const openSettings = useCallback(
     (opener: Element | null) => {
       if (settingsOpen) return;
-      openedFrom.current = opener instanceof HTMLElement ? opener : null;
+      openedFrom.current = returnPoint(opener);
       setSettingsOpen(true);
     },
     [settingsOpen],
