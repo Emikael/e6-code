@@ -155,6 +155,24 @@ describe("following macOS (BD-005 criteria 3 and 4)", () => {
     });
   });
 
+  it("follows the web view's dark query again after System is chosen, when the core hasn't marked the page", () => {
+    // In a browser during development there is no core: the query is the only word on macOS's appearance.
+    const root = markedRoot();
+    const system = fakeSystem(false);
+    const { theme, runCrossfades } = start(root, system);
+    system.setDark(true);
+    theme.choose("light");
+    system.setDark(false);
+    theme.choose("system");
+    runCrossfades();
+    expect(root.dataset.appearance).toBe("light");
+    expect(theme.get()).toEqual({
+      choice: "system",
+      macos: "light",
+      shown: "light",
+    });
+  });
+
   it("leaves the web view's dark query alone with Light or Dark chosen, since it then follows the choice", () => {
     const root = markedRoot("light", "dark");
     const system = fakeSystem(false);
