@@ -166,3 +166,19 @@ fn the_app_starts_with_the_core_plugin_of_this_build() {
         "run() doesn't register the core's plugin with this build's values"
     );
 }
+
+/// BD-005: the app's start reads the stored theme choice and macOS's appearance before the window is made, registers
+/// the theme plugin with them and with the Mac's follower of the appearance, keeps the choice for the run, and lets the
+/// page choose a theme.
+#[test]
+fn the_app_starts_with_the_stored_theme_choice_and_follows_macos() {
+    let code = run_code();
+    for part in [
+        "lettheme=Theme::start(folder.as_deref(),fresh,theme::macos_now());",
+        ".plugin(theme::plugin(&theme,theme::follow_macos))",
+        ".manage(Mutex::new(theme))",
+        "theme::choose_theme",
+    ] {
+        assert!(code.contains(part), "run() lacks {part}");
+    }
+}

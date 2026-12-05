@@ -5,9 +5,11 @@ pub mod front;
 pub mod menu;
 pub mod navigation;
 pub mod one_copy;
+pub mod screen;
 pub mod session;
 pub mod shell;
 pub mod store;
+pub mod theme;
 pub mod title_bar;
 pub mod transparency;
 pub mod window_place;
@@ -16,10 +18,9 @@ use std::error::Error;
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use tauri::window::Color;
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, Theme, WebviewWindow,
-    Window, WindowEvent,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, RunEvent, WebviewWindow, Window,
+    WindowEvent,
 };
 
 use one_copy::{Claim, FirstCopy};
@@ -27,6 +28,7 @@ use session::{
     FRESH_START_VAR, Screens, Session, data_folder, fresh_start_requested, run_identifier,
 };
 use shell::Shell;
+use theme::Theme;
 use window_place::{Place, Rect, Size};
 
 /// The label of the app's one window.
@@ -44,14 +46,27 @@ pub fn run() {
     let Start::Run(first) = start(folder.as_deref()) else {
         return;
     };
+    let fresh = fresh_start_requested(
+        &context.config().identifier,
+        std::env::var_os(FRESH_START_VAR).as_deref(),
+    );
+    // Read before the window is made, so it never draws in the theme that isn't chosen.
+    let theme = Theme::start(folder.as_deref(), fresh, theme::macos_now());
     tauri::Builder::default()
         .plugin(shell::plugin(Shell::of_this_build(
             context.config().build.dev_url.clone(),
             transparency::reduced_now,
             transparency::follow_changes,
         )))
+        .plugin(theme::plugin(&theme, theme::follow_macos))
+        .manage(Mutex::new(theme))
         .menu(menu::build)
-        .invoke_handler(tauri::generate_handler![title_bar::title_bar_double_click])
+        .on_menu_event(menu::on_menu_event)
+        .invoke_handler(tauri::generate_handler![
+            title_bar::title_bar_double_click,
+            theme::choose_theme,
+            menu::shortcuts
+        ])
         .setup(move |app| {
             open_main_window(app.handle(), folder.as_deref());
             if let Some(mut first) = first {
@@ -70,11 +85,6 @@ pub fn run() {
             match event {
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
                 WindowEvent::CloseRequested { .. } => save(window.app_handle()),
-                WindowEvent::ThemeChanged(theme) => {
-                    if let Some(webview) = window.app_handle().get_webview_window(MAIN_WINDOW) {
-                        paint_background(&webview, *theme);
-                    }
-                }
                 _ => {}
             }
         })
@@ -134,9 +144,9 @@ fn bring_to_front(app: &AppHandle) {
     }
 }
 
-/// Starts the run, moves the window to its place and paints its background, then shows it. The window starts
-/// hidden, so it never shows at the default place or without its background first, and it shows even when its place
-/// can't be read or set.
+/// Starts the run, moves the window to its place, applies the theme and paints the background in the theme shown,
+/// then shows it. The window starts hidden, so it never shows at the default place, in the theme that isn't chosen, or
+/// without its background first, and it shows even when its place can't be read or set.
 fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;
@@ -144,24 +154,9 @@ fn open_main_window(app: &AppHandle, folder: Option<&Path>) {
     if let Err(err) = start_session(app, &window, folder) {
         eprintln!("E6 Code could not restore the window's place: {err}");
     }
-    match window.theme() {
-        Ok(theme) => paint_background(&window, theme),
-        Err(err) => eprintln!("E6 Code could not read the window's appearance: {err}"),
-    }
+    theme::show_at_start(app, app);
     if let Err(err) = window.show() {
         eprintln!("E6 Code could not show its window: {err}");
-    }
-}
-
-/// Paints the window's own background, under the page, in the appearance's `bg-base` (BD-002, "No flash"). The
-/// window paints it again whenever the macOS appearance changes.
-fn paint_background(window: &WebviewWindow, theme: Theme) {
-    let Some([red, green, blue]) = appearance::window_background(theme.into()) else {
-        eprintln!("E6 Code found no window background in its shared set");
-        return;
-    };
-    if let Err(err) = window.set_background_color(Some(Color(red, green, blue, u8::MAX))) {
-        eprintln!("E6 Code could not paint the window's background: {err}");
     }
 }
 

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { App } from "./App.tsx";
 import { declarations } from "./test-support/css.ts";
+import { clearMarks, testTheme } from "./test-support/theme.ts";
 
 /** Sets the window's width, as the web view reports it, and tells the page it was resized. */
 function setWidth(width: number) {
@@ -42,12 +43,12 @@ afterEach(() => {
   cleanup();
   setWidth(1440);
   document.head.replaceChildren();
-  delete document.documentElement.dataset.appearance;
+  clearMarks();
 });
 
 describe("the shell", () => {
   it("puts the dock, a navigation region, before the content, the main region", () => {
-    render(<App />);
+    render(<App theme={testTheme()} />);
     const dock = screen.getByRole("navigation");
     const content = screen.getByRole("main");
     expect(
@@ -56,7 +57,7 @@ describe("the shell", () => {
   });
 
   it("leaves the content empty, and shows no version: the version is in the About window", () => {
-    const { container } = render(<App />);
+    const { container } = render(<App theme={testTheme()} />);
     expect(screen.getByRole("main").childNodes).toHaveLength(0);
     expect(container.textContent).toBe("E6 Code");
   });
@@ -68,8 +69,7 @@ describe("the shell", () => {
     "shows the Loop from the art in the dock's foot: in %s, %s and no other",
     (appearance, file) => {
       useShellStyles();
-      document.documentElement.dataset.appearance = appearance;
-      render(<App />);
+      render(<App theme={testTheme("system", appearance)} />);
       const shown = [...screen.getByRole("navigation").querySelectorAll("img")]
         .filter((image) => getComputedStyle(image).display !== "none")
         .map((image) => image.getAttribute("src")?.split("/").at(-1));
@@ -78,7 +78,7 @@ describe("the shell", () => {
   );
 
   it("draws one glow, which VoiceOver doesn't read", () => {
-    const { container } = render(<App />);
+    const { container } = render(<App theme={testTheme()} />);
     const glows = container.querySelectorAll(".glow");
     expect(glows).toHaveLength(1);
     expect(glows[0]?.getAttribute("aria-hidden")).toBe("true");
@@ -88,25 +88,29 @@ describe("the shell", () => {
 describe("the dock's width", () => {
   it("is full at 1120 px: the Loop is decorative, so E6 Code is read once", () => {
     setWidth(1120);
-    render(<App />);
+    render(<App theme={testTheme()} />);
     expect(dockState()).toBe("full");
     expect(screen.getAllByText("E6 Code")).toHaveLength(1);
     expect(screen.queryAllByRole("img")).toEqual([]);
   });
 
-  it("is narrow at 1119 px: the foot shows only the Loop, with E6 Code as its VoiceOver label and tooltip", () => {
+  // BD-005 changes BD-002's criterion 4: the narrow foot shows the Loop and, under it, the theme and settings chips.
+  it("is narrow at 1119 px: the foot shows the Loop, with E6 Code as its VoiceOver label and tooltip, and the two chips", () => {
     setWidth(1119);
-    render(<App />);
+    render(<App theme={testTheme()} />);
     expect(dockState()).toBe("narrow");
     const loop = screen.getByRole("img", { name: "E6 Code" });
     expect(loop.getAttribute("title")).toBe("E6 Code");
     expect(screen.queryByText("E6 Code")).toBeNull();
     expect(screen.getAllByRole("img")).toEqual([loop]);
+    expect(
+      screen.getAllByRole("button").map((chip) => chip.getAttribute("title")),
+    ).toEqual(["Theme: System", "Settings"]);
   });
 
   it("follows the window while it is resized across 1120 px", () => {
     setWidth(1440);
-    render(<App />);
+    render(<App theme={testTheme()} />);
     expect(dockState()).toBe("full");
     act(() => setWidth(1119));
     expect(dockState()).toBe("narrow");

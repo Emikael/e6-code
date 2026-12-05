@@ -1,12 +1,59 @@
-//! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys. Every
-//! key combination the app reacts to is one of these items' key equivalents; the page listens for no key.
+//! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys, and the
+//! app's own items, each with its key. Every key combination the app reacts to is one of these items' key equivalents;
+//! the page listens for no key but Esc (BD-005). Settings lists the app's own items' keys (BD-005, "Keyboard
+//! shortcuts").
 
-use tauri::menu::{AboutMetadata, Menu as MenuBar, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID};
+use serde::Serialize;
+use tauri::menu::{
+    AboutMetadata, Menu as MenuBar, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+    WINDOW_SUBMENU_ID,
+};
 use tauri::{AppHandle, Runtime};
+
+use crate::screen::Screen;
+
+/// A group of Settings' shortcut list, in the order the list shows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Group {
+    App,
+    Repositories,
+}
+
+/// A menu item of the app's own: what it shows in its menu, and how Settings' shortcut list names it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Command {
+    /// The item's id, which its menu events carry.
+    pub id: &'static str,
+    /// The item's title in its menu.
+    pub title: &'static str,
+    /// The item's key, as macOS shows it in the menu.
+    pub key: &'static str,
+    /// The same key as the menu library takes it.
+    pub key_equivalent: &'static str,
+    /// The row's name in the shortcut list, as screen 7 draws it.
+    pub name: &'static str,
+    pub group: Group,
+}
+
+/// Settings… (BD-005).
+pub const SETTINGS: Command = Command {
+    id: "settings",
+    title: "Settings…",
+    key: "⌘,",
+    key_equivalent: "CmdOrCtrl+,",
+    name: "Open settings",
+    group: Group::App,
+};
+
+/// The script that tells the page to open Settings.
+pub const OPEN_SETTINGS_SCRIPT: &str = r#"window.dispatchEvent(new Event("e6-open-settings"));"#;
 
 /// One entry in a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
+    /// An item of the app's own.
+    Own(&'static Command),
     About,
     Hide,
     HideOthers,
@@ -27,6 +74,7 @@ pub enum Item {
 }
 
 /// A menu in the menu bar: its title and its entries, in order.
+#[derive(Clone, Copy, Debug)]
 pub struct Menu {
     pub title: &'static str,
     pub items: &'static [Item],
@@ -38,6 +86,8 @@ pub const MENUS: &[Menu] = &[
         title: "E6 Code",
         items: &[
             Item::About,
+            Item::Separator,
+            Item::Own(&SETTINGS),
             Item::Separator,
             Item::Hide,
             Item::HideOthers,
@@ -80,6 +130,7 @@ impl Item {
     /// The item's title in its menu.
     pub fn title(self) -> &'static str {
         match self {
+            Self::Own(command) => command.title,
             Self::About => "About E6 Code",
             Self::Hide => "Hide E6 Code",
             Self::HideOthers => "Hide Others",
@@ -99,10 +150,11 @@ impl Item {
         }
     }
 
-    /// The item's key equivalent, as macOS shows it in the menu. These are the keys the menu library, muda 0.22.1,
-    /// gives each standard item on macOS; the app sets no key of its own.
+    /// The item's key equivalent, as macOS shows it in the menu. For the standard items, these are the keys the menu
+    /// library, muda 0.22.1, gives each on macOS. The app's own items have the keys they name.
     pub fn key(self) -> Option<&'static str> {
         match self {
+            Self::Own(command) => Some(command.key),
             Self::Hide => Some("⌘H"),
             Self::HideOthers => Some("⌥⌘H"),
             Self::Quit => Some("⌘Q"),
@@ -120,10 +172,29 @@ impl Item {
         }
     }
 
+    /// Adds the item to `submenu`: a standard item does the system's own action for it, and the app's own items send
+    /// their id with a menu event.
+    fn append_to<R: Runtime>(self, app: &AppHandle<R>, submenu: &Submenu<R>) -> tauri::Result<()> {
+        match self {
+            Self::Own(command) => submenu.append(&MenuItem::with_id(
+                app,
+                command.id,
+                command.title,
+                true,
+                Some(command.key_equivalent),
+            )?),
+            item => submenu.append(&item.build_standard(app)?),
+        }
+    }
+
     /// The standard macOS item, which does the system's own action for it.
-    fn build<R: Runtime>(self, app: &AppHandle<R>) -> tauri::Result<PredefinedMenuItem<R>> {
+    fn build_standard<R: Runtime>(
+        self,
+        app: &AppHandle<R>,
+    ) -> tauri::Result<PredefinedMenuItem<R>> {
         let title = Some(self.title());
         match self {
+            Self::Own(_) => unreachable!("an item of the app's own isn't a standard item"),
             Self::About => {
                 let about = AboutMetadata {
                     name: Some(app.package_info().name.clone()),
@@ -164,9 +235,74 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuBar<R>> {
             Submenu::new(app, menu.title, true)?
         };
         for item in menu.items {
-            submenu.append(&item.build(app)?)?;
+            item.append_to(app, &submenu)?;
         }
         bar.append(&submenu)?;
     }
     Ok(bar)
+}
+
+/// A row of Settings' shortcut list.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Shortcut {
+    pub name: &'static str,
+    pub group: Group,
+    /// The keys, one keycap each: the modifiers, then the key.
+    pub keys: Vec<String>,
+}
+
+/// The shortcut list of `menus`: each of the app's own items once, in menu order, with the keys its menu shows. The
+/// standard macOS items aren't listed.
+pub fn shortcut_list(menus: &[Menu]) -> Vec<Shortcut> {
+    let mut list: Vec<Shortcut> = Vec::new();
+    let mut listed: Vec<&str> = Vec::new();
+    for item in menus.iter().flat_map(|menu| menu.items) {
+        let Item::Own(command) = item else {
+            continue;
+        };
+        if listed.contains(&command.id) {
+            continue;
+        }
+        listed.push(command.id);
+        list.push(Shortcut {
+            name: command.name,
+            group: command.group,
+            keys: keycaps(command.key),
+        });
+    }
+    list
+}
+
+/// A key as macOS shows it, one keycap per key: each modifier sign, then the rest.
+fn keycaps(key: &str) -> Vec<String> {
+    let rest = key.trim_start_matches(['⌃', '⌥', '⇧', '⌘']);
+    let mut caps: Vec<String> = key[..key.len() - rest.len()]
+        .chars()
+        .map(String::from)
+        .collect();
+    caps.push(rest.to_owned());
+    caps
+}
+
+/// The app's shortcut list, for Settings.
+#[tauri::command]
+pub fn shortcuts() -> Vec<Shortcut> {
+    shortcut_list(MENUS)
+}
+
+/// The script that tells the page that one of the app's own items was chosen, by the item's id; none for other items.
+pub fn page_script_for(id: &str) -> Option<&'static str> {
+    (id == SETTINGS.id).then_some(OPEN_SETTINGS_SCRIPT)
+}
+
+/// Passes the app's own menu items on to the page.
+pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+    item_chosen(app, event.id().as_ref());
+}
+
+/// The menu item `id` was chosen: one of the app's own items is passed on to the page; others do nothing here.
+pub fn item_chosen(screen: &impl Screen, id: &str) {
+    if let Some(script) = page_script_for(id) {
+        screen.run_in_page(script);
+    }
 }

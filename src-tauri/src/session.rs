@@ -68,10 +68,13 @@ impl Session {
         let (store, found) = if fresh {
             Store::open_fresh(folder, WINDOW_FILE)
         } else {
-            Store::open(folder, WINDOW_FILE)
+            // The place is stored the same way in every data version so far.
+            Store::open_upgrading(folder, WINDOW_FILE, |_, data| {
+                serde_json::from_value(data).ok()
+            })
         };
         let stored = match found {
-            Found::Data(place) => Some(place),
+            Found::Data(place) | Found::Upgraded { data: place, .. } => Some(place),
             Found::Nothing
             | Found::SetAside { .. }
             | Found::Newer { .. }

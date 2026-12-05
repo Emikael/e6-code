@@ -156,3 +156,411 @@ img {
     animation: none;
   }
 }
+
+/* The Loop's holder: in the narrow dock it carries the name, as an image with a label and a tooltip. */
+.loop-holder {
+  display: flex;
+  flex: none;
+}
+
+/* BD-005: the theme and settings chips sit at the foot's right end. In the narrow dock the foot stacks the Loop and
+   the chips, which line up under the Loop's centre (decision 0005). */
+.dock-chips {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.shell[data-dock="narrow"] .dock-foot {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.shell[data-dock="narrow"] .dock-chips {
+  flex-direction: column;
+  margin-left: 0;
+}
+
+/* The shell and Settings take focus only so a click on a blank part keeps it in the page; they draw no ring. */
+.shell:focus,
+.settings:focus {
+  outline: none;
+}
+
+/* §6 Dock · footer: 24 px chips. The settings chip looks selected while Settings is open: a fill and an Iris ring. */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: var(--e6-radius-pill);
+  background: none;
+  color: var(--e6-text-secondary);
+  cursor: default;
+}
+
+.chip:hover {
+  background: var(--e6-bg-hover);
+  color: var(--e6-text-primary);
+}
+
+.chip[aria-current="page"] {
+  background: var(--e6-bg-pressed);
+  border-color: var(--e6-iris);
+  box-shadow: 0 0 0 1px var(--e6-iris);
+  color: var(--e6-text-primary);
+}
+
+.chip:focus-visible,
+.back-button:focus-visible,
+.section-entry:focus-visible,
+.theme-menu-item:focus-visible {
+  outline: 2px solid var(--e6-iris-text);
+  outline-offset: 2px;
+}
+
+/* §6 Popover: the theme menu is solid, never glass. It opens above the chip. */
+.theme-chip-holder {
+  position: relative;
+  display: flex;
+}
+
+.theme-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-popover);
+  background: var(--e6-bg-raised);
+  box-shadow: var(--e6-glass-shadow);
+}
+
+.theme-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--e6-radius-small-button);
+  background: none;
+  color: var(--e6-text-primary);
+  font: inherit;
+  font-size: var(--e6-type-row-size);
+  text-align: left;
+  cursor: default;
+}
+
+.theme-menu-item:hover,
+.theme-menu-item:focus {
+  background: var(--e6-bg-hover);
+}
+
+.theme-menu-check {
+  display: inline-flex;
+  width: 12px;
+}
+
+/* Settings (BD-005, screen 7) fills the content column: the heading, then the section list and one scrolling page. */
+.settings {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: 36px;
+  gap: 22px;
+}
+
+.settings-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin-top: 2px;
+  padding: 0 10px;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: var(--e6-radius-small-button);
+  background: var(--e6-glass-panel-top);
+  color: var(--e6-text-primary);
+  font: inherit;
+  font-size: var(--e6-type-meta-size);
+  font-weight: 600;
+  cursor: default;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: var(--e6-type-hero-title-size);
+  font-weight: var(--e6-type-hero-title-weight);
+  line-height: 1.2;
+}
+
+.settings-subtitle {
+  margin: 2px 0 0;
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+}
+
+.settings-body {
+  display: flex;
+  flex: 1;
+  gap: 16px;
+  min-height: 0;
+}
+
+/* §6 Settings · section list: a card 220 px wide, rows 30 px, radius 9; the marked row is filled, at weight 600. */
+.section-list,
+.settings-card {
+  box-sizing: border-box;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: var(--e6-radius-card);
+  background: linear-gradient(
+    to bottom,
+    var(--e6-glass-panel-top),
+    var(--e6-glass-panel-bottom)
+  );
+  box-shadow:
+    inset 0 1px 0 var(--e6-glass-highlight),
+    var(--e6-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--e6-glass-blur));
+  backdrop-filter: blur(var(--e6-glass-blur));
+}
+
+.section-list {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-self: flex-start;
+  gap: 2px;
+  width: 220px;
+  padding: 10px;
+}
+
+.section-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--e6-text-secondary);
+  font: inherit;
+  font-size: var(--e6-type-body-size);
+  text-align: left;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.section-entry[aria-current="true"] {
+  background: var(--e6-bg-pressed);
+  color: var(--e6-text-primary);
+  font-weight: 600;
+}
+
+.settings-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-width: 720px;
+  padding-bottom: 26px;
+  overflow-y: auto;
+}
+
+.settings-card {
+  flex: none;
+  padding: 18px 20px;
+}
+
+.settings-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.settings-card-title {
+  margin: 0;
+  font-size: var(--e6-type-card-title-size);
+  font-weight: var(--e6-type-card-title-weight);
+}
+
+.settings-card-subtitle,
+.settings-card-note,
+.theme-line {
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+}
+
+.settings-card-subtitle {
+  margin: 2px 0 12px;
+  padding: 0;
+}
+
+.settings-card-note {
+  margin: 0;
+}
+
+/* §6 Settings · theme tile: a 168 × 98 preview of the window, radius 10, with the radio and label below. The marked
+   tile has a 1.5 px Iris border and a halo. Each half of a preview carries its theme, so the shared set gives it that
+   theme's colours (decision 0005). */
+.theme-tiles {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.theme-tile-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.theme-preview {
+  display: flex;
+  box-sizing: border-box;
+  width: 168px;
+  height: 98px;
+  overflow: hidden;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-theme-tile);
+}
+
+.theme-tile:has(.theme-radio:checked) .theme-preview {
+  border: 1.5px solid var(--e6-iris);
+  box-shadow: 0 0 0 3px var(--e6-iris-soft-on-surface);
+}
+
+.theme-preview-half {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  padding: 10px;
+  background: var(--e6-bg-base);
+}
+
+.theme-preview-sidebar {
+  width: 26px;
+  border-radius: 6px;
+  background: var(--e6-bg-pressed);
+}
+
+.theme-preview-card {
+  flex: 1;
+  height: 34px;
+  margin-top: 12px;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: 6px;
+  background: var(--e6-bg-raised);
+}
+
+.theme-tile-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.theme-radio {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--e6-iris);
+}
+
+.theme-line {
+  margin: 14px 0 0;
+}
+
+/* §6 Settings · shortcut row: name 13 and keycaps on the right, 37 px rows, a group eyebrow and dividers. */
+.eyebrow {
+  margin: 16px 0 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--e6-border-subtle);
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-eyebrow-size);
+  font-weight: var(--e6-type-eyebrow-weight);
+  letter-spacing: var(--e6-type-eyebrow-tracking);
+  text-transform: uppercase;
+}
+
+.shortcut-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 37px;
+  border-bottom: 1px solid var(--e6-border-subtle);
+}
+
+.shortcut-row:last-child {
+  border-bottom: none;
+}
+
+.keycaps {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+/* §6 Keycap: 20 px high, radius 6, 11/600. */
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-keycap);
+  background: var(--e6-bg-raised);
+  color: var(--e6-text-secondary);
+  font: inherit;
+  font-size: var(--e6-type-eyebrow-size);
+  font-weight: 600;
+}
+
+/* Below 1120 px the section list becomes one row above the page, and the tiles wrap (decision 0005). */
+.shell[data-dock="narrow"] .settings-body {
+  flex-direction: column;
+}
+
+.shell[data-dock="narrow"] .section-list {
+  flex-direction: row;
+  align-self: stretch;
+  width: auto;
+}

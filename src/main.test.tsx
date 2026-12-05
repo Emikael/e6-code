@@ -2,21 +2,36 @@
 // The page's start, as main.tsx runs it when the web view loads the page (BD-002, "Appearance"): it sets the
 // appearance before React first draws the app, and a change of the macOS appearance crossfades through the web
 // view's view transition, or is instant where the web view has none.
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ThemeStore } from "./theme/appearance.ts";
 import { fakeSystem } from "./test-support/media.ts";
 
-/** The page's appearance each time React drew the app. */
-const drawn = vi.hoisted(() => ({ appearances: [] as (string | undefined)[] }));
+/** The page's appearance each time React drew the app, and what it was asked to draw last. */
+const drawn = vi.hoisted(() => ({
+  appearances: [] as (string | undefined)[],
+  last: undefined as unknown,
+}));
 
 // React's root is replaced by one that records the appearance as the app is drawn, and draws nothing.
 vi.mock("react-dom/client", () => ({
   createRoot: () => ({
-    render: () => {
+    render: (element: unknown) => {
       drawn.appearances.push(document.documentElement.dataset.appearance);
+      drawn.last = element;
     },
   }),
 }));
+
+/** The theme main.tsx gave the app: `<StrictMode><App theme={…} /></StrictMode>`. */
+function drawnTheme(): ThemeStore {
+  const strict = drawn.last as ReactElement<{
+    children: ReactElement<{ theme: ThemeStore }>;
+  }>;
+  return strict.props.children.props.theme;
+}
 
 /**
  * Loads main.tsx as the web view does, on a Mac with this system's appearance. `startViewTransition` is the web
@@ -43,13 +58,17 @@ async function loadPage(
 beforeEach(() => {
   document.body.innerHTML = '<div id="root"></div>';
   drawn.appearances = [];
+  drawn.last = undefined;
 });
 
 afterEach(() => {
   Reflect.deleteProperty(window, "matchMedia");
   Reflect.deleteProperty(document, "startViewTransition");
   delete document.documentElement.dataset.appearance;
+  delete document.documentElement.dataset.themeChoice;
+  delete document.documentElement.dataset.macosAppearance;
   document.body.innerHTML = "";
+  clearMocks();
 });
 
 describe("the page's start", () => {
@@ -86,5 +105,17 @@ describe("the page's start", () => {
 
     system.setDark(true);
     expect(document.documentElement.dataset.appearance).toBe("dark");
+  });
+
+  it("asks the core to keep a choice with the command choose_theme and its argument choice (BD-005 criterion 8)", async () => {
+    const sent: { command: string; payload: unknown }[] = [];
+    mockIPC((command, payload) => {
+      sent.push({ command, payload });
+    });
+    await loadPage(fakeSystem(false), undefined);
+    drawnTheme().choose("dark");
+    expect(sent).toEqual([
+      { command: "choose_theme", payload: { choice: "dark" } },
+    ]);
   });
 });

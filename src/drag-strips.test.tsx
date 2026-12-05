@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
 import { declarations } from "./test-support/css.ts";
+import { clearMarks, testTheme } from "./test-support/theme.ts";
 
 // BD-002 "Moving the window": dragging the top 56 px of the dock, or the top 28 px of the rest of the window, moves
 // the window, and a double-click there does what macOS's setting for a double-click on a title bar says. Under jsdom,
@@ -27,11 +28,12 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearMocks();
+  clearMarks();
   sent.length = 0;
 });
 
 function strips() {
-  const { container } = render(<App />);
+  const { container } = render(<App theme={testTheme()} />);
   const dock = container.querySelector(".drag-strip-dock");
   const top = container.querySelector(".drag-strip-top");
   if (!dock || !top) throw new Error("a drag strip is missing");
