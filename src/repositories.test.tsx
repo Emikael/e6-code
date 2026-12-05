@@ -218,6 +218,14 @@ describe("after adding (criterion 2)", () => {
     expect(core.commands()).toEqual(["add_repository"]);
   });
 
+  // Whether the folder chooser is open is the core's to know: it ignores ⌘O and the Add row meanwhile.
+  it("draws the dock from a view that doesn't say whether the folder chooser is open", async () => {
+    const shown: Partial<View> = view({ repositories: ONE, open: 0 });
+    delete shown.choosing;
+    await start(shown as View);
+    expect(items()).toHaveLength(1);
+  });
+
   it("shows the repositories in the order the core gives, and marks only the open one", async () => {
     await start(
       view({
