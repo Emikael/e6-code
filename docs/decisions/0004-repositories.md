@@ -39,8 +39,9 @@ For review, the rest that BD-003 and the design leave open:
   Reduce Transparency.
 - **Buttons:** a plain button has the hover fill and the subtle border. The primary one is Iris, with a shadow
   `0 4px 14px` in Iris at 33% (`--e6-button-primary-shadow`).
-- **The open item:** its glass card's edge is drawn as a layer of its own, so Reduce Transparency can drop it with the
-  shadow.
+- **The open item:** its glass card's edge is drawn as a layer over it, so its content stays where §6's padding puts
+  it when it opens. Under Reduce Transparency the card is solid, with no shadow, and its whole edge is the glass
+  border, as the folder card's is: the top edge's highlight would otherwise be the surface colour.
 - **Focus:** a 2 px ring in `iris-text`, 2 px out. The list keeps 4 px of room so the ring isn't cut.
 - **Two folders with one name:** the tooltip is the name, then the path on a second line.
 

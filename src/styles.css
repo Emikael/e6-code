@@ -716,6 +716,12 @@ button.repository:hover {
   display: none;
 }
 
+/* The open item's highlight is the surface colour then, so its top edge takes the glass border, as the folder card's
+   whole edge does (decision 0004). */
+:root[data-transparency="reduced"] .repository[aria-current="page"]::before {
+  border-top-color: var(--e6-glass-border);
+}
+
 /* The theme crossfade: the page's old and new looks fade into each other over 200 ms. It's the only motion. */
 ::view-transition-group(root),
 ::view-transition-old(root),
