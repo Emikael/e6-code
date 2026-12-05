@@ -148,17 +148,6 @@ impl Theme {
         self.macos = macos;
     }
 
-    /// The window's own theme changed to `window`. With System chosen, the window draws in macOS's appearance, so this
-    /// is macOS's appearance now; with Light or Dark chosen it says nothing about macOS. Returns whether macOS's
-    /// appearance changed.
-    pub fn window_theme_changed(&mut self, window: Appearance) -> bool {
-        if self.choice() != Choice::System || self.macos == window {
-            return false;
-        }
-        self.macos = window;
-        true
-    }
-
     /// The script that marks the page with this theme (see `page_script`).
     pub fn page_script(&self) -> String {
         page_script(self.choice(), self.macos)
@@ -173,8 +162,8 @@ impl Theme {
     }
 }
 
-/// What the calls into Tauri need from the run's theme, copied out so that no lock is held across them. macOS can tell
-/// the window of a theme change while `set_theme` runs, on the same thread, and that handler takes the lock too.
+/// What the calls into Tauri need from the run's theme, copied out so that no lock is held across them, whatever those
+/// calls run before they return.
 pub(crate) struct Snapshot {
     choice: Choice,
     shown: Appearance,
@@ -232,21 +221,6 @@ pub fn plugin<R: Runtime>(
         .build()
 }
 
-/// The main window's theme changed. macOS tells the window at once, even while the app isn't active, when it holds back
-/// its distributed notifications. With System chosen, the run's theme takes it as macOS's appearance and marks the page;
-/// the window's background is painted in the theme shown either way.
-pub fn window_theme_changed<R: Runtime>(app: &AppHandle<R>, window: Appearance) {
-    let Some((changed, now)) = update(app, |theme| theme.window_theme_changed(window)) else {
-        return;
-    };
-    if let Some(webview) = app.get_webview_window(MAIN_WINDOW) {
-        paint_background(&webview, now.shown);
-    }
-    if changed {
-        mark_page(app, &now);
-    }
-}
-
 /// The page chose a theme: it applies at once, and is kept.
 #[tauri::command]
 pub fn choose_theme(app: AppHandle, choice: Choice) {
@@ -294,9 +268,9 @@ pub fn macos_now() -> Appearance {
 }
 
 /// Calls `on_change` with macOS's appearance each time macOS says it changed, until the app quits. macOS holds these
-/// notifications back while the app isn't active and gives them when it is active again. With System chosen,
-/// `window_theme_changed` covers that time; with Light or Dark chosen, only the line that names macOS's appearance
-/// waits.
+/// notifications back while the app isn't active and gives them when it is active again. With System chosen, the page
+/// follows the web view's dark query in that time (`src/theme/appearance.ts`); with Light or Dark chosen, only the line
+/// that names macOS's appearance waits.
 #[cfg(target_os = "macos")]
 pub fn follow_macos(on_change: Box<dyn Fn(Appearance) + Send>) {
     use std::ptr::NonNull;

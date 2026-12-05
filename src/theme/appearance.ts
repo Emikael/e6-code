@@ -63,8 +63,9 @@ const isAppearance = (value: string | undefined): value is Appearance =>
 /**
  * Follows the theme (BD-005). The core marks `root` with the choice (`data-theme-choice`) and macOS's own appearance
  * (`data-macos-appearance`) before the page's scripts run, and again with an `e6-theme` event each time either changes:
- * once the app draws in a chosen theme, the web view's dark query follows that theme, not macOS. Without the marks, as
- * in a browser, the choice is System and macOS's appearance is the web view's dark query.
+ * once the app draws in a chosen theme, the web view's dark query follows that theme, not macOS. With System chosen, a
+ * change of the dark query is a change of macOS's appearance, and the page marks it itself. Without the marks, as in a
+ * browser, the choice is System and macOS's appearance is the web view's dark query.
  *
  * Sets `data-appearance` on `root` to the theme shown, at once, and again when it changes, through `crossfade` unless
  * Reduce Motion is on at that moment or there is no crossfade. A change that leaves the theme shown as it was doesn't
@@ -116,8 +117,18 @@ export function followTheme({
     for (const listener of [...listeners]) listener();
   };
 
+  // With System chosen, the window draws in macOS's appearance, so the web view's dark query is macOS's appearance. It
+  // changes at once, while the core hears of it only when the app is active again. With Light or Dark chosen, the
+  // query follows the choice and says nothing about macOS.
+  const darkChanged = () => {
+    if (state.choice === "system") {
+      root.dataset.macosAppearance = dark.matches ? "dark" : "light";
+    }
+    update();
+  };
+
   show();
-  dark.addEventListener("change", update);
+  dark.addEventListener("change", darkChanged);
   events.addEventListener("e6-theme", update);
 
   return {
@@ -134,7 +145,7 @@ export function followTheme({
       });
     },
     stop() {
-      dark.removeEventListener("change", update);
+      dark.removeEventListener("change", darkChanged);
       events.removeEventListener("e6-theme", update);
       listeners.clear();
     },

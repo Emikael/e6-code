@@ -87,9 +87,6 @@ pub fn run() {
             match event {
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
                 WindowEvent::CloseRequested { .. } => save(window.app_handle()),
-                WindowEvent::ThemeChanged(theme) => {
-                    theme::window_theme_changed(window.app_handle(), (*theme).into())
-                }
                 _ => {}
             }
         })
