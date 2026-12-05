@@ -697,7 +697,7 @@ describe("the tile's letter (criterion 9)", () => {
   it.each([
     ["factory-app", "F"],
     ["émile", "É"],
-    ["éclair", "É"],
+    ["u\u0308ber", "Ü"],
     ["_tools", "T"],
     ["🚀launch", "L"],
     ["2048", "2"],
