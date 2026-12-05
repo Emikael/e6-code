@@ -7,32 +7,40 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::Serialize;
 
 use crate::folder::{self, InitFailure, Kind, Places, Refusal};
-use crate::git::{Git, Search};
+use crate::git::{self, Git, Search};
 use crate::repositories::{Added, Colour, Repositories, folder_name};
 
-/// What adding needs from the Mac: where git is looked for, and the folders that are never added.
+/// What adding needs from the Mac: where git is looked for, how long one git command may take, and the folders that
+/// are never added.
 #[derive(Clone, Debug)]
 pub struct Tools {
     search: Search,
     places: Places,
+    time_limit: Duration,
 }
 
 impl Tools {
-    pub fn new(search: Search, places: Places) -> Tools {
-        Tools { search, places }
+    pub fn new(search: Search, places: Places, time_limit: Duration) -> Tools {
+        Tools {
+            search,
+            places,
+            time_limit,
+        }
     }
 
     /// This Mac as it is now, so that git installed while the app runs is found.
     pub fn this_mac() -> Tools {
-        Tools::new(Search::this_mac(), Places::this_mac())
+        Tools::new(Search::this_mac(), Places::this_mac(), git::TIME_LIMIT)
     }
 
     fn git(&self) -> Option<Git> {
         Git::find(&self.search, self.places.home().map(Path::to_path_buf))
+            .map(|git| git.with_time_limit(self.time_limit))
     }
 }
 
