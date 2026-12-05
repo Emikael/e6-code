@@ -321,6 +321,29 @@ fn a_submodule_s_worktree_setting_left_in_config_counts_with_the_extension_on() 
     );
 }
 
+/// With `extensions.worktreeConfig` on and a `core.worktree` in both files, git takes the one in `config.worktree`:
+/// here the submodule's folder, where `config` names another repository. The submodule's folder is offered.
+#[test]
+fn a_submodule_s_config_worktree_comes_before_its_config_with_the_extension_on() {
+    let mac = Mac::new("folder-submodule-both-files");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    let other = mac.repository("code/other");
+    mac.set_in(&git_data, "config", "extensions.worktreeConfig", "true");
+    mac.set_in(
+        &git_data,
+        "config.worktree",
+        "core.worktree",
+        lib.to_str().unwrap(),
+    );
+    mac.set_work_tree(&git_data, other.to_str().unwrap());
+    assert_eq!(
+        (mac.classify(&git_data), mac.classify(&worktree)),
+        (Kind::BelowTop(lib.clone()), Kind::LinkedWorktree(lib))
+    );
+}
+
 #[test]
 fn a_linked_worktree_of_a_submodule_whose_folder_is_gone_is_refused_as_its_main_repository_is_gone()
 {
