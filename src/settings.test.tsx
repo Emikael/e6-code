@@ -395,6 +395,21 @@ describe("the theme chip (criteria 4 and 12)", () => {
     ).toEqual([]);
   });
 
+  it("closes when focus leaves the chip and its menu, so the next Esc closes Settings, not a hidden menu", () => {
+    drawApp("system", "dark");
+    openFromMenu();
+    fireEvent.click(themeChip());
+    const items = screen.getAllByRole("menuitemradio");
+    act(() => items[1]?.focus());
+    expect(screen.queryByRole("menu")).not.toBeNull();
+
+    // Tab out of the menu: focus moves on to the next control.
+    act(() => settingsChip().focus());
+    expect(screen.queryByRole("menu")).toBeNull();
+    press("Escape");
+    expect(settings()).toBeNull();
+  });
+
   it("moves between its choices with the arrow keys, and only with no ⌘, ⌃ or ⌥ held", () => {
     drawApp("system", "dark");
     fireEvent.click(themeChip());
