@@ -193,6 +193,18 @@ fn a_chosen_theme_stays_while_macos_changes_and_system_follows_it() {
         theme.page_script(),
         page_script(Choice::Light, Appearance::Light)
     );
+    theme.macos_changed(Appearance::Dark);
+    assert_eq!(theme.shown(), Appearance::Light);
+    assert_eq!(
+        theme.macos(),
+        Appearance::Dark,
+        "macOS's appearance is kept with Light chosen"
+    );
+    assert_eq!(
+        theme.page_script(),
+        page_script(Choice::Light, Appearance::Dark)
+    );
+    theme.macos_changed(Appearance::Light);
 
     theme.choose(Choice::System);
     assert_eq!(theme.shown(), Appearance::Light);
