@@ -17,7 +17,7 @@ import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
 import { FirstRun } from "./first-run.tsx";
 import { PromptView } from "./prompt.tsx";
-import { useRepositories } from "./repositories.ts";
+import { type Shown, useRepositories } from "./repositories.ts";
 import { Settings } from "./settings/Settings.tsx";
 import type { ThemeStore } from "./theme/appearance.ts";
 
@@ -85,6 +85,15 @@ function returnPoint(opener: Element | null): HTMLElement | null {
 }
 
 /**
+ * What the content column shows from the core's view, for Settings to close when it changes: the open repository, a
+ * folder being added, and the prompt's number. The folder chooser opening and closing leaves it as it is.
+ */
+function contentOf(shown: Shown | null): string | null {
+  if (!shown) return null;
+  return JSON.stringify([shown.open, shown.busy?.name, shown.promptSerial]);
+}
+
+/**
  * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris glow,
  * and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and the
  * strips. The strips sit outside the dock and the content, so they still move the window while a dialog shows. The
@@ -99,7 +108,9 @@ function returnPoint(opener: Element | null): HTMLElement | null {
  *
  * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
  * or the settings chip, and closes with the back button or Esc; focus then returns to where it was opened from. The
- * shell hears Esc through its own key-down prop, so Esc works wherever focus is in the window: a control that handles
+ * BD-003's repositories close it: opening one from the dock, a folder being added, another repository opening or a
+ * prompt showing; the folder chooser opening or being cancelled keeps it. Its back button carries the open
+ * repository's name. The shell hears Esc through its own key-down prop, so Esc works wherever focus is in the window: a control that handles
  * Esc itself, such as the theme menu, takes it first and stops it. The shell takes focus itself, so a click on a blank
  * part doesn't drop focus out of the page.
  */
@@ -123,12 +134,31 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
     [settingsOpen],
   );
 
-  const closeSettings = () => {
+  /**
+   * Closes Settings. Focus returns to where it was opened from, unless the user moved it out of Settings, as to the dock
+   * item they opened: there it stays.
+   */
+  const closeSettings = useCallback(() => {
     const opener = openedFrom.current;
     openedFrom.current = null;
     setSettingsOpen(false);
-    if (opener?.isConnected) opener.focus();
-  };
+    const inside = document.activeElement?.closest(".settings") ?? null;
+    const stayed = inside !== null || document.activeElement === document.body;
+    if (stayed && opener?.isConnected) opener.focus();
+  }, []);
+
+  const content = contentOf(shown);
+  const contentBefore = useRef(content);
+  useEffect(() => {
+    const before = contentBefore.current;
+    contentBefore.current = content;
+    if (before !== null && before !== content && settingsOpen) closeSettings();
+  }, [content, settingsOpen, closeSettings]);
+
+  const back =
+    shown && shown.open !== null
+      ? (shown.repositories[shown.open]?.name ?? "Back")
+      : "Back";
 
   useEffect(() => {
     const openFromMenu = () => openSettings(document.activeElement);
@@ -167,6 +197,9 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
             open={shown.open}
             busy={shown.busy}
             narrow={narrow}
+            onOpen={() => {
+              if (settingsOpen) closeSettings();
+            }}
           />
         )}
         <div className="dock-foot">
@@ -207,7 +240,7 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
       />
       <main className="content" inert={dialog !== null}>
         {settingsOpen ? (
-          <Settings theme={theme} onClose={closeSettings} />
+          <Settings theme={theme} back={back} onClose={closeSettings} />
         ) : (
           <>
             {shown && firstRun && (

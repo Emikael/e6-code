@@ -48,13 +48,15 @@ type Section = "appearance" | "shortcuts";
 /**
  * Settings (BD-005, screen 7): the heading, the list of the two sections, and one scrolling page that holds both. Focus
  * moves into it when it opens. It takes focus itself, so a click on a blank part keeps focus inside the app, where the
- * shell hears Esc.
+ * shell hears Esc. The back button carries `back`: the open repository's name, or "Back" with none.
  */
 export function Settings({
   theme,
+  back,
   onClose,
 }: {
   readonly theme: ThemeStore;
+  readonly back: string;
   readonly onClose: () => void;
 }) {
   const root = useRef<HTMLElement>(null);
@@ -82,7 +84,7 @@ export function Settings({
       <header className="settings-head">
         <button type="button" className="back-button" onClick={onClose}>
           <CaretLeftIcon aria-hidden="true" data-icon="back" size={13} />
-          Back
+          {back}
         </button>
         <div>
           <h1 id={titleId} className="settings-title">

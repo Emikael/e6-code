@@ -48,6 +48,7 @@ const firstRunShows = () =>
     name: "Bring your first repository",
   }) !== null;
 
+// jsdom's window is 1024 px wide, under FULL_DOCK_FROM, so the dock is narrow and names each item by its label.
 const dock = () => screen.getByRole("navigation", { name: "Dock" });
 
 function backButton(): HTMLElement {
@@ -92,8 +93,10 @@ describe("Settings' back button with a repository open", () => {
 
     expect(settingsShows()).toBe(false);
     expect(
-      within(dock()).getByRole("button", { current: "page" }).textContent,
-    ).toContain("web");
+      within(dock())
+        .getByRole("button", { current: "page" })
+        .getAttribute("aria-label"),
+    ).toBe("web");
   });
 });
 
@@ -132,8 +135,10 @@ describe("opening or adding a repository while Settings is open", () => {
 
     expect(settingsShows()).toBe(false);
     expect(
-      within(dock()).getByRole("button", { current: "page" }).textContent,
-    ).toContain("api");
+      within(dock())
+        .getByRole("button", { current: "page" })
+        .getAttribute("aria-label"),
+    ).toBe("api");
   });
 
   it("closes Settings when a folder chosen from ⌘O or Add a repository is being added", async () => {
@@ -164,8 +169,10 @@ describe("opening or adding a repository while Settings is open", () => {
       choosing: false,
     });
     expect(
-      within(dock()).getByRole("button", { current: "page" }).textContent,
-    ).toContain("notes");
+      within(dock())
+        .getByRole("button", { current: "page" })
+        .getAttribute("aria-label"),
+    ).toBe("notes");
   });
 });
 
