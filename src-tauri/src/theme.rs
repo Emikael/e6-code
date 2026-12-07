@@ -12,10 +12,17 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use crate::appearance::Appearance;
 use crate::screen::Screen;
-use crate::store::{Found, Store};
+use crate::store::{Found, Store, Upgrade};
 
 /// The stored file that holds the theme choice.
 pub const SETTINGS_FILE: &str = "settings.json";
+
+/// How the settings are upgraded from each older data version. They are new in version 3; builds of this slice made
+/// before BD-003 took version 2 kept them under 2, in the same form.
+const SETTINGS_UPGRADES: &[Upgrade] = &[Upgrade {
+    from: 2,
+    step: Some,
+}];
 
 /// The theme the user chose.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,11 +79,10 @@ impl ThemeChoice {
                 choice: Choice::System,
             };
         };
-        // The settings file is new in data version 2, so there is no older one to upgrade.
         let (store, found) = if fresh {
-            Store::open_fresh::<Settings>(folder, SETTINGS_FILE, &[])
+            Store::open_fresh::<Settings>(folder, SETTINGS_FILE, SETTINGS_UPGRADES)
         } else {
-            Store::open::<Settings>(folder, SETTINGS_FILE)
+            Store::open_upgrading::<Settings>(folder, SETTINGS_FILE, SETTINGS_UPGRADES)
         };
         let choice = match found {
             Found::Data(settings) | Found::Upgraded { data: settings, .. } => settings.theme,

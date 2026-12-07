@@ -3,7 +3,7 @@
 //!
 //! ```json
 //! {
-//!   "dataVersion": 2,
+//!   "dataVersion": 3,
 //!   "data": {
 //!     "repositories": [{ "path": "/Users/someone/code/factory-app", "colour": "ocean" }],
 //!     "open": "/Users/someone/code/factory-app"
@@ -20,10 +20,17 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::folder::position_among;
-use crate::store::{Found, Store};
+use crate::store::{Found, Store, Upgrade};
 
 /// The stored file that holds the repository list.
 pub const REPOSITORIES_FILE: &str = "repositories.json";
+
+/// How the list is upgraded from each older data version. The list is new in version 2, and version 3 keeps it as it
+/// is.
+const REPOSITORY_UPGRADES: &[Upgrade] = &[Upgrade {
+    from: 2,
+    step: Some,
+}];
 
 /// The 8 repository colours of design §5.2, in the order they are given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,9 +147,9 @@ impl Repositories {
     /// a stored list is set aside first.
     pub fn load(folder: &Path, fresh: bool) -> Repositories {
         let (store, found) = if fresh {
-            Store::open_fresh::<Stored>(folder, REPOSITORIES_FILE, &[])
+            Store::open_fresh::<Stored>(folder, REPOSITORIES_FILE, REPOSITORY_UPGRADES)
         } else {
-            Store::open::<Stored>(folder, REPOSITORIES_FILE)
+            Store::open_upgrading::<Stored>(folder, REPOSITORIES_FILE, REPOSITORY_UPGRADES)
         };
         let stored = match found {
             Found::Data(stored) | Found::Upgraded { data: stored, .. } => stored,
