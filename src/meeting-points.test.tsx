@@ -223,3 +223,45 @@ describe("adding the first repository while Settings is open", () => {
     ).toBeTruthy();
   });
 });
+
+describe("where focus goes as Settings closes", () => {
+  /** Opens Settings from the settings chip, with focus on it as after a press. */
+  function openFromChip(): HTMLElement {
+    const chip = screen.getByRole("button", { name: "Settings" });
+    chip.focus();
+    fireEvent.click(chip);
+    return chip;
+  }
+
+  it("returns to where Settings was opened from on Esc, with focus on another dock control", async () => {
+    await start(TWO_OPEN);
+    const chip = openFromChip();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    fireEvent.keyDown(themeChip, { key: "Escape" });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(chip);
+  });
+
+  it("stays on the dock item the user opened", async () => {
+    await start(TWO_OPEN);
+    openFromChip();
+    const item = within(dock()).getByRole("button", { name: /api/ });
+    item.focus();
+    fireEvent.click(item);
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(item);
+  });
+
+  it("returns to where Settings was opened from when the core shows another repository open", async () => {
+    const core = await start(TWO_OPEN);
+    const chip = openFromChip();
+    expect(document.activeElement?.closest(".settings")).not.toBeNull();
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(chip);
+  });
+});
