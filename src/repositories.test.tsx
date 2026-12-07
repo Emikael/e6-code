@@ -849,15 +849,20 @@ describe("drops", () => {
     zone.getBoundingClientRect = () => new DOMRect(100, 200, 400, 200);
   }
 
-  // The page names no folder: the core adds what macOS told it was dropped, so a script in the page can't name one.
-  it("asks the core to add what was dropped on first run's drop zone, placed in physical pixels on a 2x screen", async () => {
-    const { core, container } = await start(view());
-    placeDropZone(container);
-    setPixelRatio(2);
-    await core.drop(["/Users/someone/factory-app"], { x: 600, y: 600 });
-    await settle();
-    expect(core.sent).toEqual([{ command: "add_dropped", args: {} }]);
-  });
+  // On macOS a drop's place comes in the page's own pixels whatever the screen's scale, so the same place is used at
+  // 1x and 2x. The page names no folder: the core adds what macOS told it was dropped, so a script in the page can't
+  // name one.
+  it.each([1, 2])(
+    "asks the core to add what was dropped on first run's drop zone, on a %ix screen",
+    async (ratio) => {
+      const { core, container } = await start(view());
+      placeDropZone(container);
+      setPixelRatio(ratio);
+      await core.drop(["/Users/someone/factory-app"], { x: 300, y: 300 });
+      await settle();
+      expect(core.sent).toEqual([{ command: "add_dropped", args: {} }]);
+    },
+  );
 
   it("leaves several dropped things to the core, which asks for one", async () => {
     const { core, container } = await start(view());
@@ -870,14 +875,18 @@ describe("drops", () => {
     expect(core.sent).toEqual([{ command: "add_dropped", args: {} }]);
   });
 
-  it("takes nothing dropped outside the drop zone", async () => {
-    const { core, container } = await start(view());
-    placeDropZone(container);
-    setPixelRatio(2);
-    await core.drop(["/Users/someone/factory-app"], { x: 100, y: 100 });
-    await settle();
-    expect(core.sent).toEqual([]);
-  });
+  // 600 × 600 is outside the drop zone, and half of it would be inside: the place is never scaled.
+  it.each([1, 2])(
+    "takes nothing dropped outside the drop zone, on a %ix screen",
+    async (ratio) => {
+      const { core, container } = await start(view());
+      placeDropZone(container);
+      setPixelRatio(ratio);
+      await core.drop(["/Users/someone/factory-app"], { x: 600, y: 600 });
+      await settle();
+      expect(core.sent).toEqual([]);
+    },
+  );
 
   it("takes nothing dropped on the window with repositories present (criterion 8)", async () => {
     const { core } = await start(view({ repositories: ONE, open: 0 }));

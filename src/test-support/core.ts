@@ -83,7 +83,10 @@ export function fakeCore(first: View | Promise<View> | "never" | "refuse") {
       act(async () => {
         await emit("repositories", shown);
       }),
-    /** Things dropped on the window from Finder, at a place in the web view in physical pixels. */
+    /**
+     * Things dropped on the window from Finder, at a place from the web view's top left in the page's pixels, which is
+     * how macOS gives it at any screen scale.
+     */
     drop: (paths: string[], position: { x: number; y: number }) =>
       act(async () => {
         await emit("tauri://drag-drop", { paths, position });
