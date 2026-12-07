@@ -1057,6 +1057,88 @@ describe("using the list (criterion 13)", () => {
   });
 });
 
+// A scroll view cuts off whatever lies outside it, the open item's glass shadow included, so the list scrolls only
+// while its items don't fit its room (criterion 14). jsdom doesn't lay pages out and has no resize observer: these
+// tests give the list its height and its items' by hand, and stand in for the observer.
+describe("the list's room (criterion 14)", () => {
+  const FOUR = [
+    listed("alpha"),
+    listed("beta", "copper"),
+    listed("gamma", "olive"),
+    listed("delta", "orchid"),
+  ];
+  /** Each resize observer the page made, with what it watches. */
+  let observers: { tell: () => void; watched: Element[] }[] = [];
+
+  beforeEach(() => {
+    observers = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        #watched: Element[] = [];
+        constructor(callback: ResizeObserverCallback) {
+          observers.push({
+            tell: () => callback([], this as unknown as ResizeObserver),
+            watched: this.#watched,
+          });
+        }
+        observe(target: Element) {
+          this.#watched.push(target);
+        }
+        unobserve(target: Element) {
+          this.#watched.splice(this.#watched.indexOf(target), 1);
+        }
+        disconnect() {
+          this.#watched.length = 0;
+        }
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** Lays the list out: `room` px high, for items `needed` px high. */
+  function layOut(needed: number, room: number) {
+    for (const [property, value] of [
+      ["scrollHeight", needed],
+      ["clientHeight", room],
+    ] as const) {
+      Object.defineProperty(list(), property, { configurable: true, value });
+    }
+  }
+
+  /** The list's room changes, as when the window is resized, and the observers that watch the list hear it. */
+  function resize(needed: number, room: number) {
+    layOut(needed, room);
+    for (const observer of observers) {
+      if (observer.watched.includes(list())) observer.tell();
+    }
+  }
+
+  const scrolls = () => list().hasAttribute("data-scrolls");
+
+  it("scrolls the list only while its items don't fit its room", async () => {
+    await start(view({ repositories: FOUR, open: 1 }));
+    resize(216, 160);
+    expect(scrolls()).toBe(true);
+    resize(216, 216);
+    expect(scrolls()).toBe(false);
+  });
+
+  it("checks the room again when a repository comes", async () => {
+    const { core } = await start(
+      view({ repositories: FOUR.slice(0, 3), open: 1 }),
+    );
+    resize(164, 164);
+    expect(scrolls()).toBe(false);
+    layOut(216, 164);
+    await core.show(view({ revision: 2, repositories: FOUR, open: 1 }));
+    expect(scrolls()).toBe(true);
+  });
+});
+
 describe("the styles of first run and the dock", () => {
   const sheet = declarations(readFileSync(join(HERE, "styles.css"), "utf8"));
   /** A value as CSS reads it, without the line breaks Prettier puts in a long one: no space after "(" or before ")". */
@@ -1147,10 +1229,14 @@ describe("the styles of first run and the dock", () => {
     });
   });
 
-  it("lets the list scroll while the Add row and the foot stay where they are", () => {
-    expect(rule(".repository-list")).toMatchObject({
+  // While its items fit, the list cuts nothing off, so the open item's glass shadow shows whole (criterion 14). See
+  // "the list's room" for when it scrolls.
+  it("lets the list scroll only while it is marked as scrolling, while the Add row and the foot stay where they are", () => {
+    expect(rule(".repository-list")).toMatchObject({ "min-height": "0" });
+    expect(rule(".repository-list")).not.toHaveProperty("overflow");
+    expect(rule(".repository-list")).not.toHaveProperty("overflow-y");
+    expect(rule(".repository-list[data-scrolls]")).toEqual({
       "overflow-y": "auto",
-      "min-height": "0",
     });
     expect(rule(".add-row")).toMatchObject({ flex: "none" });
     expect(rule(".dock-foot")).toMatchObject({ flex: "none" });
