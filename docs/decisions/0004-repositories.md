@@ -85,7 +85,7 @@ For review, the rest that BD-003 and the design leave open:
   whole while every item fits in the dock: the list is a scroll view, which cuts off what lies outside it, only while
   its items don't fit, and the page checks that each time the list or its room changes. A list that scrolls cuts the
   shadow at the edge of its 4 px of room.
-- **Focus:** a 2 px ring in `iris-text`, 2 px out. A list that scrolls keeps 4 px of room so the ring isn't cut.
+- **Focus:** a 2 px ring in `iris-text`, 2 px out. The list keeps 4 px of room so the ring isn't cut.
 - **Two folders with one name:** the tooltip is the name, then the path on a second line.
 
 ## Added during the build
