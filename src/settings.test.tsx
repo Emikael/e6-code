@@ -610,9 +610,12 @@ describe("the page (criterion 11)", () => {
 describe("the page's room (criterion 14)", () => {
   /** Each resize observer the page made, with what it watches. */
   let observers: { tell: () => void; watched: Element[] }[] = [];
+  /** How far the page is scrolled, kept across layouts as a window resize keeps it. */
+  let scrolledBy = 0;
 
   beforeEach(() => {
     observers = [];
+    scrolledBy = 0;
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -647,14 +650,48 @@ describe("the page's room (criterion 14)", () => {
     return found;
   }
 
-  /** Lays the page out: `room` px high, for cards `needed` px high. */
+  /** The page's 26 px of bottom padding (styles.css, `.settings-page`). */
+  const BOTTOM_PADDING = 26;
+
+  /**
+   * Lays the page out as WebKit does: `room` px high, with the last card ending `needed` px below the page's top edge
+   * when it isn't scrolled. WebKit counts the bottom padding in the page's scroll height only while the page is a scroll
+   * view, so that height is larger while the page is marked. Scrolling moves the cards up.
+   */
   function layOut(needed: number, room: number) {
-    for (const [property, value] of [
-      ["scrollHeight", needed],
-      ["clientHeight", room],
-    ] as const) {
-      Object.defineProperty(page(), property, { configurable: true, value });
-    }
+    const element = page();
+    const marked = () => element.hasAttribute("data-scrolls");
+    const furthest = () =>
+      marked() ? Math.max(0, needed + BOTTOM_PADDING - room) : 0;
+    // Only a scroll view keeps a scroll position, and never past its end.
+    const scrolled = () => {
+      scrolledBy = Math.min(scrolledBy, furthest());
+      return scrolledBy;
+    };
+    const define = (target: object, property: string, get: () => unknown) => {
+      Object.defineProperty(target, property, { configurable: true, get });
+    };
+    define(element, "clientHeight", () => room);
+    define(element, "scrollHeight", () =>
+      marked() ? needed + BOTTOM_PADDING : Math.max(needed, room),
+    );
+    Object.defineProperty(element, "scrollTop", {
+      configurable: true,
+      get: scrolled,
+      set: (value: number) => {
+        scrolledBy = Math.max(0, Math.min(value, furthest()));
+      },
+    });
+    element.getBoundingClientRect = () => new DOMRect(0, 0, 400, room);
+    const last = element.lastElementChild;
+    if (last)
+      last.getBoundingClientRect = () =>
+        new DOMRect(0, 300 - scrolled(), 400, needed - 300);
+  }
+
+  /** Scrolls the page as far down as it goes. */
+  function scrollToBottom() {
+    page().scrollTop = page().scrollHeight - page().clientHeight;
   }
 
   /** `element` changes size, and the observers that watch it hear it. */
@@ -675,6 +712,43 @@ describe("the page's room (criterion 14)", () => {
     layOut(600, 600);
     resized(page());
     expect(scrolls()).toBe(false);
+  });
+
+  // Live at 1000 × 665: shrunk to 600, scrolled to the bottom and grown back, the page stayed a scroll view, scrolled
+  // 9 px, though a fresh open at that size isn't one. Whether the cards fit mustn't depend on whether the page scrolls
+  // now. The bottom padding doesn't count toward fitting.
+  it("gives the same answer at each size after a fresh open and after shrinking, scrolling to the bottom and growing", () => {
+    const NEEDED = 630;
+    for (const room of [400, 620, 640, 656, 700]) {
+      drawApp();
+      openFromMenu();
+      layOut(NEEDED, room);
+      resized(page());
+      const fresh = scrolls();
+      cleanup();
+
+      drawApp();
+      openFromMenu();
+      layOut(NEEDED, 300);
+      resized(page());
+      expect(scrolls()).toBe(true);
+      scrollToBottom();
+      layOut(NEEDED, room);
+      resized(page());
+      expect({ room, scrolls: scrolls() }).toEqual({ room, scrolls: fresh });
+      cleanup();
+    }
+  });
+
+  it("doesn't count the bottom padding toward fitting, as a fresh open at the screenshots' sizes measured", () => {
+    drawApp();
+    openFromMenu();
+    layOut(630, 640);
+    resized(page());
+    expect(scrolls()).toBe(false);
+    layOut(641, 640);
+    resized(page());
+    expect(scrolls()).toBe(true);
   });
 
   it("checks the room again when a card grows, as when the shortcut list arrives", async () => {
