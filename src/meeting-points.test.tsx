@@ -312,6 +312,28 @@ describe("Settings and a dialog", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
+  it("closes when the first view brings a dialog, after the menu opened it before the core answered", async () => {
+    let answer: (first: View) => void = () => {};
+    fakeCore(
+      new Promise<View>((settled) => {
+        answer = settled;
+      }),
+    );
+    render(<App theme={testTheme()} />);
+    openFromMenu();
+    expect(settingsShows()).toBe(true);
+
+    answer({
+      ...TWO_OPEN,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    await settle();
+
+    expect(settingsShows()).toBe(false);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("closes when a prompt arrives as a dialog, and the dialog shows", async () => {
     const core = await start(TWO_OPEN);
     openSettings();
