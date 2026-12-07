@@ -605,6 +605,93 @@ describe("the page (criterion 11)", () => {
   });
 });
 
+// A scroll view cuts off what lies outside it, so the page is one only while its cards don't fit: while they fit, the
+// cards' glass shadows show whole (criterion 14), as with the dock's list (decision 0004).
+describe("the page's room (criterion 14)", () => {
+  /** Each resize observer the page made, with what it watches. */
+  let observers: { tell: () => void; watched: Element[] }[] = [];
+
+  beforeEach(() => {
+    observers = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        #watched: Element[] = [];
+        constructor(callback: ResizeObserverCallback) {
+          observers.push({
+            tell: () => callback([], this as unknown as ResizeObserver),
+            watched: this.#watched,
+          });
+        }
+        observe(target: Element) {
+          this.#watched.push(target);
+        }
+        unobserve(target: Element) {
+          this.#watched.splice(this.#watched.indexOf(target), 1);
+        }
+        disconnect() {
+          this.#watched.length = 0;
+        }
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** The part of Settings that holds the two cards. */
+  function page() {
+    const found = settings()?.querySelector<HTMLElement>(".settings-page");
+    if (!found) throw new Error("Settings has no page");
+    return found;
+  }
+
+  /** Lays the page out: `room` px high, for cards `needed` px high. */
+  function layOut(needed: number, room: number) {
+    for (const [property, value] of [
+      ["scrollHeight", needed],
+      ["clientHeight", room],
+    ] as const) {
+      Object.defineProperty(page(), property, { configurable: true, value });
+    }
+  }
+
+  /** `element` changes size, and the observers that watch it hear it. */
+  function resized(element: Element) {
+    for (const observer of observers) {
+      if (observer.watched.includes(element)) observer.tell();
+    }
+  }
+
+  const scrolls = () => page().hasAttribute("data-scrolls");
+
+  it("scrolls the page only while its cards don't fit its room", () => {
+    drawApp();
+    openFromMenu();
+    layOut(900, 600);
+    resized(page());
+    expect(scrolls()).toBe(true);
+    layOut(600, 600);
+    resized(page());
+    expect(scrolls()).toBe(false);
+  });
+
+  it("checks the room again when a card grows, as when the shortcut list arrives", async () => {
+    drawApp();
+    openFromMenu();
+    const shortcuts = await screen.findByRole("region", {
+      name: "Keyboard shortcuts",
+    });
+    layOut(500, 500);
+    resized(page());
+    expect(scrolls()).toBe(false);
+    layOut(700, 500);
+    resized(shortcuts);
+    expect(scrolls()).toBe(true);
+  });
+});
+
 describe("the shortcut list (criterion 9)", () => {
   /** The rows under one group's heading: each row's name and keycaps. */
   async function groups() {
@@ -726,6 +813,27 @@ describe("the styles of this slice", () => {
     expect(rule('.shell[data-dock="narrow"] .dock-chips')).toMatchObject({
       "flex-direction": "column",
     });
+  });
+
+  // While its cards fit, the page cuts nothing off, so their glass shadows show whole (criterion 14). See "the page's
+  // room" for when it scrolls. While it scrolls, it cuts them at the edge of 4 px of room, as the dock's list does: the
+  // room is taken back by a margin, so the cards stay where they were, and it is narrower than the gap to the section
+  // list, so the page never covers the list.
+  it("lets the page scroll only while it is marked as scrolling, with 4 px of room that keeps off the section list", () => {
+    const page = rule(".settings-page");
+    expect(page).toMatchObject({
+      "min-height": "0",
+      margin: "-4px -4px 0",
+      padding: "4px 4px 26px",
+    });
+    expect(page).not.toHaveProperty("overflow");
+    expect(page).not.toHaveProperty("overflow-y");
+    expect(page).not.toHaveProperty("padding-bottom");
+    expect(rule(".settings-page[data-scrolls]")).toEqual({
+      "overflow-y": "auto",
+    });
+    const px = (value: string | undefined) => Number.parseFloat(value ?? "");
+    expect(px(rule(".settings-body").gap)).toBeGreaterThan(4);
   });
 
   it("draws the theme menu solid, never glass", () => {
