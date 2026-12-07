@@ -304,3 +304,24 @@ fn a_place_stored_by_the_first_data_version_is_upgraded_and_kept() {
     assert_eq!(start(folder).place(), place(140.0, 60.0, 1000.0, 700.0));
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
 }
+
+/// BD-005, "Shared pieces": this slice takes data version 3, after BD-003's 2. The window's place stored by version 2
+/// is upgraded at the start, a copy is kept, and the window opens where it was.
+#[test]
+fn a_place_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
+    let temp = TempFolder::new("session");
+    let folder = temp.path();
+    let older =
+        r#"{ "dataVersion": 2, "data": { "x": 120, "y": 80, "width": 960, "height": 640 } }"#;
+    store(folder, older);
+
+    let mut session = start(folder);
+    assert_eq!(session.place(), place(120.0, 80.0, 960.0, 640.0));
+    let copy = folder.join("set-aside").join("window-version-2-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(WINDOW_FILE)).unwrap()).unwrap();
+    assert_eq!(stored["dataVersion"], 3);
+    assert!(!session.save().unwrap(), "saved the upgraded place again");
+    assert_eq!(start(folder).place(), place(120.0, 80.0, 960.0, 640.0));
+}

@@ -405,3 +405,21 @@ fn the_choose_theme_command_keeps_the_choice() {
     }));
     assert_eq!(start(temp.path()).choice(), Choice::Dark);
 }
+
+/// BD-005, "Shared pieces": a theme choice kept under data version 2, by a build of this slice before BD-003 took that
+/// version, is upgraded to version 3 at the start, with a copy kept.
+#[test]
+fn a_choice_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
+    let temp = TempFolder::new("theme");
+    let folder = temp.path();
+    let older = r#"{ "dataVersion": 2, "data": { "theme": "light" } }"#;
+    std::fs::write(folder.join(SETTINGS_FILE), older).unwrap();
+
+    assert_eq!(start(folder).choice(), Choice::Light);
+    let copy = folder.join("set-aside").join("settings-version-2-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(SETTINGS_FILE)).unwrap()).unwrap();
+    assert_eq!(stored["dataVersion"], 3);
+    assert_eq!(start(folder).choice(), Choice::Light);
+}
