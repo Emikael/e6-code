@@ -30,11 +30,15 @@ For review, the rest that BD-003 and the design leave open:
   the colour is given only once the repository is added.
 - **How the page hears changes:** the core sends the whole view on its `repositories` event, each time with a revision
   one higher. The page listens first, then asks once, and draws only a view newer than the last.
-- **Drops:** Tauri's drop event gives the place in physical pixels. The page divides it by the screen's scale and, for
-  a drop inside the drop zone, asks the core to add it, naming no folder. The core keeps what macOS last said was
+- **Drops:** on macOS, Tauri's drop event gives the place in the page's own pixels, from the web view's top left, at
+  any screen scale, though its type calls the place physical. The page compares it with the drop zone as it comes and,
+  for a drop inside the zone, asks the core to add it, naming no folder. The core keeps what macOS last said was
   dropped on the main window and adds that, once, so a script in the page can't name a folder the user never dropped.
   A drop outside the zone stays kept until the next drop, so the page could still ask for it once. The core takes a
-  drop only on first run. The units are tried live (criterion 14).
+  drop only on first run. Tried live on `2cc95e5` (criterion 14): a drop from Finder inside the zone added the folder
+  on a 1× screen and on a 2× Retina screen, and one outside the zone on the 1× screen added nothing. A drop outside the
+  zone on the 2× screen wasn't tried live; the page's tests cover it at 1× and 2×. On `c1071d0`, which divided the
+  place by the screen's scale, a drop inside the zone on the 2× screen added nothing.
 - **Offers and messages:** on first run, under the folder card. With repositories, a dialog in the middle of the window,
   with no dimming; the dock and the content can't be reached meanwhile. Focus goes to the last button, which is the
   primary one, each time the core shows one, the same message again included, and back where it was afterwards. The
