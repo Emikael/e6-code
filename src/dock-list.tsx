@@ -1,6 +1,13 @@
 // The icon's own entry, as in first-run.tsx.
 import { PlusIcon } from "@phosphor-icons/react/Plus";
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { letterOf } from "./letter.ts";
 import { type Busy, type Listed, send } from "./repositories.ts";
@@ -20,6 +27,14 @@ function tooltipOf(repository: Listed, repositories: Listed[]): string {
     (other) => other !== repository && other.name === repository.name,
   );
   return shared ? `${repository.name}\n${repository.path}` : repository.name;
+}
+
+/**
+ * Marks the list as scrolling while its items are taller than its room. Only then does the style sheet make it a scroll
+ * view, which cuts off what lies outside it: while every item fits, the open item's glass shadow shows whole.
+ */
+function markScrolling(list: HTMLElement) {
+  list.toggleAttribute("data-scrolls", list.scrollHeight > list.clientHeight);
 }
 
 /** Where Tab enters the list: the item moved to with the arrows, while the same repository stays open. */
@@ -67,6 +82,19 @@ export function DockList({
     }
     wasEmpty.current = empty;
   }, [empty, tabStop]);
+
+  // The items' height is checked against the list's room after each change to the list, before it is drawn, and
+  // again each time the room changes, as when the window is resized.
+  useLayoutEffect(() => {
+    if (list.current) markScrolling(list.current);
+  });
+  useEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => markScrolling(element));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   function moveOrOpen(event: KeyboardEvent, index: number) {
     const modified = event.metaKey || event.ctrlKey || event.altKey;

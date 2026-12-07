@@ -169,8 +169,10 @@ button {
   text-transform: uppercase;
 }
 
-/* The list scrolls when it is longer than the dock, while the Add row and the foot stay where they are. Its 4 px
-   inset keeps the focus ring inside what scrolls. With nothing in it, it takes no room. */
+/* The list scrolls when it is longer than the dock, while the Add row and the foot stay where they are. A scroll view
+   cuts off what lies outside it, so the list is one only while the page marks it as scrolling (dock-list.tsx): while
+   every item fits, the open item's glass shadow shows whole. Its 4 px inset keeps the focus ring inside what scrolls.
+   With nothing in it, it takes no room. */
 .repository-list {
   display: flex;
   flex: 0 1 auto;
@@ -180,6 +182,9 @@ button {
   margin: -4px;
   padding: 4px;
   list-style: none;
+}
+
+.repository-list[data-scrolls] {
   overflow-y: auto;
 }
 
