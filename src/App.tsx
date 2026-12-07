@@ -84,6 +84,9 @@ function returnPoint(opener: Element | null): HTMLElement | null {
   );
 }
 
+/** Where focus goes as Settings closes: see `closeSettings`. */
+type FocusOnClose = "return" | "stay" | "fromSettings";
+
 /**
  * What the content column shows from the core's view, for Settings to close when it changes: the open repository, a
  * folder being added, and the prompt's number. The folder chooser opening and closing leaves it as it is.
@@ -135,16 +138,21 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
   );
 
   /**
-   * Closes Settings. Focus returns to where it was opened from, unless the user moved it out of Settings, as to the dock
-   * item they opened: there it stays.
+   * Closes Settings. With Esc and the back button focus returns to where Settings was opened from. A dock item the user
+   * opened keeps focus. When the core's view closes it, focus returns only if it was in Settings, which goes.
    */
-  const closeSettings = useCallback(() => {
+  const closeSettings = useCallback((focus: FocusOnClose) => {
     const opener = openedFrom.current;
     openedFrom.current = null;
+    const active = document.activeElement;
+    const wasInSettings =
+      active === null ||
+      active === document.body ||
+      active.closest(".settings") !== null;
     setSettingsOpen(false);
-    const inside = document.activeElement?.closest(".settings") ?? null;
-    const stayed = inside !== null || document.activeElement === document.body;
-    if (stayed && opener?.isConnected) opener.focus();
+    const back =
+      focus === "return" || (focus === "fromSettings" && wasInSettings);
+    if (back && opener?.isConnected) opener.focus();
   }, []);
 
   const content = contentOf(shown);
@@ -152,7 +160,9 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
   useEffect(() => {
     const before = contentBefore.current;
     contentBefore.current = content;
-    if (before !== null && before !== content && settingsOpen) closeSettings();
+    if (before !== null && before !== content && settingsOpen) {
+      closeSettings("fromSettings");
+    }
   }, [content, settingsOpen, closeSettings]);
 
   const back =
@@ -179,7 +189,7 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
       return;
     }
     event.preventDefault();
-    closeSettings();
+    closeSettings("return");
   };
 
   return (
@@ -198,7 +208,7 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
             busy={shown.busy}
             narrow={narrow}
             onOpen={() => {
-              if (settingsOpen) closeSettings();
+              if (settingsOpen) closeSettings("stay");
             }}
           />
         )}
@@ -240,7 +250,11 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
       />
       <main className="content" inert={dialog !== null}>
         {settingsOpen ? (
-          <Settings theme={theme} back={back} onClose={closeSettings} />
+          <Settings
+            theme={theme}
+            back={back}
+            onClose={() => closeSettings("return")}
+          />
         ) : (
           <>
             {shown && firstRun && (
