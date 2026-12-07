@@ -48,9 +48,19 @@ type Section = "appearance" | "shortcuts";
 /**
  * Marks the page as scrolling while its cards are taller than its room. Only then does the style sheet make it a scroll
  * view, which cuts off what lies outside it: while both cards fit, their glass shadows show whole.
+ *
+ * The cards fit while the last one ends inside the page's padding box; the bottom padding doesn't count. The test
+ * measures where the last card ends, with the page's scroll added back, not the page's scroll height: WebKit counts the
+ * bottom padding in that height only while the page is a scroll view, so the answer would depend on the mark itself.
  */
 function markScrolling(page: HTMLElement) {
-  page.toggleAttribute("data-scrolls", page.scrollHeight > page.clientHeight);
+  const last = page.lastElementChild;
+  const top = page.getBoundingClientRect().top + page.clientTop;
+  const needed = last
+    ? last.getBoundingClientRect().bottom - top + page.scrollTop
+    : 0;
+  const scrolls = Math.round(needed) > page.clientHeight;
+  page.toggleAttribute("data-scrolls", scrolls);
 }
 
 /**
