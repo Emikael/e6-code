@@ -40,8 +40,12 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
   the design gives none.
 - **The page's room.** A scroll view cuts off what lies outside it, so the page that holds the two cards is one only
   while their height is more than its room, as the dock's list is (0004's open item). Settings checks that when it
-  opens and each time the page or a card changes size, and marks the page (`data-scrolls`). While both fit, their
-  glass shadows show whole. While the page scrolls, it cuts them at the edge of its 4 px of room, and the last card's
+  opens and each time the page or a card changes size, and marks the page (`data-scrolls`). The cards fit while the
+  last one ends inside the page's padding box: the 26 px bottom padding doesn't count toward fitting. Settings
+  measures where the last card ends, with the page's scroll added back, not the page's scroll height: WebKit counts
+  the bottom padding in that height only while the page is a scroll view, so a page shrunk, scrolled and grown back
+  would stay one. The answer is the same whether the page scrolls now or not. While both fit, their glass shadows show
+  whole. While the page scrolls, it cuts them at the edge of its 4 px of room, and the last card's
   below its 26 px of padding. A -4 px margin takes the room back, so the cards stay where they were, and 4 px is less
   than the 16 px gap to the section list, so the page never covers the list. Rejected: room for the whole shadow
   (40 px at the sides in light, 50 in dark), which would cover the section list.
