@@ -62,8 +62,11 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
 ## Known limits
 
 - **Criterion 16** (menus, alerts, the About window and the folder chooser follow the chosen theme; the menu bar strip
-  follows macOS) is checked live before the merge. Any part macOS won't theme is named in the pull request and added
-  here.
+  follows macOS) was checked live on macOS 27.2.1 at `d5ce1a8`. With the chosen theme opposite to macOS's, the About
+  window and the folder chooser follow the chosen theme. The four menus of the menu bar (E6 Code, File, Edit, Window)
+  follow macOS, both ways round. The app sets its theme for the whole app, so the cause isn't proven. The maintainer
+  accepted this as a known limit on 2026-12-07; a follow-up will try theming the menus directly. This build shows no
+  alerts of macOS's own. The menu bar strip wasn't checked by eye.
 - **A reload of the page** (the app has no menu item for one) runs the start's marks again, so until the next
   change the page shows the theme as it was at the start. The shell's transparency mark has the same limit.
 - **Meeting points with BD-003** (criterion 18): this slice merged second, so it takes data version 3 and owns them,
