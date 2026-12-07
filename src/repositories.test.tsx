@@ -1296,6 +1296,37 @@ describe("the styles of first run and the dock", () => {
     expect(rule(".first-run")).toMatchObject({ "overflow-y": "auto" });
   });
 
+  // A scroll view cuts off whatever lies outside it. So that the hero's glow is cut only at the window's edges, as
+  // the shell's is, and fades out whole down to 600 × 400 (criterion 14), first run's scroll view reaches under the
+  // dock and across the content column's right margin, and its padding keeps the hero centred in the column.
+  it("lays first run's scroll view under the dock and the right margin, with the hero still in the content column", () => {
+    const margin = rule(".content")["margin-right"];
+    const dock = rule(".dock").width;
+    const narrowDock = rule('.shell[data-dock="narrow"] .dock').width;
+    expect(margin).toBe("26px");
+    expect(rule(".first-run")).toMatchObject({
+      top: "0",
+      bottom: "0",
+      left: `-${dock}`,
+      right: `-${margin}`,
+      "padding-left": dock,
+      "padding-right": margin,
+    });
+    expect(rule('.shell[data-dock="narrow"] .first-run')).toEqual({
+      left: `-${narrowDock}`,
+      "padding-left": narrowDock,
+    });
+  });
+
+  // The dock and its drag strip come before the content in the page, so without this first run's scroll view would lie
+  // over them and take their clicks and drags. The strips come after the dock, so they still lie over it.
+  it("keeps the dock and the drag strips over first run, so they still take the pointer", () => {
+    expect(rule(".first-run")).not.toHaveProperty("z-index");
+    const dock = Number(rule(".dock")["z-index"]);
+    expect(dock).toBeGreaterThan(0);
+    expect(Number(rule(".drag-strip")["z-index"])).toBeGreaterThanOrEqual(dock);
+  });
+
   it("draws the dialog solid on bg-raised, never as glass", () => {
     const dialog = rule(".dialog");
     expect(dialog).toMatchObject({
