@@ -73,13 +73,19 @@ For review, the rest that BD-003 and the design leave open:
   that leads to another repository is refused the same way, as git data without its folder, or for a linked worktree,
   as one whose main repository is gone.
 - **First run's glow:** an Iris glow behind the Loop replaces the shell's glow while first run shows. It goes under
-  Reduce Transparency.
+  Reduce Transparency. First run's scroll view reaches under the dock and across the content column's right margin to
+  the window's edges, with the hero kept in the column, so the glow is cut only where the window ends, as the shell's
+  is, at every size down to 600 × 400. The dock and the drag strips lie over it, and its scroll bar, when one shows,
+  is at the window's right edge.
 - **Buttons:** a plain button has the hover fill and the subtle border. The primary one is Iris, with a shadow
   `0 4px 14px` in Iris at 33% (`--e6-button-primary-shadow`).
 - **The open item:** its glass card's edge is drawn as a layer over it, so its content stays where §6's padding puts
   it when it opens. Under Reduce Transparency the card is solid, with no shadow, and its whole edge is the glass
-  border, as the folder card's is: the top edge's highlight would otherwise be the surface colour.
-- **Focus:** a 2 px ring in `iris-text`, 2 px out. The list keeps 4 px of room so the ring isn't cut.
+  border, as the folder card's is: the top edge's highlight would otherwise be the surface colour. Its shadow shows
+  whole while every item fits in the dock: the list is a scroll view, which cuts off what lies outside it, only while
+  its items don't fit, and the page checks that each time the list or its room changes. A list that scrolls cuts the
+  shadow at the edge of its 4 px of room.
+- **Focus:** a 2 px ring in `iris-text`, 2 px out. A list that scrolls keeps 4 px of room so the ring isn't cut.
 - **Two folders with one name:** the tooltip is the name, then the path on a second line.
 
 ## Added during the build
