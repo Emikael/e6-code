@@ -108,6 +108,20 @@ describe("Settings' back button with a repository open", () => {
   });
 });
 
+describe("Settings' back button with a long repository name", () => {
+  const LONG = "a-repository-with-a-name-far-longer-than-the-back-button-holds";
+
+  it("keeps the whole name as the button's spoken name", async () => {
+    await start(view({ repositories: [listed(LONG)], open: 0 }));
+    openSettings();
+
+    const settings = screen.getByRole("region", { name: "Settings" });
+    expect(within(settings).getByRole("button", { name: LONG })).toBe(
+      backButton(),
+    );
+  });
+});
+
 describe("opening or adding a repository while Settings is open", () => {
   it("closes Settings when a dock item is clicked, the open one included", async () => {
     const core = await start(TWO_OPEN);
