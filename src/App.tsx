@@ -1,4 +1,4 @@
-import { Gear } from "@phosphor-icons/react/dist/csr/Gear";
+import { GearIcon } from "@phosphor-icons/react/Gear";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
@@ -195,7 +195,7 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
               aria-current={settingsOpen ? "page" : undefined}
               onClick={(event) => openSettings(event.currentTarget)}
             >
-              <Gear aria-hidden="true" size={14} />
+              <GearIcon aria-hidden="true" size={14} />
             </button>
           </div>
         </div>

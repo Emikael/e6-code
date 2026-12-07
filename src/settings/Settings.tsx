@@ -1,6 +1,6 @@
-import { CaretLeft } from "@phosphor-icons/react/dist/csr/CaretLeft";
-import { Keyboard } from "@phosphor-icons/react/dist/csr/Keyboard";
-import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
+import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft";
+import { KeyboardIcon } from "@phosphor-icons/react/Keyboard";
+import { SunIcon } from "@phosphor-icons/react/Sun";
 import { invoke } from "@tauri-apps/api/core";
 import {
   type ReactNode,
@@ -81,7 +81,7 @@ export function Settings({
     >
       <header className="settings-head">
         <button type="button" className="back-button" onClick={onClose}>
-          <CaretLeft aria-hidden="true" data-icon="back" size={13} />
+          <CaretLeftIcon aria-hidden="true" data-icon="back" size={13} />
           Back
         </button>
         <div>
@@ -92,16 +92,16 @@ export function Settings({
         </div>
       </header>
       <div className="settings-body">
-        <nav aria-label="Settings sections" className="section-list">
+        <nav aria-label="Settings sections" className="glass-card section-list">
           <SectionEntry
-            icon={<Sun aria-hidden="true" size={16} />}
+            icon={<SunIcon aria-hidden="true" size={16} />}
             marked={marked === "appearance"}
             onChoose={() => choose("appearance", appearance)}
           >
             Appearance
           </SectionEntry>
           <SectionEntry
-            icon={<Keyboard aria-hidden="true" size={16} />}
+            icon={<KeyboardIcon aria-hidden="true" size={16} />}
             marked={marked === "shortcuts"}
             onChoose={() => choose("shortcuts", shortcuts)}
           >
@@ -155,7 +155,7 @@ function AppearanceSection({
   return (
     <section
       ref={sectionRef}
-      className="settings-card"
+      className="glass-card settings-card"
       aria-labelledby={titleId}
     >
       <h2 id={titleId} className="settings-card-title">
@@ -241,7 +241,7 @@ function ShortcutsSection({
   return (
     <section
       ref={sectionRef}
-      className="settings-card"
+      className="glass-card settings-card"
       aria-labelledby={titleId}
     >
       <div className="settings-card-head">

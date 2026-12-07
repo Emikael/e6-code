@@ -1,6 +1,6 @@
-import { Check } from "@phosphor-icons/react/dist/csr/Check";
-import { Moon } from "@phosphor-icons/react/dist/csr/Moon";
-import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
+import { CheckIcon } from "@phosphor-icons/react/Check";
+import { MoonIcon } from "@phosphor-icons/react/Moon";
+import { SunIcon } from "@phosphor-icons/react/Sun";
 import {
   type FocusEvent,
   type KeyboardEvent,
@@ -120,9 +120,9 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
         }}
       >
         {state.shown === "dark" ? (
-          <Moon aria-hidden="true" data-icon="moon" size={14} />
+          <MoonIcon aria-hidden="true" data-icon="moon" size={14} />
         ) : (
-          <Sun aria-hidden="true" data-icon="sun" size={14} />
+          <SunIcon aria-hidden="true" data-icon="sun" size={14} />
         )}
       </button>
       {open && (
@@ -141,7 +141,7 @@ export function ThemeChip({ theme }: { readonly theme: ThemeStore }) {
               }}
             >
               <span className="theme-menu-check" aria-hidden="true">
-                {state.choice === choice && <Check size={12} />}
+                {state.choice === choice && <CheckIcon size={12} />}
               </span>
               {THEME_LABELS[choice]}
             </button>
