@@ -20,15 +20,18 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
 
 ## The rest of Settings
 
-- **The menu item (proposed).** "Settings… (⌘,)" goes in the E6 Code menu after About, between separators, as in
-  most Mac apps. It sends the page an `e6-open-settings` event. No menu item has Esc; a test checks it.
+- **The menu item (proposed).** "Settings… (⌘,)" goes in the E6 Code menu after About, between separators, as in most
+  Mac apps. It sends the page an `e6-open-settings` event. No menu item has Esc; a test checks it. While a dialog shows,
+  the menu item and ⌘, do nothing: the dialog is answered first, as with a modal dialog on the Mac (the Manager,
+  2026-12-07).
 - **Esc.** The shell's root carries an `onKeyDown` prop and is focusable (`tabIndex={-1}`, so focus doesn't fall to the
   page's body after a click on a blank part). It closes Settings only while Settings is open, on Esc with no ⌘, ⌃ or ⌥
   held, and only when no inner control has handled the key (`defaultPrevented`). It sits on the root, not on Settings,
   because the chips sit outside Settings and BD-005 says Esc works while Settings is open. It is still a focused
-  element's prop, not a window or document listener. Inner controls that handle Esc themselves call `preventDefault`:
-  the theme menu also calls `stopPropagation`, and BD-003's dialog calls `preventDefault` only (`leaveOnEscape` in
-  `src/prompt.tsx`). The shell's `defaultPrevented` check is what keeps one Esc to one layer (the Manager, 2026-12-04).
+  element's prop, not a window or document listener. Two things keep one Esc to one layer: the theme menu stops Esc
+  (`preventDefault` and `stopPropagation`), and Settings never shows under a dialog, since it can't open under one and a
+  new prompt closes it. BD-003's dialog calls `preventDefault` only (`leaveOnEscape` in `src/prompt.tsx`); the shell's
+  `defaultPrevented` check stays as a guard.
 - **Focus.** Settings takes focus when it opens; closing it with Esc or the back button returns focus to the control it
   was opened from. When a meeting point with BD-003 closes it, a dock item the user opened keeps focus, and a new view
   from the core returns focus to that control only if focus was in Settings.

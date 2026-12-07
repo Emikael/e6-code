@@ -110,12 +110,13 @@ function contentOf(shown: Shown | null): string | null {
  * empty with a repository open; BD-004 fills it. When the page can't get the repositories, the content says so.
  *
  * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
- * or the settings chip, and closes with the back button or Esc; focus then returns to where it was opened from.
- * BD-003's repositories close it too: opening one from the dock, a folder being added, another repository opening or a
- * prompt showing; the folder chooser opening or being cancelled keeps it. Its back button carries the open repository's
- * name. The shell hears Esc through its own key-down prop, so Esc works wherever focus is in the window: a control that
- * handles Esc itself, such as the theme menu, takes it first and stops it. The shell takes focus itself, so a click on
- * a blank part doesn't drop focus out of the page.
+ * or the settings chip, but not while a dialog shows, which is answered first, as a modal one on the Mac. With a prompt
+ * closing it (below), it never shows under a dialog. It closes with the back button or Esc; focus then returns to where
+ * it was opened from. BD-003's repositories close it too: opening one from the dock, a folder being added, another
+ * repository opening or a prompt showing; the folder chooser opening or being cancelled keeps it. Its back button
+ * carries the open repository's name. The shell hears Esc through its own key-down prop, so Esc works wherever focus is
+ * in the window: a control that handles Esc itself, such as the theme menu, takes it first and stops it. The shell
+ * takes focus itself, so a click on a blank part doesn't drop focus out of the page.
  */
 export function App({ theme }: { readonly theme: ThemeStore }) {
   const dock = useSyncExternalStore(followResize, dockWidth);
