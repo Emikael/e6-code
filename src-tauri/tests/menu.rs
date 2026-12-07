@@ -184,9 +184,9 @@ fn a_shortcut_added_to_the_menus_is_in_the_list() {
         items: &[Item::Own(&ADDED), Item::Separator, Item::Own(&ADDED)],
     });
     let list = shortcut_list(&menus);
-    assert_eq!(list.len(), 2, "{list:?}");
+    assert_eq!(list.len(), shortcut_list(MENUS).len() + 1, "{list:?}");
     assert_eq!(
-        list[1],
+        list[list.len() - 1],
         Shortcut {
             name: "Added in a test",
             group: Group::Repositories,

@@ -27,6 +27,7 @@ interface Shortcut {
 /** What the core's menu holds in this build (src-tauri/src/menu.rs, `shortcuts`). */
 const MENU_SHORTCUTS: Shortcut[] = [
   { name: "Open settings", group: "app", keys: ["⌘", ","] },
+  { name: "Add a repository folder", group: "app", keys: ["⌘", "O"] },
 ];
 
 let menuShortcuts: Shortcut[] = MENU_SHORTCUTS;
@@ -634,6 +635,7 @@ describe("the shortcut list (criterion 9)", () => {
         group: "App",
         rows: [
           ["Open settings", ["⌘", ","]],
+          ["Add a repository folder", ["⌘", "O"]],
           ["Close settings", ["Esc"]],
         ],
       },
@@ -654,6 +656,7 @@ describe("the shortcut list (criterion 9)", () => {
         group: "App",
         rows: [
           ["Open settings", ["⌘", ","]],
+          ["Add a repository folder", ["⌘", "O"]],
           ["Close settings", ["Esc"]],
         ],
       },

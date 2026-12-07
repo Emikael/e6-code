@@ -18,7 +18,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::MAIN_WINDOW;
 use crate::adding::{Flow, Job, Tools, View};
-use crate::menu::Item;
+use crate::menu::ADD_REPOSITORY;
 
 /// The event that carries each change to the window.
 pub const REPOSITORIES_EVENT: &str = "repositories";
@@ -86,7 +86,7 @@ impl Dock {
 
     /// A menu item of the app's own was chosen.
     pub fn menu_item_chosen(self: &Arc<Self>, id: &str) {
-        if Item::from_id(id) == Some(Item::AddRepository) {
+        if id == ADD_REPOSITORY.id {
             self.add();
         }
     }

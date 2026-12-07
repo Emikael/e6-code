@@ -334,7 +334,7 @@ mod tests {
     use super::{MAIN_WINDOW, commands, main_window_event, manage_dock, menu_event};
     use crate::dock::{self, Chosen, Dock, Shown};
     use crate::git::{Git, Search};
-    use crate::menu::Item;
+    use crate::menu::ADD_REPOSITORY;
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
@@ -526,7 +526,7 @@ mod tests {
         let data = TempFolder::new("menu");
         let chooser_opened = Arc::new(AtomicUsize::new(0));
         let (app, _main) = started(data.path(), &chooser_opened);
-        let id = Item::AddRepository.id().expect("Add Repository… has no id");
+        let id = ADD_REPOSITORY.id;
         menu_event(
             app.handle(),
             MenuEvent {
