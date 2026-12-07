@@ -128,13 +128,14 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
   const openedFrom = useRef<HTMLElement | null>(null);
   const firstRunShows = firstRun && !settingsOpen;
 
+  /** Opens Settings, unless it is open or a dialog shows: the dialog is answered first, as a modal one on the Mac. */
   const openSettings = useCallback(
     (opener: Element | null) => {
-      if (settingsOpen) return;
+      if (settingsOpen || dialog !== null) return;
       openedFrom.current = returnPoint(opener);
       setSettingsOpen(true);
     },
-    [settingsOpen],
+    [settingsOpen, dialog],
   );
 
   /**
