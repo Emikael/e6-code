@@ -1,0 +1,218 @@
+// @vitest-environment jsdom
+// BD-005's meeting points with BD-003: Settings and the repositories, first run and adding one.
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { App } from "./App.tsx";
+import {
+  clearMocks,
+  fakeCore,
+  listed,
+  settle,
+  type View,
+  view,
+} from "./test-support/core.ts";
+import { clearMarks, testTheme } from "./test-support/theme.ts";
+
+afterEach(() => {
+  cleanup();
+  clearMocks();
+  document.head.replaceChildren();
+  clearMarks();
+});
+
+/** Starts the app on what the core shows first, and waits until the page shows it. */
+async function start(first: View) {
+  const core = fakeCore(first);
+  render(<App theme={testTheme()} />);
+  await settle();
+  return core;
+}
+
+function openSettings() {
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+}
+
+const settingsShows = () =>
+  screen.queryByRole("heading", { level: 1, name: "Settings" }) !== null;
+
+const firstRunShows = () =>
+  screen.queryByRole("heading", {
+    level: 1,
+    name: "Bring your first repository",
+  }) !== null;
+
+const dock = () => screen.getByRole("navigation", { name: "Dock" });
+
+function backButton(): HTMLElement {
+  const back = document.querySelector<HTMLElement>(".back-button");
+  if (!back) throw new Error("Settings has no back button");
+  return back;
+}
+
+const TWO_OPEN = view({
+  repositories: [listed("web"), listed("api", "moss")],
+  open: 0,
+});
+
+describe("Settings opened from first run", () => {
+  it("keeps the dock's Add a repository card and goes back to first run", async () => {
+    await start(view());
+    openSettings();
+
+    expect(settingsShows()).toBe(true);
+    expect(firstRunShows()).toBe(false);
+    expect(
+      within(dock())
+        .getByRole("button", { name: "Add a repository" })
+        .classList.contains("add-card"),
+    ).toBe(true);
+
+    fireEvent.click(backButton());
+
+    expect(settingsShows()).toBe(false);
+    expect(firstRunShows()).toBe(true);
+  });
+});
+
+describe("Settings' back button with a repository open", () => {
+  it("carries the open repository's name and returns to it", async () => {
+    await start(TWO_OPEN);
+    openSettings();
+
+    expect(backButton().textContent).toBe("web");
+
+    fireEvent.click(backButton());
+
+    expect(settingsShows()).toBe(false);
+    expect(
+      within(dock()).getByRole("button", { current: "page" }).textContent,
+    ).toContain("web");
+  });
+});
+
+describe("opening or adding a repository while Settings is open", () => {
+  it("closes Settings when a dock item is clicked, the open one included", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    fireEvent.click(within(dock()).getByRole("button", { name: /api/ }));
+
+    expect(core.sent).toContainEqual({
+      command: "open_repository",
+      args: { index: 1 },
+    });
+    expect(settingsShows()).toBe(false);
+
+    openSettings();
+    fireEvent.click(within(dock()).getByRole("button", { name: /web/ }));
+
+    expect(settingsShows()).toBe(false);
+  });
+
+  it("closes Settings when Return opens a dock item", async () => {
+    await start(TWO_OPEN);
+    openSettings();
+    fireEvent.keyDown(within(dock()).getByRole("button", { name: /web/ }), {
+      key: "Enter",
+    });
+
+    expect(settingsShows()).toBe(false);
+  });
+
+  it("closes Settings when the core shows another repository open", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(
+      within(dock()).getByRole("button", { current: "page" }).textContent,
+    ).toContain("api");
+  });
+
+  it("closes Settings when a folder chosen from ⌘O or Add a repository is being added", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    fireEvent.click(
+      within(dock()).getByRole("button", { name: "Add a repository" }),
+    );
+    expect(core.commands()).toContain("add_repository");
+
+    await core.show({ ...TWO_OPEN, revision: 2, choosing: true });
+    expect(settingsShows()).toBe(true);
+
+    await core.show({
+      ...TWO_OPEN,
+      revision: 3,
+      busy: { name: "notes", step: "adding" },
+    });
+    expect(settingsShows()).toBe(false);
+
+    await core.show({
+      revision: 4,
+      repositories: [...TWO_OPEN.repositories, listed("notes")],
+      open: 2,
+      busy: null,
+      prompt: null,
+      promptSerial: 0,
+      choosing: false,
+    });
+    expect(
+      within(dock()).getByRole("button", { current: "page" }).textContent,
+    ).toContain("notes");
+  });
+});
+
+describe("adding the first repository while Settings is open", () => {
+  it("keeps Settings while the folder chooser is open and after it is cancelled", async () => {
+    const core = await start(view());
+    openSettings();
+    fireEvent.click(
+      within(dock()).getByRole("button", { name: "Add a repository" }),
+    );
+    expect(core.commands()).toContain("add_repository");
+
+    await core.show(view({ revision: 2, choosing: true }));
+    expect(settingsShows()).toBe(true);
+
+    await core.show(view({ revision: 3, choosing: false }));
+    expect(settingsShows()).toBe(true);
+    expect(firstRunShows()).toBe(false);
+  });
+
+  it("closes Settings once a folder is chosen, and first run shows the adding", async () => {
+    const core = await start(view());
+    openSettings();
+    await core.show(view({ revision: 2, choosing: true }));
+    await core.show(
+      view({ revision: 3, busy: { name: "notes", step: "adding" } }),
+    );
+
+    expect(settingsShows()).toBe(false);
+    expect(firstRunShows()).toBe(true);
+  });
+
+  it("closes Settings once a folder is chosen, and first run shows the offer", async () => {
+    const core = await start(view());
+    openSettings();
+    await core.show(view({ revision: 2, choosing: true }));
+    await core.show(
+      view({
+        revision: 3,
+        prompt: { kind: "offerInit", name: "notes" },
+        promptSerial: 1,
+      }),
+    );
+
+    expect(settingsShows()).toBe(false);
+    expect(
+      screen.getByRole("group", { name: "notes isn't a git repository" }),
+    ).toBeTruthy();
+  });
+});
