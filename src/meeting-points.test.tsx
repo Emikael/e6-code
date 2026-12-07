@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // BD-005's meeting points with BD-003: Settings and the repositories, first run and adding one.
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -37,6 +38,13 @@ async function start(first: View) {
 
 function openSettings() {
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+}
+
+/** The menu item and ⌘, both tell the page with this event (src-tauri/src/menu.rs, OPEN_SETTINGS_SCRIPT). */
+function openFromMenu() {
+  act(() => {
+    window.dispatchEvent(new Event("e6-open-settings"));
+  });
 }
 
 const settingsShows = () =>
@@ -263,5 +271,19 @@ describe("where focus goes as Settings closes", () => {
 
     expect(settingsShows()).toBe(false);
     expect(document.activeElement).toBe(chip);
+  });
+});
+
+describe("Settings and a dialog", () => {
+  it("doesn't open from the menu or ⌘, while a dialog shows, and the dialog stays", async () => {
+    await start({
+      ...TWO_OPEN,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    openFromMenu();
+
+    expect(settingsShows()).toBe(false);
+    expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
