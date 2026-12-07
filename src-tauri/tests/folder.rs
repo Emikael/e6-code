@@ -344,6 +344,47 @@ fn a_submodule_s_config_worktree_comes_before_its_config_with_the_extension_on()
     );
 }
 
+/// Git reads `extensions.worktreeConfig` as a yes-or-no setting, so `yes`, `on` and `1` turn it on as `true` does.
+/// With it on in any of these spellings and `core.worktree` only in `config.worktree`, the submodule's folder is
+/// offered.
+#[test]
+fn a_submodule_s_config_worktree_counts_with_the_extension_on_in_each_spelling_git_takes_for_true()
+{
+    let mac = Mac::new("folder-submodule-extension-spelling");
+    let lib = mac.submodule("code/factory-app", "lib");
+    let git_data = mac.folder("code/factory-app/.git/modules/lib");
+    let worktree = mac.worktree(&lib, "code/lib-fix", "fix");
+    let config = git_data.join("config");
+    let config = config.to_str().unwrap();
+    let named = mac.run_git(
+        &git_data,
+        &["config", "--file", config, "--get", "core.worktree"],
+    );
+    let named = named.trim_end();
+    mac.run_git(
+        &git_data,
+        &["config", "--file", config, "--unset", "core.worktree"],
+    );
+    mac.set_in(&git_data, "config.worktree", "core.worktree", named);
+    for spelling in ["yes", "on", "1"] {
+        mac.set_in(&git_data, "config", "extensions.worktreeConfig", spelling);
+        assert_eq!(
+            mac.run_git(&git_data, &["config", "--get", "core.worktree"])
+                .trim_end(),
+            named,
+            "git itself didn't read config.worktree with extensions.worktreeConfig = {spelling}"
+        );
+        assert_eq!(
+            (mac.classify(&git_data), mac.classify(&worktree)),
+            (
+                Kind::BelowTop(lib.clone()),
+                Kind::LinkedWorktree(lib.clone())
+            ),
+            "extensions.worktreeConfig = {spelling}"
+        );
+    }
+}
+
 #[test]
 fn a_linked_worktree_of_a_submodule_whose_folder_is_gone_is_refused_as_its_main_repository_is_gone()
 {
