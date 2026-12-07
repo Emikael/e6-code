@@ -46,6 +46,14 @@ const THEME_CHOICES: readonly ThemeChoice[] = ["system", "light", "dark"];
 type Section = "appearance" | "shortcuts";
 
 /**
+ * Marks the page as scrolling while its cards are taller than its room. Only then does the style sheet make it a scroll
+ * view, which cuts off what lies outside it: while both cards fit, their glass shadows show whole.
+ */
+function markScrolling(page: HTMLElement) {
+  page.toggleAttribute("data-scrolls", page.scrollHeight > page.clientHeight);
+}
+
+/**
  * Settings (BD-005, screen 7): the heading, the list of the two sections, and one scrolling page that holds both. Focus
  * moves into it when it opens. It takes focus itself, so a click on a blank part keeps focus inside the app, where the
  * shell hears Esc. The back button carries `back`: the open repository's name, or "Back" with none.
@@ -62,11 +70,24 @@ export function Settings({
   const root = useRef<HTMLElement>(null);
   const appearance = useRef<HTMLElement>(null);
   const shortcuts = useRef<HTMLElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   const [marked, setMarked] = useState<Section>("appearance");
   const titleId = useId();
 
   useEffect(() => {
     root.current?.focus();
+  }, []);
+
+  // The cards' height is checked against the page's room when Settings opens, and again each time the room or a card
+  // changes size, as when the window is resized or the shortcut list arrives.
+  useEffect(() => {
+    const element = page.current;
+    if (!element) return;
+    markScrolling(element);
+    const observer = new ResizeObserver(() => markScrolling(element));
+    observer.observe(element);
+    for (const card of element.children) observer.observe(card);
+    return () => observer.disconnect();
   }, []);
 
   const choose = (section: Section, target: RefObject<HTMLElement | null>) => {
@@ -110,7 +131,7 @@ export function Settings({
             Keyboard shortcuts
           </SectionEntry>
         </nav>
-        <div className="settings-page">
+        <div ref={page} className="settings-page">
           <AppearanceSection theme={theme} sectionRef={appearance} />
           <ShortcutsSection sectionRef={shortcuts} />
         </div>
