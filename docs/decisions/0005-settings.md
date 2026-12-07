@@ -4,7 +4,7 @@ Status: proposed, for the maintainer's approval. Task ENG-416, for [BD-005](../b
 1, built on `main` at `4fd73e2`, in parallel with BD-003.
 
 This slice adds one npm package, `@phosphor-icons/react` 2.1.10 (MIT), the icon set BD-005 names, regular weight,
-imported one icon per file. Its licence ships with the app as `public/licences/phosphor-icons.txt`. It turns on one
+imported one icon per file. Its licence ships with the app in `src-tauri/THIRD-PARTY-NOTICES.txt`, the notice BD-003 added for the same package. It turns on one
 more feature, `NSDistributedNotificationCenter`, of objc2-foundation 0.3.2 (MIT), already a direct dependency, to hear
 macOS's appearance change. The rest uses React, plain CSS, WebKit and Tauri.
 
