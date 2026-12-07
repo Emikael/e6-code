@@ -731,3 +731,49 @@ describe("the styles of this slice", () => {
     expect(Object.keys(menu)).not.toContain("backdrop-filter");
   });
 });
+
+// BD-005, "Shared pieces": BD-003 merged first, so this slice draws with its glass card and its icon imports instead of
+// a second set.
+describe("the pieces shared with BD-003", () => {
+  const HERE = dirname(fileURLToPath(import.meta.url));
+
+  it("draws Settings' cards and section list as the shared glass card", () => {
+    drawApp();
+    openFromMenu();
+    const panels = document.querySelectorAll(".settings-card, .section-list");
+    expect(panels.length).toBeGreaterThan(1);
+    for (const panel of panels) expect(panel.classList).toContain("glass-card");
+    const sheet = declarations(readFileSync(join(HERE, "styles.css"), "utf8"));
+    const ownGlass = sheet.filter(
+      (declaration) =>
+        declaration.property === "backdrop-filter" &&
+        declaration.blocks.some((block) =>
+          /settings-card|section-list/.test(block),
+        ),
+    );
+    expect(ownGlass).toEqual([]);
+  });
+
+  it("imports each icon from Phosphor's one entry per icon, as the dock does", () => {
+    const files = [
+      "App.tsx",
+      "dock-list.tsx",
+      "first-run.tsx",
+      "dock/ThemeChip.tsx",
+      "settings/Settings.tsx",
+    ];
+    const imports = files.flatMap((file) =>
+      [
+        ...readFileSync(join(HERE, file), "utf8").matchAll(
+          /from "(@phosphor-icons\/react[^"]*)"/g,
+        ),
+      ].map((match) => `${file}: ${match[1]}`),
+    );
+    expect(imports.length).toBeGreaterThan(5);
+    expect(
+      imports.filter(
+        (line) => !/: @phosphor-icons\/react\/[A-Z]\w*$/.test(line),
+      ),
+    ).toEqual([]);
+  });
+});
