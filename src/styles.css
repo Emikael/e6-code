@@ -49,6 +49,9 @@ img {
    padding and the dock's 14 px sides (decision 0003), and the window controls. */
 .dock {
   position: relative;
+  /* First run's scroll view reaches under the dock (below), which comes before it in the page: this keeps the dock
+     over it, so the dock still takes the pointer. */
+  z-index: 1;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -122,9 +125,11 @@ img {
 }
 
 /* The drag strips: pressing one moves the window. Each lies across the top of what holds it: the dock's strip follows
-   the dock's width, and the window's strip, last in the page, lies over everything else. */
+   the dock's width, and the window's strip, last in the page, lies over everything else. Both come after the dock in
+   the page, so at the dock's level they still lie over it. */
 .drag-strip {
   position: absolute;
+  z-index: 1;
   top: 0;
   left: 0;
   right: 0;
@@ -482,13 +487,25 @@ button.repository:hover {
 }
 
 /* First run (screen 5) fills the content column and scrolls in it when the window is too low for it, as at the
-   minimum size, 600 × 400 (decision 0004). The hero is centred in what shows. */
+   minimum size, 600 × 400 (decision 0004). The hero is centred in what shows. A scroll view cuts off what lies outside
+   it, so first run's reaches under the dock and across the column's right margin to the window's edges, and its
+   padding keeps the hero in the column: the hero's glow is cut only where the window ends, as the shell's is. */
 .first-run {
   position: absolute;
-  inset: 0;
+  top: 0;
+  right: -26px;
+  bottom: 0;
+  left: -264px;
+  padding-right: 26px;
+  padding-left: 264px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+}
+
+.shell[data-dock="narrow"] .first-run {
+  left: -82px;
+  padding-left: 82px;
 }
 
 .first-run-hero {
