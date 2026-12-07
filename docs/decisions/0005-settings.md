@@ -29,12 +29,15 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
   held, and only when no inner control has handled the key (`defaultPrevented`). It sits on the root, not on Settings,
   because the chips sit outside Settings and BD-005 says Esc works while Settings is open. It is still a focused
   element's prop, not a window or document listener. Two things keep one Esc to one layer: the theme menu stops Esc
-  (`preventDefault` and `stopPropagation`), and Settings never shows under a dialog, since it can't open under one and a
-  new prompt closes it. BD-003's dialog calls `preventDefault` only (`leaveOnEscape` in `src/prompt.tsx`); the shell's
-  `defaultPrevented` check stays as a guard.
+  (`preventDefault` and `stopPropagation`), and Settings never shows under a dialog: it can't open under one, and it
+  closes whenever one shows, the first view's included. BD-003's dialog calls `preventDefault` only (`leaveOnEscape` in
+  `src/prompt.tsx`); the shell's `defaultPrevented` check stays as a guard.
 - **Focus.** Settings takes focus when it opens; closing it with Esc or the back button returns focus to the control it
   was opened from. When a meeting point with BD-003 closes it, a dock item the user opened keeps focus, and a new view
   from the core returns focus to that control only if focus was in Settings.
+- **The back button** carries the open repository's name and ends a long one in "…"; it stops growing at 240 px and
+  doesn't shrink (`flex-shrink: 0`), so the heading beside it stays clear, a width of the implementer's choosing, since
+  the design gives none.
 - **The theme chip's menu** is solid, not glass, with the three choices as radio items; the arrow keys move between
   them, and Esc, a press outside, or focus moving to another control (Tab) closes it with no change. It is a menu, not
   a popover, so it keeps a menu's width (at least 160 px), not the about 256 px of §6's popovers.
