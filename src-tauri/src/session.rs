@@ -5,7 +5,7 @@ use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::store::{Found, Store};
+use crate::store::{Found, Store, Upgrade};
 use crate::window_place::{Place, Rect, Size, fit};
 
 /// The identifier of development runs. Only they can start fresh.
@@ -16,6 +16,12 @@ pub const FRESH_START_VAR: &str = "E6_CODE_FRESH_START";
 
 /// The stored file that holds the window's place.
 pub const WINDOW_FILE: &str = "window.json";
+
+/// How the window's place is upgraded from each older data version. Version 2 keeps it as it is.
+const WINDOW_UPGRADES: &[Upgrade] = &[Upgrade {
+    from: 1,
+    step: Some,
+}];
 
 /// The screens connected at the start, in logical points.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,12 +72,12 @@ impl Session {
     /// Starts a run that keeps its data in `folder`. With `fresh`, stored data is set aside first.
     pub fn start(folder: &Path, screens: &Screens, fresh: bool) -> Session {
         let (store, found) = if fresh {
-            Store::open_fresh(folder, WINDOW_FILE)
+            Store::open_fresh(folder, WINDOW_FILE, WINDOW_UPGRADES)
         } else {
-            Store::open(folder, WINDOW_FILE)
+            Store::open_upgrading(folder, WINDOW_FILE, WINDOW_UPGRADES)
         };
         let stored = match found {
-            Found::Data(place) => Some(place),
+            Found::Data(place) | Found::Upgraded { data: place, .. } => Some(place),
             Found::Nothing
             | Found::SetAside { .. }
             | Found::Newer { .. }

@@ -70,15 +70,42 @@ fn built_menus() -> Menus {
         .collect()
 }
 
+/// BD-003, "Changes to earlier slices": the File menu gains the item for ⌘O. Its title is decision 0004's.
+const ADD_ITEM: (&str, &str) = ("Add Repository…", "⌘O");
+
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
-    let described = described_menus();
+    let mut described = described_menus();
     assert_eq!(
         described.len(),
         4,
         "the description's list wasn't read: {described:?}"
     );
+    assert!(
+        read("../docs/behaviour/BD-003-add-repository.md")
+            .contains("The File menu gains the item for ⌘O"),
+        "BD-003 no longer adds the ⌘O item to the File menu"
+    );
+    let (_, file) = described
+        .iter_mut()
+        .find(|(title, _)| title == "File")
+        .expect("the description has no File menu");
+    file.insert(0, (ADD_ITEM.0.to_owned(), Some(ADD_ITEM.1.to_owned())));
     assert_eq!(built_menus(), described);
+}
+
+/// BD-003: ⌘O is a File menu item, the app's own rather than one of macOS's standard ones, so the core takes it.
+#[test]
+fn the_core_takes_the_file_menus_own_item_and_has_the_folder_chooser() {
+    let lib = read("src/lib.rs");
+    assert!(
+        lib.contains(".on_menu_event("),
+        "the core takes no menu item"
+    );
+    assert!(
+        lib.contains(".plugin(tauri_plugin_dialog::init())"),
+        "the core has no folder chooser"
+    );
 }
 
 /// Separators only part groups of items, as in macOS's own menus.
@@ -188,26 +215,96 @@ fn page_files() -> Vec<PathBuf> {
     files
 }
 
-/// A line that listens for keys in the page's code.
+/// The one way the page may hear keys: a key-down prop on an element, which hears only the keys pressed while focus is
+/// inside it. BD-002 doesn't count plain keys inside a focused control as shortcuts; the page's tests check that each
+/// such handler does nothing with ⌘, ⌃ or ⌥ held.
+const FOCUSED_KEY_PROP: &str = "onKeyDown={";
+
+/// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
+/// Return) and an offer or message (Esc). Another one, in these files or any other, is a change to this list, for
+/// review.
+const FOCUSED_KEY_SITES: [(&str, usize); 2] =
+    [("../src/dock-list.tsx", 1), ("../src/prompt.tsx", 1)];
+
+/// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or
+/// key-press, or a key-down named any other way.
+fn hears_keys_beyond_focus(line: &str) -> bool {
+    let lower = line.replace(FOCUSED_KEY_PROP, "").to_lowercase();
+    ["keydown", "keyup", "keypress"]
+        .iter()
+        .any(|event| lower.contains(event))
+}
+
+#[test]
+fn the_key_scan_lets_only_a_focused_elements_key_down_prop_through() {
+    for line in [
+        r#"<ul className="repository-list" onKeyDown={moveOrOpen}>"#,
+        "      onKeyDown={leaveOnEsc}",
+        "const label = 'Add a repository';",
+    ] {
+        assert!(!hears_keys_beyond_focus(line), "{line}");
+    }
+    for line in [
+        r#"window.addEventListener("keydown", listener);"#,
+        "document.addEventListener('keyup', listener);",
+        "document.onkeydown = listener;",
+        "<input onKeyPress={type} />",
+        "<div onKeyUp={leave}>",
+        "<div onKeyDownCapture={leave}>",
+        "<div onKeyDown={a} onKeyUp={b}>",
+        "useHotkeys('keydown', open);",
+    ] {
+        assert!(hears_keys_beyond_focus(line), "{line}");
+    }
+}
+
+/// A line that hears keys in the page's code, other than through a focused element's key-down prop.
 fn page_key_listeners() -> Vec<String> {
-    let mut found = Vec::new();
-    for file in page_files() {
-        for (number, line) in read_path(&file).lines().enumerate() {
-            let lower = line.to_lowercase();
-            if ["keydown", "keyup", "keypress"]
-                .iter()
-                .any(|event| lower.contains(event))
-            {
-                found.push(format!(
-                    "page {}:{}: {}",
-                    file.display(),
-                    number + 1,
-                    line.trim()
-                ));
-            }
-        }
+    page_files()
+        .iter()
+        .flat_map(|file| key_listeners_in(file, &read_path(file)))
+        .collect()
+}
+
+/// The lines of the page's file `file`, whose code is `code`, that hear keys other than through a focused element's
+/// key-down prop, and the file itself when it has a different number of key-down props than `FOCUSED_KEY_SITES` names.
+fn key_listeners_in(file: &Path, code: &str) -> Vec<String> {
+    let mut found: Vec<String> = code
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| hears_keys_beyond_focus(line))
+        .map(|(number, line)| format!("page {}:{}: {}", file.display(), number + 1, line.trim()))
+        .collect();
+    let named = FOCUSED_KEY_SITES
+        .iter()
+        .find(|(site, _)| path(site) == file)
+        .map_or(0, |(_, count)| *count);
+    let props = code.matches(FOCUSED_KEY_PROP).count();
+    if props != named {
+        found.push(format!(
+            "page {}: {props} key-down props, where FOCUSED_KEY_SITES names {named}",
+            file.display()
+        ));
     }
     found
+}
+
+#[test]
+fn the_key_scan_lets_a_key_down_prop_through_only_where_one_is_named() {
+    let named = "      onKeyDown={(event) => leaveOnEscape(event)}";
+    assert!(key_listeners_in(&path("../src/prompt.tsx"), named).is_empty());
+    let wrapper = r#"<div className="shell" onKeyDown={leave}>"#;
+    assert_eq!(
+        key_listeners_in(&path("../src/App.tsx"), wrapper).len(),
+        1,
+        "a key-down prop in a file that has none named"
+    );
+    let second = format!("{named}\n<p onKeyDown={{leave}}>");
+    assert_eq!(
+        key_listeners_in(&path("../src/prompt.tsx"), &second).len(),
+        1,
+        "a second key-down prop in a file that has one named"
+    );
 }
 
 /// A line of the core's code that handles a key or sets up a key of its own.

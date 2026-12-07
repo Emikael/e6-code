@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Found, SET_ASIDE_FOLDER, Step, Store};
+use super::{DATA_VERSION, Found, SET_ASIDE_FOLDER, Step, Store};
 
 /// The folder the child saves in.
 const FOLDER_VAR: &str = "E6_CODE_TEST_SAVE_FOLDER";
@@ -257,9 +257,10 @@ fn files_left_by_stopped_saves_are_removed_at_the_start() {
     assert_eq!(found, Found::Nothing);
     assert_eq!(entries(folder), kept.iter().cloned().collect());
 
-    std::fs::write(folder.join(NAME), br#"{"dataVersion":2}"#).unwrap();
+    let newer = DATA_VERSION + 1;
+    std::fs::write(folder.join(NAME), format!(r#"{{"dataVersion":{newer}}}"#)).unwrap();
     std::fs::write(folder.join(&removed[0]), b"part").unwrap();
     let (_, found) = Store::open::<Note>(folder, NAME);
-    assert_eq!(found, Found::Newer { version: 2 });
+    assert_eq!(found, Found::Newer { version: newer });
     assert!(folder.join(&removed[0]).exists());
 }

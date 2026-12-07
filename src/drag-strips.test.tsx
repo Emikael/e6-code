@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
+import {
+  clearMocks,
+  fakeCore,
+  listed,
+  settle,
+  view,
+} from "./test-support/core.ts";
 import { declarations } from "./test-support/css.ts";
 
 // BD-002 "Moving the window": dragging the top 56 px of the dock, or the top 28 px of the rest of the window, moves
@@ -14,20 +20,18 @@ import { declarations } from "./test-support/css.ts";
 // Vite rewrites new URL(…, import.meta.url) to a web address, so paths are built from this file's.
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The commands the page sent to the core, in order. */
-const sent: string[] = [];
+/** The commands the page sent to the core, in order, but for those that keep it up to date with the core. */
+let sent: () => string[] = () => [];
 
 beforeEach(() => {
-  mockWindows("main");
-  mockIPC((command) => {
-    sent.push(command);
-  });
+  sent = fakeCore(
+    view({ repositories: [listed("factory-app")], open: 0 }),
+  ).commands;
 });
 
 afterEach(() => {
   cleanup();
   clearMocks();
-  sent.length = 0;
 });
 
 function strips() {
@@ -38,17 +42,34 @@ function strips() {
   return { container, dock, top };
 }
 
-/** Lets the page's promises settle, so any command it was going to send has been sent. */
-const settle = () => new Promise((done) => setTimeout(done, 0));
-
 describe("the drag strips", () => {
-  it("are the dock's top, inside the dock so they follow its width, and the window's top, which VoiceOver skips", () => {
+  it("are the dock's top and the window's top, outside the dock and the content, and VoiceOver skips them", () => {
     const { container, dock, top } = strips();
     expect(container.querySelectorAll(".drag-strip")).toHaveLength(2);
-    expect(dock.parentElement).toBe(screen.getByRole("navigation"));
-    expect(dock.getAttribute("aria-hidden")).toBe("true");
-    expect(top.getAttribute("aria-hidden")).toBe("true");
-    expect(screen.getByRole("main").contains(top)).toBe(false);
+    for (const strip of [dock, top]) {
+      expect(strip.parentElement).toBe(container.querySelector(".shell"));
+      expect(strip.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  // A dialog makes the dock and the content unreachable (inert), but the window still moves.
+  it("still move the window while a dialog shows", async () => {
+    const commands = fakeCore(
+      view({
+        repositories: [listed("factory-app")],
+        open: 0,
+        prompt: { kind: "already", name: "factory-app" },
+      }),
+    ).commands;
+    const { dock, top } = strips();
+    await vi.waitFor(() => expect(screen.getByRole("dialog")).toBeDefined());
+    for (const strip of [dock, top]) {
+      expect(strip.closest("[inert]")).toBeNull();
+    }
+    fireEvent.mouseDown(dock, { button: 0, detail: 1 });
+    await vi.waitFor(() =>
+      expect(commands()).toEqual(["plugin:window|start_dragging"]),
+    );
   });
 
   it.each(["dock", "top"] as const)(
@@ -57,7 +78,7 @@ describe("the drag strips", () => {
       const strip = strips()[which];
       fireEvent.mouseDown(strip, { button: 0, detail: 1 });
       await vi.waitFor(() =>
-        expect(sent).toEqual(["plugin:window|start_dragging"]),
+        expect(sent()).toEqual(["plugin:window|start_dragging"]),
       );
     },
   );
@@ -67,7 +88,9 @@ describe("the drag strips", () => {
     async (which) => {
       const strip = strips()[which];
       fireEvent.mouseDown(strip, { button: 0, detail: 2 });
-      await vi.waitFor(() => expect(sent).toEqual(["title_bar_double_click"]));
+      await vi.waitFor(() =>
+        expect(sent()).toEqual(["title_bar_double_click"]),
+      );
     },
   );
 
@@ -76,7 +99,7 @@ describe("the drag strips", () => {
     fireEvent.mouseDown(dock, { button: 2, detail: 1 });
     fireEvent.mouseDown(top, { button: 1, detail: 1 });
     await settle();
-    expect(sent).toEqual([]);
+    expect(sent()).toEqual([]);
   });
 });
 
@@ -93,15 +116,21 @@ describe("the drag strips' styles", () => {
         .map((declaration) => [declaration.property, declaration.value]),
     );
 
-  it("lay each strip across the top of what holds it: the dock, or the whole window", () => {
+  it("lay each strip across the top of the window, the dock's only as wide as the dock in both its widths", () => {
     expect(rule(".drag-strip")).toMatchObject({
       position: "absolute",
       top: "0",
       left: "0",
       right: "0",
     });
-    expect(rule(".dock")).toMatchObject({ position: "relative" });
     expect(rule(".shell")).toMatchObject({ position: "relative" });
+    expect(rule(".drag-strip-dock")).toMatchObject({
+      right: "auto",
+      width: rule(".dock").width,
+    });
+    expect(rule('.shell[data-dock="narrow"] .drag-strip-dock')).toMatchObject({
+      width: rule('.shell[data-dock="narrow"] .dock').width,
+    });
   });
 
   it("make the dock's strip 56 px high and the window's 28 px", () => {
@@ -111,7 +140,8 @@ describe("the drag strips' styles", () => {
 });
 
 describe("the main window's permissions", () => {
-  it("let the page start moving the window, and nothing else", () => {
+  // BD-003: the page also hears the core's changes to the repositories, and drops from Finder, which are events.
+  it("let the page start moving the window and hear the core's events, and nothing else", () => {
     const capability = JSON.parse(
       readFileSync(
         join(HERE, "../src-tauri/capabilities/main-window.json"),
@@ -120,6 +150,8 @@ describe("the main window's permissions", () => {
     ) as { permissions: unknown };
     expect(capability.permissions).toEqual([
       "core:window:allow-start-dragging",
+      "core:event:allow-listen",
+      "core:event:allow-unlisten",
     ]);
   });
 });

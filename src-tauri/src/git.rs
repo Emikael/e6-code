@@ -1,0 +1,249 @@
+//! Finds git on this Mac and runs it so that nothing a repository or the git settings name runs (BD-003, "Nothing from
+//! the folder runs"): no hook, no file system monitor, no pager, and no prompt. The app only asks git where a
+//! repository is, and sets one up when the user chooses "Initialize git".
+//!
+//! A git that gives no answer in its time limit, on a disk that hangs for example, is stopped, so adding a folder
+//! always ends (decision 0004).
+
+use std::ffi::{OsStr, OsString};
+use std::io::{self, Read};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::time::{Duration, Instant};
+
+/// The only `PATH` git gets: the system's own folders.
+const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+/// How long one git command may take before the app stops it.
+pub const TIME_LIMIT: Duration = Duration::from_secs(30);
+
+/// Where git is looked for, in this order.
+#[derive(Clone, Debug)]
+pub struct Search {
+    /// The folders on this `PATH`. `/usr/bin` is skipped: its git only asks macOS to install the developer tools when
+    /// they are missing, and they come last anyway.
+    pub path: Option<OsString>,
+    /// Then these folders.
+    pub usual_places: Vec<PathBuf>,
+    /// Then the `usr/bin` folder in the developer tools that `xcode-select` has selected.
+    pub developer_dir: Option<PathBuf>,
+}
+
+impl Search {
+    /// The places on this Mac: the app's `PATH`, Homebrew's two folders, and the selected developer tools.
+    pub fn this_mac() -> Search {
+        Search {
+            path: std::env::var_os("PATH"),
+            usual_places: vec![
+                PathBuf::from("/opt/homebrew/bin"),
+                PathBuf::from("/usr/local/bin"),
+            ],
+            developer_dir: developer_dir(),
+        }
+    }
+}
+
+/// The developer tools that `xcode-select` has selected, if any.
+fn developer_dir() -> Option<PathBuf> {
+    let mut command = Command::new("/usr/bin/xcode-select");
+    command.arg("--print-path").env_clear();
+    let output = output_within(&mut command, TIME_LIMIT).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = PathBuf::from(String::from_utf8(output.stdout).ok()?.trim_end());
+    path.is_absolute().then_some(path)
+}
+
+/// The git program the app runs, the home folder whose git settings it reads, and how long one command may take.
+#[derive(Clone, Debug)]
+pub struct Git {
+    program: PathBuf,
+    home: Option<PathBuf>,
+    time_limit: Duration,
+}
+
+impl Git {
+    /// The first runnable `git` in the places `search` gives, which reads the git settings in `home` and is stopped
+    /// after `TIME_LIMIT`.
+    pub fn find(search: &Search, home: Option<PathBuf>) -> Option<Git> {
+        let on_path = search
+            .path
+            .iter()
+            .flat_map(std::env::split_paths)
+            .filter(|dir| dir.is_absolute() && dir != Path::new("/usr/bin"));
+        let developer = search
+            .developer_dir
+            .iter()
+            .map(|dir| dir.join("usr").join("bin"));
+        on_path
+            .chain(search.usual_places.iter().cloned())
+            .chain(developer)
+            .map(|dir| dir.join("git"))
+            .find(|program| runnable(program))
+            .map(|program| Git {
+                program,
+                home,
+                time_limit: TIME_LIMIT,
+            })
+    }
+
+    /// The same git, stopped when one command takes longer than `limit`.
+    pub fn with_time_limit(self, limit: Duration) -> Git {
+        Git {
+            time_limit: limit,
+            ..self
+        }
+    }
+
+    /// The program it runs.
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+
+    /// Runs git with `args` in `folder`. A search for a repository stops before it goes up into any of `ceilings`.
+    /// Git gets no environment from the app but the home folder, so a repository's settings can't name a program for
+    /// it to run, and it never waits for input. A git still running after the time limit is stopped, and gives an
+    /// error of kind `TimedOut`.
+    pub(crate) fn run(
+        &self,
+        folder: &Path,
+        ceilings: &[PathBuf],
+        args: &[impl AsRef<OsStr>],
+    ) -> io::Result<Output> {
+        let mut command = Command::new(&self.program);
+        command
+            .args([
+                "--no-pager",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+            ])
+            .args(args)
+            .current_dir(folder)
+            .env_clear()
+            .env("PATH", SYSTEM_PATH)
+            .env("LC_ALL", "C")
+            .env("GIT_OPTIONAL_LOCKS", "0")
+            .env("GIT_TERMINAL_PROMPT", "0");
+        if let Some(home) = &self.home {
+            command.env("HOME", home);
+        }
+        let ceilings: Vec<&str> = ceilings
+            .iter()
+            .filter_map(|ceiling| ceiling.to_str())
+            .filter(|ceiling| !ceiling.contains(':'))
+            .collect();
+        if !ceilings.is_empty() {
+            command.env("GIT_CEILING_DIRECTORIES", ceilings.join(":"));
+        }
+        output_within(&mut command, self.time_limit)
+    }
+}
+
+/// Runs `command` with no input and takes all it writes, as `Command::output` does, but stops it when it is still
+/// running after `limit`. A program it started that keeps its output open is left to end on its own.
+fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
+    let deadline = Instant::now() + limit;
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let program = Path::new(command.get_program())
+        .file_name()
+        .map_or_else(|| "git".into(), |name| name.to_string_lossy());
+    let stopped = || {
+        io::Error::new(
+            io::ErrorKind::TimedOut,
+            format!(
+                "{program} gave no answer in {} seconds, so E6 Code stopped it",
+                limit.as_secs_f64()
+            ),
+        )
+    };
+    let output = collect(&mut child, deadline, stopped);
+    if output.is_err() {
+        // It may have ended already; either way nothing more can be done about it.
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    output
+}
+
+fn collect(
+    child: &mut Child,
+    deadline: Instant,
+    stopped: impl Fn() -> io::Error,
+) -> io::Result<Output> {
+    let stdout = read_away(child.stdout.take())?;
+    let stderr = read_away(child.stderr.take())?;
+    let status = wait_until(child, deadline)?.ok_or_else(&stopped)?;
+    let read = |bytes: Receiver<Vec<u8>>| {
+        bytes
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|_| stopped())
+    };
+    Ok(Output {
+        status,
+        stdout: read(stdout)?,
+        stderr: read(stderr)?,
+    })
+}
+
+/// Reads `pipe` to its end on another thread, so that a full pipe can't hold the program up.
+fn read_away(pipe: Option<impl Read + Send + 'static>) -> io::Result<Receiver<Vec<u8>>> {
+    let (sender, bytes) = mpsc::channel();
+    let Some(mut pipe) = pipe else {
+        let _ = sender.send(Vec::new());
+        return Ok(bytes);
+    };
+    std::thread::Builder::new()
+        .name("reading git's output".to_owned())
+        .spawn(move || {
+            let mut read = Vec::new();
+            // A read that fails keeps what came before it; the exit status still says how the program ended.
+            let _ = pipe.read_to_end(&mut read);
+            // No one waits any more once the program was stopped.
+            let _ = sender.send(read);
+        })?;
+    Ok(bytes)
+}
+
+/// Waits for `child` to end, until `deadline`. `None` when it is still running then.
+fn wait_until(child: &mut Child, deadline: Instant) -> io::Result<Option<ExitStatus>> {
+    let mut pause = Duration::from_millis(1);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return Ok(None);
+        }
+        std::thread::sleep(pause.min(deadline - now));
+        pause = (pause * 2).min(Duration::from_millis(50));
+    }
+}
+
+/// Git's message on standard error, without its "fatal: " and on one line, for the user.
+pub(crate) fn message(output: &Output) -> String {
+    let text = String::from_utf8_lossy(&output.stderr);
+    let first = text.lines().map(str::trim).find(|line| !line.is_empty());
+    match first {
+        Some(line) => line
+            .strip_prefix("fatal: ")
+            .or_else(|| line.strip_prefix("error: "))
+            .unwrap_or(line)
+            .to_owned(),
+        None => format!("git stopped with {}", output.status),
+    }
+}
+
+fn runnable(program: &Path) -> bool {
+    std::fs::metadata(program)
+        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+}
