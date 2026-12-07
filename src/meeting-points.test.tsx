@@ -263,6 +263,17 @@ describe("where focus goes as Settings closes", () => {
     expect(document.activeElement).toBe(item);
   });
 
+  it("stays on a dock control outside Settings when the core shows another repository open", async () => {
+    const core = await start(TWO_OPEN);
+    openFromChip();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(themeChip);
+  });
+
   it("returns to where Settings was opened from when the core shows another repository open", async () => {
     const core = await start(TWO_OPEN);
     const chip = openFromChip();
@@ -282,6 +293,20 @@ describe("Settings and a dialog", () => {
       promptSerial: 1,
     });
     openFromMenu();
+
+    expect(settingsShows()).toBe(false);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("closes when a prompt arrives as a dialog, and the dialog shows", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 2,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
 
     expect(settingsShows()).toBe(false);
     expect(screen.getByRole("dialog")).toBeTruthy();
