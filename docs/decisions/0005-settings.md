@@ -38,6 +38,13 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
 - **The back button** carries the open repository's name and ends a long one in "…"; it stops growing at 240 px and
   doesn't shrink (`flex-shrink: 0`), so the heading beside it stays clear, a width of the implementer's choosing, since
   the design gives none.
+- **The page's room.** A scroll view cuts off what lies outside it, so the page that holds the two cards is one only
+  while their height is more than its room, as the dock's list is (0004's open item). Settings checks that when it
+  opens and each time the page or a card changes size, and marks the page (`data-scrolls`). While both fit, their
+  glass shadows show whole. While the page scrolls, it cuts them at the edge of its 4 px of room, and the last card's
+  below its 26 px of padding. A -4 px margin takes the room back, so the cards stay where they were, and 4 px is less
+  than the 16 px gap to the section list, so the page never covers the list. Rejected: room for the whole shadow
+  (40 px at the sides in light, 50 in dark), which would cover the section list.
 - **The theme chip's menu** is solid, not glass, with the three choices as radio items; the arrow keys move between
   them, and Esc, a press outside, or focus moving to another control (Tab) closes it with no change. It is a menu, not
   a popover, so it keeps a menu's width (at least 160 px), not the about 256 px of §6's popovers.
