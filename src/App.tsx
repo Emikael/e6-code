@@ -157,15 +157,17 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
     if (back && opener?.isConnected) opener.focus();
   }, []);
 
+  // Settings closes when what the content shows changes, and whenever a dialog shows, the first view's included.
   const content = contentOf(shown);
   const contentBefore = useRef(content);
   useEffect(() => {
     const before = contentBefore.current;
     contentBefore.current = content;
-    if (before !== null && before !== content && settingsOpen) {
+    const changed = before !== null && before !== content;
+    if (settingsOpen && (changed || dialog !== null)) {
       closeSettings("fromSettings");
     }
-  }, [content, settingsOpen, closeSettings]);
+  }, [content, dialog, settingsOpen, closeSettings]);
 
   const back =
     shown && shown.open !== null
