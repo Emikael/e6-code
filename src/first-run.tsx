@@ -11,10 +11,11 @@ import { PromptView } from "./prompt.tsx";
 import { type Prompt, send } from "./repositories.ts";
 
 /**
- * Takes what is dropped from Finder on the drop zone, while first run shows. The web view gives a drop's place in
- * physical pixels from its top left; the page's layout is in CSS pixels, so the place is divided by the screen's scale
- * first. What is dropped elsewhere is left alone. The page only says that the drop landed there: the core adds what
- * macOS told it was dropped, never a folder the page names.
+ * Takes what is dropped from Finder on the drop zone, while first run shows. On macOS the web view gives a drop's place
+ * from its top left in points, which are the page's CSS pixels at any screen scale, though the event's type calls the
+ * place physical. So the place is compared with the zone as it comes, never divided by the scale. What is dropped
+ * elsewhere is left alone. The page only says that the drop landed there: the core adds what macOS told it was dropped,
+ * never a folder the page names.
  */
 function useDropsOn(zone: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -23,7 +24,7 @@ function useDropsOn(zone: RefObject<HTMLElement | null>) {
     getCurrentWebview()
       .onDragDropEvent((event: CoreEvent<DragDropEvent>) => {
         if (event.payload.type !== "drop") return;
-        const at = event.payload.position.toLogical(window.devicePixelRatio);
+        const at = event.payload.position;
         const box = zone.current?.getBoundingClientRect();
         if (!box) return;
         const inside =
