@@ -84,7 +84,7 @@ export function Settings({
       <header className="settings-head">
         <button type="button" className="back-button" onClick={onClose}>
           <CaretLeftIcon aria-hidden="true" data-icon="back" size={13} />
-          {back}
+          <span className="back-name">{back}</span>
         </button>
         <div>
           <h1 id={titleId} className="settings-title">

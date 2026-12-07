@@ -907,6 +907,16 @@ button.repository:hover {
   font-size: var(--e6-type-meta-size);
   font-weight: 600;
   cursor: default;
+  flex-shrink: 0;
+  max-width: 240px;
+}
+
+/* A long repository name ends in "…", as in the dock; the button's spoken name is still the whole name. */
+.back-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .settings-title {
