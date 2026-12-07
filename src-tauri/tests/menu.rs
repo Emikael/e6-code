@@ -134,16 +134,24 @@ fn no_menu_item_has_esc() {
 }
 
 /// BD-005 criterion 9: the list holds each of E6 Code's own menu shortcuts once, with the keys the menu has, one
-/// keycap per key, under the name and group screen 7 draws. The standard macOS items aren't listed.
+/// keycap per key, under the name and group screen 7 draws. The standard macOS items aren't listed. BD-005, "Meeting
+/// points": BD-003 merged first, so ⌘O, its Add Repository… item, is in the App group, in menu order.
 #[test]
 fn the_shortcut_list_holds_the_apps_own_menu_shortcuts() {
     assert_eq!(
         shortcut_list(MENUS),
-        [Shortcut {
-            name: "Open settings",
-            group: Group::App,
-            keys: vec!["⌘".to_owned(), ",".to_owned()],
-        }]
+        [
+            Shortcut {
+                name: "Open settings",
+                group: Group::App,
+                keys: vec!["⌘".to_owned(), ",".to_owned()],
+            },
+            Shortcut {
+                name: "Add a repository folder",
+                group: Group::App,
+                keys: vec!["⌘".to_owned(), "O".to_owned()],
+            },
+        ]
     );
     let keys: Vec<String> = shortcut_list(MENUS)
         .iter()
@@ -192,7 +200,10 @@ fn a_shortcut_added_to_the_menus_is_in_the_list() {
 fn the_page_gets_the_list_as_json() {
     assert_eq!(
         serde_json::to_value(shortcut_list(MENUS)).unwrap(),
-        serde_json::json!([{ "name": "Open settings", "group": "app", "keys": ["⌘", ","] }])
+        serde_json::json!([
+            { "name": "Open settings", "group": "app", "keys": ["⌘", ","] },
+            { "name": "Add a repository folder", "group": "app", "keys": ["⌘", "O"] },
+        ])
     );
 }
 
