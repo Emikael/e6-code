@@ -74,7 +74,7 @@ impl ThemeChoice {
         };
         // The settings file is new in data version 2, so there is no older one to upgrade.
         let (store, found) = if fresh {
-            Store::open_fresh::<Settings>(folder, SETTINGS_FILE)
+            Store::open_fresh::<Settings>(folder, SETTINGS_FILE, &[])
         } else {
             Store::open::<Settings>(folder, SETTINGS_FILE)
         };

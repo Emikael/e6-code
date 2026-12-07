@@ -77,8 +77,11 @@ fn built_menus() -> Menus {
         .collect()
 }
 
-/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu. BD-005 says only "in the E6 Code menu"; it
-/// stands after About, between separators, where Mac apps put it.
+/// BD-003, "Changes to earlier slices": the File menu gains the item for ⌘O. Its title is decision 0004's.
+const ADD_ITEM: (&str, &str) = ("Add Repository…", "⌘O");
+
+/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu and BD-003's ⌘O item in the File menu. BD-005 says
+/// only "in the E6 Code menu"; it stands after About, between separators, where Mac apps put it.
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
     let mut described = described_menus();
@@ -91,6 +94,16 @@ fn the_menu_bar_has_the_described_menus_items_and_keys() {
     assert_eq!(title, "E6 Code");
     assert_eq!(app_items[0].0, "About E6 Code");
     app_items.insert(1, ("Settings…".to_owned(), Some("⌘,".to_owned())));
+    assert!(
+        read("../docs/behaviour/BD-003-add-repository.md")
+            .contains("The File menu gains the item for ⌘O"),
+        "BD-003 no longer adds the ⌘O item to the File menu"
+    );
+    let (_, file) = described
+        .iter_mut()
+        .find(|(title, _)| title == "File")
+        .expect("the description has no File menu");
+    file.insert(0, (ADD_ITEM.0.to_owned(), Some(ADD_ITEM.1.to_owned())));
     assert_eq!(built_menus(), described);
 }
 
@@ -196,7 +209,7 @@ fn the_settings_item_opens_settings_in_the_page() {
     );
     assert_eq!(menu::page_script_for("about"), None);
     let lib = read("src/lib.rs");
-    assert!(lib.contains(".on_menu_event(menu::on_menu_event)"));
+    assert!(lib.contains("menu::on_menu_event(app, event)"));
     assert!(lib.contains("menu::shortcuts"));
 }
 
@@ -213,6 +226,20 @@ fn choosing_settings_runs_its_script_in_the_page() {
     );
     menu::item_chosen(&screen, "about");
     assert_eq!(screen.take(), []);
+}
+
+/// BD-003: ⌘O is a File menu item, the app's own rather than one of macOS's standard ones, so the core takes it.
+#[test]
+fn the_core_takes_the_file_menus_own_item_and_has_the_folder_chooser() {
+    let lib = read("src/lib.rs");
+    assert!(
+        lib.contains(".on_menu_event("),
+        "the core takes no menu item"
+    );
+    assert!(
+        lib.contains(".plugin(tauri_plugin_dialog::init())"),
+        "the core has no folder chooser"
+    );
 }
 
 /// Separators only part groups of items, as in macOS's own menus.
@@ -322,105 +349,100 @@ fn page_files() -> Vec<PathBuf> {
     files
 }
 
-/// The `onKeyDown` props that review let through, each with the file it is in, as the file's path from the repository.
-const KEY_DOWN_PROPS: [(&str, &str); 2] = [
-    ("src/App.tsx", "onKeyDown={closeOnEscape}"),
-    ("src/dock/ThemeChip.tsx", "onKeyDown={moveOrClose}"),
+/// The one way the page may hear keys: a key-down prop on an element, which hears only the keys pressed while focus is
+/// inside it. BD-002 doesn't count plain keys inside a focused control as shortcuts; the page's tests check that each
+/// such handler does nothing with ⌘, ⌃ or ⌥ held.
+const FOCUSED_KEY_PROP: &str = "onKeyDown={";
+
+/// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
+/// Return), an offer or message (Esc), the shell while Settings is open (Esc) and the theme chip's menu. Another one, in these files or any other, is a change to this list, for
+/// review.
+const FOCUSED_KEY_SITES: [(&str, usize); 4] = [
+    ("../src/dock-list.tsx", 1),
+    ("../src/prompt.tsx", 1),
+    ("../src/App.tsx", 1),
+    ("../src/dock/ThemeChip.tsx", 1),
 ];
 
-/// Whether a line of the page's code in `file`, its path from the repository, listens for keys.
-fn listens_for_keys(file: &str, line: &str) -> bool {
-    let mut line = line.to_owned();
-    for (reviewed, prop) in KEY_DOWN_PROPS {
-        if file == reviewed {
-            line = line.replace(prop, "");
-        }
-    }
-    let lower = line.to_lowercase();
+/// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or
+/// key-press, or a key-down named any other way.
+fn hears_keys_beyond_focus(line: &str) -> bool {
+    let lower = line.replace(FOCUSED_KEY_PROP, "").to_lowercase();
     ["keydown", "keyup", "keypress"]
         .iter()
         .any(|event| lower.contains(event))
 }
 
-/// BD-005: Esc closing Settings is the one key outside the menus, and BD-002's rule lets it through, since it has no
-/// ⌘, ⌃ or ⌥. A focused element's `onKeyDown={...}` prop hears keys only while focus is inside that element, and the
-/// page's tests check that each such handler does nothing with ⌘, ⌃ or ⌥ held. Only the reviewed props are let through
-/// (review S2), each in its own file: a new one fails until it is reviewed and added to `KEY_DOWN_PROPS`. Every other
-/// way of listening counts: a window or document listener, key-up, key-press, and capture props.
 #[test]
-fn only_a_reviewed_key_down_prop_is_let_through() {
-    for (file, line) in [
-        ("src/App.tsx", "      onKeyDown={closeOnEscape}"),
-        (
-            "src/dock/ThemeChip.tsx",
-            "          onKeyDown={moveOrClose}",
-        ),
+fn the_key_scan_lets_only_a_focused_elements_key_down_prop_through() {
+    for line in [
+        r#"<ul className="repository-list" onKeyDown={moveOrOpen}>"#,
+        "      onKeyDown={leaveOnEsc}",
+        "const label = 'Add a repository';",
     ] {
-        assert!(!listens_for_keys(file, line), "{file}: {line} counts");
+        assert!(!hears_keys_beyond_focus(line), "{line}");
     }
-    for (file, line) in [
-        (
-            "src/settings/Settings.tsx",
-            "<section onKeyDown={closeOnEscape}>",
-        ),
-        ("src/App.tsx", "<div onKeyDown={openPalette}>"),
-        (
-            "src/App.tsx",
-            "      onKeyDown={(event) => closeOnEscape(event)}",
-        ),
-        ("src/dock/ThemeChip.tsx", "<div onKeyDown={closeOnEscape}>"),
-        (
-            "src/App.tsx",
-            r#"window.addEventListener("keydown", close);"#,
-        ),
-        (
-            "src/App.tsx",
-            r#"document.addEventListener("keydown", close, true);"#,
-        ),
-        ("src/App.tsx", r#"root.addEventListener("keyup", close);"#),
-        ("src/App.tsx", "document.onkeydown = close;"),
-        ("src/App.tsx", "<section onKeyUp={close}>"),
-        ("src/App.tsx", "<section onKeyPress={close}>"),
-        ("src/App.tsx", "<section onKeyDownCapture={close}>"),
-        ("src/App.tsx", "onKeyDown={closeOnEscape} onKeyUp={close}"),
-        ("src/App.tsx", "function closeOnKeyDown() {}"),
+    for line in [
+        r#"window.addEventListener("keydown", listener);"#,
+        "document.addEventListener('keyup', listener);",
+        "document.onkeydown = listener;",
+        "<input onKeyPress={type} />",
+        "<div onKeyUp={leave}>",
+        "<div onKeyDownCapture={leave}>",
+        "<div onKeyDown={a} onKeyUp={b}>",
+        "useHotkeys('keydown', open);",
     ] {
-        assert!(listens_for_keys(file, line), "{file}: {line} doesn't count");
+        assert!(hears_keys_beyond_focus(line), "{line}");
     }
 }
 
-/// Each reviewed prop is in its file once, so the list names only props the page has.
-#[test]
-fn each_reviewed_key_down_prop_is_in_its_file_once() {
-    for (file, prop) in KEY_DOWN_PROPS {
-        let text = read_path(&path(&format!("../{file}")));
-        assert_eq!(text.matches(prop).count(), 1, "{file}: {prop}");
-    }
-}
-
-/// A page file's path from the repository, such as `src/App.tsx`.
-fn repository_path(file: &Path) -> String {
-    let page = path("..");
-    let file = file.strip_prefix(&page).unwrap_or(file);
-    file.to_string_lossy().into_owned()
-}
-
-/// A line that listens for keys in the page's code.
+/// A line that hears keys in the page's code, other than through a focused element's key-down prop.
 fn page_key_listeners() -> Vec<String> {
-    let mut found = Vec::new();
-    for file in page_files() {
-        for (number, line) in read_path(&file).lines().enumerate() {
-            if listens_for_keys(&repository_path(&file), line) {
-                found.push(format!(
-                    "page {}:{}: {}",
-                    file.display(),
-                    number + 1,
-                    line.trim()
-                ));
-            }
-        }
+    page_files()
+        .iter()
+        .flat_map(|file| key_listeners_in(file, &read_path(file)))
+        .collect()
+}
+
+/// The lines of the page's file `file`, whose code is `code`, that hear keys other than through a focused element's
+/// key-down prop, and the file itself when it has a different number of key-down props than `FOCUSED_KEY_SITES` names.
+fn key_listeners_in(file: &Path, code: &str) -> Vec<String> {
+    let mut found: Vec<String> = code
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| hears_keys_beyond_focus(line))
+        .map(|(number, line)| format!("page {}:{}: {}", file.display(), number + 1, line.trim()))
+        .collect();
+    let named = FOCUSED_KEY_SITES
+        .iter()
+        .find(|(site, _)| path(site) == file)
+        .map_or(0, |(_, count)| *count);
+    let props = code.matches(FOCUSED_KEY_PROP).count();
+    if props != named {
+        found.push(format!(
+            "page {}: {props} key-down props, where FOCUSED_KEY_SITES names {named}",
+            file.display()
+        ));
     }
     found
+}
+
+#[test]
+fn the_key_scan_lets_a_key_down_prop_through_only_where_one_is_named() {
+    let named = "      onKeyDown={(event) => leaveOnEscape(event)}";
+    assert!(key_listeners_in(&path("../src/prompt.tsx"), named).is_empty());
+    let wrapper = r#"<div className="shell" onKeyDown={leave}>"#;
+    assert_eq!(
+        key_listeners_in(&path("../src/first-run.tsx"), wrapper).len(),
+        1,
+        "a key-down prop in a file that has none named"
+    );
+    let second = format!("{named}\n<p onKeyDown={{leave}}>");
+    assert_eq!(
+        key_listeners_in(&path("../src/prompt.tsx"), &second).len(),
+        1,
+        "a second key-down prop in a file that has one named"
+    );
 }
 
 /// A line of the core's code that handles a key or sets up a key of its own.

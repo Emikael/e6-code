@@ -177,8 +177,21 @@ fn the_app_starts_with_the_stored_theme_choice_and_follows_macos() {
         "lettheme=Theme::start(folder.as_deref(),fresh,theme::macos_now());",
         ".plugin(theme::plugin(&theme,theme::follow_macos))",
         ".manage(Mutex::new(theme))",
-        "theme::choose_theme",
+        ".invoke_handler(commands())",
     ] {
         assert!(code.contains(part), "run() lacks {part}");
     }
+    let lib = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"))
+        .expect("cannot read src/lib.rs");
+    let lib = code_only(&lib);
+    let (_, handlers) = lib
+        .split_once("fn commands<")
+        .expect("the core has no commands()");
+    let (handlers, _) = handlers
+        .split_once("\n}\n")
+        .expect("commands() doesn't end");
+    assert!(
+        handlers.contains("theme::choose_theme,"),
+        "commands() lacks theme::choose_theme"
+    );
 }

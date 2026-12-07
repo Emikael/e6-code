@@ -13,7 +13,11 @@ import {
 
 import loopOnDark from "../assets/loop/loop-mark-on-dark.svg";
 import loopOnLight from "../assets/loop/loop-mark.svg";
+import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
+import { FirstRun } from "./first-run.tsx";
+import { PromptView } from "./prompt.tsx";
+import { useRepositories } from "./repositories.ts";
 import { Settings } from "./settings/Settings.tsx";
 import type { ThemeStore } from "./theme/appearance.ts";
 
@@ -52,6 +56,21 @@ const NARROW_LOOP = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
 const OPEN_SETTINGS_EVENT = "e6-open-settings";
 
 /**
+ * What the content says when the page couldn't get the repositories from the core: what happened, then what to do
+ * (design §9). VoiceOver reads it out as it shows.
+ */
+function CouldNotShow() {
+  return (
+    <div className="could-not-show" role="alert">
+      <h1 className="could-not-show-title">
+        E6 Code couldn't show your repositories
+      </h1>
+      <p className="could-not-show-line">Quit E6 Code and open it again.</p>
+    </div>
+  );
+}
+
+/**
  * Where focus returns when Settings closes: the element it was opened from, or, for a choice in a menu, the control
  * that opened the menu, since the menu closes once Settings takes focus.
  */
@@ -68,20 +87,32 @@ function returnPoint(opener: Element | null): HTMLElement | null {
 /**
  * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris glow,
  * and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and the
- * strips. The dock's foot holds the Loop, "E6 Code", and the theme and settings chips (BD-005); in the narrow dock the
- * Loop carries the name and the chips stack under it. Both of the art's Loops are in the page, and the style sheet
- * shows the one for the current appearance.
+ * strips. The strips sit outside the dock and the content, so they still move the window while a dialog shows. The
+ * dock's foot holds the Loop, "E6 Code", and the theme and settings chips (BD-005); in the narrow dock the Loop carries
+ * the name and the chips stack under it. Both of the art's Loops are in the page, and the style sheet shows the one
+ * for the current appearance.
  *
- * Settings (BD-005) shows in the content column. It opens from the menu item, ⌘, or the settings chip, and closes with
- * the back button or Esc; focus then returns to where it was opened from. The shell hears Esc through its own key-down
- * prop, so Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme menu, takes
- * it first and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out of the page.
+ * BD-003 fills it from the core's repositories once the core answers: the dock lists them above the foot, and while
+ * there is none the content shows first run, whose hero glow takes the shell's place. With repositories present an
+ * offer or message shows as a dialog, and the dock and the content are out of reach until it goes. The content stays
+ * empty with a repository open; BD-004 fills it. When the page can't get the repositories, the content says so.
+ *
+ * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
+ * or the settings chip, and closes with the back button or Esc; focus then returns to where it was opened from. The
+ * shell hears Esc through its own key-down prop, so Esc works wherever focus is in the window: a control that handles
+ * Esc itself, such as the theme menu, takes it first and stops it. The shell takes focus itself, so a click on a blank
+ * part doesn't drop focus out of the page.
  */
 export function App({ theme }: { readonly theme: ThemeStore }) {
   const dock = useSyncExternalStore(followResize, dockWidth);
   const narrow = dock === "narrow";
+  const answer = useRepositories();
+  const shown = typeof answer === "string" ? null : answer;
+  const firstRun = shown?.repositories.length === 0;
+  const dialog = shown && !firstRun ? shown.prompt : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openedFrom = useRef<HTMLElement | null>(null);
+  const firstRunShows = firstRun && !settingsOpen;
 
   const openSettings = useCallback(
     (opener: Element | null) => {
@@ -128,13 +159,16 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
       tabIndex={-1}
       onKeyDown={closeOnEscape}
     >
-      <div className="glow" aria-hidden="true" />
-      <nav className="dock" aria-label="Dock">
-        <div
-          className="drag-strip drag-strip-dock"
-          aria-hidden="true"
-          onMouseDown={onDragStripPress}
-        />
+      {!firstRunShows && <div className="glow" aria-hidden="true" />}
+      <nav className="dock" aria-label="Dock" inert={dialog !== null}>
+        {shown && (
+          <DockList
+            repositories={shown.repositories}
+            open={shown.open}
+            busy={shown.busy}
+            narrow={narrow}
+          />
+        )}
         <div className="dock-foot">
           <span className="loop-holder" {...(narrow ? NARROW_LOOP : {})}>
             <img
@@ -166,9 +200,29 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
           </div>
         </div>
       </nav>
-      <main className="content">
-        {settingsOpen && <Settings theme={theme} onClose={closeSettings} />}
+      <div
+        className="drag-strip drag-strip-dock"
+        aria-hidden="true"
+        onMouseDown={onDragStripPress}
+      />
+      <main className="content" inert={dialog !== null}>
+        {settingsOpen ? (
+          <Settings theme={theme} onClose={closeSettings} />
+        ) : (
+          <>
+            {shown && firstRun && (
+              <FirstRun
+                prompt={shown.prompt}
+                promptSerial={shown.promptSerial}
+              />
+            )}
+            {answer === "failed" && <CouldNotShow />}
+          </>
+        )}
       </main>
+      {shown && dialog && (
+        <PromptView prompt={dialog} serial={shown.promptSerial} over="window" />
+      )}
       <div
         className="drag-strip drag-strip-top"
         aria-hidden="true"

@@ -3,9 +3,16 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { App } from "./App.tsx";
+import {
+  clearMocks,
+  fakeCore,
+  listed,
+  settle,
+  view,
+} from "./test-support/core.ts";
 import { declarations } from "./test-support/css.ts";
 import { clearMarks, testTheme } from "./test-support/theme.ts";
 
@@ -39,16 +46,30 @@ function useShellStyles() {
   document.head.append(style);
 }
 
+// BD-003 fills the dock above the foot, and shows first run while no repository is held. The shell is tested here with
+// one repository open, whose content column BD-004 fills; first run has its own tests (repositories.test.tsx).
+beforeEach(() => {
+  fakeCore(view({ repositories: [listed("factory-app")], open: 0 }));
+});
+
+/** Draws the app, and waits until it shows the core's answer. */
+async function renderApp(theme = testTheme()) {
+  const drawn = render(<App theme={theme} />);
+  await settle();
+  return drawn;
+}
+
 afterEach(() => {
   cleanup();
+  clearMocks();
   setWidth(1440);
   document.head.replaceChildren();
   clearMarks();
 });
 
 describe("the shell", () => {
-  it("puts the dock, a navigation region, before the content, the main region", () => {
-    render(<App theme={testTheme()} />);
+  it("puts the dock, a navigation region, before the content, the main region", async () => {
+    await renderApp();
     const dock = screen.getByRole("navigation");
     const content = screen.getByRole("main");
     expect(
@@ -56,10 +77,12 @@ describe("the shell", () => {
     ).not.toBe(0);
   });
 
-  it("leaves the content empty, and shows no version: the version is in the About window", () => {
-    const { container } = render(<App theme={testTheme()} />);
+  it("leaves the content empty with a repository open, and shows no version: the version is in the About window", async () => {
+    const { container } = await renderApp();
     expect(screen.getByRole("main").childNodes).toHaveLength(0);
-    expect(container.textContent).toBe("E6 Code");
+    expect(container.textContent).toBe(
+      "RepositoriesFfactory-appAdd a repositoryE6 Code",
+    );
   });
 
   it.each([
@@ -67,9 +90,9 @@ describe("the shell", () => {
     ["dark", "loop-mark-on-dark.svg"],
   ])(
     "shows the Loop from the art in the dock's foot: in %s, %s and no other",
-    (appearance, file) => {
+    async (appearance, file) => {
       useShellStyles();
-      render(<App theme={testTheme("system", appearance)} />);
+      await renderApp(testTheme("system", appearance));
       const shown = [...screen.getByRole("navigation").querySelectorAll("img")]
         .filter((image) => getComputedStyle(image).display !== "none")
         .map((image) => image.getAttribute("src")?.split("/").at(-1));
@@ -77,8 +100,8 @@ describe("the shell", () => {
     },
   );
 
-  it("draws one glow, which VoiceOver doesn't read", () => {
-    const { container } = render(<App theme={testTheme()} />);
+  it("draws one glow, which VoiceOver doesn't read", async () => {
+    const { container } = await renderApp();
     const glows = container.querySelectorAll(".glow");
     expect(glows).toHaveLength(1);
     expect(glows[0]?.getAttribute("aria-hidden")).toBe("true");
@@ -86,31 +109,33 @@ describe("the shell", () => {
 });
 
 describe("the dock's width", () => {
-  it("is full at 1120 px: the Loop is decorative, so E6 Code is read once", () => {
+  it("is full at 1120 px: the Loop is decorative, so E6 Code is read once", async () => {
     setWidth(1120);
-    render(<App theme={testTheme()} />);
+    await renderApp();
     expect(dockState()).toBe("full");
     expect(screen.getAllByText("E6 Code")).toHaveLength(1);
     expect(screen.queryAllByRole("img")).toEqual([]);
   });
 
   // BD-005 changes BD-002's criterion 4: the narrow foot shows the Loop and, under it, the theme and settings chips.
-  it("is narrow at 1119 px: the foot shows the Loop, with E6 Code as its VoiceOver label and tooltip, and the two chips", () => {
+  it("is narrow at 1119 px: the foot shows the Loop, with E6 Code as its VoiceOver label and tooltip, and the two chips", async () => {
     setWidth(1119);
-    render(<App theme={testTheme()} />);
+    await renderApp();
     expect(dockState()).toBe("narrow");
     const loop = screen.getByRole("img", { name: "E6 Code" });
     expect(loop.getAttribute("title")).toBe("E6 Code");
     expect(screen.queryByText("E6 Code")).toBeNull();
     expect(screen.getAllByRole("img")).toEqual([loop]);
     expect(
-      screen.getAllByRole("button").map((chip) => chip.getAttribute("title")),
+      [...document.querySelectorAll(".dock-chips button")].map((chip) =>
+        chip.getAttribute("title"),
+      ),
     ).toEqual(["Theme: System", "Settings"]);
   });
 
-  it("follows the window while it is resized across 1120 px", () => {
+  it("follows the window while it is resized across 1120 px", async () => {
     setWidth(1440);
-    render(<App theme={testTheme()} />);
+    await renderApp();
     expect(dockState()).toBe("full");
     act(() => setWidth(1119));
     expect(dockState()).toBe("narrow");

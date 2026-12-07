@@ -44,15 +44,17 @@ img {
   overflow: hidden;
 }
 
-/* §6 Dock: 264 px wide, padding 56 at the top and 14 at the sides, gap 10. Above the foot it is empty in this slice,
-   so the foot sits at the bottom. Below 1120 px the dock is narrow: 82 px holds a 30 px glyph with the item's 12 px
+/* §6 Dock: 264 px wide, padding 56 at the top and 14 at the sides, gap 10. The Repositories label, the list and the
+   Add control stack from the top, and the foot sits at the bottom. Below 1120 px the dock is narrow: 82 px holds a 30 px glyph with the item's 12 px
    padding and the dock's 14 px sides (decision 0003), and the window controls. */
 .dock {
   position: relative;
+  /* First run's scroll view reaches under the dock (below), which comes before it in the page: this keeps the dock
+     over it, so the dock still takes the pointer. */
+  z-index: 1;
   display: flex;
   flex: none;
   flex-direction: column;
-  justify-content: flex-end;
   box-sizing: border-box;
   width: 264px;
   padding: 56px 14px 14px;
@@ -67,7 +69,9 @@ img {
    widths. Text outside a panel uses only text-primary or text-secondary, at full strength. */
 .dock-foot {
   display: flex;
+  flex: none;
   align-items: center;
+  margin-top: auto;
   gap: 10px;
   padding: 0 15px;
 }
@@ -96,7 +100,8 @@ img {
   display: block;
 }
 
-/* The content column fills the rest, with a 26 px right margin. It draws nothing in this slice. */
+/* The content column fills the rest, with a 26 px right margin. It shows first run while the app holds no
+   repository, and is empty with a repository open until BD-004. */
 .content {
   position: relative;
   flex: 1;
@@ -120,25 +125,623 @@ img {
 }
 
 /* The drag strips: pressing one moves the window. Each lies across the top of what holds it: the dock's strip follows
-   the dock's width, and the window's strip, last in the page, lies over everything else. */
+   the dock's width, and the window's strip, last in the page, lies over everything else. Both come after the dock in
+   the page, so at the dock's level they still lie over it. */
 .drag-strip {
   position: absolute;
+  z-index: 1;
   top: 0;
   left: 0;
   right: 0;
 }
 
+/* The dock's strip sits outside the dock, which a dialog makes inert, so it takes the dock's width in both widths. */
 .drag-strip-dock {
+  right: auto;
+  width: 264px;
   height: 56px;
+}
+
+.shell[data-dock="narrow"] .drag-strip-dock {
+  width: 82px;
 }
 
 .drag-strip-top {
   height: 28px;
 }
 
+/* Controls take the page's type and ink; each draws its own fill and edge. */
+button {
+  margin: 0;
+  color: inherit;
+  font-family: inherit;
+}
+
+/* §5 Focus: a 2 px ring in iris-text, 2 px out from the control. */
+:focus-visible {
+  outline: 2px solid var(--e6-iris-text);
+  outline-offset: 2px;
+}
+
+/* §6 Eyebrow label over the dock's list: 11/650, upper case, +0.04em, in the item's inset. */
+.dock-eyebrow {
+  flex: none;
+  padding: 0 12px;
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-eyebrow-size);
+  font-weight: var(--e6-type-eyebrow-weight);
+  letter-spacing: var(--e6-type-eyebrow-tracking);
+  text-transform: uppercase;
+}
+
+/* The list scrolls when it is longer than the dock, while the Add row and the foot stay where they are. A scroll view
+   cuts off what lies outside it, so the list is one only while the page marks it as scrolling (dock-list.tsx): while
+   every item fits, the open item's glass shadow shows whole. Its 4 px inset keeps the focus ring inside what scrolls.
+   With nothing in it, it takes no room. */
+.repository-list {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  margin: -4px;
+  padding: 4px;
+  list-style: none;
+}
+
+.repository-list[data-scrolls] {
+  overflow-y: auto;
+}
+
+.repository-list:empty {
+  display: none;
+}
+
+/* §6 Dock · item: padding 10 × 12, radius 14, the glyph and the name 10 apart, and the hover fill. */
+.repository {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--e6-radius-dock-item);
+  background: none;
+  text-align: start;
+}
+
+button.repository:hover {
+  background: var(--e6-bg-hover);
+}
+
+/* The open item sits on a glass card: the panel's gradient and blur, its edge and its shadow. */
+.repository[aria-current="page"] {
+  background: linear-gradient(
+    var(--e6-glass-panel-top),
+    var(--e6-glass-panel-bottom)
+  );
+  box-shadow: var(--e6-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--e6-glass-blur));
+  backdrop-filter: blur(var(--e6-glass-blur));
+}
+
+.repository[aria-current="page"]::before {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--e6-glass-border);
+  border-top-color: var(--e6-glass-highlight);
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+}
+
+.repository-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* §6 Dock · glyph: 30 px, radius 9 (0.3 × its size), a white letter at 800 and 0.46 × its size on a 145° gradient
+   from the tile's fill to its deep, with a top highlight and a shadow in its fill. */
+.glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(145deg, var(--tile-fill), var(--tile-deep));
+  box-shadow:
+    inset 0 1px 0 var(--e6-repository-glyph-highlight),
+    0 4px 14px var(--tile-shadow);
+  color: var(--e6-repository-letter);
+  font-size: 13.8px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.glyph[data-colour="ocean"] {
+  --tile-fill: var(--e6-repository-ocean-fill);
+  --tile-deep: var(--e6-repository-ocean-deep);
+  --tile-shadow: var(--e6-repository-ocean-shadow);
+}
+
+.glyph[data-colour="copper"] {
+  --tile-fill: var(--e6-repository-copper-fill);
+  --tile-deep: var(--e6-repository-copper-deep);
+  --tile-shadow: var(--e6-repository-copper-shadow);
+}
+
+.glyph[data-colour="olive"] {
+  --tile-fill: var(--e6-repository-olive-fill);
+  --tile-deep: var(--e6-repository-olive-deep);
+  --tile-shadow: var(--e6-repository-olive-shadow);
+}
+
+.glyph[data-colour="orchid"] {
+  --tile-fill: var(--e6-repository-orchid-fill);
+  --tile-deep: var(--e6-repository-orchid-deep);
+  --tile-shadow: var(--e6-repository-orchid-shadow);
+}
+
+.glyph[data-colour="bronze"] {
+  --tile-fill: var(--e6-repository-bronze-fill);
+  --tile-deep: var(--e6-repository-bronze-deep);
+  --tile-shadow: var(--e6-repository-bronze-shadow);
+}
+
+.glyph[data-colour="teal"] {
+  --tile-fill: var(--e6-repository-teal-fill);
+  --tile-deep: var(--e6-repository-teal-deep);
+  --tile-shadow: var(--e6-repository-teal-shadow);
+}
+
+.glyph[data-colour="rose"] {
+  --tile-fill: var(--e6-repository-rose-fill);
+  --tile-deep: var(--e6-repository-rose-deep);
+  --tile-shadow: var(--e6-repository-rose-shadow);
+}
+
+.glyph[data-colour="cobalt"] {
+  --tile-fill: var(--e6-repository-cobalt-fill);
+  --tile-deep: var(--e6-repository-cobalt-deep);
+  --tile-shadow: var(--e6-repository-cobalt-shadow);
+}
+
+/* A folder being added has no colour yet: its tile is the hover fill with the secondary ink (decision 0004). */
+.repository-busy .glyph {
+  background: var(--e6-bg-hover);
+  box-shadow: none;
+  color: var(--e6-text-secondary);
+}
+
+.busy-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.busy-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.busy-step {
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+}
+
+/* Read by VoiceOver, not drawn. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The Add row, under the items: an item's size, with the plus where a glyph would be. */
+.add-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--e6-radius-dock-item);
+  background: none;
+  color: var(--e6-text-secondary);
+  font-size: 13.5px;
+  font-weight: 650;
+  text-align: start;
+}
+
+.add-row:hover {
+  background: var(--e6-bg-hover);
+  color: var(--e6-text-primary);
+}
+
+.add-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.add-row .add-icon {
+  margin: 0 6px;
+}
+
+/* §6 Add card, on first run: a dashed Iris border, the plus, radius 14 and padding 12 × 14. */
+.add-card {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px dashed var(--e6-iris);
+  border-radius: var(--e6-radius-dock-item);
+  background: var(--e6-iris-soft-on-base);
+  color: var(--e6-iris-text);
+  text-align: start;
+}
+
+.add-card-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.add-card-title {
+  color: var(--e6-text-primary);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.add-card-help {
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+}
+
+/* In the narrow dock each item is its glyph alone, and the Add control its plus, centred in the 54 px between the
+   dock's sides. */
+.shell[data-dock="narrow"] .repository,
+.shell[data-dock="narrow"] .add-row,
+.shell[data-dock="narrow"] .add-card {
+  justify-content: center;
+}
+
+.shell[data-dock="narrow"] .add-card {
+  padding: 12px 0;
+}
+
+/* §6 Buttons: height 32, radius 10, padding 0 × 14, 13/600. The default one is the hover fill with the subtle border
+   (decision 0004); the primary one is the Iris gradient with white ink and an Iris shadow. */
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-button);
+  background: var(--e6-bg-hover);
+  color: var(--e6-text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.button-primary {
+  border-color: var(--e6-iris);
+  background: linear-gradient(var(--e6-iris), var(--e6-iris-hover));
+  box-shadow: var(--e6-button-primary-shadow);
+  color: var(--e6-iris-ink);
+}
+
+/* §6 Keycap: height 20, radius 6, 11/600, on the hover fill. */
+.keycap {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-keycap);
+  background: var(--e6-bg-hover);
+  color: var(--e6-text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* §6 Glass card: the panel's gradient, edge, shadow and blur, radius 18 and padding 18 × 20. */
+.glass-card {
+  box-sizing: border-box;
+  padding: 18px 20px;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: var(--e6-radius-card);
+  background: linear-gradient(
+    var(--e6-glass-panel-top),
+    var(--e6-glass-panel-bottom)
+  );
+  box-shadow: var(--e6-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--e6-glass-blur));
+  backdrop-filter: blur(var(--e6-glass-blur));
+}
+
+/* First run (screen 5) fills the content column and scrolls in it when the window is too low for it, as at the
+   minimum size, 600 × 400 (decision 0004). The hero is centred in what shows. A scroll view cuts off what lies outside
+   it, so first run's reaches under the dock and across the column's right margin to the window's edges, and its
+   padding keeps the hero in the column: the hero's glow is cut only where the window ends, as the shell's is. */
+.first-run {
+  position: absolute;
+  top: 0;
+  right: -26px;
+  bottom: 0;
+  left: -264px;
+  padding-right: 26px;
+  padding-left: 264px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.shell[data-dock="narrow"] .first-run {
+  left: -82px;
+  padding-left: 82px;
+}
+
+.first-run-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: min(560px, calc(100% - 48px));
+  margin: auto;
+  padding: 40px 0;
+  text-align: center;
+}
+
+/* The hero's Iris glow, behind the Loop, in place of the shell's: the same size, blur and opacity. */
+.hero-glow {
+  position: absolute;
+  z-index: -1;
+  top: -60px;
+  left: 50%;
+  width: 420px;
+  height: 420px;
+  margin-left: -210px;
+  border-radius: 50%;
+  background: var(--e6-iris);
+  filter: blur(var(--e6-glow-blur));
+  opacity: var(--e6-glow-opacity);
+  pointer-events: none;
+}
+
+/* The Loop at 132 px: the art for the current appearance, as in the foot. */
+.hero-loop {
+  flex: none;
+  width: 132px;
+  height: 132px;
+}
+
+.first-run-title {
+  margin: 20px 0 0;
+  font-size: var(--e6-type-first-run-title-size);
+  font-weight: var(--e6-type-first-run-title-weight);
+}
+
+.first-run-line {
+  margin: 8px 0 0;
+  color: var(--e6-text-secondary);
+}
+
+.folder-card {
+  width: 100%;
+  margin-top: 28px;
+  text-align: start;
+}
+
+.folder-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.folder-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--e6-type-card-title-size);
+  font-weight: var(--e6-type-card-title-weight);
+}
+
+.folder-card-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--e6-iris-text);
+}
+
+/* The drop zone: a dashed Iris edge on the soft Iris fill. */
+.drop-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 112px;
+  margin-top: 14px;
+  padding: 18px;
+  border: 1px dashed var(--e6-iris);
+  border-radius: var(--e6-radius-option-card);
+  background: var(--e6-iris-soft-on-surface);
+  text-align: center;
+}
+
+.drop-zone-title {
+  font-weight: 650;
+}
+
+.drop-zone-line,
+.folder-card-note {
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+}
+
+.folder-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.folder-card-note {
+  margin: 0;
+}
+
+/* Offers and messages: solid on bg-raised, never glass. With repositories present one shows as a dialog in the middle
+   of the window; on first run it shows under the folder card. */
+.dialog-layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 28px 24px;
+  pointer-events: none;
+}
+
+.dialog {
+  box-sizing: border-box;
+  width: min(400px, 100%);
+  max-height: 100%;
+  padding: 18px 20px;
+  overflow-y: auto;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-card);
+  background: var(--e6-bg-raised);
+  box-shadow: var(--e6-glass-shadow);
+  pointer-events: auto;
+}
+
+.inline-prompt {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-card);
+  background: var(--e6-bg-raised);
+  text-align: start;
+}
+
+/* An offer or message takes focus only so that Esc still reaches it after a click on its words. It isn't a control,
+   so it draws no focus ring. */
+.dialog:focus,
+.inline-prompt:focus {
+  outline: none;
+}
+
+/* When the page couldn't get the repositories from the core, the content says so in a message's type, centred in the
+   column (decision 0004). */
+.could-not-show {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  text-align: center;
+}
+
+.could-not-show-title {
+  margin: 0;
+  font-size: var(--e6-type-card-title-size);
+  font-weight: var(--e6-type-card-title-weight);
+}
+
+.could-not-show-line {
+  margin: 8px 0 0;
+  color: var(--e6-text-secondary);
+}
+
+.prompt-title {
+  margin: 0;
+  font-size: var(--e6-type-card-title-size);
+  font-weight: var(--e6-type-card-title-weight);
+}
+
+.prompt-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--e6-text-secondary);
+}
+
+.prompt-lines p {
+  margin: 0;
+}
+
+/* Git's own message, which can be selected and copied. */
+.prompt-detail {
+  padding: 8px 10px;
+  border-radius: var(--e6-radius-code-well);
+  background: var(--e6-bg-hover);
+  color: var(--e6-text-primary);
+  font-family: var(--e6-font-code);
+  font-size: var(--e6-type-meta-size);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+.prompt-choices {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 /* Under Reduce Transparency there are no glows. */
 :root[data-transparency="reduced"] .glow {
   display: none;
+}
+
+:root[data-transparency="reduced"] .hero-glow {
+  display: none;
+}
+
+/* The open item's highlight is the surface colour then, so its top edge takes the glass border, as the folder card's
+   whole edge does (decision 0004). */
+:root[data-transparency="reduced"] .repository[aria-current="page"]::before {
+  border-top-color: var(--e6-glass-border);
 }
 
 /* The theme crossfade: the page's old and new looks fade into each other over 200 ms. It's the only motion. */
@@ -534,24 +1137,6 @@ img {
   display: flex;
   flex: none;
   gap: 4px;
-}
-
-/* §6 Keycap: 20 px high, radius 6, 11/600. */
-.keycap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border: 1px solid var(--e6-border-subtle);
-  border-radius: var(--e6-radius-keycap);
-  background: var(--e6-bg-raised);
-  color: var(--e6-text-secondary);
-  font: inherit;
-  font-size: var(--e6-type-eyebrow-size);
-  font-weight: 600;
 }
 
 /* Below 1120 px the section list becomes one row above the page, and the tiles wrap (decision 0005). */

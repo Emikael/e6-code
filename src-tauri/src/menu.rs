@@ -1,6 +1,6 @@
 //! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys, and the
-//! app's own items, each with its key. Every key combination the app reacts to is one of these items' key equivalents;
-//! the page listens for no key but Esc (BD-005). Settings lists the app's own items' keys (BD-005, "Keyboard
+//! app's own items, each with its key: Settings… (BD-005) and File's Add Repository… for ⌘O (BD-003). Every key
+//! combination the app reacts to is one of these items' key equivalents; the page listens for no key but Esc (BD-005). Settings lists the app's own items' keys (BD-005, "Keyboard
 //! shortcuts").
 
 use serde::Serialize;
@@ -54,6 +54,8 @@ pub const OPEN_SETTINGS_SCRIPT: &str = r#"window.dispatchEvent(new Event("e6-ope
 pub enum Item {
     /// An item of the app's own.
     Own(&'static Command),
+    /// The app's own item, which opens the folder chooser (BD-003).
+    AddRepository,
     About,
     Hide,
     HideOthers,
@@ -98,7 +100,7 @@ pub const MENUS: &[Menu] = &[
     },
     Menu {
         title: "File",
-        items: &[Item::CloseWindow],
+        items: &[Item::AddRepository, Item::Separator, Item::CloseWindow],
     },
     Menu {
         title: "Edit",
@@ -126,11 +128,15 @@ pub const MENUS: &[Menu] = &[
 /// The title of the Window menu, which macOS fills with the open windows.
 const WINDOW_MENU: &str = "Window";
 
+/// The id the Add Repository item sends when it is chosen.
+const ADD_REPOSITORY_ID: &str = "add-repository";
+
 impl Item {
     /// The item's title in its menu.
     pub fn title(self) -> &'static str {
         match self {
             Self::Own(command) => command.title,
+            Self::AddRepository => "Add Repository…",
             Self::About => "About E6 Code",
             Self::Hide => "Hide E6 Code",
             Self::HideOthers => "Hide Others",
@@ -155,6 +161,7 @@ impl Item {
     pub fn key(self) -> Option<&'static str> {
         match self {
             Self::Own(command) => Some(command.key),
+            Self::AddRepository => Some("⌘O"),
             Self::Hide => Some("⌘H"),
             Self::HideOthers => Some("⌥⌘H"),
             Self::Quit => Some("⌘Q"),
@@ -172,6 +179,25 @@ impl Item {
         }
     }
 
+    /// The id the app's own items send when they are chosen. macOS does the standard items' actions itself, so they
+    /// have none.
+    pub fn id(self) -> Option<&'static str> {
+        match self {
+            Self::Own(command) => Some(command.id),
+            Self::AddRepository => Some(ADD_REPOSITORY_ID),
+            _ => None,
+        }
+    }
+
+    /// The app's own item that sends `id`.
+    pub fn from_id(id: &str) -> Option<Item> {
+        MENUS
+            .iter()
+            .flat_map(|menu| menu.items)
+            .copied()
+            .find(|item| item.id() == Some(id))
+    }
+
     /// Adds the item to `submenu`: a standard item does the system's own action for it, and the app's own items send
     /// their id with a menu event.
     fn append_to<R: Runtime>(self, app: &AppHandle<R>, submenu: &Submenu<R>) -> tauri::Result<()> {
@@ -182,6 +208,14 @@ impl Item {
                 command.title,
                 true,
                 Some(command.key_equivalent),
+            )?),
+            // "CmdOrCtrl" is ⌘ on macOS, as `key` shows it.
+            Self::AddRepository => submenu.append(&MenuItem::with_id(
+                app,
+                ADD_REPOSITORY_ID,
+                self.title(),
+                true,
+                Some("CmdOrCtrl+O"),
             )?),
             item => submenu.append(&item.build_standard(app)?),
         }
@@ -194,7 +228,9 @@ impl Item {
     ) -> tauri::Result<PredefinedMenuItem<R>> {
         let title = Some(self.title());
         match self {
-            Self::Own(_) => unreachable!("an item of the app's own isn't a standard item"),
+            Self::Own(_) | Self::AddRepository => {
+                unreachable!("an item of the app's own isn't a standard item")
+            }
             Self::About => {
                 let about = AboutMetadata {
                     name: Some(app.package_info().name.clone()),
