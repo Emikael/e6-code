@@ -36,17 +36,26 @@ img {
 }
 
 /* The shell (BD-002): the dock on the left, on the window background, and the content filling the rest. The glow
-   comes first in the page, so it is drawn behind both, and the shell clips it at the window's edges. */
+   comes first in the page, so it is drawn behind both, and the shell clips it at the window's edges. The dock's width
+   and the content's right margin are written here once: whatever lines up with the dock's edge or the window's right
+   edge reads them. §6: the dock is 264 px wide. Below 1120 px it is narrow: 82 px holds a 30 px glyph with the item's
+   12 px padding and the dock's 14 px sides (decision 0003), and the window controls. §3: the content has a 26 px
+   right margin. */
 .shell {
+  --dock-width: 264px;
+  --content-margin: 26px;
   position: relative;
   display: flex;
   height: 100%;
   overflow: hidden;
 }
 
-/* §6 Dock: 264 px wide, padding 56 at the top and 14 at the sides, gap 10. The Repositories label, the list and the
-   Add control stack from the top, and the foot sits at the bottom. Below 1120 px the dock is narrow: 82 px holds a 30 px glyph with the item's 12 px
-   padding and the dock's 14 px sides (decision 0003), and the window controls. */
+.shell[data-dock="narrow"] {
+  --dock-width: 82px;
+}
+
+/* §6 Dock: the shell's dock width, padding 56 at the top and 14 at the sides, gap 10. The Repositories label, the list
+   and the Add control stack from the top, and the foot sits at the bottom. */
 .dock {
   position: relative;
   /* First run's scroll view reaches under the dock (below), which comes before it in the page: this keeps the dock
@@ -56,13 +65,9 @@ img {
   flex: none;
   flex-direction: column;
   box-sizing: border-box;
-  width: 264px;
+  width: var(--dock-width);
   padding: 56px 14px 14px;
   gap: 10px;
-}
-
-.shell[data-dock="narrow"] .dock {
-  width: 82px;
 }
 
 /* §6 Dock · footer: the Loop and "E6 Code". The Loop's centre lines up with the centre of a dock item's glyph, in both
@@ -100,13 +105,13 @@ img {
   display: block;
 }
 
-/* The content column fills the rest, with a 26 px right margin. It shows first run while the app holds no
+/* The content column fills the rest, with the shell's right margin. It shows first run while the app holds no
    repository, and is empty with a repository open until BD-004. */
 .content {
   position: relative;
   flex: 1;
   min-width: 0;
-  margin-right: 26px;
+  margin-right: var(--content-margin);
 }
 
 /* One Iris glow at the top right of the content column: a 420 px circle whose centre sits 120 px in from the
@@ -138,12 +143,8 @@ img {
 /* The dock's strip sits outside the dock, which a dialog makes inert, so it takes the dock's width in both widths. */
 .drag-strip-dock {
   right: auto;
-  width: 264px;
+  width: var(--dock-width);
   height: 56px;
-}
-
-.shell[data-dock="narrow"] .drag-strip-dock {
-  width: 82px;
 }
 
 .drag-strip-top {
@@ -495,19 +496,14 @@ button.repository:hover {
 .first-run {
   position: absolute;
   top: 0;
-  right: -26px;
+  right: calc(-1 * var(--content-margin));
   bottom: 0;
-  left: -264px;
-  padding-right: 26px;
-  padding-left: 264px;
+  left: calc(-1 * var(--dock-width));
+  padding-right: var(--content-margin);
+  padding-left: var(--dock-width);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-}
-
-.shell[data-dock="narrow"] .first-run {
-  left: -82px;
-  padding-left: 82px;
 }
 
 .first-run-hero {
