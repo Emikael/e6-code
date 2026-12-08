@@ -611,6 +611,54 @@ describe("focus as the Repository menu changes the place or the repository (crit
     expect(dockStops()).toEqual(["api"]);
   });
 
+  const ABC = ["alpha", "beta", "gamma"];
+  const THREE = (open: number, revision = 1) =>
+    view({ repositories: ABC.map((name) => listed(name)), open, revision });
+  /** Opens the repository of the row named `name` as the user does: the row takes focus as it is clicked, or Return. */
+  const OPEN_BY = {
+    "a click": (name: string) => {
+      dockItem(name).focus();
+      fireEvent.click(dockItem(name));
+    },
+    Return: (name: string) => {
+      dockItem(name).focus();
+      press("Enter");
+    },
+  };
+
+  // The row takes focus while another repository is open, then opens its own: when the menu opens the one that was
+  // open before, focus moves to that one's row all the same.
+  it.each([
+    ["⌃⌘↑", "the last", "a click", "gamma", "beta"],
+    ["⌃⌘↑", "the last", "Return", "gamma", "beta"],
+    ["⌃⌘↑", "a middle", "Return", "beta", "alpha"],
+    ["⌃⌘↓", "the first", "Return", "alpha", "beta"],
+  ] as const)(
+    "moves, as %s makes it, from %s repository's row, opened with %s, to the row of the repository that opens",
+    async (_keys, _which, how, row, before) => {
+      const { core } = await start(THREE(ABC.indexOf(before)));
+      OPEN_BY[how](row);
+      expect(core.sent).toEqual([
+        { command: "open_repository", args: { index: ABC.indexOf(row) } },
+      ]);
+      await core.show(THREE(ABC.indexOf(row), 2));
+      expect(focused()).toBe(row);
+      await core.show(THREE(ABC.indexOf(before), 3));
+      expect(focused()).toBe(before);
+      expect(dockStops()).toEqual([before]);
+    },
+  );
+
+  it("leaves the dock's Tab stop on the open repository's row once another repository has opened, not on the place that had focus", async () => {
+    const { core } = await start();
+    arrowDown(3);
+    expect(focused()).toBe("Code");
+    panel().focus();
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    await core.show(view({ ...TWO, revision: 3, open: 0 }));
+    expect(dockStops()).toEqual(["web"]);
+  });
+
   it("stays on a place in the dock as the core sends another place: that row stays the dock's Tab stop", async () => {
     const { core } = await start();
     arrowDown(1);
