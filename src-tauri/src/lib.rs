@@ -485,8 +485,10 @@ mod tests {
                 if waited.timed_out() {
                     gate.waited_out.store(true, Ordering::SeqCst);
                 }
+                let found = adding::check(folders);
+                // Counted once it has looked, so a test that waits for the count can change the disk after.
                 gate.checks.fetch_add(1, Ordering::SeqCst);
-                adding::check(folders)
+                found
             }
         }
 
