@@ -55,12 +55,19 @@ export function DockList({
   open,
   busy,
   narrow,
+  onOpen,
 }: {
   repositories: Listed[];
   open: number | null;
   busy: Busy | null;
   narrow: boolean;
+  /** Called as the user opens a repository, by a click or Return, the open one included. */
+  onOpen: () => void;
 }) {
+  const openAt = (index: number) => {
+    send("open_repository", { index });
+    onOpen();
+  };
   const list = useRef<HTMLUListElement>(null);
   const [moved, setMoved] = useState<TabStop | null>(null);
   const tabStop =
@@ -101,7 +108,7 @@ export function DockList({
     if (event.key === "Enter") {
       // Return opens. With ⌘, ⌃ or ⌥ held it does nothing, so the button's own click on Return is kept back too.
       event.preventDefault();
-      if (!modified) send("open_repository", { index });
+      if (!modified) openAt(index);
       return;
     }
     if (modified) return;
@@ -133,7 +140,7 @@ export function DockList({
               aria-label={narrow ? repository.name : undefined}
               title={tooltipOf(repository, repositories)}
               tabIndex={index === tabStop ? 0 : -1}
-              onClick={() => send("open_repository", { index })}
+              onClick={() => openAt(index)}
               onKeyDown={(event) => moveOrOpen(event, index)}
             >
               <span

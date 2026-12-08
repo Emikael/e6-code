@@ -22,6 +22,7 @@ import {
   type View,
 } from "./test-support/core.ts";
 import { declarations } from "./test-support/css.ts";
+import { clearMarks, testTheme } from "./test-support/theme.ts";
 
 // BD-003 in the page: first run, the dock's list and its Add card or row, the offers and messages, and drops. The core
 // is a stand-in (test-support/core.ts); the core's own tests cover what it does with each command.
@@ -52,6 +53,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearMocks();
+  clearMarks();
 });
 
 const dock = () => screen.getByRole("navigation");
@@ -63,7 +65,7 @@ const glyphOf = (element: Element) => element.querySelector(".glyph");
 /** Draws the app with the core answering `first`, and waits until the page shows it. */
 async function start(first: View) {
   const core = fakeCore(first);
-  const drawn = render(<App />);
+  const drawn = render(<App theme={testTheme()} />);
   await settle();
   return { core, ...drawn };
 }
@@ -178,11 +180,16 @@ describe("first run (criterion 1)", () => {
 describe("the shell before the core answers", () => {
   it("shows the shell alone: no first run, no list and no Add card", async () => {
     fakeCore("never");
-    const { container } = render(<App />);
+    const { container } = render(<App theme={testTheme()} />);
     await settle();
     expect(content().childNodes).toHaveLength(0);
     expect(within(dock()).queryByRole("list")).toBeNull();
-    expect(within(dock()).queryByRole("button")).toBeNull();
+    // The dock's foot keeps its theme and settings chips (BD-005); no other button shows.
+    expect(
+      within(dock())
+        .queryAllByRole("button")
+        .map((button) => button.getAttribute("title")),
+    ).toEqual(["Theme: System", "Settings"]);
     expect(container.querySelectorAll(".glow")).toHaveLength(1);
   });
 
@@ -204,7 +211,7 @@ describe("the shell before the core answers", () => {
       }
       return null;
     });
-    const { unmount } = render(<App />);
+    const { unmount } = render(<App theme={testTheme()} />);
     await settle();
     unmount();
     listening(7);
@@ -240,7 +247,7 @@ describe("when the page can't get the repositories", () => {
 
   it("says so in the content, and what to do, when the core refuses the first ask", async () => {
     fakeCore("refuse");
-    render(<App />);
+    render(<App theme={testTheme()} />);
     await settle();
     saysItCouldNot();
     expect(within(dock()).queryByRole("list")).toBeNull();
@@ -249,7 +256,7 @@ describe("when the page can't get the repositories", () => {
 
   it("says so when the core's first answer isn't a view the page can read", async () => {
     fakeCore({ ...view(), revision: "first" } as unknown as View);
-    render(<App />);
+    render(<App theme={testTheme()} />);
     await settle();
     saysItCouldNot();
   });
@@ -260,14 +267,14 @@ describe("when the page can't get the repositories", () => {
     });
     delete unnumbered.promptSerial;
     fakeCore(unnumbered as View);
-    render(<App />);
+    render(<App theme={testTheme()} />);
     await settle();
     saysItCouldNot();
   });
 
   it("shows the repositories in its place when a change comes after all", async () => {
     const core = fakeCore("refuse");
-    render(<App />);
+    render(<App theme={testTheme()} />);
     await settle();
     saysItCouldNot();
     await core.show(
@@ -448,7 +455,7 @@ describe("the order of changes", () => {
   it("ignores the first answer when a newer change came before it", async () => {
     let answer: (shown: View) => void = () => {};
     const core = fakeCore(new Promise<View>((done) => (answer = done)));
-    render(<App />);
+    render(<App theme={testTheme()} />);
     await settle();
     await core.show(view({ revision: 1, repositories: ONE, open: 0 }));
     expect(items()).toHaveLength(1);

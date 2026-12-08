@@ -1,9 +1,16 @@
 //! BD-002, "Menus and shortcuts" and criterion 6: the menu bar has the standard macOS menus and items with their
-//! standard keys, and every key combination the app reacts to is a menu item's key equivalent.
+//! standard keys, and every key combination the app reacts to is a menu item's key equivalent. BD-005 adds Settings…
+//! (⌘,) to the E6 Code menu, and the list of shortcuts that Settings shows, built from the menus.
+
+#[path = "common/screen.rs"]
+mod screen;
 
 use std::path::{Path, PathBuf};
 
-use e6_code::menu::{Item, MENUS};
+use e6_code::menu::{
+    self, Command, Group, Item, MENUS, Menu, OPEN_SETTINGS_SCRIPT, SETTINGS, Shortcut,
+    shortcut_list,
+};
 
 /// A menu as a title and its items, each with its key when it has one. Separators aren't items.
 type Menus = Vec<(String, Vec<(String, Option<String>)>)>;
@@ -73,6 +80,8 @@ fn built_menus() -> Menus {
 /// BD-003, "Changes to earlier slices": the File menu gains the item for ⌘O. Its title is decision 0004's.
 const ADD_ITEM: (&str, &str) = ("Add Repository…", "⌘O");
 
+/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu and BD-003's ⌘O item in the File menu. BD-005 says
+/// only "in the E6 Code menu"; it stands after About, between separators, where Mac apps put it.
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
     let mut described = described_menus();
@@ -81,6 +90,10 @@ fn the_menu_bar_has_the_described_menus_items_and_keys() {
         4,
         "the description's list wasn't read: {described:?}"
     );
+    let (title, app_items) = &mut described[0];
+    assert_eq!(title, "E6 Code");
+    assert_eq!(app_items[0].0, "About E6 Code");
+    app_items.insert(1, ("Settings…".to_owned(), Some("⌘,".to_owned())));
     assert!(
         read("../docs/behaviour/BD-003-add-repository.md")
             .contains("The File menu gains the item for ⌘O"),
@@ -92,6 +105,138 @@ fn the_menu_bar_has_the_described_menus_items_and_keys() {
         .expect("the description has no File menu");
     file.insert(0, (ADD_ITEM.0.to_owned(), Some(ADD_ITEM.1.to_owned())));
     assert_eq!(built_menus(), described);
+}
+
+#[test]
+fn settings_stands_after_about_between_separators() {
+    assert_eq!(
+        MENUS[0].items[..4],
+        [
+            Item::About,
+            Item::Separator,
+            Item::Own(&SETTINGS),
+            Item::Separator
+        ]
+    );
+}
+
+/// BD-005: Esc closes Settings, and isn't a menu item.
+#[test]
+fn no_menu_item_has_esc() {
+    for item in MENUS.iter().flat_map(|menu| menu.items) {
+        let key = item.key().unwrap_or_default();
+        assert!(
+            !key.contains("Esc") && !key.contains('⎋'),
+            "{} has Esc",
+            item.title()
+        );
+    }
+}
+
+/// BD-005 criterion 9: the list holds each of E6 Code's own menu shortcuts once, with the keys the menu has, one
+/// keycap per key, under the name and group screen 7 draws. The standard macOS items aren't listed. BD-005, "Meeting
+/// points": BD-003 merged first, so ⌘O, its Add Repository… item, is in the App group, in menu order.
+#[test]
+fn the_shortcut_list_holds_the_apps_own_menu_shortcuts() {
+    assert_eq!(
+        shortcut_list(MENUS),
+        [
+            Shortcut {
+                name: "Open settings",
+                group: Group::App,
+                keys: vec!["⌘".to_owned(), ",".to_owned()],
+            },
+            Shortcut {
+                name: "Add a repository folder",
+                group: Group::App,
+                keys: vec!["⌘".to_owned(), "O".to_owned()],
+            },
+        ]
+    );
+    let keys: Vec<String> = shortcut_list(MENUS)
+        .iter()
+        .map(|row| row.keys.concat())
+        .collect();
+    for standard in MENUS
+        .iter()
+        .flat_map(|menu| menu.items)
+        .filter(|item| !matches!(item, Item::Own(_)))
+        .filter_map(|item| item.key())
+    {
+        assert!(!keys.contains(&standard.to_owned()), "{standard} is listed");
+    }
+}
+
+/// A shortcut a later slice adds to the menus shows in the list, without being written into it.
+#[test]
+fn a_shortcut_added_to_the_menus_is_in_the_list() {
+    const ADDED: Command = Command {
+        id: "test-added",
+        title: "Added…",
+        key: "⇧⌘K",
+        key_equivalent: "CmdOrCtrl+Shift+K",
+        name: "Added in a test",
+        group: Group::Repositories,
+    };
+    let mut menus: Vec<Menu> = MENUS.to_vec();
+    menus.push(Menu {
+        title: "Test",
+        items: &[Item::Own(&ADDED), Item::Separator, Item::Own(&ADDED)],
+    });
+    let list = shortcut_list(&menus);
+    assert_eq!(list.len(), shortcut_list(MENUS).len() + 1, "{list:?}");
+    assert_eq!(
+        list[list.len() - 1],
+        Shortcut {
+            name: "Added in a test",
+            group: Group::Repositories,
+            keys: vec!["⇧".to_owned(), "⌘".to_owned(), "K".to_owned()],
+        }
+    );
+}
+
+/// The page gets the list as JSON, with the groups as lower-case names.
+#[test]
+fn the_page_gets_the_list_as_json() {
+    assert_eq!(
+        serde_json::to_value(shortcut_list(MENUS)).unwrap(),
+        serde_json::json!([
+            { "name": "Open settings", "group": "app", "keys": ["⌘", ","] },
+            { "name": "Add a repository folder", "group": "app", "keys": ["⌘", "O"] },
+        ])
+    );
+}
+
+/// Choosing Settings… in the menu, or pressing ⌘,, tells the page to open Settings. Other items tell the page nothing.
+#[test]
+fn the_settings_item_opens_settings_in_the_page() {
+    assert_eq!(
+        menu::page_script_for(SETTINGS.id),
+        Some(OPEN_SETTINGS_SCRIPT)
+    );
+    assert_eq!(
+        OPEN_SETTINGS_SCRIPT,
+        r#"window.dispatchEvent(new Event("e6-open-settings"));"#
+    );
+    assert_eq!(menu::page_script_for("about"), None);
+    let lib = read("src/lib.rs");
+    assert!(lib.contains("menu::on_menu_event(app, event)"));
+    assert!(lib.contains("menu::shortcuts"));
+}
+
+/// The Settings… item's script runs in the page when the item is chosen; other items run nothing there.
+#[test]
+fn choosing_settings_runs_its_script_in_the_page() {
+    use screen::{Asked, Recorder};
+
+    let screen = Recorder::default();
+    menu::item_chosen(&screen, SETTINGS.id);
+    assert_eq!(
+        screen.take(),
+        [Asked::Page(OPEN_SETTINGS_SCRIPT.to_owned())]
+    );
+    menu::item_chosen(&screen, "about");
+    assert_eq!(screen.take(), []);
 }
 
 /// BD-003: ⌘O is a File menu item, the app's own rather than one of macOS's standard ones, so the core takes it.
@@ -221,10 +366,14 @@ fn page_files() -> Vec<PathBuf> {
 const FOCUSED_KEY_PROP: &str = "onKeyDown={";
 
 /// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
-/// Return) and an offer or message (Esc). Another one, in these files or any other, is a change to this list, for
+/// Return), an offer or message (Esc), the shell while Settings is open (Esc) and the theme chip's menu. Another one, in these files or any other, is a change to this list, for
 /// review.
-const FOCUSED_KEY_SITES: [(&str, usize); 2] =
-    [("../src/dock-list.tsx", 1), ("../src/prompt.tsx", 1)];
+const FOCUSED_KEY_SITES: [(&str, usize); 4] = [
+    ("../src/dock-list.tsx", 1),
+    ("../src/prompt.tsx", 1),
+    ("../src/App.tsx", 1),
+    ("../src/dock/ThemeChip.tsx", 1),
+];
 
 /// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or
 /// key-press, or a key-down named any other way.
@@ -295,7 +444,7 @@ fn the_key_scan_lets_a_key_down_prop_through_only_where_one_is_named() {
     assert!(key_listeners_in(&path("../src/prompt.tsx"), named).is_empty());
     let wrapper = r#"<div className="shell" onKeyDown={leave}>"#;
     assert_eq!(
-        key_listeners_in(&path("../src/App.tsx"), wrapper).len(),
+        key_listeners_in(&path("../src/first-run.tsx"), wrapper).len(),
         1,
         "a key-down prop in a file that has none named"
     );

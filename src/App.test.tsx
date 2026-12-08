@@ -14,6 +14,7 @@ import {
   view,
 } from "./test-support/core.ts";
 import { declarations } from "./test-support/css.ts";
+import { clearMarks, testTheme } from "./test-support/theme.ts";
 
 /** Sets the window's width, as the web view reports it, and tells the page it was resized. */
 function setWidth(width: number) {
@@ -52,8 +53,8 @@ beforeEach(() => {
 });
 
 /** Draws the app, and waits until it shows the core's answer. */
-async function renderApp() {
-  const drawn = render(<App />);
+async function renderApp(theme = testTheme()) {
+  const drawn = render(<App theme={theme} />);
   await settle();
   return drawn;
 }
@@ -63,7 +64,7 @@ afterEach(() => {
   clearMocks();
   setWidth(1440);
   document.head.replaceChildren();
-  delete document.documentElement.dataset.appearance;
+  clearMarks();
 });
 
 describe("the shell", () => {
@@ -91,8 +92,7 @@ describe("the shell", () => {
     "shows the Loop from the art in the dock's foot: in %s, %s and no other",
     async (appearance, file) => {
       useShellStyles();
-      document.documentElement.dataset.appearance = appearance;
-      await renderApp();
+      await renderApp(testTheme("system", appearance));
       const shown = [...screen.getByRole("navigation").querySelectorAll("img")]
         .filter((image) => getComputedStyle(image).display !== "none")
         .map((image) => image.getAttribute("src")?.split("/").at(-1));
@@ -117,7 +117,8 @@ describe("the dock's width", () => {
     expect(screen.queryAllByRole("img")).toEqual([]);
   });
 
-  it("is narrow at 1119 px: the foot shows only the Loop, with E6 Code as its VoiceOver label and tooltip", async () => {
+  // BD-005 changes BD-002's criterion 4: the narrow foot shows the Loop and, under it, the theme and settings chips.
+  it("is narrow at 1119 px: the foot shows the Loop, with E6 Code as its VoiceOver label and tooltip, and the two chips", async () => {
     setWidth(1119);
     await renderApp();
     expect(dockState()).toBe("narrow");
@@ -125,6 +126,11 @@ describe("the dock's width", () => {
     expect(loop.getAttribute("title")).toBe("E6 Code");
     expect(screen.queryByText("E6 Code")).toBeNull();
     expect(screen.getAllByRole("img")).toEqual([loop]);
+    expect(
+      [...document.querySelectorAll(".dock-chips button")].map((chip) =>
+        chip.getAttribute("title"),
+      ),
+    ).toEqual(["Theme: System", "Settings"]);
   });
 
   it("follows the window while it is resized across 1120 px", async () => {

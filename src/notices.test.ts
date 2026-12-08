@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // BD-003, "Changes to earlier slices": the first slice to draw an icon adds Phosphor with its licence notice, and the
@@ -26,5 +26,12 @@ describe("the third-party notices", () => {
     expect(config.bundle.resources).toEqual({
       "THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt",
     });
+  });
+
+  // BD-005, "Shared pieces": this slice merged second, so it ships BD-003's notice and no second copy of the licence.
+  it("are the only copy of Phosphor's licence the app ships", () => {
+    expect(existsSync(new URL("../public/licences", import.meta.url))).toBe(
+      false,
+    );
   });
 });

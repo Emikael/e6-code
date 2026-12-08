@@ -22,8 +22,10 @@ const palette = JSON.parse(
 const sheet = declarations(read("./values.css"));
 
 const APPEARANCES = ["dark", "light"] as const;
+// Any element marked with an appearance gets that theme's set: the page's root, and each half of a theme tile's preview
+// in Settings (BD-005), which shows a theme other than the window's.
 const appearanceBlock = (appearance: string) =>
-  `:root[data-appearance="${appearance}"]`;
+  `[data-appearance="${appearance}"]`;
 const REDUCED_TRANSPARENCY = ':root[data-transparency="reduced"]';
 
 /** The properties declared directly in one block of the shared set, by name. */

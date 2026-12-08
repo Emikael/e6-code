@@ -69,6 +69,8 @@ export function fakeCore(first: View | Promise<View> | "never" | "refuse") {
         if (first === "refuse") throw new Error("the core gave no view");
         return first === "never" ? new Promise(() => {}) : first;
       }
+      // Settings asks for the menu's shortcuts; these tests don't look at them.
+      if (command === "shortcuts") return [];
       if (!UPDATES.has(command)) sent.push({ command, args });
       return null;
     },

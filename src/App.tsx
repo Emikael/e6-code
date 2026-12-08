@@ -1,13 +1,25 @@
+import { GearIcon } from "@phosphor-icons/react/Gear";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { type MouseEvent, useSyncExternalStore } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import loopOnDark from "../assets/loop/loop-mark-on-dark.svg";
 import loopOnLight from "../assets/loop/loop-mark.svg";
 import { DockList } from "./dock-list.tsx";
+import { ThemeChip } from "./dock/ThemeChip.tsx";
 import { FirstRun } from "./first-run.tsx";
 import { PromptView } from "./prompt.tsx";
-import { useRepositories } from "./repositories.ts";
+import { type Shown, useRepositories } from "./repositories.ts";
+import { Settings } from "./settings/Settings.tsx";
+import type { ThemeStore } from "./theme/appearance.ts";
 
 /** From this window width up, in points, the full dock shows; below it the dock is narrow (BD-002, narrow windows). */
 export const FULL_DOCK_FROM = 1120;
@@ -37,8 +49,11 @@ function onDragStripPress(event: MouseEvent) {
   });
 }
 
-/** What the foot says in the narrow dock, where the Loop stands alone: its VoiceOver label and its tooltip. */
-const NARROW_FOOT = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
+/** What the Loop says in the narrow dock, where it stands without the name: its VoiceOver label and its tooltip. */
+const NARROW_LOOP = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
+
+/** The menu item "Settings…" and its shortcut ⌘, send this event to the page (src-tauri/src/menu.rs). */
+const OPEN_SETTINGS_EVENT = "e6-open-settings";
 
 /**
  * What the content says when the page couldn't get the repositories from the core: what happened, then what to do
@@ -56,51 +71,180 @@ function CouldNotShow() {
 }
 
 /**
- * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris
- * glow, and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and
- * the strips. The strips sit outside the dock and the content, so they still move the window while a dialog shows.
- * The dock's foot holds the Loop and "E6 Code"; in the narrow dock the Loop stands alone and carries the name. Both of
- * the art's Loops are in the page, and the style sheet shows the one for the current appearance.
+ * Where focus returns when Settings closes: the element it was opened from, or, for a choice in a menu, the control
+ * that opened the menu, since the menu closes once Settings takes focus.
+ */
+function returnPoint(opener: Element | null): HTMLElement | null {
+  if (!(opener instanceof HTMLElement)) return null;
+  const menu = opener.closest('[role="menu"]');
+  if (!menu) return opener;
+  return (
+    menu.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ??
+    null
+  );
+}
+
+/** Where focus goes as Settings closes: see `closeSettings`. */
+type FocusOnClose = "return" | "stay" | "fromSettings";
+
+/**
+ * What the content column shows from the core's view, for Settings to close when it changes: the open repository, a
+ * folder being added, and the prompt's number. The folder chooser opening and closing leaves it as it is.
+ */
+function contentOf(shown: Shown | null): string | null {
+  if (!shown) return null;
+  return JSON.stringify([shown.open, shown.busy?.name, shown.promptSerial]);
+}
+
+/**
+ * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris glow,
+ * and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and the
+ * strips. The strips sit outside the dock and the content, so they still move the window while a dialog shows. The
+ * dock's foot holds the Loop, "E6 Code", and the theme and settings chips (BD-005); in the narrow dock the Loop carries
+ * the name and the chips stack under it. Both of the art's Loops are in the page, and the style sheet shows the one
+ * for the current appearance.
  *
  * BD-003 fills it from the core's repositories once the core answers: the dock lists them above the foot, and while
  * there is none the content shows first run, whose hero glow takes the shell's place. With repositories present an
  * offer or message shows as a dialog, and the dock and the content are out of reach until it goes. The content stays
  * empty with a repository open; BD-004 fills it. When the page can't get the repositories, the content says so.
+ *
+ * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
+ * or the settings chip, but not while a dialog shows, which is answered first, as a modal one on the Mac. It also
+ * closes whenever a dialog shows, the first view's included, so it never shows under one. It closes with the back
+ * button or Esc; focus then returns to where it was opened from. BD-003's repositories close it too: opening one from
+ * the dock, a folder being added, another repository opening or a prompt showing; the folder chooser opening or being
+ * cancelled keeps it. Its back button carries the open repository's name. The shell hears Esc through its own key-down
+ * prop, so Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme menu, takes
+ * it first and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out of the page.
  */
-export function App() {
+export function App({ theme }: { readonly theme: ThemeStore }) {
   const dock = useSyncExternalStore(followResize, dockWidth);
   const narrow = dock === "narrow";
   const answer = useRepositories();
   const shown = typeof answer === "string" ? null : answer;
   const firstRun = shown?.repositories.length === 0;
   const dialog = shown && !firstRun ? shown.prompt : null;
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const openedFrom = useRef<HTMLElement | null>(null);
+  const firstRunShows = firstRun && !settingsOpen;
+
+  /** Opens Settings, unless it is open or a dialog shows: the dialog is answered first, as a modal one on the Mac. */
+  const openSettings = useCallback(
+    (opener: Element | null) => {
+      if (settingsOpen || dialog !== null) return;
+      openedFrom.current = returnPoint(opener);
+      setSettingsOpen(true);
+    },
+    [settingsOpen, dialog],
+  );
+
+  /**
+   * Closes Settings. With Esc and the back button focus returns to where Settings was opened from. A dock item the user
+   * opened keeps focus. When the core's view closes it, focus returns only if it was in Settings, which goes.
+   */
+  const closeSettings = useCallback((focus: FocusOnClose) => {
+    const opener = openedFrom.current;
+    openedFrom.current = null;
+    const active = document.activeElement;
+    const wasInSettings =
+      active === null ||
+      active === document.body ||
+      active.closest(".settings") !== null;
+    setSettingsOpen(false);
+    const back =
+      focus === "return" || (focus === "fromSettings" && wasInSettings);
+    if (back && opener?.isConnected) opener.focus();
+  }, []);
+
+  // Settings closes when what the content shows changes, and whenever a dialog shows, the first view's included.
+  const content = contentOf(shown);
+  const contentBefore = useRef(content);
+  useEffect(() => {
+    const before = contentBefore.current;
+    contentBefore.current = content;
+    const changed = before !== null && before !== content;
+    if (settingsOpen && (changed || dialog !== null)) {
+      closeSettings("fromSettings");
+    }
+  }, [content, dialog, settingsOpen, closeSettings]);
+
+  const back =
+    shown && shown.open !== null
+      ? (shown.repositories[shown.open]?.name ?? "Back")
+      : "Back";
+
+  useEffect(() => {
+    const openFromMenu = () => openSettings(document.activeElement);
+    window.addEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
+  }, [openSettings]);
+
+  /** Esc closes Settings while it is open: a plain Esc, not one a control inside took, and not with ⌘, ⌃ or ⌥. */
+  const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      !settingsOpen ||
+      event.key !== "Escape" ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.defaultPrevented
+    ) {
+      return;
+    }
+    event.preventDefault();
+    closeSettings("return");
+  };
 
   return (
-    <div className="shell" data-dock={dock}>
-      {!firstRun && <div className="glow" aria-hidden="true" />}
-      <nav className="dock" inert={dialog !== null}>
+    <div
+      className="shell"
+      data-dock={dock}
+      tabIndex={-1}
+      onKeyDown={closeOnEscape}
+    >
+      {!firstRunShows && <div className="glow" aria-hidden="true" />}
+      <nav className="dock" aria-label="Dock" inert={dialog !== null}>
         {shown && (
           <DockList
             repositories={shown.repositories}
             open={shown.open}
             busy={shown.busy}
             narrow={narrow}
+            onOpen={() => {
+              if (settingsOpen) closeSettings("stay");
+            }}
           />
         )}
-        <div className="dock-foot" {...(narrow ? NARROW_FOOT : {})}>
-          <img
-            className="loop loop-on-light"
-            src={loopOnLight}
-            alt=""
-            draggable={false}
-          />
-          <img
-            className="loop loop-on-dark"
-            src={loopOnDark}
-            alt=""
-            draggable={false}
-          />
+        <div className="dock-foot">
+          <span className="loop-holder" {...(narrow ? NARROW_LOOP : {})}>
+            <img
+              className="loop loop-on-light"
+              src={loopOnLight}
+              alt=""
+              draggable={false}
+            />
+            <img
+              className="loop loop-on-dark"
+              src={loopOnDark}
+              alt=""
+              draggable={false}
+            />
+          </span>
           {!narrow && <span className="dock-name">E6 Code</span>}
+          <div className="dock-chips">
+            <ThemeChip theme={theme} />
+            <button
+              type="button"
+              className="chip"
+              aria-label="Settings"
+              title="Settings"
+              aria-current={settingsOpen ? "page" : undefined}
+              onClick={(event) => openSettings(event.currentTarget)}
+            >
+              <GearIcon aria-hidden="true" size={14} />
+            </button>
+          </div>
         </div>
       </nav>
       <div
@@ -109,10 +253,23 @@ export function App() {
         onMouseDown={onDragStripPress}
       />
       <main className="content" inert={dialog !== null}>
-        {shown && firstRun && (
-          <FirstRun prompt={shown.prompt} promptSerial={shown.promptSerial} />
+        {settingsOpen ? (
+          <Settings
+            theme={theme}
+            back={back}
+            onClose={() => closeSettings("return")}
+          />
+        ) : (
+          <>
+            {shown && firstRun && (
+              <FirstRun
+                prompt={shown.prompt}
+                promptSerial={shown.promptSerial}
+              />
+            )}
+            {answer === "failed" && <CouldNotShow />}
+          </>
         )}
-        {answer === "failed" && <CouldNotShow />}
       </main>
       {shown && dialog && (
         <PromptView prompt={dialog} serial={shown.promptSerial} over="window" />

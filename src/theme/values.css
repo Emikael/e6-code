@@ -6,7 +6,8 @@
  * value for each background it sits on: "iris-soft (on base)" is --e6-iris-soft-on-base. The glass values and the
  * glow's opacity are design §5.3. A test checks every value here against the palette and the design.
  *
- * main.tsx sets data-appearance on the root element from the macOS appearance before the first draw.
+ * main.tsx sets data-appearance on the root element to the theme shown before the first draw. Any element marked with
+ * data-appearance gets that theme's values: a theme tile's preview in Settings shows a theme other than the window's.
  */
 
 :root {
@@ -92,7 +93,7 @@
   --e6-type-dock-foot-weight: 650;
 }
 
-:root[data-appearance="dark"] {
+[data-appearance="dark"] {
   color-scheme: dark;
 
   --e6-bg-sunken: #0e0f13;
@@ -136,7 +137,7 @@
   --e6-glow-opacity: 0.55;
 }
 
-:root[data-appearance="light"] {
+[data-appearance="light"] {
   color-scheme: light;
 
   --e6-bg-sunken: #ececf0;

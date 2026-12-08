@@ -42,13 +42,13 @@ const SET: &str = r#"
   --e6-bg-base: #010203;
 }
 
-:root[data-appearance="dark"] {
+[data-appearance="dark"] {
   --e6-bg-base-deep: #212223;
   --e6-bg-base: #111213;
   --e6-bg-raised: var(--e6-bg-base);
 }
 
-:root[data-appearance="light"] {
+[data-appearance="light"] {
   --e6-bg-base:   #F1f2F3 ;
   --e6-bg-raised: #fff;
 }

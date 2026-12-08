@@ -15,11 +15,12 @@ pub enum Appearance {
 }
 
 impl Appearance {
-    /// The selector of the appearance's block in the shared set.
+    /// The selector of the appearance's block in the shared set. It matches the block whether or not the selector names
+    /// the root first.
     fn selector(self) -> &'static str {
         match self {
-            Self::Light => r#":root[data-appearance="light"]"#,
-            Self::Dark => r#":root[data-appearance="dark"]"#,
+            Self::Light => r#"[data-appearance="light"]"#,
+            Self::Dark => r#"[data-appearance="dark"]"#,
         }
     }
 }

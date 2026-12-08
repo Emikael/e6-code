@@ -326,3 +326,28 @@ fn a_repository_is_shown_under_its_folder_name() {
         .unwrap();
     assert_eq!(list.list()[0].name(), "factory-app");
 }
+
+/// BD-005, "Shared pieces": the repository list stored by BD-003's data version 2 is upgraded to version 3 at the
+/// start. The list, its colours and the open one stay, and a copy of the file is kept as it was.
+#[test]
+fn a_list_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
+    let data = TempFolder::new("repositories-version-2");
+    let older = json!({ "dataVersion": 2, "data": stored(&["teal", "rose"], json!(folder(1))) })
+        .to_string();
+    std::fs::write(data.path().join(REPOSITORIES_FILE), &older).unwrap();
+
+    let list = load(data.path());
+    assert_eq!(paths(&list), vec![folder(0), folder(1)]);
+    assert_eq!(colours(&list), vec![Teal, Rose]);
+    assert_eq!(list.open(), Some(1));
+    let copy = data
+        .path()
+        .join(SET_ASIDE_FOLDER)
+        .join("repositories-version-2-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(data.path().join(REPOSITORIES_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(file["dataVersion"], 3);
+    assert_eq!(paths(&load(data.path())), vec![folder(0), folder(1)]);
+}

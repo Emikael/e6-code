@@ -166,3 +166,32 @@ fn the_app_starts_with_the_core_plugin_of_this_build() {
         "run() doesn't register the core's plugin with this build's values"
     );
 }
+
+/// BD-005: the app's start reads the stored theme choice and macOS's appearance before the window is made, registers
+/// the theme plugin with them and with the Mac's follower of the appearance, keeps the choice for the run, and lets the
+/// page choose a theme.
+#[test]
+fn the_app_starts_with_the_stored_theme_choice_and_follows_macos() {
+    let code = run_code();
+    for part in [
+        "lettheme=Theme::start(folder.as_deref(),fresh,theme::macos_now());",
+        ".plugin(theme::plugin(&theme,theme::follow_macos))",
+        ".manage(Mutex::new(theme))",
+        ".invoke_handler(commands())",
+    ] {
+        assert!(code.contains(part), "run() lacks {part}");
+    }
+    let lib = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lib.rs"))
+        .expect("cannot read src/lib.rs");
+    let lib = code_only(&lib);
+    let (_, handlers) = lib
+        .split_once("fn commands<")
+        .expect("the core has no commands()");
+    let (handlers, _) = handlers
+        .split_once("\n}\n")
+        .expect("commands() doesn't end");
+    assert!(
+        handlers.contains("theme::choose_theme,"),
+        "commands() lacks theme::choose_theme"
+    );
+}

@@ -1,0 +1,350 @@
+// @vitest-environment jsdom
+// BD-005's meeting points with BD-003: Settings and the repositories, first run and adding one.
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { App } from "./App.tsx";
+import {
+  clearMocks,
+  fakeCore,
+  listed,
+  settle,
+  type View,
+  view,
+} from "./test-support/core.ts";
+import { clearMarks, testTheme } from "./test-support/theme.ts";
+
+afterEach(() => {
+  cleanup();
+  clearMocks();
+  document.head.replaceChildren();
+  clearMarks();
+});
+
+/** Starts the app on what the core shows first, and waits until the page shows it. */
+async function start(first: View) {
+  const core = fakeCore(first);
+  render(<App theme={testTheme()} />);
+  await settle();
+  return core;
+}
+
+function openSettings() {
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+}
+
+/** The menu item and ⌘, both tell the page with this event (src-tauri/src/menu.rs, OPEN_SETTINGS_SCRIPT). */
+function openFromMenu() {
+  act(() => {
+    window.dispatchEvent(new Event("e6-open-settings"));
+  });
+}
+
+const settingsShows = () =>
+  screen.queryByRole("heading", { level: 1, name: "Settings" }) !== null;
+
+const firstRunShows = () =>
+  screen.queryByRole("heading", {
+    level: 1,
+    name: "Bring your first repository",
+  }) !== null;
+
+// jsdom's window is 1024 px wide, under FULL_DOCK_FROM, so the dock is narrow and names each item by its label.
+const dock = () => screen.getByRole("navigation", { name: "Dock" });
+
+function backButton(): HTMLElement {
+  const back = document.querySelector<HTMLElement>(".back-button");
+  if (!back) throw new Error("Settings has no back button");
+  return back;
+}
+
+const TWO_OPEN = view({
+  repositories: [listed("web"), listed("api", "moss")],
+  open: 0,
+});
+
+describe("Settings opened from first run", () => {
+  it("keeps the dock's Add a repository card and goes back to first run", async () => {
+    await start(view());
+    openSettings();
+
+    expect(settingsShows()).toBe(true);
+    expect(firstRunShows()).toBe(false);
+    expect(
+      within(dock())
+        .getByRole("button", { name: "Add a repository" })
+        .classList.contains("add-card"),
+    ).toBe(true);
+
+    fireEvent.click(backButton());
+
+    expect(settingsShows()).toBe(false);
+    expect(firstRunShows()).toBe(true);
+  });
+});
+
+describe("Settings' back button with a repository open", () => {
+  it("carries the open repository's name and returns to it", async () => {
+    await start(TWO_OPEN);
+    openSettings();
+
+    expect(backButton().textContent).toBe("web");
+
+    fireEvent.click(backButton());
+
+    expect(settingsShows()).toBe(false);
+    expect(
+      within(dock())
+        .getByRole("button", { current: "page" })
+        .getAttribute("aria-label"),
+    ).toBe("web");
+  });
+});
+
+describe("Settings' back button with a long repository name", () => {
+  const LONG = "a-repository-with-a-name-far-longer-than-the-back-button-holds";
+
+  it("keeps the whole name as the button's spoken name", async () => {
+    await start(view({ repositories: [listed(LONG)], open: 0 }));
+    openSettings();
+
+    const settings = screen.getByRole("region", { name: "Settings" });
+    expect(within(settings).getByRole("button", { name: LONG })).toBe(
+      backButton(),
+    );
+  });
+});
+
+describe("opening or adding a repository while Settings is open", () => {
+  it("closes Settings when a dock item is clicked, the open one included", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    fireEvent.click(within(dock()).getByRole("button", { name: /api/ }));
+
+    expect(core.sent).toContainEqual({
+      command: "open_repository",
+      args: { index: 1 },
+    });
+    expect(settingsShows()).toBe(false);
+
+    openSettings();
+    fireEvent.click(within(dock()).getByRole("button", { name: /web/ }));
+
+    expect(settingsShows()).toBe(false);
+  });
+
+  it("closes Settings when Return opens a dock item", async () => {
+    await start(TWO_OPEN);
+    openSettings();
+    fireEvent.keyDown(within(dock()).getByRole("button", { name: /web/ }), {
+      key: "Enter",
+    });
+
+    expect(settingsShows()).toBe(false);
+  });
+
+  it("closes Settings when the core shows another repository open", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(
+      within(dock())
+        .getByRole("button", { current: "page" })
+        .getAttribute("aria-label"),
+    ).toBe("api");
+  });
+
+  it("closes Settings when a folder chosen from ⌘O or Add a repository is being added", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    fireEvent.click(
+      within(dock()).getByRole("button", { name: "Add a repository" }),
+    );
+    expect(core.commands()).toContain("add_repository");
+
+    await core.show({ ...TWO_OPEN, revision: 2, choosing: true });
+    expect(settingsShows()).toBe(true);
+
+    await core.show({
+      ...TWO_OPEN,
+      revision: 3,
+      busy: { name: "notes", step: "adding" },
+    });
+    expect(settingsShows()).toBe(false);
+
+    await core.show({
+      revision: 4,
+      repositories: [...TWO_OPEN.repositories, listed("notes")],
+      open: 2,
+      busy: null,
+      prompt: null,
+      promptSerial: 0,
+      choosing: false,
+    });
+    expect(
+      within(dock())
+        .getByRole("button", { current: "page" })
+        .getAttribute("aria-label"),
+    ).toBe("notes");
+  });
+});
+
+describe("adding the first repository while Settings is open", () => {
+  it("keeps Settings while the folder chooser is open and after it is cancelled", async () => {
+    const core = await start(view());
+    openSettings();
+    fireEvent.click(
+      within(dock()).getByRole("button", { name: "Add a repository" }),
+    );
+    expect(core.commands()).toContain("add_repository");
+
+    await core.show(view({ revision: 2, choosing: true }));
+    expect(settingsShows()).toBe(true);
+
+    await core.show(view({ revision: 3, choosing: false }));
+    expect(settingsShows()).toBe(true);
+    expect(firstRunShows()).toBe(false);
+  });
+
+  it("closes Settings once a folder is chosen, and first run shows the adding", async () => {
+    const core = await start(view());
+    openSettings();
+    await core.show(view({ revision: 2, choosing: true }));
+    await core.show(
+      view({ revision: 3, busy: { name: "notes", step: "adding" } }),
+    );
+
+    expect(settingsShows()).toBe(false);
+    expect(firstRunShows()).toBe(true);
+  });
+
+  it("closes Settings once a folder is chosen, and first run shows the offer", async () => {
+    const core = await start(view());
+    openSettings();
+    await core.show(view({ revision: 2, choosing: true }));
+    await core.show(
+      view({
+        revision: 3,
+        prompt: { kind: "offerInit", name: "notes" },
+        promptSerial: 1,
+      }),
+    );
+
+    expect(settingsShows()).toBe(false);
+    expect(
+      screen.getByRole("group", { name: "notes isn't a git repository" }),
+    ).toBeTruthy();
+  });
+});
+
+describe("where focus goes as Settings closes", () => {
+  /** Opens Settings from the settings chip, with focus on it as after a press. */
+  function openFromChip(): HTMLElement {
+    const chip = screen.getByRole("button", { name: "Settings" });
+    chip.focus();
+    fireEvent.click(chip);
+    return chip;
+  }
+
+  it("returns to where Settings was opened from on Esc, with focus on another dock control", async () => {
+    await start(TWO_OPEN);
+    const chip = openFromChip();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    fireEvent.keyDown(themeChip, { key: "Escape" });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(chip);
+  });
+
+  it("stays on the dock item the user opened", async () => {
+    await start(TWO_OPEN);
+    openFromChip();
+    const item = within(dock()).getByRole("button", { name: /api/ });
+    item.focus();
+    fireEvent.click(item);
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(item);
+  });
+
+  it("stays on a dock control outside Settings when the core shows another repository open", async () => {
+    const core = await start(TWO_OPEN);
+    openFromChip();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(themeChip);
+  });
+
+  it("returns to where Settings was opened from when the core shows another repository open", async () => {
+    const core = await start(TWO_OPEN);
+    const chip = openFromChip();
+    expect(document.activeElement?.closest(".settings")).not.toBeNull();
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(chip);
+  });
+});
+
+describe("Settings and a dialog", () => {
+  it("doesn't open from the menu or ⌘, while a dialog shows, and the dialog stays", async () => {
+    await start({
+      ...TWO_OPEN,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    openFromMenu();
+
+    expect(settingsShows()).toBe(false);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("closes when the first view brings a dialog, after the menu opened it before the core answered", async () => {
+    let answer: (first: View) => void = () => {};
+    fakeCore(
+      new Promise<View>((settled) => {
+        answer = settled;
+      }),
+    );
+    render(<App theme={testTheme()} />);
+    openFromMenu();
+    expect(settingsShows()).toBe(true);
+
+    answer({
+      ...TWO_OPEN,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    await settle();
+
+    expect(settingsShows()).toBe(false);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("closes when a prompt arrives as a dialog, and the dialog shows", async () => {
+    const core = await start(TWO_OPEN);
+    openSettings();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 2,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+
+    expect(settingsShows()).toBe(false);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
