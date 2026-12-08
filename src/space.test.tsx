@@ -741,6 +741,17 @@ describe("focus as Settings closes over the space (criterion 10)", () => {
     },
   );
 
+  it("returns to the selected tab when it was opened from a tab, closed with Esc after focus moved to the dock", async () => {
+    await start();
+    fireEvent.click(tab("Code"));
+    tab("Code").focus();
+    openSettingsWithKeys();
+    dockItem("web").focus();
+    press("Escape");
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(tab("Code"));
+  });
+
   it.each(CLOSE)(
     "returns to the place it was opened from, closed with %s",
     async (_how, close) => {
