@@ -1303,8 +1303,8 @@ button {
   white-space: nowrap;
 }
 
-/* The path is shortened in the middle (§1 rule 5): the part before the last folder gives way first, ending in "…", and
-   the last folder's name gives way only when it alone is too long. */
+/* The path is shortened in the middle (§1 rule 5): the part before the last folder gives way, ending in "…", and the
+   last folder's name doesn't shrink: it gives way, with its own "…", only when it alone is longer than the line. */
 .space-path {
   display: flex;
   min-width: 0;
@@ -1323,8 +1323,9 @@ button {
 }
 
 .space-path-tail {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
