@@ -22,7 +22,7 @@ mod macos {
     use std::sync::Arc;
 
     use e6_code::adding::{Flow, Tools};
-    use e6_code::dock::{Dock, MainWindow};
+    use e6_code::dock::{self, Actions, Dock, MainWindow};
     use e6_code::manage_dock;
     use e6_code::menu::{self, FOLDER_NOT_FOUND, Item, MENUS, REMOVE_REPOSITORY, SHOW_IN_FINDER};
     use e6_code::repositories::Repositories;
@@ -236,6 +236,32 @@ mod macos {
         );
     }
 
+    /// The dock posts each change's menu bar items to the main thread from the thread that made the change, so a post
+    /// can run after a later one: it is skipped.
+    fn a_menu_bar_post_older_than_the_last_one_set_is_skipped(app: &NSApplication) {
+        let folders = TempFolder::new("menu-bar-order");
+        let data = TempFolder::new("menu-bar-order-data");
+        one_stored(&folders, &data);
+        let (started, _dock) = started(&data);
+        let missing = Actions {
+            show_in_finder: false,
+            folder_not_found: true,
+            remove: true,
+        };
+        let found = Actions {
+            show_in_finder: true,
+            folder_not_found: false,
+            remove: true,
+        };
+        dock::bar_actions_at(started.handle(), 2, missing);
+        dock::bar_actions_at(started.handle(), 1, found);
+        assert_eq!(
+            repository_items(app),
+            items((FOLDER_NOT_FOUND, false), true),
+            "the older post was set last"
+        );
+    }
+
     pub fn run() {
         let _app = mock_builder()
             .menu(menu::build)
@@ -244,7 +270,7 @@ mod macos {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
         let app = NSApplication::sharedApplication(main_thread);
         // The Repository checks build their own app, which installs its own menu bar, so they come last.
-        let checks: [Check; 6] = [
+        let checks: [Check; 7] = [
             (
                 "the_installed_menu_bar_has_every_listed_menu_item_and_key",
                 the_installed_menu_bar_has_every_listed_menu_item_and_key,
@@ -268,6 +294,10 @@ mod macos {
             (
                 "the_repository_items_follow_the_open_repositorys_folder",
                 the_repository_items_follow_the_open_repositorys_folder,
+            ),
+            (
+                "a_menu_bar_post_older_than_the_last_one_set_is_skipped",
+                a_menu_bar_post_older_than_the_last_one_set_is_skipped,
             ),
         ];
         let mut failed = 0;
