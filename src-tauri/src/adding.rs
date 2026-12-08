@@ -285,7 +285,7 @@ pub struct Flow {
     prompt: Option<(Prompt, Next)>,
     /// How many prompts have shown.
     prompt_serial: u64,
-    /// Whether each listed folder was there when last checked.
+    /// The listed folders not there when last checked, and why. The others count as found.
     presence: HashMap<PathBuf, Presence>,
     removed: Option<Removed>,
 }
@@ -358,12 +358,13 @@ impl Flow {
             .unwrap_or(Presence::Found)
     }
 
-    /// Takes what `check` found. Folders no longer listed are left out. Whether anything changed.
+    /// Takes what `check` found. Folders no longer listed are left out, and so are those found there, which a folder
+    /// not checked counts as. Whether any listed folder is found otherwise than before.
     pub fn checked(&mut self, found: Vec<(PathBuf, Presence)>) -> bool {
         let listed = self.folders();
         let presence: HashMap<PathBuf, Presence> = found
             .into_iter()
-            .filter(|(folder, _)| listed.contains(folder))
+            .filter(|(folder, presence)| *presence != Presence::Found && listed.contains(folder))
             .collect();
         let changed = presence != self.presence;
         self.presence = presence;
