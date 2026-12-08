@@ -1220,13 +1220,6 @@ describe("the styles of first run and the dock", () => {
     });
   });
 
-  it("draws the open item's edge all round in the glass border under Reduce Transparency, as the folder card's", () => {
-    // The highlight on its top edge is the surface colour then, so without this the top edge would vanish.
-    expect(
-      rule(':root[data-transparency="reduced"] .dock-card::before'),
-    ).toEqual({ "border-top-color": "var(--e6-glass-border)" });
-  });
-
   it("draws the glyph at 30 px with radius 9: a white letter at 800 and 0.46 × its size on a 145° gradient, with the highlight and shadow", () => {
     expect(rule(".glyph")).toMatchObject({
       width: "30px",
@@ -1251,10 +1244,14 @@ describe("the styles of first run and the dock", () => {
     "rose",
     "cobalt",
   ])("colours the %s tile from the shared set", (colour) => {
-    expect(rule(`.glyph[data-colour="${colour}"]`)).toEqual({
+    // BD-004 gives the open repository's dock card and second glow the same colour, so any element marked with it
+    // takes the set's values for that colour.
+    expect(rule(`[data-colour="${colour}"]`)).toEqual({
       "--tile-fill": `var(--e6-repository-${colour}-fill)`,
       "--tile-deep": `var(--e6-repository-${colour}-deep)`,
       "--tile-shadow": `var(--e6-repository-${colour}-shadow)`,
+      "--tile-card-border": `var(--e6-repository-${colour}-card-border)`,
+      "--tile-card-shadow": `var(--e6-repository-${colour}-card-shadow)`,
     });
   });
 

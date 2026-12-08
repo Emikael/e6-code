@@ -663,6 +663,70 @@ const rule = (selector: string) =>
       .map((declaration) => [declaration.property, declaration.value]),
   );
 
+// Criterion 5 and the description's Colour rule (design §5.2 and §5.3): the open repository's colour tints a glow
+// behind the content, beside the Iris glow, and the border and shadow of its dock card. Opening another repository
+// changes both. With Reduce Transparency there is no glow.
+describe("the open repository's colour (criterion 5)", () => {
+  const glows = () => [...document.querySelectorAll(".glow")];
+  const colourOf = (element: Element | null | undefined) =>
+    element?.getAttribute("data-colour");
+  const card = () => dock().querySelector(".dock-card");
+
+  it("tints a second glow and the open card, and both follow the repository the user opens (criterion 2)", async () => {
+    const { core } = await start();
+    expect(glows().map(colourOf)).toEqual([null, "ocean"]);
+    expect(colourOf(card())).toBe("ocean");
+    fireEvent.click(dockItem("api"));
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(glows().map(colourOf)).toEqual([null, "copper"]);
+    expect(colourOf(card())).toBe("copper");
+  });
+
+  it("hides the second glow from VoiceOver, and from Reduce Transparency's rule for glows", async () => {
+    await start();
+    const second = glows()[1];
+    expect(second?.getAttribute("aria-hidden")).toBe("true");
+    // The rule hides every element with the glow class (App.test.tsx checks it).
+    expect(second?.classList.contains("glow")).toBe(true);
+  });
+
+  it("draws the second glow as the Iris glow, in the repository's fill", () => {
+    expect(rule(".repository-glow")).toMatchObject({
+      background: "var(--tile-fill)",
+    });
+    expect(rule(".repository-glow")).not.toHaveProperty("filter");
+    expect(rule(".repository-glow")).not.toHaveProperty("opacity");
+    // Both rules weigh the same, so the fill wins over Iris only by coming later in the sheet.
+    const at = (selector: string) =>
+      sheet.findIndex(
+        (declaration) =>
+          declaration.blocks[0] === selector &&
+          declaration.property === "background",
+      );
+    expect(at(".repository-glow")).toBeGreaterThan(at(".glow"));
+  });
+
+  it("draws the open card's border all round in the colour at 33%, its top highlight inside it, and its shadow in the colour", () => {
+    expect(rule(".dock-card")).toMatchObject({
+      "box-shadow": "var(--tile-card-shadow)",
+    });
+    expect(rule(".dock-card::before")).toMatchObject({
+      border: "1px solid var(--tile-card-border)",
+      "box-shadow": "inset 0 1px 0 var(--e6-glass-highlight)",
+    });
+    expect(rule(".dock-card::before")).not.toHaveProperty("border-top-color");
+  });
+
+  it("keeps the card's border under Reduce Transparency, and drops its shadow as the glass's", () => {
+    expect(rule(':root[data-transparency="reduced"] .dock-card')).toEqual({
+      "box-shadow": "none",
+    });
+    expect(
+      rule(':root[data-transparency="reduced"] .dock-card::before'),
+    ).toEqual({});
+  });
+});
+
 describe("the space's styles", () => {
   it("draws the header 58 px high, 28 px from the top, with the glyph at 52 px and radius 15", () => {
     expect(rule(".space")).toMatchObject({ "padding-top": "28px" });
@@ -725,7 +789,7 @@ describe("the space's styles", () => {
   });
 });
 
-// §6 Dock · open space. The card's glass is BD-003's; its tint in the repository's colour comes with the second glow.
+// §6 Dock · open space. The card's glass is BD-003's; its tint is under "the open repository's colour".
 describe("the open card's styles", () => {
   it("draws the open repository's glyph at 34 px with radius 10, and its name at 14 px, in the full dock", () => {
     expect(rule('.shell[data-dock="full"] .dock-card .glyph')).toMatchObject({

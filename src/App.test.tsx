@@ -104,11 +104,17 @@ describe("the shell", () => {
     },
   );
 
-  it("draws one glow, which VoiceOver doesn't read", async () => {
+  // BD-004 adds the open repository's glow beside the Iris glow; space.test.tsx covers its colour.
+  it("draws the Iris glow and the open repository's glow, which VoiceOver doesn't read", async () => {
     const { container } = await renderApp();
-    const glows = container.querySelectorAll(".glow");
-    expect(glows).toHaveLength(1);
-    expect(glows[0]?.getAttribute("aria-hidden")).toBe("true");
+    const glows = [...container.querySelectorAll(".glow")];
+    expect(glows.map((glow) => glow.getAttribute("data-colour"))).toEqual([
+      null,
+      "ocean",
+    ]);
+    for (const glow of glows) {
+      expect(glow.getAttribute("aria-hidden")).toBe("true");
+    }
   });
 });
 
