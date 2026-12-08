@@ -18,7 +18,8 @@ tauri-plugin-dialog = "2.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSWorkspace"] }
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSAccessibility", "NSActionCell", "NSAlert", "NSButton", "NSButtonCell", "NSCell", "NSControl", "NSEvent", "NSGraphicsContext", "NSPanel", "NSResponder", "NSView", "NSWindow", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSNotification", "NSDistributedNotificationCenter", "NSOperation", "NSString", "NSUserDefaults"] }
 
 [dev-dependencies]
