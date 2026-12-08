@@ -103,19 +103,28 @@ function contentOf(shown: Shown | null): string | null {
 const removalOf = (shown: Shown | null): number | null =>
   shown?.removed?.serial ?? null;
 
+/** An announcement of a removal, with the number of that removal. */
+interface News {
+  serial: number;
+  text: string;
+}
+
 /**
  * What VoiceOver announces of removals: "factory-app removed from E6 Code" for each new one. A removal made before the
  * page first drew isn't announced.
  */
-function useRemovalNews(shown: Shown | null): string {
-  const [news, setNews] = useState("");
+function useRemovalNews(shown: Shown | null): News | null {
+  const [news, setNews] = useState<News | null>(null);
   const seen = useRef<number | null | undefined>(undefined);
   const removed = shown?.removed ?? null;
   useEffect(() => {
     if (!shown) return;
     const serial = removed?.serial ?? null;
     if (seen.current !== undefined && serial !== seen.current && removed) {
-      setNews(`${removed.name} removed from E6 Code`);
+      setNews({
+        serial: removed.serial,
+        text: `${removed.name} removed from E6 Code`,
+      });
     }
     seen.current = serial;
   }, [shown, removed]);
@@ -306,7 +315,10 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
         )}
       </main>
       <div className="visually-hidden" role="status">
-        {removalNews}
+        {/* A new node for each removal, so the same words are announced again. */}
+        {removalNews && (
+          <span key={removalNews.serial}>{removalNews.text}</span>
+        )}
       </div>
       {shown && dialog && (
         <PromptView prompt={dialog} serial={shown.promptSerial} over="window" />
