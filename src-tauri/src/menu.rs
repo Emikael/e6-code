@@ -1,7 +1,8 @@
 //! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys, and the
 //! app's own items, each with its key: Settings… (BD-005) and File's Add Repository… for ⌘O (BD-003). Every key
 //! combination the app reacts to is one of these items' key equivalents; the page listens for no key but Esc (BD-005).
-//! Settings lists the app's own items' keys (BD-005, "Keyboard shortcuts").
+//! Settings lists the app's own items' keys (BD-005, "Keyboard shortcuts"). The Repository menu's items act on the open
+//! repository and have no key (BD-006); the dock item's menu holds the same items, with ids of its own.
 
 use serde::Serialize;
 use tauri::menu::{
@@ -56,6 +57,40 @@ pub const ADD_REPOSITORY: Command = Command {
     group: Group::App,
 };
 
+/// A menu item of the app's own with no key, which the core acts on: the Repository menu's (BD-006).
+#[derive(Debug, PartialEq, Eq)]
+pub struct Action {
+    pub id: &'static str,
+    pub title: &'static str,
+}
+
+/// Show in Finder, for the open repository.
+pub const SHOW_IN_FINDER: Action = Action {
+    id: "show-in-finder",
+    title: "Show in Finder",
+};
+
+/// Remove from E6 Code…, for the open repository.
+pub const REMOVE_REPOSITORY: Action = Action {
+    id: "remove-repository",
+    title: "Remove from E6 Code…",
+};
+
+/// Show in Finder, in a dock item's menu, for that item.
+pub const DOCK_SHOW_IN_FINDER: Action = Action {
+    id: "dock-show-in-finder",
+    title: SHOW_IN_FINDER.title,
+};
+
+/// Remove from E6 Code…, in a dock item's menu, for that item.
+pub const DOCK_REMOVE: Action = Action {
+    id: "dock-remove-repository",
+    title: REMOVE_REPOSITORY.title,
+};
+
+/// What Show in Finder says, off, while the folder is missing (decision 0006).
+pub const FOLDER_NOT_FOUND: &str = "Folder not found";
+
 /// The script that tells the page to open Settings.
 pub const OPEN_SETTINGS_SCRIPT: &str = r#"window.dispatchEvent(new Event("e6-open-settings"));"#;
 
@@ -64,6 +99,8 @@ pub const OPEN_SETTINGS_SCRIPT: &str = r#"window.dispatchEvent(new Event("e6-ope
 pub enum Item {
     /// An item of the app's own.
     Own(&'static Command),
+    /// An item of the app's own with no key. It starts off; the core turns it on while it applies.
+    Action(&'static Action),
     About,
     Hide,
     HideOthers,
@@ -127,6 +164,13 @@ pub const MENUS: &[Menu] = &[
         ],
     },
     Menu {
+        title: "Repository",
+        items: &[
+            Item::Action(&SHOW_IN_FINDER),
+            Item::Action(&REMOVE_REPOSITORY),
+        ],
+    },
+    Menu {
         title: "Window",
         items: &[
             Item::Minimize,
@@ -145,6 +189,7 @@ impl Item {
     pub fn title(self) -> &'static str {
         match self {
             Self::Own(command) => command.title,
+            Self::Action(action) => action.title,
             Self::About => "About E6 Code",
             Self::Hide => "Hide E6 Code",
             Self::HideOthers => "Hide Others",
@@ -180,9 +225,12 @@ impl Item {
             Self::Paste => Some("⌘V"),
             Self::SelectAll => Some("⌘A"),
             Self::Minimize => Some("⌘M"),
-            Self::About | Self::ShowAll | Self::Zoom | Self::BringAllToFront | Self::Separator => {
-                None
-            }
+            Self::Action(_)
+            | Self::About
+            | Self::ShowAll
+            | Self::Zoom
+            | Self::BringAllToFront
+            | Self::Separator => None,
         }
     }
 
@@ -191,6 +239,7 @@ impl Item {
     pub fn id(self) -> Option<&'static str> {
         match self {
             Self::Own(command) => Some(command.id),
+            Self::Action(action) => Some(action.id),
             _ => None,
         }
     }
@@ -206,6 +255,13 @@ impl Item {
                 true,
                 Some(command.key_equivalent),
             )?),
+            Self::Action(action) => submenu.append(&MenuItem::with_id(
+                app,
+                action.id,
+                action.title,
+                false,
+                None::<&str>,
+            )?),
             item => submenu.append(&item.build_standard(app)?),
         }
     }
@@ -217,7 +273,7 @@ impl Item {
     ) -> tauri::Result<PredefinedMenuItem<R>> {
         let title = Some(self.title());
         match self {
-            Self::Own(_) => {
+            Self::Own(_) | Self::Action(_) => {
                 unreachable!("an item of the app's own isn't a standard item")
             }
             Self::About => {
