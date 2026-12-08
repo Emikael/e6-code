@@ -11,11 +11,17 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use std::cell::Cell;
     use std::panic::{AssertUnwindSafe, catch_unwind};
+    use std::rc::Rc;
 
     use e6_code::alert::{self, REMOVAL_TEXT};
-    use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSEventModifierFlags};
-    use objc2_foundation::MainThreadMarker;
+    use objc2::rc::Retained;
+    use objc2_app_kit::{
+        NSAlert, NSAlertFirstButtonReturn, NSApplication, NSEvent, NSEventModifierFlags,
+        NSEventType,
+    };
+    use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
     type Check = (&'static str, fn(MainThreadMarker));
 
@@ -73,24 +79,88 @@ mod macos {
         ));
     }
 
+    const ESC: u16 = 53;
+    const RETURN: u16 = 36;
+
+    /// Held keys that are not modifiers: Caps Lock, fn, and both, as AppKit reports them with Esc.
+    fn not_modifiers() -> [NSEventModifierFlags; 3] {
+        [
+            NSEventModifierFlags::CapsLock,
+            NSEventModifierFlags::Function,
+            NSEventModifierFlags::CapsLock | NSEventModifierFlags::Function,
+        ]
+    }
+
+    /// The modifiers that make Esc another shortcut.
+    fn modifiers() -> [NSEventModifierFlags; 4] {
+        [
+            NSEventModifierFlags::Command,
+            NSEventModifierFlags::Shift,
+            NSEventModifierFlags::Option,
+            NSEventModifierFlags::Control,
+        ]
+    }
+
     fn esc_with_no_modifier_presses_cancel_and_nothing_else_does(_: MainThreadMarker) {
-        const ESC: u16 = 53;
-        const RETURN: u16 = 36;
         let none = NSEventModifierFlags::empty();
         assert!(alert::presses_cancel(ESC, none));
         assert!(
             alert::presses_cancel(ESC, NSEventModifierFlags::from_bits_retain(0x100)),
             "bits that name the keyboard's own keys don't count as a modifier"
         );
-        for held in [
-            NSEventModifierFlags::Command,
-            NSEventModifierFlags::Shift,
-            NSEventModifierFlags::Option,
-            NSEventModifierFlags::Control,
-        ] {
+        for held in not_modifiers() {
+            assert!(alert::presses_cancel(ESC, held), "Esc with {held:?}");
+        }
+        for held in modifiers() {
             assert!(!alert::presses_cancel(ESC, held), "Esc with {held:?}");
         }
         assert!(!alert::presses_cancel(RETURN, none));
+    }
+
+    /// A key press as AppKit sends it, in the window numbered `window`.
+    fn key(code: u16, held: NSEventModifierFlags, window: isize) -> Retained<NSEvent> {
+        let text = NSString::from_str(if code == ESC { "\u{1b}" } else { "\r" });
+        NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown,
+            NSPoint::new(0.0, 0.0),
+            held,
+            0.0,
+            window,
+            None,
+            &text,
+            &text,
+            false,
+            code,
+        )
+        .expect("AppKit made no key press")
+    }
+
+    fn the_alerts_esc_watch_presses_cancel_as_presses_cancel_says(main_thread: MainThreadMarker) {
+        let app = NSApplication::sharedApplication(main_thread);
+        let confirmation = alert::removal(main_thread, "factory-app");
+        let window = confirmation.window();
+        let number = window.windowNumber();
+        let pressed = Rc::new(Cell::new(0));
+        let count = Rc::clone(&pressed);
+        let watch = alert::watch_esc(window, move || count.set(count.get() + 1))
+            .expect("AppKit took no key watch");
+        let presses = |code: u16, held: NSEventModifierFlags, window: isize| {
+            let before = pressed.get();
+            app.sendEvent(&key(code, held, window));
+            pressed.get() > before
+        };
+        let none = NSEventModifierFlags::empty();
+        assert!(presses(ESC, none, number), "Esc");
+        for held in not_modifiers() {
+            assert!(presses(ESC, held, number), "Esc with {held:?}");
+        }
+        for held in modifiers() {
+            assert!(!presses(ESC, held, number), "Esc with {held:?}");
+        }
+        assert!(!presses(RETURN, none, number), "Return");
+        assert!(!presses(ESC, none, number + 4242), "Esc in another window");
+        drop(watch);
+        assert!(!presses(ESC, none, number), "Esc once the alert is gone");
     }
 
     fn the_failure_message_names_the_repository_and_has_ok(main_thread: MainThreadMarker) {
@@ -105,7 +175,7 @@ mod macos {
 
     pub fn run() {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
-        let checks: [Check; 5] = [
+        let checks: [Check; 6] = [
             (
                 "the_confirmation_names_the_repository_and_says_the_folder_stays",
                 the_confirmation_names_the_repository_and_says_the_folder_stays,
@@ -121,6 +191,10 @@ mod macos {
             (
                 "esc_with_no_modifier_presses_cancel_and_nothing_else_does",
                 esc_with_no_modifier_presses_cancel_and_nothing_else_does,
+            ),
+            (
+                "the_alerts_esc_watch_presses_cancel_as_presses_cancel_says",
+                the_alerts_esc_watch_presses_cancel_as_presses_cancel_says,
             ),
             (
                 "the_failure_message_names_the_repository_and_has_ok",
