@@ -7,24 +7,59 @@
 //! The flow is locked only to change it and show the change, never while the chooser is open or a job runs, so the
 //! window stays usable while a folder is added. Each change is shown with a revision one higher than the last, so the
 //! window can tell an older view that reaches it late.
+//!
+//! BD-006: the menu bar's Repository menu acts on the open repository, and a dock item's own menu on that item. Remove
+//! asks first, in a native alert, and removes only on Remove. The listed folders are checked at start, when the window
+//! gets focus, and as an item or its menu opens, off the lock; a change shows only when one folder's state changed.
 
 use std::panic::{self, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{AppHandle, DragDropEvent, Emitter, Manager, Runtime, State, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::MAIN_WINDOW;
-use crate::adding::{Flow, Job, Tools, View};
-use crate::menu::ADD_REPOSITORY;
+use crate::adding::{self, Flow, Job, Tools, View};
+use crate::folder::Presence;
+use crate::menu::{
+    ADD_REPOSITORY, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, FOLDER_NOT_FOUND, REMOVE_REPOSITORY,
+    SHOW_IN_FINDER,
+};
 
 /// The event that carries each change to the window.
 pub const REPOSITORIES_EVENT: &str = "repositories";
 
 /// The folder chooser's answer: the folder the user chose, or `None` when they cancelled.
 pub type Chosen = Box<dyn FnOnce(Option<PathBuf>) + Send>;
+
+/// The removal confirmation's answer: true for Remove. An answer dropped without being called counts as Cancel.
+pub type Confirmed = Box<dyn FnOnce(bool) + Send>;
+
+/// Which of a repository's actions are on: Show in Finder, which says "Folder not found" while its folder is missing,
+/// and Remove from E6 Code…, which waits while a folder is being added, the chooser is open or a prompt shows. With no
+/// repository, all are off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Actions {
+    pub show_in_finder: bool,
+    pub folder_not_found: bool,
+    pub remove: bool,
+}
+
+/// The actions of the repository at `index` in `view`.
+pub fn actions(view: &View, index: Option<usize>) -> Actions {
+    let Some(item) = index.and_then(|index| view.repositories.get(index)) else {
+        return Actions::default();
+    };
+    let missing = item.folder == Presence::Missing;
+    Actions {
+        show_in_finder: !missing,
+        folder_not_found: missing,
+        remove: view.prompt.is_none() && view.busy.is_none() && !view.choosing,
+    }
+}
 
 /// What the dock needs from the window.
 pub trait Window: Send + Sync + 'static {
@@ -33,6 +68,18 @@ pub trait Window: Send + Sync + 'static {
 
     /// Shows a change. The dock is locked meanwhile, so this must not call the dock.
     fn show(&self, shown: Shown);
+
+    /// Asks whether to remove the repository `name` from E6 Code.
+    fn confirm_removal(&self, name: String, answer: Confirmed);
+
+    /// Says the repository `name` couldn't be removed.
+    fn tell_not_removed(&self, name: String);
+
+    /// Shows `folder` selected in a Finder window.
+    fn show_in_finder(&self, folder: PathBuf);
+
+    /// Opens a dock item's menu, under the pointer, with `actions`.
+    fn repository_menu(&self, actions: Actions);
 }
 
 /// A view of the dock, with its revision.
@@ -56,6 +103,8 @@ struct Revised {
     revision: u64,
     /// What was last dropped on the main window, until the page asks for it to be added.
     dropped: Option<Vec<PathBuf>>,
+    /// The folder of the dock item whose menu opened last, which that menu's items act on.
+    menu_target: Option<PathBuf>,
 }
 
 impl Dock {
@@ -69,6 +118,7 @@ impl Dock {
                 flow,
                 revision: 0,
                 dropped: None,
+                menu_target: None,
             }),
             window: Box::new(window),
             tools: Box::new(tools),
@@ -88,6 +138,78 @@ impl Dock {
     pub fn menu_item_chosen(self: &Arc<Self>, id: &str) {
         if id == ADD_REPOSITORY.id {
             self.add();
+            return;
+        }
+        let target = if id == SHOW_IN_FINDER.id || id == REMOVE_REPOSITORY.id {
+            self.lock().flow.open_folder()
+        } else if id == DOCK_SHOW_IN_FINDER.id || id == DOCK_REMOVE.id {
+            self.lock().menu_target.clone()
+        } else {
+            return;
+        };
+        let Some(folder) = target else {
+            return;
+        };
+        if id == SHOW_IN_FINDER.id || id == DOCK_SHOW_IN_FINDER.id {
+            self.show_in_finder(folder);
+        } else {
+            self.ask_to_remove(folder);
+        }
+    }
+
+    /// Checks each listed folder, off the lock, and shows the result when a folder's state changed.
+    pub fn check_folders(&self) {
+        let folders = self.lock().flow.folders();
+        let found = adding::check(folders);
+        let mut state = self.lock();
+        if state.flow.checked(found) {
+            Dock::show(&*self.window, &mut state);
+        }
+    }
+
+    /// The page opened the menu of the dock item at `index`: checks the folders, then opens it.
+    pub fn repository_menu(&self, index: usize) {
+        self.check_folders();
+        let mut state = self.lock();
+        let Some(folder) = state.flow.folder_at(index) else {
+            return;
+        };
+        state.menu_target = Some(folder);
+        let actions = actions(&state.flow.view(), Some(index));
+        drop(state);
+        self.window.repository_menu(actions);
+    }
+
+    /// Shows `folder` in Finder, when it is still there.
+    fn show_in_finder(&self, folder: PathBuf) {
+        self.check_folders();
+        if self.lock().flow.folder_presence(&folder) != Presence::Missing {
+            self.window.show_in_finder(folder);
+        }
+    }
+
+    /// Asks whether to remove the repository of `folder`, when it can be removed now, and removes it on Remove.
+    fn ask_to_remove(self: &Arc<Self>, folder: PathBuf) {
+        let Some(name) = self.lock().flow.removable(&folder) else {
+            return;
+        };
+        let dock = Arc::clone(self);
+        let asked = name.clone();
+        self.window.confirm_removal(
+            asked,
+            Box::new(move |remove| {
+                if remove {
+                    dock.remove(&folder, name);
+                }
+            }),
+        );
+    }
+
+    /// Removes the repository of `folder`, and says so when it can't be saved.
+    fn remove(&self, folder: &Path, name: String) {
+        if let Err(err) = self.change(|flow| flow.remove(folder)) {
+            eprintln!("E6 Code could not remove {name}: {err}");
+            self.window.tell_not_removed(name);
         }
     }
 
@@ -136,8 +258,9 @@ impl Dock {
         }
     }
 
-    /// A click on the dock item at `index`.
+    /// A click on the dock item at `index`. The folders are checked first.
     pub fn open(&self, index: usize) {
+        self.check_folders();
         if let Err(err) = self.change(|flow| flow.open(index)) {
             eprintln!("E6 Code could not open repository {index}, or keep that it is open: {err}");
         }
@@ -180,12 +303,17 @@ impl Dock {
     fn change<T>(&self, change: impl FnOnce(&mut Flow) -> T) -> T {
         let mut state = self.lock();
         let result = change(&mut state.flow);
+        Dock::show(&*self.window, &mut state);
+        result
+    }
+
+    /// Shows the flow with the next revision. The dock is locked meanwhile.
+    fn show(window: &dyn Window, state: &mut Revised) {
         state.revision += 1;
-        self.window.show(Shown {
+        window.show(Shown {
             revision: state.revision,
             view: state.flow.view(),
         });
-        result
     }
 
     fn lock(&self) -> MutexGuard<'_, Revised> {
@@ -240,10 +368,163 @@ impl Window for MainWindow {
     }
 
     fn show(&self, shown: Shown) {
+        let actions = actions(&shown.view, shown.view.open);
         if let Err(err) = self.0.emit_to(MAIN_WINDOW, REPOSITORIES_EVENT, shown) {
             eprintln!("E6 Code could not show the repositories: {err}");
         }
+        // The menu bar is changed on the main thread, without waiting, since the dock is locked meanwhile.
+        let app = self.0.clone();
+        let sync = self
+            .0
+            .run_on_main_thread(move || bar_actions(&app, actions));
+        if let Err(err) = sync {
+            eprintln!("E6 Code could not update the Repository menu: {err}");
+        }
     }
+
+    fn confirm_removal(&self, name: String, answer: Confirmed) {
+        // Not run, the answer is dropped, which counts as Cancel.
+        let asked = self.0.run_on_main_thread(move || {
+            let remove = native::confirm_removal(&name);
+            answer(remove);
+        });
+        if let Err(err) = asked {
+            eprintln!("E6 Code could not ask before removing a repository: {err}");
+        }
+    }
+
+    fn tell_not_removed(&self, name: String) {
+        if let Err(err) = self
+            .0
+            .run_on_main_thread(move || native::tell_not_removed(&name))
+        {
+            eprintln!("E6 Code could not say a repository wasn't removed: {err}");
+        }
+    }
+
+    fn show_in_finder(&self, folder: PathBuf) {
+        if let Err(err) = self
+            .0
+            .run_on_main_thread(move || native::show_in_finder(&folder))
+        {
+            eprintln!("E6 Code could not show the folder in Finder: {err}");
+        }
+    }
+
+    fn repository_menu(&self, actions: Actions) {
+        let app = &self.0;
+        let menu = (|| {
+            let show = MenuItem::with_id(
+                app,
+                DOCK_SHOW_IN_FINDER.id,
+                show_title(actions),
+                actions.show_in_finder,
+                None::<&str>,
+            )?;
+            let remove = MenuItem::with_id(
+                app,
+                DOCK_REMOVE.id,
+                DOCK_REMOVE.title,
+                actions.remove,
+                None::<&str>,
+            )?;
+            Menu::with_items(app, &[&show, &remove])
+        })();
+        let shown = menu.and_then(|menu| match app.get_webview_window(MAIN_WINDOW) {
+            Some(window) => window.popup_menu(&menu),
+            None => Ok(()),
+        });
+        if let Err(err) = shown {
+            eprintln!("E6 Code could not open the repository's menu: {err}");
+        }
+    }
+}
+
+/// What Show in Finder says: "Folder not found" while the folder is missing.
+fn show_title(actions: Actions) -> &'static str {
+    if actions.folder_not_found {
+        FOLDER_NOT_FOUND
+    } else {
+        SHOW_IN_FINDER.title
+    }
+}
+
+/// Sets the menu bar's Repository items to the open repository's `actions`.
+fn bar_actions(app: &AppHandle, actions: Actions) {
+    let Some(bar) = app.menu() else {
+        return;
+    };
+    let Ok(menus) = bar.items() else {
+        return;
+    };
+    for menu in menus.iter().filter_map(MenuItemKind::as_submenu) {
+        if let Some(item) = menu
+            .get(SHOW_IN_FINDER.id)
+            .and_then(|item| item.as_menuitem().cloned())
+        {
+            let set = item
+                .set_text(show_title(actions))
+                .and_then(|()| item.set_enabled(actions.show_in_finder));
+            if let Err(err) = set {
+                eprintln!("E6 Code could not update Show in Finder: {err}");
+            }
+        }
+        if let Some(item) = menu
+            .get(REMOVE_REPOSITORY.id)
+            .and_then(|item| item.as_menuitem().cloned())
+            && let Err(err) = item.set_enabled(actions.remove)
+        {
+            eprintln!("E6 Code could not update Remove from E6 Code…: {err}");
+        }
+    }
+}
+
+/// The Mac's side of removing a repository: the alerts and Finder. They run on the main thread.
+#[cfg(target_os = "macos")]
+mod native {
+    use std::path::Path;
+
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::{NSArray, NSString, NSURL};
+
+    use crate::alert;
+
+    pub fn confirm_removal(name: &str) -> bool {
+        MainThreadMarker::new().is_some_and(|main_thread| alert::confirm_removal(main_thread, name))
+    }
+
+    pub fn tell_not_removed(name: &str) {
+        if let Some(main_thread) = MainThreadMarker::new() {
+            alert::tell_not_removed(main_thread, name);
+        }
+    }
+
+    pub fn show_in_finder(folder: &Path) {
+        let Some(path) = folder.to_str() else {
+            eprintln!("E6 Code could not show a folder whose path isn't UTF-8 in Finder");
+            return;
+        };
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        NSWorkspace::sharedWorkspace()
+            .activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+    }
+}
+
+/// Elsewhere than the Mac there is no alert, so nothing is removed, and no Finder.
+#[cfg(not(target_os = "macos"))]
+mod native {
+    use std::path::Path;
+
+    pub fn confirm_removal(_name: &str) -> bool {
+        false
+    }
+
+    pub fn tell_not_removed(name: &str) {
+        eprintln!("{name} couldn't be removed. Try again.");
+    }
+
+    pub fn show_in_finder(_folder: &Path) {}
 }
 
 /// The view the window shows now, for its first draw.
@@ -286,4 +567,10 @@ pub fn open_added(dock: State<'_, Arc<Dock>>) {
 #[tauri::command]
 pub fn open_repository(dock: State<'_, Arc<Dock>>, index: usize) {
     dock.open(index);
+}
+
+/// The dock item at `index` was right-clicked, or Control-clicked: its menu opens.
+#[tauri::command]
+pub fn repository_menu(dock: State<'_, Arc<Dock>>, index: usize) {
+    dock.repository_menu(index);
 }

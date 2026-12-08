@@ -355,7 +355,8 @@ fn a_list_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
 /// Removes the repository of `folder(number)`, which the list holds.
 fn remove(list: &mut Repositories, number: usize) {
     assert!(
-        list.remove(&folder(number)).expect("the test list can be saved"),
+        list.remove(&folder(number))
+            .expect("the test list can be saved"),
         "the list held project-{number}"
     );
 }
@@ -371,7 +372,11 @@ fn removing_the_open_repository_opens_the_next_one_or_the_one_above_the_last() {
     assert_eq!(list.open(), Some(1), "the next one, project-2, opens");
     list.open_at(2).unwrap();
     remove(&mut list, 3);
-    assert_eq!(list.open(), Some(1), "the last went: the one above, project-2, opens");
+    assert_eq!(
+        list.open(),
+        Some(1),
+        "the last went: the one above, project-2, opens"
+    );
     assert_eq!(paths(&list)[1], folder(2));
 }
 
@@ -383,7 +388,11 @@ fn removing_another_repository_keeps_the_open_one_open() {
     list.open_at(1).unwrap();
     remove(&mut list, 0);
     assert_eq!(list.open(), Some(0));
-    assert_eq!(paths(&list)[0], folder(1), "project-1 stays open, one place up");
+    assert_eq!(
+        paths(&list)[0],
+        folder(1),
+        "project-1 stays open, one place up"
+    );
     remove(&mut list, 2);
     assert_eq!(list.open(), Some(0));
     assert_eq!(paths(&list), [folder(1)]);

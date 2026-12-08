@@ -20,20 +20,39 @@ mod macos {
     type Check = (&'static str, fn(MainThreadMarker));
 
     fn titles(alert: &NSAlert) -> Vec<String> {
-        alert.buttons().iter().map(|button| button.title().to_string()).collect()
+        alert
+            .buttons()
+            .iter()
+            .map(|button| button.title().to_string())
+            .collect()
     }
 
     fn keys(alert: &NSAlert) -> Vec<String> {
-        alert.buttons().iter().map(|button| button.keyEquivalent().to_string()).collect()
+        alert
+            .buttons()
+            .iter()
+            .map(|button| button.keyEquivalent().to_string())
+            .collect()
     }
 
-    fn the_confirmation_names_the_repository_and_says_the_folder_stays(main_thread: MainThreadMarker) {
+    fn the_confirmation_names_the_repository_and_says_the_folder_stays(
+        main_thread: MainThreadMarker,
+    ) {
         let alert = alert::removal(main_thread, "factory-app");
-        assert_eq!(alert.messageText().to_string(), "Remove factory-app from E6 Code?");
+        assert_eq!(
+            alert.messageText().to_string(),
+            "Remove factory-app from E6 Code?"
+        );
         assert_eq!(alert.informativeText().to_string(), REMOVAL_TEXT);
         assert_eq!(titles(&alert), ["Cancel", "Remove"]);
-        assert!(alert::removal_confirmed(NSAlertFirstButtonReturn + 1), "the second button removes");
-        assert!(!alert::removal_confirmed(NSAlertFirstButtonReturn), "the first button cancels");
+        assert!(
+            alert::removal_confirmed(NSAlertFirstButtonReturn + 1),
+            "the second button removes"
+        );
+        assert!(
+            !alert::removal_confirmed(NSAlertFirstButtonReturn),
+            "the first button cancels"
+        );
     }
 
     fn return_is_cancels_key_and_remove_has_none(main_thread: MainThreadMarker) {
@@ -43,14 +62,23 @@ mod macos {
 
     fn return_presses_cancel_as_the_windows_default_button(main_thread: MainThreadMarker) {
         let alert = alert::removal(main_thread, "factory-app");
-        let default = alert.window().defaultButtonCell().expect("Return presses no button");
+        let default = alert
+            .window()
+            .defaultButtonCell()
+            .expect("Return presses no button");
         let cancel = alert.buttons().firstObject().unwrap().cell().unwrap();
-        assert!(std::ptr::eq(&**default as *const _ as *const u8, &*cancel as *const _ as *const u8));
+        assert!(std::ptr::eq(
+            &**default as *const _ as *const u8,
+            &*cancel as *const _ as *const u8
+        ));
     }
 
     fn the_failure_message_names_the_repository_and_has_ok(main_thread: MainThreadMarker) {
         let alert = alert::not_removed(main_thread, "factory-app");
-        assert_eq!(alert.messageText().to_string(), "factory-app couldn't be removed. Try again.");
+        assert_eq!(
+            alert.messageText().to_string(),
+            "factory-app couldn't be removed. Try again."
+        );
         assert_eq!(titles(&alert), ["OK"]);
         assert_eq!(keys(&alert), ["\r"]);
     }
@@ -62,7 +90,10 @@ mod macos {
                 "the_confirmation_names_the_repository_and_says_the_folder_stays",
                 the_confirmation_names_the_repository_and_says_the_folder_stays,
             ),
-            ("return_is_cancels_key_and_remove_has_none", return_is_cancels_key_and_remove_has_none),
+            (
+                "return_is_cancels_key_and_remove_has_none",
+                return_is_cancels_key_and_remove_has_none,
+            ),
             (
                 "return_presses_cancel_as_the_windows_default_button",
                 return_presses_cancel_as_the_windows_default_button,
@@ -79,7 +110,10 @@ mod macos {
             failed += usize::from(!passed);
         }
         let outcome = if failed == 0 { "ok" } else { "FAILED" };
-        println!("\ntest result: {outcome}. {} passed; {failed} failed", checks.len() - failed);
+        println!(
+            "\ntest result: {outcome}. {} passed; {failed} failed",
+            checks.len() - failed
+        );
         if failed > 0 {
             std::process::exit(101);
         }

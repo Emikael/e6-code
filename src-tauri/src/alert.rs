@@ -1,5 +1,5 @@
-//! The native alerts of removing a repository (BD-006, design §4): the confirmation, and the message that it couldn't be
-//! removed. Built from Apple's documented `NSAlert`; they run as modal alerts on the main thread.
+//! The native alerts of removing a repository (BD-006, design §4): the confirmation, and the message that it
+//! couldn't be removed. Built from Apple's documented `NSAlert`; they run as modal alerts on the main thread.
 
 use std::ptr::NonNull;
 
@@ -17,8 +17,8 @@ pub fn removal_title(name: &str) -> String {
 }
 
 /// The confirmation's text.
-pub const REMOVAL_TEXT: &str =
-    "The folder stays on your Mac, with its files and git history. You can add it again at any time.";
+pub const REMOVAL_TEXT: &str = "The folder stays on your Mac, with its files and git history. \
+     You can add it again at any time.";
 
 /// The message after a failed save: "factory-app couldn't be removed. Try again."
 pub fn not_removed_title(name: &str) -> String {
@@ -38,7 +38,10 @@ pub fn removal(main_thread: MainThreadMarker, name: &str) -> Retained<NSAlert> {
     let remove = alert.addButtonWithTitle(&NSString::from_str("Remove"));
     remove.setHasDestructiveAction(true);
     alert.layout();
-    if let Some(cell) = cancel.cell().and_then(|cell| cell.downcast::<NSButtonCell>().ok()) {
+    if let Some(cell) = cancel
+        .cell()
+        .and_then(|cell| cell.downcast::<NSButtonCell>().ok())
+    {
         alert.window().setDefaultButtonCell(Some(&cell));
     }
     alert
@@ -67,8 +70,9 @@ pub fn confirm_removal(main_thread: MainThreadMarker, name: &str) -> bool {
         std::ptr::from_ref(event).cast_mut()
     });
     // SAFETY: the handler returns the event it was given, or null.
-    let monitor =
-        unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &esc) };
+    let monitor = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &esc)
+    };
     let response = alert.runModal();
     if let Some(monitor) = monitor {
         // SAFETY: `monitor` is what `addLocalMonitorForEventsMatchingMask_handler` gave.

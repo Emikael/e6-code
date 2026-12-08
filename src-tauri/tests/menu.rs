@@ -131,7 +131,10 @@ fn the_menu_bar_has_the_described_menus_items_and_keys() {
 /// BD-006: the Repository menu's items have no shortcut, so Settings' shortcut list doesn't name them.
 #[test]
 fn the_repository_menus_items_are_not_in_the_shortcut_list() {
-    let names: Vec<&str> = e6_code::menu::shortcuts().iter().map(|row| row.name).collect();
+    let names: Vec<&str> = e6_code::menu::shortcuts()
+        .iter()
+        .map(|row| row.name)
+        .collect();
     assert_eq!(names, ["Open settings", "Add a repository folder"]);
 }
 

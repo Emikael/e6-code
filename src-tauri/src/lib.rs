@@ -116,7 +116,8 @@ fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 }
 
 /// Something happened to a window. For the main window, the app records its place, saves it when it closes, and keeps
-/// what is dropped on it for the dock. The theme follows the macOS appearance on its own (see `theme::plugin`).
+/// what is dropped on it for the dock, and has the dock check the folders when it gets focus (BD-006). The theme
+/// follows the macOS appearance on its own (see `theme::plugin`).
 fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if window.label() != MAIN_WINDOW {
         return;
@@ -125,6 +126,11 @@ fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
         WindowEvent::CloseRequested { .. } => save(window.app_handle()),
         WindowEvent::DragDrop(_) => dock::window_event(window, event),
+        WindowEvent::Focused(true) => {
+            if let Some(dock) = window.try_state::<Arc<Dock>>() {
+                dock.check_folders();
+            }
+        }
         _ => {}
     }
 }
@@ -141,6 +147,7 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         dock::leave_offer,
         dock::open_added,
         dock::open_repository,
+        dock::repository_menu,
         theme::choose_theme,
         menu::shortcuts,
     ]
@@ -555,7 +562,9 @@ mod tests {
         let data = TempFolder::new("checks");
         let notes = data.path().join("notes");
         std::fs::create_dir(&notes).unwrap();
-        Repositories::load(data.path(), false).add(notes.clone()).unwrap();
+        Repositories::load(data.path(), false)
+            .add(notes.clone())
+            .unwrap();
         let (app, main) = started(data.path(), &Arc::new(AtomicUsize::new(0)));
         let dock = app.state::<Arc<Dock>>();
         let folder = || dock.current().view.repositories[0].folder;

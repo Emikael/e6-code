@@ -4,16 +4,20 @@
 //!
 //! Telling a folder's kind and setting git up run git, so they are `Job`s that run away from the window's thread. One
 //! flow runs at a time: while a job runs, or the folder chooser is open, nothing else starts.
+//!
+//! The flow also keeps whether each listed folder is there, and removes repositories (BD-006): only while no folder is
+//! being added, the chooser is closed and no prompt shows, since those hold places in the list.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::folder::{self, InitFailure, Kind, Places, Refusal};
+use crate::folder::{self, InitFailure, Kind, Places, Presence, Refusal};
 use crate::git::{self, Git, Search};
-use crate::repositories::{Added, Colour, Repositories, folder_name};
+use crate::repositories::{Added, Colour, NotSaved, Repositories, folder_name};
 
 /// What adding needs from the Mac: where git is looked for, how long one git command may take, and the folders that
 /// are never added.
@@ -61,6 +65,16 @@ pub struct View {
     pub prompt_serial: u64,
     /// Whether the folder chooser is open.
     pub choosing: bool,
+    /// The last repository removed, with its number, which is new for each removal. The page tells a removal from a
+    /// repository the user opened by it (BD-005's Settings, decision 0006), and announces it.
+    pub removed: Option<Removed>,
+}
+
+/// A removal: its number, counted from 1 in each run of the app, and the name of the repository removed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Removed {
+    pub serial: u64,
+    pub name: String,
 }
 
 /// A repository in the dock.
@@ -69,6 +83,8 @@ pub struct Item {
     pub path: String,
     pub name: String,
     pub colour: Colour,
+    /// Whether its folder was there when last checked.
+    pub folder: Presence,
 }
 
 /// The folder being added.
@@ -249,6 +265,17 @@ impl Job {
     }
 }
 
+/// Whether each of `folders` is there. Only reads each folder's list of names; git doesn't run.
+pub fn check(folders: Vec<PathBuf>) -> Vec<(PathBuf, Presence)> {
+    folders
+        .into_iter()
+        .map(|folder| {
+            let presence = folder::presence(&folder);
+            (folder, presence)
+        })
+        .collect()
+}
+
 /// Adding repositories, in one run of the app.
 #[derive(Debug)]
 pub struct Flow {
@@ -258,17 +285,25 @@ pub struct Flow {
     prompt: Option<(Prompt, Next)>,
     /// How many prompts have shown.
     prompt_serial: u64,
+    /// Whether each listed folder was there when last checked.
+    presence: HashMap<PathBuf, Presence>,
+    removed: Option<Removed>,
 }
 
 impl Flow {
+    /// The flow at start, with each listed folder checked.
     pub fn new(repositories: Repositories) -> Flow {
-        Flow {
+        let mut flow = Flow {
             repositories,
             choosing: false,
             busy: None,
             prompt: None,
             prompt_serial: 0,
-        }
+            presence: HashMap::new(),
+            removed: None,
+        };
+        flow.checked(check(flow.folders()));
+        flow
     }
 
     pub fn view(&self) -> View {
@@ -281,6 +316,7 @@ impl Flow {
                     path: item.path.to_string_lossy().into_owned(),
                     name: item.name(),
                     colour: item.colour,
+                    folder: self.folder_presence(&item.path),
                 })
                 .collect(),
             open: self.repositories.open(),
@@ -288,7 +324,79 @@ impl Flow {
             prompt: self.prompt.as_ref().map(|(prompt, _)| prompt.clone()),
             prompt_serial: self.prompt_serial,
             choosing: self.choosing,
+            removed: self.removed.clone(),
         }
+    }
+
+    /// The listed folders, in order, for `check`.
+    pub fn folders(&self) -> Vec<PathBuf> {
+        self.repositories
+            .list()
+            .iter()
+            .map(|item| item.path.clone())
+            .collect()
+    }
+
+    /// The folder of the repository at `index`, if there is one.
+    pub fn folder_at(&self, index: usize) -> Option<PathBuf> {
+        self.repositories
+            .list()
+            .get(index)
+            .map(|item| item.path.clone())
+    }
+
+    /// The open repository's folder, if one is open.
+    pub fn open_folder(&self) -> Option<PathBuf> {
+        self.folder_at(self.repositories.open()?)
+    }
+
+    /// Whether `folder` was there when last checked. A folder not checked yet counts as there.
+    pub fn folder_presence(&self, folder: &Path) -> Presence {
+        self.presence
+            .get(folder)
+            .copied()
+            .unwrap_or(Presence::Found)
+    }
+
+    /// Takes what `check` found. Folders no longer listed are left out. Whether anything changed.
+    pub fn checked(&mut self, found: Vec<(PathBuf, Presence)>) -> bool {
+        let listed = self.folders();
+        let presence: HashMap<PathBuf, Presence> = found
+            .into_iter()
+            .filter(|(folder, _)| listed.contains(folder))
+            .collect();
+        let changed = presence != self.presence;
+        self.presence = presence;
+        changed
+    }
+
+    /// The name of the repository of `folder`, when it can be removed now: the list holds it, and no folder is being
+    /// added, the chooser is closed and no prompt shows.
+    pub fn removable(&self, folder: &Path) -> Option<String> {
+        if self.choosing || self.busy.is_some() || self.prompt.is_some() {
+            return None;
+        }
+        let item = self
+            .repositories
+            .list()
+            .iter()
+            .find(|item| item.path == folder)?;
+        Some(item.name())
+    }
+
+    /// Removes the repository of `folder`, when it can be removed now (see `removable`). False when it can't, or the
+    /// list doesn't hold it; an error, with nothing changed, when the removal can't be saved.
+    pub fn remove(&mut self, folder: &Path) -> Result<bool, NotSaved> {
+        let Some(name) = self.removable(folder) else {
+            return Ok(false);
+        };
+        if !self.repositories.remove(folder)? {
+            return Ok(false);
+        }
+        self.presence.remove(folder);
+        let serial = self.removed.as_ref().map_or(0, |removed| removed.serial) + 1;
+        self.removed = Some(Removed { serial, name });
+        Ok(true)
     }
 
     /// Whether the folder chooser may open now: not while it is open or a folder is being added. An offer that shows
