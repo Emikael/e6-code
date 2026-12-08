@@ -6,7 +6,8 @@
 //! dock as it opens one repository after another. An off item is drawn grey, and macOS sends no shortcut to it.
 //!
 //! Tauri's mock app builds the menu bar with `menu::build` and installs it as the app's main menu, as the app does at
-//! launch. The checks read the result back from AppKit. AppKit menus are made on the main thread only, so this file
+//! launch, and the dock starts with `manage_dock`, which the app's launch calls. The checks read the result back from
+//! AppKit. AppKit menus are made on the main thread only, so this file
 //! has its own `main`, which runs there, instead of the test harness.
 
 #[cfg(target_os = "macos")]
@@ -23,14 +24,13 @@ mod macos {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::{Arc, Mutex};
 
-    use e6_code::adding::{Flow, Tools};
-    use e6_code::dock::{self, Dock, MainWindow, PLACE_EVENT};
+    use e6_code::dock::{Dock, MainWindow, PLACE_EVENT};
     use e6_code::menu::{self, Item, MENUS};
     use e6_code::repositories::Repositories;
     use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
     use objc2_foundation::MainThreadMarker;
     use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
-    use tauri::{AppHandle, Listener};
+    use tauri::{AppHandle, Listener, Manager};
 
     use crate::common::TempFolder;
 
@@ -198,8 +198,8 @@ mod macos {
         );
     }
 
-    /// The dock starts with three repositories, the first open, and the menu follows it: as the app starts, as "next"
-    /// opens the second and the third. A place item sends its place to the page.
+    /// The app starts with three repositories stored, the first open, and the menu follows its dock: as the app starts,
+    /// as "next" opens the second and the third. A place item sends its place to the page.
     fn the_repository_items_follow_the_dock(app: &NSApplication, handle: &AppHandle<MockRuntime>) {
         let data = TempFolder::new("native-menu-dock");
         let mut stored = Repositories::load(data.path(), false);
@@ -207,12 +207,10 @@ mod macos {
             stored.add(data.path().join(name)).unwrap();
         }
         stored.open_at(0).unwrap();
-        let dock = Dock::new(
-            Flow::new(stored),
-            MainWindow(handle.clone()),
-            Tools::this_mac,
-        );
-        dock::manage(handle, Arc::clone(&dock));
+        drop(stored);
+        // As the app starts (`run` in src/lib.rs), it keeps the dock with the repositories stored in its data folder.
+        e6_code::manage_dock(handle, data.path(), false, MainWindow(handle.clone()));
+        let dock = handle.state::<Arc<Dock>>();
         assert_eq!(
             on(app),
             places_and(&["Next Repository"]),
