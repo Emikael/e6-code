@@ -291,6 +291,32 @@ fn only_the_latest_right_click_opens_an_items_menu() {
     );
 }
 
+/// A folder can be slow to answer, as on a disk that sleeps or a share on the network. Opening an item, or its menu,
+/// waits for its own folder only (decision 0006).
+#[test]
+fn an_item_and_its_menu_open_without_waiting_for_another_items_folder() {
+    let bench = Bench::new("removing-own-folder", &["notes", "factory-app", "slow"]);
+    let slow = bench.folder("slow");
+    let waited = Arc::new(Mutex::new(false));
+    let waits = Arc::clone(&waited);
+    let dock = bench.checking(move |folders| {
+        if folders.contains(&slow) {
+            *waits.lock().unwrap() = true;
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        adding::check(folders)
+    });
+    dock.open(0);
+    assert!(!*waited.lock().unwrap(), "opening notes waited for slow");
+    assert_eq!(open_name(&dock).as_deref(), Some("notes"));
+    dock.repository_menu(1);
+    assert!(
+        !*waited.lock().unwrap(),
+        "factory-app's menu waited for slow"
+    );
+    assert_eq!(bench.window.seen().menus.len(), 1);
+}
+
 #[test]
 fn the_repository_menus_remove_asks_first_and_cancel_changes_nothing() {
     let bench = Bench::new("removing-cancel", &["notes", "factory-app"]);
