@@ -12,7 +12,7 @@ standard library, React, plain CSS and Tauri.
 
 | Choice | Proposal | Licence | Shipped or dev-only | Reason | Rejected alternative |
 |---|---|---|---|---|---|
-| How the app tells that a folder is missing or refused | `presence` in `src-tauri/src/folder.rs`: look the path up (`metadata`, links followed); if it is a folder, open its list of names (`read_dir`) and close it at once. Found when both succeed; refused on a permission error; missing on any other error, or when something other than a folder is in its place. The check reads no file, writes nothing and runs no git. It runs at start, when the window gets focus, when an item or its menu is opened, and again before Show in Finder. The core sends a new view only when a folder's state changed. | — (standard library) | Shipped | Tried on a test folder (below): only opening the folder tells a folder locked by its own permissions from one that is there, and it costs about 14 µs a folder. Checking on focus brings the state up to date when the user comes back from Finder, with no watcher. | Looking the path up alone: says "found" for a folder locked by its own permissions. Watching the folders (FSEvents): a watcher for each folder, for a state the user sees only when the window is active. Asking git: runs a program for a question the file system answers. |
+| How the app tells that a folder is missing or refused | `presence` in `src-tauri/src/folder.rs`: look the path up (`metadata`, links followed); if it is a folder, open its list of names (`read_dir`) and close it at once. Found when both succeed; refused on a permission error; missing on any other error, or when something other than a folder is in its place. The check reads no file, writes nothing and runs no git. It runs on every folder at start and when the window gets focus, and on the item's own folder when an item or its menu is opened and before Show in Finder. The core sends a new view only when a folder's state changed. | — (standard library) | Shipped | Tried on a test folder (below): only opening the folder tells a folder locked by its own permissions from one that is there, and it costs about 14 µs a folder. Checking on focus brings the state up to date when the user comes back from Finder, with no watcher. | Looking the path up alone: says "found" for a folder locked by its own permissions. Watching the folders (FSEvents): a watcher for each folder, for a state the user sees only when the window is active. Asking git: runs a program for a question the file system answers. |
 | How a missing item looks, in the full and the narrow dock | **Full dock:** the item keeps its glyph, colour, name and place. Under the name, a line in secondary ink at the meta size, with an icon: Phosphor's `FolderDashedIcon` and "Folder not found", or `FolderLockIcon` and the access message. The line is hidden from VoiceOver as text and joined to the item as its description (`aria-describedby`), so the item's name stays the repository's name. **Narrow dock (below 1120 px):** the glyph alone, as before; the tooltip is the name, a line break and the words, and the VoiceOver label is "name, words". | @phosphor-icons/react 2.1.10 (MIT), already shipped | Shipped | The item stays where the user left it, so the colour and place still find it, and it is the same item once the folder is back. Two icons tell "gone" from "locked" at a glance. | Greying the whole item: reads as disabled, but it can still be opened and removed. One icon for both states: "gone" and "locked" ask the user for different things. |
 | The words of messages the design doesn't give | The access message: "macOS denied access". The alert after a failed save, the menus' items and the announcement follow the design (§4) as given. | — | Shipped | The design's words for the same state when adding a folder (§4, "says that macOS denied access"), which BD-003's dialog shows as "macOS denied access to …"; short enough for the line under a name. Open question 1. | BD-003's whole dialog text, with its line on System Settings: too long for the dock's line. "No access": doesn't say who refused. |
 | The confirmation's keys | A native `NSAlert`, Warning style, built in `src-tauri/src/alert.rs`, with Cancel first and Remove marked destructive. Cancel is the window's default button, so Return presses it. While the alert runs, a local key monitor (`watch_esc`) presses Cancel on an Esc in the alert's window with none of ⌘ ⇧ ⌥ ⌃ held (`presses_cancel`); Caps Lock and fn don't count. | objc2-app-kit 0.3.2 (Zlib OR Apache-2.0 OR MIT), more features | Shipped | Tried in a test (`src-tauri/tests/native_alert.rs`): AppKit gives a button titled Cancel the Esc key and then gives Return to no button; making Cancel the default button moves Esc away from it. The monitor gives Esc back. The test sends key presses through `NSApplication` to the monitor itself. | `NSAlert` with Remove first: Return would remove. Tauri's dialog plugin: the app doesn't choose which button takes Return and Esc. |
@@ -42,9 +42,22 @@ standard library, React, plain CSS and Tauri.
 - **Folder checks run off the window's thread.** The check at launch, the check when the window gets focus, and the
   check before an item opens, before its menu is built and before Show in Finder, run on a thread of their own
   ("checking the folders"), so a slow disk can't hold up the window or the menu bar. Each still checks, then acts:
-  an item opens, or its menu is built, only after its folder was checked. The window first draws with every folder
-  as found; the launch check then marks the missing ones. Each check has a number; a check that ends after a later
-  one has ended changes nothing, so an old answer can't undo a newer one.
+  an item opens, or its menu is built, only after its folder was checked. Opening an item or its menu, and Show in
+  Finder, check that item's folder only, so a slow folder elsewhere doesn't hold them up; the others keep what was
+  last found for them. The window first draws with every folder as found; the launch check then marks the missing
+  ones. Each check has a number, and each folder keeps the number of the check that last answered for it; an answer
+  older than that changes nothing, so an old answer can't undo a newer one.
+- **Only the latest request applies.** Each click on an item and each right-click has a number. Once its folder is
+  checked, a click opens its item only if no later click came and the open repository didn't change meanwhile (an
+  add, a removal, or "Open it"); a right-click opens its menu only if no later right-click came. Either finds its item
+  again by its folder after the check, so a removal meanwhile can't make it act on the item that took its place; an
+  item no longer listed does nothing. Keeping only the latest right-click is a choice: a menu the user asked for
+  before another is no longer what they're looking at.
+- **A dock item's menu acts on its own item.** Each menu's items carry the menu's number in their ids
+  (`dock-remove-repository:7`). A choice acts only when its number is the last menu's, on the folder that menu was for; any
+  other id, or one without a number, does nothing.
+- **The menu bar takes the latest view.** Each change posts the Repository items with the view's revision; a post
+  older than the last one set is skipped, so posts that reach the main thread out of order can't leave old items.
 - **The dock item's menu is posted to the main thread.** The checking thread checks the folder and works out which
   items are on; then it posts the rest to the main thread (`run_on_main_thread`) and moves on: building the menu and
   opening it under the pointer. Not prototyped live: a menu can't show in the sandbox the work was done in. From
@@ -83,6 +96,10 @@ in Documents, before the user allows it) can't be set up in a test; QA tries it 
   this one makes them true.
 - A folder that comes back while the window is inactive shows as missing until the window gets focus or the item is
   used. At launch, a missing folder shows as found until the first check ends.
+- **The checking threads aren't capped.** Each check starts its own thread. A folder that never answers (a share on a
+  network that went away) holds its thread, and each later use of that item starts another. One shared thread would
+  cap them, but then opening any item would wait behind that folder's check. A request that a later one has retired
+  returns before it looks at the disk, so only the latest click and right-click can add a thread.
 
 ## Sources
 

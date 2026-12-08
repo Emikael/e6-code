@@ -9,3 +9,6 @@ src-tauri/gen/
 # Local editor and OS files
 .DS_Store
 *.tsbuildinfo
+
+# The local cargo home, when CARGO_HOME is set relative to the repository
+cargo-home/
