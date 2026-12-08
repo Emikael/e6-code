@@ -1,0 +1,448 @@
+//! Checks removing a repository in the core (BD-006): both entry points, the menu bar's Repository menu and the dock
+//! item's menu, ask for the confirmation and remove only on Remove; the folders are checked at start, when the window
+//! gets focus and when an item or its menu opens; and a missing or refused folder shows as such. The window here is a
+//! stand-in that records what it was asked to do and answers the confirmation as the test says.
+
+mod common;
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use common::{TempFolder, snapshot};
+use e6_code::adding::{Flow, Removed, Tools, View};
+use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window, actions};
+use e6_code::folder::{Places, Presence};
+use e6_code::git::{Git, Search, TIME_LIMIT};
+use e6_code::menu::{DOCK_REMOVE, DOCK_SHOW_IN_FINDER, REMOVE_REPOSITORY, SHOW_IN_FINDER};
+use e6_code::repositories::{Colour, Repositories};
+
+/// What the stand-in window was asked to do.
+#[derive(Default)]
+struct Seen {
+    shown: Vec<Shown>,
+    /// The names the confirmation was shown for, with its answers while unanswered.
+    asked: Vec<String>,
+    answers: Vec<Confirmed>,
+    not_removed: Vec<String>,
+    in_finder: Vec<PathBuf>,
+    menus: Vec<Actions>,
+}
+
+#[derive(Clone, Default)]
+struct StandIn(Arc<Mutex<Seen>>);
+
+impl StandIn {
+    fn seen(&self) -> MutexGuard<'_, Seen> {
+        self.0.lock().unwrap()
+    }
+
+    fn last(&self) -> View {
+        self.seen().shown.last().expect("never shown").view.clone()
+    }
+
+    /// Answers the confirmation that shows: Remove when `remove`, Cancel otherwise.
+    fn answer(&self, remove: bool) {
+        let answer = self.seen().answers.pop().expect("no confirmation shows");
+        answer(remove);
+    }
+}
+
+impl Window for StandIn {
+    fn choose_folder(&self, chosen: Chosen) {
+        drop(chosen);
+    }
+
+    fn show(&self, shown: Shown) {
+        self.seen().shown.push(shown);
+    }
+
+    fn confirm_removal(&self, name: String, answer: Confirmed) {
+        let mut seen = self.seen();
+        seen.asked.push(name);
+        seen.answers.push(answer);
+    }
+
+    fn tell_not_removed(&self, name: String) {
+        self.seen().not_removed.push(name);
+    }
+
+    fn show_in_finder(&self, folder: PathBuf) {
+        self.seen().in_finder.push(folder);
+    }
+
+    fn repository_menu(&self, actions: Actions) {
+        self.seen().menus.push(actions);
+    }
+}
+
+/// A dock with the repositories `names`, each a folder in a temporary folder, added in order; the last is open.
+struct Bench {
+    folders: TempFolder,
+    data: TempFolder,
+    window: StandIn,
+    dock: Arc<Dock>,
+}
+
+impl Bench {
+    fn new(label: &str, names: &[&str]) -> Bench {
+        let folders = TempFolder::new(label);
+        let data = TempFolder::new(&format!("{label}-data"));
+        let mut list = Repositories::load(data.path(), false);
+        for name in names {
+            let folder = folders.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            list.add(std::fs::canonicalize(folder).unwrap()).unwrap();
+        }
+        let window = StandIn::default();
+        let dock = Bench::dock(&data, &window);
+        Bench {
+            folders,
+            data,
+            window,
+            dock,
+        }
+    }
+
+    fn dock(data: &TempFolder, window: &StandIn) -> Arc<Dock> {
+        let flow = Flow::new(Repositories::load(data.path(), false));
+        Dock::new(flow, window.clone(), || {
+            Tools::new(Search::this_mac(), Places::new(None, Vec::new()), TIME_LIMIT)
+        })
+    }
+
+    fn folder(&self, name: &str) -> PathBuf {
+        std::fs::canonicalize(self.folders.path()).unwrap().join(name)
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.dock
+            .current()
+            .view
+            .repositories
+            .into_iter()
+            .map(|item| item.name)
+            .collect()
+    }
+
+    fn presences(&self) -> Vec<Presence> {
+        self.dock
+            .current()
+            .view
+            .repositories
+            .into_iter()
+            .map(|item| item.folder)
+            .collect()
+    }
+
+    /// The app quits and starts again with the same data.
+    fn restarted(&self) -> Vec<String> {
+        let dock = Bench::dock(&self.data, &StandIn::default());
+        dock.current()
+            .view
+            .repositories
+            .into_iter()
+            .map(|item| item.name)
+            .collect()
+    }
+}
+
+#[test]
+fn the_repository_menus_remove_asks_first_and_cancel_changes_nothing() {
+    let bench = Bench::new("removing-cancel", &["notes", "factory-app"]);
+    let data_before = snapshot(bench.data.path());
+    let before = bench.dock.current().view;
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    assert_eq!(bench.window.seen().asked, ["factory-app"], "the open one is named");
+    assert_eq!(bench.dock.current().view, before, "nothing changes before the answer");
+    bench.window.answer(false);
+    assert_eq!(bench.dock.current().view, before);
+    assert_eq!(snapshot(bench.data.path()), data_before);
+}
+
+#[test]
+fn a_confirmation_closed_without_an_answer_counts_as_cancel() {
+    let bench = Bench::new("removing-dropped", &["notes"]);
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    let answer = bench.window.seen().answers.pop().unwrap();
+    drop(answer);
+    assert_eq!(bench.names(), ["notes"]);
+}
+
+#[test]
+fn remove_in_the_repository_menu_removes_the_open_one_and_opens_the_next() {
+    let bench = Bench::new("removing-open", &["notes", "factory-app", "design"]);
+    bench.dock.open(1);
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    bench.window.answer(true);
+    let view = bench.window.last();
+    assert_eq!(bench.names(), ["notes", "design"]);
+    assert_eq!(view.open, Some(1), "the next one, design, opens");
+    assert_eq!(
+        view.removed,
+        Some(Removed {
+            serial: 1,
+            name: "factory-app".to_owned()
+        })
+    );
+    assert_eq!(bench.restarted(), ["notes", "design"]);
+}
+
+#[test]
+fn remove_in_an_items_menu_removes_that_item_and_keeps_the_open_one() {
+    let bench = Bench::new("removing-other", &["notes", "factory-app", "design"]);
+    bench.dock.repository_menu(0);
+    assert_eq!(
+        bench.window.seen().menus,
+        [Actions {
+            show_in_finder: true,
+            folder_not_found: false,
+            remove: true
+        }]
+    );
+    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    assert_eq!(bench.window.seen().asked, ["notes"]);
+    bench.window.answer(true);
+    let view = bench.window.last();
+    assert_eq!(bench.names(), ["factory-app", "design"]);
+    assert_eq!(view.open, Some(1), "design stays open");
+    assert_eq!(view.removed.map(|removed| removed.name), Some("notes".to_owned()));
+}
+
+#[test]
+fn each_removal_gets_a_new_number() {
+    let bench = Bench::new("removing-numbers", &["a", "b", "c"]);
+    for expected in 1..=2 {
+        bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+        bench.window.answer(true);
+        assert_eq!(bench.window.last().removed.map(|removed| removed.serial), Some(expected));
+    }
+}
+
+#[test]
+fn removing_the_only_repository_leaves_none_open() {
+    let bench = Bench::new("removing-only", &["notes"]);
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    bench.window.answer(true);
+    let view = bench.window.last();
+    assert!(view.repositories.is_empty());
+    assert_eq!(view.open, None);
+}
+
+#[test]
+fn a_removed_repositorys_colour_is_free_for_the_next_one() {
+    let bench = Bench::new("removing-colour", &["a", "b", "c"]);
+    bench.dock.repository_menu(1);
+    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    bench.window.answer(true);
+    let colours: Vec<Colour> = bench.window.last().repositories.iter().map(|item| item.colour).collect();
+    assert_eq!(colours, [Colour::Ocean, Colour::Olive]);
+}
+
+#[test]
+fn a_removal_that_cannot_be_saved_tells_the_user_and_the_item_stays() {
+    let bench = Bench::new("removing-not-saved", &["notes", "factory-app"]);
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    std::fs::set_permissions(bench.data.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    bench.window.answer(true);
+    std::fs::set_permissions(bench.data.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(bench.window.seen().not_removed, ["factory-app"]);
+    assert_eq!(bench.names(), ["notes", "factory-app"]);
+    assert_eq!(bench.dock.current().view.removed, None);
+    assert_eq!(bench.restarted(), ["notes", "factory-app"]);
+}
+
+#[test]
+fn with_no_repository_open_the_repository_menus_items_are_off_and_do_nothing() {
+    let bench = Bench::new("removing-none", &[]);
+    let view = bench.dock.current().view;
+    assert_eq!(actions(&view, view.open), Actions::default());
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    bench.dock.menu_item_chosen(SHOW_IN_FINDER.id);
+    let seen = bench.window.seen();
+    assert!(seen.asked.is_empty() && seen.in_finder.is_empty());
+}
+
+#[test]
+fn the_repository_menus_items_follow_the_open_ones_folder() {
+    let bench = Bench::new("removing-bar", &["notes", "factory-app"]);
+    let view = bench.dock.current().view;
+    let on = Actions {
+        show_in_finder: true,
+        folder_not_found: false,
+        remove: true,
+    };
+    assert_eq!(actions(&view, view.open), on);
+    std::fs::remove_dir(bench.folder("factory-app")).unwrap();
+    bench.dock.check_folders();
+    let view = bench.dock.current().view;
+    assert_eq!(
+        actions(&view, view.open),
+        Actions {
+            show_in_finder: false,
+            folder_not_found: true,
+            remove: true
+        }
+    );
+}
+
+#[test]
+fn a_missing_folder_shows_as_missing_and_as_before_once_it_is_back() {
+    let bench = Bench::new("removing-missing", &["notes", "factory-app", "design"]);
+    let before = bench.dock.current().view;
+    std::fs::rename(bench.folder("factory-app"), bench.folder("moved")).unwrap();
+    bench.dock.check_folders();
+    assert_eq!(bench.presences(), [Presence::Found, Presence::Missing, Presence::Found]);
+    bench.dock.repository_menu(1);
+    assert_eq!(
+        bench.window.seen().menus.last(),
+        Some(&Actions {
+            show_in_finder: false,
+            folder_not_found: true,
+            remove: true
+        })
+    );
+    std::fs::rename(bench.folder("moved"), bench.folder("factory-app")).unwrap();
+    bench.dock.check_folders();
+    assert_eq!(bench.dock.current().view.repositories, before.repositories);
+}
+
+#[test]
+fn a_missing_repository_can_be_removed() {
+    let bench = Bench::new("removing-missing-remove", &["notes", "factory-app"]);
+    std::fs::remove_dir(bench.folder("factory-app")).unwrap();
+    bench.dock.repository_menu(1);
+    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    bench.window.answer(true);
+    assert_eq!(bench.names(), ["notes"]);
+}
+
+#[test]
+fn a_refused_folder_shows_as_refused_and_can_be_shown_in_finder() {
+    let bench = Bench::new("removing-refused", &["notes", "factory-app"]);
+    let folder = bench.folder("factory-app");
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+    bench.dock.repository_menu(1);
+    let presences = bench.presences();
+    bench.dock.menu_item_chosen(DOCK_SHOW_IN_FINDER.id);
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(presences, [Presence::Found, Presence::Refused]);
+    let seen = bench.window.seen();
+    assert_eq!(
+        seen.menus,
+        [Actions {
+            show_in_finder: true,
+            folder_not_found: false,
+            remove: true
+        }]
+    );
+    assert_eq!(seen.in_finder, [folder]);
+}
+
+#[test]
+fn the_folders_are_checked_at_start_on_focus_and_when_an_item_or_its_menu_opens() {
+    let bench = Bench::new("removing-checks", &["notes", "factory-app"]);
+    std::fs::remove_dir(bench.folder("notes")).unwrap();
+    let started = Bench::dock(&bench.data, &StandIn::default());
+    let at_start: Vec<Presence> = started.current().view.repositories.iter().map(|item| item.folder).collect();
+    assert_eq!(at_start, [Presence::Missing, Presence::Found], "checked at start");
+
+    let back = || std::fs::create_dir(bench.folder("notes")).unwrap();
+    let gone = || std::fs::remove_dir(bench.folder("notes")).unwrap();
+    back();
+    started.check_folders();
+    assert_eq!(started.current().view.repositories[0].folder, Presence::Found, "on focus");
+    gone();
+    started.open(0);
+    assert_eq!(started.current().view.repositories[0].folder, Presence::Missing, "as the item opens");
+    back();
+    started.repository_menu(0);
+    assert_eq!(started.current().view.repositories[0].folder, Presence::Found, "as its menu opens");
+}
+
+#[test]
+fn show_in_finder_shows_the_open_folder_and_not_one_gone_since_the_last_check() {
+    let bench = Bench::new("removing-finder", &["notes", "factory-app"]);
+    bench.dock.menu_item_chosen(SHOW_IN_FINDER.id);
+    assert_eq!(bench.window.seen().in_finder, [bench.folder("factory-app")]);
+    std::fs::remove_dir(bench.folder("factory-app")).unwrap();
+    bench.dock.menu_item_chosen(SHOW_IN_FINDER.id);
+    assert_eq!(bench.window.seen().in_finder.len(), 1, "a gone folder isn't shown");
+    assert_eq!(bench.presences()[1], Presence::Missing);
+}
+
+#[test]
+fn nothing_is_removed_while_the_chooser_is_open_a_folder_is_being_added_or_a_prompt_shows() {
+    let bench = Bench::new("removing-busy", &["notes"]);
+    let notes = bench.folder("notes");
+    let plain = bench.folders.path().join("plain");
+    std::fs::create_dir(&plain).unwrap();
+    let mut flow = Flow::new(Repositories::load(bench.data.path(), false));
+    let blocked = |flow: &mut Flow, when: &str| {
+        let view = flow.view();
+        assert!(!actions(&view, view.open).remove, "Remove is on {when}");
+        assert!(!flow.remove(&notes).unwrap(), "removed {when}");
+        assert_eq!(flow.view().repositories.len(), 1);
+    };
+    assert!(flow.choose());
+    blocked(&mut flow, "while the chooser is open");
+    let job = flow.chosen(Some(plain)).expect("the chosen folder is checked");
+    blocked(&mut flow, "while a folder is being added");
+    flow.finish(job.run(&Tools::new(Search::this_mac(), Places::new(None, Vec::new()), TIME_LIMIT)));
+    assert!(flow.view().prompt.is_some(), "the offer to set git up shows");
+    blocked(&mut flow, "while a prompt shows");
+    flow.leave();
+    assert!(flow.remove(&notes).unwrap(), "removed once nothing else goes on");
+}
+
+/// Sets git up in `folder` with hooks and git settings that name a program leaving a mark in `mark`.
+fn repository_that_marks(folder: &Path, mark: &Path) {
+    let git = Git::find(&Search::this_mac(), None).expect("the tests need git on this Mac");
+    let run = |args: &[&str]| {
+        let output = Command::new(git.program())
+            .args(args)
+            .current_dir(folder)
+            .env_clear()
+            .env("HOME", folder)
+            .env("PATH", "/usr/bin:/bin")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    };
+    run(&["init", "--quiet"]);
+    let program = folder.join("leave-mark");
+    std::fs::write(&program, format!("#!/bin/sh\necho ran >> '{}'\n", mark.display())).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let program = program.to_str().unwrap();
+    for setting in ["core.fsmonitor", "core.hooksPath", "core.pager", "diff.external", "core.sshCommand"] {
+        run(&["config", setting, program]);
+    }
+    run(&["config", "filter.mark.clean", program]);
+    run(&["config", "filter.mark.smudge", program]);
+    std::fs::write(folder.join(".gitattributes"), "* filter=mark\n").unwrap();
+    for hook in ["post-checkout", "pre-commit", "post-index-change", "reference-transaction"] {
+        let hook = folder.join(".git/hooks").join(hook);
+        std::fs::write(&hook, format!("#!/bin/sh\necho ran >> '{}'\n", mark.display())).unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+#[test]
+fn checking_showing_and_removing_leave_the_folder_and_its_git_data_as_they_were_and_run_nothing() {
+    let bench = Bench::new("removing-untouched", &["notes", "factory-app"]);
+    let folder = bench.folder("factory-app");
+    let mark = bench.folders.path().join("mark");
+    repository_that_marks(&folder, &mark);
+    let before = snapshot(&folder);
+    bench.dock.check_folders();
+    bench.dock.open(1);
+    bench.dock.repository_menu(1);
+    bench.dock.menu_item_chosen(DOCK_SHOW_IN_FINDER.id);
+    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    bench.window.answer(true);
+    assert_eq!(bench.names(), ["notes"]);
+    assert_eq!(snapshot(&folder), before, "the folder and its git data are byte for byte unchanged");
+    assert!(!mark.exists(), "a program the repository names ran");
+}
