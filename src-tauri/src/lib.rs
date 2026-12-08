@@ -323,8 +323,8 @@ fn save<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Condvar, Mutex};
     use std::time::{Duration, Instant};
 
     use serde_json::{Value, json};
@@ -340,11 +340,11 @@ mod tests {
     };
 
     use super::{MAIN_WINDOW, commands, main_window_event, menu_event, start_dock};
-    use crate::adding::{Flow, Tools};
+    use crate::adding::{self, Flow, Tools};
     use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
     use crate::folder::Presence;
     use crate::git::{Git, Search};
-    use crate::menu::ADD_REPOSITORY;
+    use crate::menu::{ADD_REPOSITORY, SHOW_IN_FINDER};
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
@@ -416,17 +416,81 @@ mod tests {
         data: &Path,
         chooser_opened: &Arc<AtomicUsize>,
     ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        started_checking(data, chooser_opened, adding::check)
+    }
+
+    /// As `started`, with the folders checked by `check`.
+    fn started_checking(
+        data: &Path,
+        chooser_opened: &Arc<AtomicUsize>,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+    ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
         let app = mock_builder()
             .invoke_handler(commands())
             .build(mock_context(noop_assets()))
             .expect("the mock app doesn't build");
         let flow = Flow::new(Repositories::load(data, false));
         let window = StandIn(Arc::clone(chooser_opened));
-        start_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
+        start_dock(
+            app.handle(),
+            Dock::checking(flow, window, Tools::this_mac, check),
+        );
         let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
             .build()
             .expect("the mock window doesn't build");
         (app, main)
+    }
+
+    /// A folder check that waits for the gate to open before it looks, up to 2 s, as a slow or asleep disk would.
+    #[derive(Default)]
+    struct Gate {
+        open: Mutex<bool>,
+        opened: Condvar,
+        waited_out: AtomicBool,
+        checks: AtomicUsize,
+    }
+
+    impl Gate {
+        fn check(self: &Arc<Self>) -> impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + use<> {
+            let gate = Arc::clone(self);
+            move |folders| {
+                let open = gate.open.lock().unwrap();
+                let (_open, waited) = gate
+                    .opened
+                    .wait_timeout_while(open, Duration::from_secs(2), |open| !*open)
+                    .unwrap();
+                if waited.timed_out() {
+                    gate.waited_out.store(true, Ordering::SeqCst);
+                }
+                gate.checks.fetch_add(1, Ordering::SeqCst);
+                adding::check(folders)
+            }
+        }
+
+        fn open(&self) {
+            *self.open.lock().unwrap() = true;
+            self.opened.notify_all();
+        }
+    }
+
+    /// Waits up to 10 s for `done`.
+    fn eventually(what: &str, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "never {what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A data folder in which `notes` is stored, and the folder of `notes`.
+    fn notes_stored(label: &str) -> (TempFolder, PathBuf) {
+        let data = TempFolder::new(label);
+        let notes = data.path().join("notes");
+        std::fs::create_dir(&notes).unwrap();
+        Repositories::load(data.path(), false)
+            .add(notes.clone())
+            .unwrap();
+        (data, notes)
     }
 
     /// Sets git up in `folder`, with the git the app finds, and `home` as the home folder.
@@ -577,5 +641,50 @@ mod tests {
         page_sends(&main, "repository_menu", json!({ "index": 0 }))
             .expect("the core refused repository_menu");
         assert_eq!(folder(), Presence::Found, "opening the item's menu checks");
+    }
+
+    /// BD-006, design §4: the window's thread never waits on a disk. Each folder check runs on another thread: at
+    /// start, as the page opens an item or its menu, as the window gets focus, and before Show in Finder.
+    #[test]
+    fn the_folder_checks_wait_on_no_thread_that_asks_for_them() {
+        let (data, _notes) = notes_stored("off-window");
+        let gate = Arc::new(Gate::default());
+        let (app, main) =
+            started_checking(data.path(), &Arc::new(AtomicUsize::new(0)), gate.check());
+        for command in ["open_repository", "repository_menu"] {
+            page_sends(&main, command, json!({ "index": 0 }))
+                .unwrap_or_else(|err| panic!("the core refused {command}: {err}"));
+        }
+        main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
+        menu_event(
+            app.handle(),
+            MenuEvent {
+                id: MenuId::new(SHOW_IN_FINDER.id),
+            },
+        );
+        gate.open();
+        eventually("checked five times", || {
+            gate.checks.load(Ordering::SeqCst) == 5
+        });
+        assert!(
+            !gate.waited_out.load(Ordering::SeqCst),
+            "a check held up the thread that asked for it"
+        );
+    }
+
+    /// The window first draws the stored list, each folder counted as there, and the start check then shows one that
+    /// is gone.
+    #[test]
+    fn a_folder_gone_at_launch_shows_as_missing_once_the_start_check_ends() {
+        let (data, notes) = notes_stored("launch-check");
+        std::fs::remove_dir(&notes).unwrap();
+        let gate = Arc::new(Gate::default());
+        let (app, _main) =
+            started_checking(data.path(), &Arc::new(AtomicUsize::new(0)), gate.check());
+        let dock = app.state::<Arc<Dock>>();
+        let folder = || dock.current().view.repositories[0].folder;
+        assert_eq!(folder(), Presence::Found, "the first draw");
+        gate.open();
+        eventually("shown missing", || folder() == Presence::Missing);
     }
 }
