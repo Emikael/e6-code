@@ -201,6 +201,35 @@ pub fn same_folder(a: &Path, b: &Path) -> bool {
     a == b || identity(a).is_some_and(|identity| Some(identity) == self::identity(b))
 }
 
+/// Whether a listed repository's folder is there (BD-006).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Presence {
+    Found,
+    /// Gone, moved, or something other than a folder in its place.
+    Missing,
+    /// There, but macOS, or the permissions of it or a folder above it, keep the app from reading it.
+    Refused,
+}
+
+/// Whether `folder` is there, and can be read. Opening it is what tells a folder its own permissions lock from one
+/// that is there: looking it up alone succeeds (decision 0006). Reads only the folder's list of names, and writes
+/// nothing; git doesn't run.
+pub fn presence(folder: &Path) -> Presence {
+    let looked_up = std::fs::metadata(folder).and_then(|metadata| {
+        if metadata.is_dir() {
+            std::fs::read_dir(folder).map(drop)
+        } else {
+            Err(io::Error::from(io::ErrorKind::NotADirectory))
+        }
+    });
+    match looked_up {
+        Ok(()) => Presence::Found,
+        Err(err) if err.kind() == io::ErrorKind::PermissionDenied => Presence::Refused,
+        Err(_) => Presence::Missing,
+    }
+}
+
 /// Where `folder` is among the real paths `held`: the same path, the same path once symbolic links are followed, or,
 /// while both exist, the same folder on the same disk, whatever letter case named it.
 pub fn position_among<'a>(
