@@ -559,7 +559,7 @@ mod tests {
         let dock = app.try_state::<Arc<Dock>>().expect("the app keeps no dock");
         let revision = || dock.current().revision;
 
-        // A click on the first dock item. It opens once the folders are checked, on another thread.
+        // A click on the first dock item. It opens once its folder is checked, on another thread.
         sends("open_repository", json!({ "index": 0 }));
         eventually("opened", || dock.current().view.open == Some(0));
 
@@ -640,7 +640,8 @@ mod tests {
         assert_eq!(chooser_opened.load(Ordering::SeqCst), 1);
     }
 
-    /// BD-006: the folders are checked again when the window gets focus, and when the page opens an item's menu.
+    /// BD-006: the folders are checked again when the window gets focus, and an item's folder when the page opens its
+    /// menu.
     #[test]
     fn focus_and_an_items_menu_check_the_folders_again() {
         let (data, notes) = notes_stored("checks");

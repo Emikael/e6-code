@@ -364,17 +364,24 @@ impl Flow {
             .unwrap_or(Presence::Found)
     }
 
-    /// Takes what `check` found. Folders no longer listed are left out, and so are those found there, which a folder
-    /// not checked counts as. Whether any listed folder is found otherwise than before.
+    /// Takes what `check` found for some folders; the others stay as they were. Folders no longer listed are left
+    /// out, and a folder found there is kept as one not checked, which counts as found. Whether any listed folder is
+    /// found otherwise than before.
     pub fn checked(&mut self, found: Vec<(PathBuf, Presence)>) -> bool {
         let listed = self.folders();
-        let presence: HashMap<PathBuf, Presence> = found
-            .into_iter()
-            .filter(|(folder, presence)| *presence != Presence::Found && listed.contains(folder))
-            .collect();
-        let changed = presence != self.presence;
-        self.presence = presence;
-        changed
+        let before = self.presence.clone();
+        self.presence.retain(|folder, _| listed.contains(folder));
+        for (folder, presence) in found {
+            if !listed.contains(&folder) {
+                continue;
+            }
+            if presence == Presence::Found {
+                self.presence.remove(&folder);
+            } else {
+                self.presence.insert(folder, presence);
+            }
+        }
+        self.presence != before
     }
 
     /// The name of the repository of `folder`, when it can be removed now: the list holds it, and no folder is being

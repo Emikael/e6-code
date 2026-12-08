@@ -9,9 +9,11 @@
 //! window can tell an older view that reaches it late.
 //!
 //! BD-006: the menu bar's Repository menu acts on the open repository, and a dock item's own menu on that item. Remove
-//! asks first, in a native alert, and removes only on Remove. The listed folders are checked at start, when the window
-//! gets focus, and as an item or its menu opens, off the lock; a change shows only when one folder's state changed.
+//! asks first, in a native alert, and removes only on Remove. The listed folders are checked at start and when the
+//! window gets focus, and an item's own folder as it or its menu opens, off the lock; a change shows only when a
+//! folder's state changed. Only the latest click on an item opens it, and only the latest right-click opens a menu.
 
+use std::collections::HashMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -123,10 +125,10 @@ struct Revised {
     opening: u64,
     /// The number of the latest right-click on a dock item. Only the latest opens its item's menu.
     menu_asked: u64,
-    /// How many folder checks have begun, and the number of the last one taken. A check that ends after a later one
-    /// was taken is dropped.
+    /// How many folder checks have begun, and for each listed folder the number of the last check taken for it. What
+    /// a check found for a folder is dropped when a later check of that folder was taken first.
     checks_begun: u64,
-    check_taken: u64,
+    checked_by: HashMap<PathBuf, u64>,
 }
 
 impl Dock {
@@ -154,7 +156,7 @@ impl Dock {
                 opening: 0,
                 menu_asked: 0,
                 checks_begun: 0,
-                check_taken: 0,
+                checked_by: HashMap::new(),
             }),
             window: Box::new(window),
             tools: Box::new(tools),
@@ -205,18 +207,36 @@ impl Dock {
     /// Checks each listed folder, off the lock, and shows the result when a folder's state changed. It waits on the
     /// disk, so the window's events call it through `in_background`.
     pub fn check_folders(&self) {
-        let (number, folders) = {
+        let folders = self.lock().flow.folders();
+        self.check(folders);
+    }
+
+    /// Checks `folders`, off the lock, and shows the result when a folder's state changed. The other folders keep
+    /// theirs.
+    fn check(&self, folders: Vec<PathBuf>) {
+        let number = {
             let mut state = self.lock();
             state.checks_begun += 1;
-            (state.checks_begun, state.flow.folders())
+            state.checks_begun
         };
         let found = (self.check)(folders);
         let mut state = self.lock();
-        if number < state.check_taken {
-            return;
+        let listed = state.flow.folders();
+        state.checked_by.retain(|folder, _| listed.contains(folder));
+        let fresh: Vec<(PathBuf, Presence)> = found
+            .into_iter()
+            .filter(|(folder, _)| listed.contains(folder))
+            .filter(|(folder, _)| {
+                state
+                    .checked_by
+                    .get(folder)
+                    .is_none_or(|taken| *taken < number)
+            })
+            .collect();
+        for (folder, _) in &fresh {
+            state.checked_by.insert(folder.clone(), number);
         }
-        state.check_taken = number;
-        if state.flow.checked(found) {
+        if state.flow.checked(fresh) {
             Dock::show(&*self.window, &mut state);
         }
     }
@@ -236,7 +256,7 @@ impl Dock {
         }
     }
 
-    /// The page opened the menu of the dock item at `index`: checks the folders, then opens it.
+    /// The page opened the menu of the dock item at `index`: checks its folder, then opens it.
     pub fn repository_menu(&self, index: usize) {
         if let Some(request) = self.ask_for_menu(index) {
             self.menu_asked(request);
@@ -254,14 +274,14 @@ impl Dock {
         })
     }
 
-    /// Checks the folders, then opens the menu of the item that `request` was for, when it is still listed and no
+    /// Checks the item's folder, then opens the menu of the item that `request` was for, when it is still listed and no
     /// right-click came since. The menu's number is the request's.
     pub fn menu_asked(&self, request: Request) {
         let Request { number, folder } = request;
         if self.lock().menu_asked != number {
             return;
         }
-        self.check_folders();
+        self.check(vec![folder.clone()]);
         let mut state = self.lock();
         if state.menu_asked != number {
             return;
@@ -277,7 +297,7 @@ impl Dock {
 
     /// Shows `folder` in Finder, when it is still there.
     fn show_in_finder(&self, folder: PathBuf) {
-        self.check_folders();
+        self.check(vec![folder.clone()]);
         if self.lock().flow.folder_presence(&folder) != Presence::Missing {
             self.window.show_in_finder(folder);
         }
@@ -353,7 +373,7 @@ impl Dock {
         }
     }
 
-    /// A click on the dock item at `index`. The folders are checked first.
+    /// A click on the dock item at `index`. Its folder is checked first.
     pub fn open(&self, index: usize) {
         if let Some(request) = self.ask_to_open(index) {
             self.open_asked(request);
@@ -371,14 +391,14 @@ impl Dock {
         })
     }
 
-    /// Checks the folders, then opens the repository that `request` was for, when it is still listed and nothing
+    /// Checks the item's folder, then opens the repository that `request` was for, when it is still listed and nothing
     /// retired the request meanwhile.
     pub fn open_asked(&self, request: Request) {
         let Request { number, folder } = request;
         if self.lock().opening != number {
             return;
         }
-        self.check_folders();
+        self.check(vec![folder.clone()]);
         let mut state = self.lock();
         if state.opening != number {
             return;
@@ -744,8 +764,8 @@ pub fn open_repository(dock: State<'_, Arc<Dock>>, index: usize) {
     }
 }
 
-/// The dock item at `index` was right-clicked, or Control-clicked: its menu opens, once the folders are checked on
-/// another thread.
+/// The dock item at `index` was right-clicked, or Control-clicked: its menu opens, once its folder is checked on
+/// another thread, unless a later right-click came.
 #[tauri::command]
 pub fn repository_menu(dock: State<'_, Arc<Dock>>, index: usize) {
     if let Some(request) = dock.ask_for_menu(index) {
