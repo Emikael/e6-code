@@ -58,6 +58,14 @@ const firstRunShows = () =>
 
 // jsdom's window is 1024 px wide, under FULL_DOCK_FROM, so the dock is narrow and names each item by its label.
 const dock = () => screen.getByRole("navigation", { name: "Dock" });
+/** The open repository's row in the dock's tree, marked selected at its first level (BD-004). */
+function openItem(): HTMLElement {
+  const open = within(dock())
+    .getAllByRole("treeitem", { selected: true })
+    .find((row) => row.getAttribute("aria-level") === "1");
+  if (!open) throw new Error("no repository is open in the dock");
+  return open;
+}
 
 function backButton(): HTMLElement {
   const back = document.querySelector<HTMLElement>(".back-button");
@@ -100,11 +108,7 @@ describe("Settings' back button with a repository open", () => {
     fireEvent.click(backButton());
 
     expect(settingsShows()).toBe(false);
-    expect(
-      within(dock())
-        .getByRole("button", { current: "page" })
-        .getAttribute("aria-label"),
-    ).toBe("web");
+    expect(openItem().getAttribute("aria-label")).toBe("web");
   });
 });
 
@@ -126,7 +130,7 @@ describe("opening or adding a repository while Settings is open", () => {
   it("closes Settings when a dock item is clicked, the open one included", async () => {
     const core = await start(TWO_OPEN);
     openSettings();
-    fireEvent.click(within(dock()).getByRole("button", { name: /api/ }));
+    fireEvent.click(within(dock()).getByRole("treeitem", { name: /api/ }));
 
     expect(core.sent).toContainEqual({
       command: "open_repository",
@@ -135,7 +139,7 @@ describe("opening or adding a repository while Settings is open", () => {
     expect(settingsShows()).toBe(false);
 
     openSettings();
-    fireEvent.click(within(dock()).getByRole("button", { name: /web/ }));
+    fireEvent.click(within(dock()).getByRole("treeitem", { name: /web/ }));
 
     expect(settingsShows()).toBe(false);
   });
@@ -143,7 +147,7 @@ describe("opening or adding a repository while Settings is open", () => {
   it("closes Settings when Return opens a dock item", async () => {
     await start(TWO_OPEN);
     openSettings();
-    fireEvent.keyDown(within(dock()).getByRole("button", { name: /web/ }), {
+    fireEvent.keyDown(within(dock()).getByRole("treeitem", { name: /web/ }), {
       key: "Enter",
     });
 
@@ -156,11 +160,7 @@ describe("opening or adding a repository while Settings is open", () => {
     await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
 
     expect(settingsShows()).toBe(false);
-    expect(
-      within(dock())
-        .getByRole("button", { current: "page" })
-        .getAttribute("aria-label"),
-    ).toBe("api");
+    expect(openItem().getAttribute("aria-label")).toBe("api");
   });
 
   it("closes Settings when a folder chosen from ⌘O or Add a repository is being added", async () => {
@@ -190,11 +190,7 @@ describe("opening or adding a repository while Settings is open", () => {
       promptSerial: 0,
       choosing: false,
     });
-    expect(
-      within(dock())
-        .getByRole("button", { current: "page" })
-        .getAttribute("aria-label"),
-    ).toBe("notes");
+    expect(openItem().getAttribute("aria-label")).toBe("notes");
   });
 });
 
@@ -269,7 +265,7 @@ describe("where focus goes as Settings closes", () => {
   it("stays on the dock item the user opened", async () => {
     await start(TWO_OPEN);
     openFromChip();
-    const item = within(dock()).getByRole("button", { name: /api/ });
+    const item = within(dock()).getByRole("treeitem", { name: /api/ });
     item.focus();
     fireEvent.click(item);
 

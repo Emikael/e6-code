@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 // BD-004: the open repository's space in the content column: its header, the tabs of its five places and their
-// placeholders, which place it opens on, and how the Repository menu's places and Settings meet. The core is a
-// stand-in (test-support/core.ts); its own tests cover the Repository menu (src-tauri/tests/menu.rs and dock.rs).
+// placeholders, which place it opens on, and how the Repository menu's places and Settings meet; and the open
+// repository's card in the dock, which holds the same places. The core is a stand-in (test-support/core.ts); its own
+// tests cover the Repository menu (src-tauri/tests/menu.rs and dock.rs).
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -71,8 +73,11 @@ async function start(first: View = TWO) {
 
 const dock = () => screen.getByRole("navigation", { name: "Dock" });
 const content = () => screen.getByRole("main");
-/** The repository's item in the dock, by its name. */
-const dockItem = (name: string) => within(dock()).getByRole("button", { name });
+/** The dock's list: a tree, whose open repository holds its places. */
+const tree = () => within(dock()).getByRole("tree", { name: "Repositories" });
+/** A row of the dock's tree, a repository's or a place's, by the name VoiceOver reads. */
+const dockItem = (name: string) =>
+  within(tree()).getByRole("treeitem", { name });
 const title = () =>
   within(content()).getByRole("heading", { level: 1 }).textContent;
 const tabList = () => screen.getByRole("tablist", { name: "Places" });
@@ -377,6 +382,236 @@ describe("the tabs from the keyboard (criterion 8)", () => {
   });
 });
 
+/** What VoiceOver reads a row of the dock's tree by: its label, or its text when it has none. */
+const spoken = (row: Element | null) =>
+  row?.getAttribute("aria-label") ?? row?.textContent ?? null;
+/** The rows of the dock's tree in order, each by what VoiceOver reads. */
+const dockRows = () => within(tree()).getAllByRole("treeitem").map(spoken);
+/** The open card's places: the rows at the tree's second level. */
+const dockPlaces = () =>
+  within(tree())
+    .queryAllByRole("treeitem")
+    .filter((row) => row.getAttribute("aria-level") === "2");
+/** The rows VoiceOver announces as selected. */
+const selectedInDock = () =>
+  within(tree()).queryAllByRole("treeitem", { selected: true }).map(spoken);
+/** The rows of the dock's tree that Tab stops at. */
+const dockStops = () =>
+  within(tree())
+    .getAllByRole("treeitem")
+    .filter((row) => row.tabIndex === 0)
+    .map(spoken);
+/** Presses `key` where focus is; says whether the page left the key's default action alone. */
+const press = (key: string, held: object = {}) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key, ...held });
+const focused = () => spoken(document.activeElement);
+/** Moves focus down the dock's tree from the open repository, `steps` rows. */
+function arrowDown(steps: number) {
+  dockItem("web").focus();
+  for (let step = 0; step < steps; step += 1) press("ArrowDown");
+}
+
+describe("the open repository's card in the dock (criteria 1, 2 and 3)", () => {
+  it("holds the open repository's glyph and name, then its five places in order, with no counts", async () => {
+    await start();
+    expect(
+      within(tree())
+        .getAllByRole("treeitem")
+        .map((row) => [
+          spoken(row),
+          row.getAttribute("aria-level"),
+          row.getAttribute("aria-posinset"),
+          row.getAttribute("aria-setsize"),
+        ]),
+    ).toEqual([
+      ["web", "1", "1", "2"],
+      ...NAMES.map((name, at) => [name, "2", String(at + 1), "5"]),
+      ["api", "1", "2", "2"],
+    ]);
+    const glyph = dockItem("web").querySelector(".glyph");
+    expect(glyph?.textContent).toBe("W");
+    expect(glyph?.getAttribute("data-colour")).toBe("ocean");
+    for (const place of dockPlaces()) {
+      const icons = place.querySelectorAll("svg");
+      expect(icons, spoken(place) ?? "").toHaveLength(1);
+      expect(icons[0]?.getAttribute("aria-hidden")).toBe("true");
+      expect(icons[0]?.getAttribute("width")).toBe("16");
+    }
+    expect(tree().textContent).not.toMatch(/\d/);
+  });
+
+  it("speaks each repository by its name alone, the open one included, without what waits (criterion 8)", async () => {
+    await start();
+    for (const name of ["web", "api"]) {
+      expect(dockItem(name).getAttribute("aria-level")).toBe("1");
+    }
+    expect(tree().textContent).not.toMatch(/waits/i);
+  });
+
+  it("announces the open repository and the current place as selected, and follows a place chosen in the tabs (criterion 8)", async () => {
+    await start();
+    expect(selectedInDock()).toEqual(["web", "Overview"]);
+    fireEvent.click(tab("Branches"));
+    expect(selectedInDock()).toEqual(["web", "Branches"]);
+  });
+
+  it("follows the repository the user opens, which holds its places, on Overview (criterion 2)", async () => {
+    const { core } = await start();
+    fireEvent.click(dockItem("Code"));
+    fireEvent.click(dockItem("api"));
+    expect(core.sent).toEqual([
+      { command: "open_repository", args: { index: 1 } },
+    ]);
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(dockRows()).toEqual(["web", "api", ...NAMES]);
+    expect(selectedInDock()).toEqual(["api", "Overview"]);
+    expect(
+      dockItem("api").querySelector(".glyph")?.getAttribute("data-colour"),
+    ).toBe("copper");
+  });
+
+  it.each(NAMES)(
+    "shows %s's placeholder when it is chosen in the dock, and marks it there and in the tabs",
+    async (name) => {
+      const { core } = await start();
+      fireEvent.click(tab(name === "Code" ? "Branches" : "Code"));
+      fireEvent.click(dockItem(name));
+      expect(selected()).toEqual([name]);
+      expect(selectedInDock()).toEqual(["web", name]);
+      expect(panel().textContent).toBe(placeholderOf(name));
+      expect(core.sent).toEqual([]);
+    },
+  );
+});
+
+describe("the dock from the keyboard (criterion 8)", () => {
+  it("is one Tab stop, on the open repository", async () => {
+    await start();
+    expect(dockStops()).toEqual(["web"]);
+  });
+
+  it("moves with ↓ and ↑ through the repositories and the open one's places, focus alone, and stops at the ends", async () => {
+    const { core } = await start();
+    dockItem("web").focus();
+    const order = ["web", ...NAMES, "api"];
+    for (const name of order.slice(1)) {
+      expect(press("ArrowDown"), name).toBe(false);
+      expect(focused()).toBe(name);
+      expect(dockStops()).toEqual([name]);
+    }
+    press("ArrowDown");
+    expect(focused()).toBe("api");
+    for (const name of order.slice(0, -1).reverse()) {
+      expect(press("ArrowUp"), name).toBe(false);
+      expect(focused()).toBe(name);
+    }
+    press("ArrowUp");
+    expect(focused()).toBe("web");
+    expect(selectedInDock()).toEqual(["web", "Overview"]);
+    expect(selected()).toEqual(["Overview"]);
+    expect(core.sent).toEqual([]);
+  });
+
+  it("chooses the focused place with Return, keeping focus on it, and opens the focused repository with Return", async () => {
+    const { core } = await start();
+    arrowDown(3);
+    expect(focused()).toBe("Code");
+    expect(press("Enter")).toBe(false);
+    expect(selected()).toEqual(["Code"]);
+    expect(selectedInDock()).toEqual(["web", "Code"]);
+    expect(focused()).toBe("Code");
+    expect(core.sent).toEqual([]);
+    for (let step = 0; step < 3; step += 1) press("ArrowDown");
+    expect(focused()).toBe("api");
+    expect(press("Enter")).toBe(false);
+    expect(core.sent).toEqual([
+      { command: "open_repository", args: { index: 1 } },
+    ]);
+  });
+
+  it.each([
+    ["⌘", { metaKey: true }],
+    ["⌃", { ctrlKey: true }],
+    ["⌥", { altKey: true }],
+  ])(
+    "leaves ↑, ↓ and Return on a place with %s held to macOS",
+    async (_held, modifier) => {
+      await start();
+      arrowDown(2);
+      for (const key of ["ArrowUp", "ArrowDown"]) {
+        expect(press(key, modifier), key).toBe(true);
+      }
+      press("Enter", modifier);
+      expect(focused()).toBe("Pull requests");
+      expect(selected()).toEqual(["Overview"]);
+    },
+  );
+
+  it("skips a folder being added, which can't be opened", async () => {
+    await start(
+      view({ ...TWO, open: 1, busy: { name: "notes", step: "adding" } }),
+    );
+    dockItem("api").focus();
+    for (let step = 0; step < 6; step += 1) press("ArrowDown");
+    expect(focused()).toBe("Branches");
+    const busy = within(tree()).getByRole("treeitem", { name: /notes/ });
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    expect(busy.getAttribute("aria-level")).toBe("1");
+  });
+
+  it("keeps one Tab stop when the focused place goes as the window narrows, and focus goes to the open repository", async () => {
+    await start();
+    arrowDown(3);
+    act(() => setWidth(1119));
+    expect(dockPlaces()).toEqual([]);
+    expect(dockStops()).toEqual(["web"]);
+    expect(focused()).toBe("web");
+  });
+
+  it("keeps one Tab stop when the focused place goes as another repository opens, and focus goes to that one", async () => {
+    const { core } = await start();
+    arrowDown(3);
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(dockStops()).toEqual(["api"]);
+    expect(focused()).toBe("api");
+  });
+});
+
+describe("a place chosen in the dock while Settings is open (criterion 10)", () => {
+  it("closes Settings and shows the place clicked", async () => {
+    await start();
+    openSettings();
+    expect(settingsShows()).toBe(true);
+    fireEvent.click(dockItem("Agents at work"));
+    expect(settingsShows()).toBe(false);
+    expect(selected()).toEqual(["Agents at work"]);
+  });
+
+  it("closes Settings and shows the place Return chooses, keeping focus on it", async () => {
+    await start();
+    openSettings();
+    dockItem("Pull requests").focus();
+    press("Enter");
+    expect(settingsShows()).toBe(false);
+    expect(selected()).toEqual(["Pull requests"]);
+    expect(document.activeElement).toBe(dockItem("Pull requests"));
+  });
+});
+
+describe("the open card in narrow windows (criterion 6)", () => {
+  it("holds the places at 1120 px; at 1119 px they are in the tabs alone, and the open repository is still marked", async () => {
+    setWidth(1120);
+    await start();
+    expect(dockPlaces().map(spoken)).toEqual(NAMES);
+    act(() => setWidth(1119));
+    expect(dockRows()).toEqual(["web", "api"]);
+    expect(selectedInDock()).toEqual(["web"]);
+    expect(tabs().map((each) => each.textContent)).toEqual(NAMES);
+    act(() => setWidth(1120));
+    expect(dockPlaces().map(spoken)).toEqual(NAMES);
+  });
+});
+
 // What the phase 2 table leaves out isn't drawn at all: not as an item that is off.
 describe("what the space leaves out (criterion 7)", () => {
   it.each([1440, 1119])(
@@ -411,25 +646,24 @@ describe("what the space leaves out (criterion 7)", () => {
 });
 
 // The test setup (jsdom) doesn't lay pages out, so the space's look is pinned here, in the style sheet.
-describe("the space's styles", () => {
-  const sheet = declarations(
-    readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "styles.css"),
-      "utf8",
-    ),
+const sheet = declarations(
+  readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "styles.css"),
+    "utf8",
+  ),
+);
+/** The properties declared directly in the top-level rule with this selector. */
+const rule = (selector: string) =>
+  Object.fromEntries(
+    sheet
+      .filter(
+        (declaration) =>
+          declaration.blocks.length === 1 && declaration.blocks[0] === selector,
+      )
+      .map((declaration) => [declaration.property, declaration.value]),
   );
-  /** The properties declared directly in the top-level rule with this selector. */
-  const rule = (selector: string) =>
-    Object.fromEntries(
-      sheet
-        .filter(
-          (declaration) =>
-            declaration.blocks.length === 1 &&
-            declaration.blocks[0] === selector,
-        )
-        .map((declaration) => [declaration.property, declaration.value]),
-    );
 
+describe("the space's styles", () => {
   it("draws the header 58 px high, 28 px from the top, with the glyph at 52 px and radius 15", () => {
     expect(rule(".space")).toMatchObject({ "padding-top": "28px" });
     expect(rule(".space-header")).toMatchObject({ height: "58px" });
@@ -483,6 +717,56 @@ describe("the space's styles", () => {
     expect(rule(".space-name")).toHaveProperty("color");
     expect(rule(".space-path")).toHaveProperty("color");
     for (const { property, value } of space) {
+      if (/^(color|-webkit-text-fill-color)$/.test(property)) {
+        expect(ROLES, property).toContain(value);
+      }
+      expect(["opacity", "filter", "mix-blend-mode"]).not.toContain(property);
+    }
+  });
+});
+
+// §6 Dock · open space. The card's glass is BD-003's; its tint in the repository's colour comes with the second glow.
+describe("the open card's styles", () => {
+  it("draws the open repository's glyph at 34 px with radius 10, and its name at 14 px, in the full dock", () => {
+    expect(rule('.shell[data-dock="full"] .dock-card .glyph')).toMatchObject({
+      width: "34px",
+      height: "34px",
+      "border-radius": "10px",
+      "font-size": "15.64px",
+    });
+    expect(
+      rule('.shell[data-dock="full"] .dock-card .repository-name'),
+    ).toMatchObject({ "font-size": "14px" });
+  });
+
+  it("draws each place 30 px high with radius 9, and the current one filled at weight 600", () => {
+    expect(rule(".dock-place")).toMatchObject({
+      height: "30px",
+      "border-radius": "9px",
+    });
+    expect(rule('.dock-place[aria-selected="true"]')).toMatchObject({
+      background: "var(--e6-bg-pressed)",
+      "font-weight": "600",
+    });
+  });
+
+  it("never fills the open repository's own row: its glyph doesn't sit on a selected row", () => {
+    const filled = sheet.filter(
+      (declaration) =>
+        declaration.blocks.some((block) =>
+          /\.repository\[aria-selected="true"\]/.test(block),
+        ) && declaration.property.startsWith("background"),
+    );
+    expect(filled).toEqual([]);
+  });
+
+  it("gives the places' text only the text-primary or text-secondary role, at full strength", () => {
+    const ROLES = ["var(--e6-text-primary)", "var(--e6-text-secondary)"];
+    const card = sheet.filter((declaration) =>
+      declaration.blocks.some((block) => /\.dock-(card|places?)\b/.test(block)),
+    );
+    expect(rule(".dock-place")).toHaveProperty("color");
+    for (const { property, value } of card) {
       if (/^(color|-webkit-text-fill-color)$/.test(property)) {
         expect(ROLES, property).toContain(value);
       }
