@@ -881,3 +881,53 @@ fn git_is_looked_for_on_the_path_in_the_usual_places_and_in_the_developer_tools(
     );
     assert!(not_runnable.exists());
 }
+
+/// Whether a listed repository's folder is there (BD-006): each way a folder can go, and each way macOS can keep the
+/// app out, with nothing written to the folder.
+#[test]
+fn a_listed_folder_is_found_missing_or_refused() {
+    use e6_code::folder::{Presence, presence};
+    let root = TempFolder::new("folder-presence");
+    let at = |name: &str| root.path().join(name);
+    for name in ["here", "moved", "locked", "locked-above"] {
+        std::fs::create_dir(at(name)).unwrap();
+    }
+    std::fs::create_dir(at("locked-above/inner")).unwrap();
+    std::fs::write(at("a-file"), "not a folder").unwrap();
+    std::os::unix::fs::symlink(at("here"), at("linked")).unwrap();
+    std::fs::rename(at("moved"), at("moved-away")).unwrap();
+    let before = snapshot(root.path());
+    std::os::unix::fs::symlink(at("nowhere"), at("dangling")).unwrap();
+    std::fs::set_permissions(at("locked"), std::fs::Permissions::from_mode(0o000)).unwrap();
+    std::fs::set_permissions(at("locked-above"), std::fs::Permissions::from_mode(0o000)).unwrap();
+    let seen: Vec<_> = [
+        "here",
+        "linked",
+        "gone",
+        "moved",
+        "a-file",
+        "dangling",
+        "locked",
+        "locked-above/inner",
+    ]
+    .iter()
+    .map(|name| (*name, presence(&at(name))))
+    .collect();
+    std::fs::set_permissions(at("locked"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(at("locked-above"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        seen,
+        [
+            ("here", Presence::Found),
+            ("linked", Presence::Found),
+            ("gone", Presence::Missing),
+            ("moved", Presence::Missing),
+            ("a-file", Presence::Missing),
+            ("dangling", Presence::Missing),
+            ("locked", Presence::Refused),
+            ("locked-above/inner", Presence::Refused),
+        ]
+    );
+    std::fs::remove_file(at("dangling")).unwrap();
+    assert_eq!(snapshot(root.path()), before, "checking wrote nothing");
+}

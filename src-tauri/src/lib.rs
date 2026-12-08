@@ -1,6 +1,8 @@
 //! The Rust core of E6 Code.
 
 pub mod adding;
+#[cfg(target_os = "macos")]
+pub mod alert;
 pub mod appearance;
 pub mod dock;
 pub mod folder;
@@ -76,12 +78,9 @@ pub fn run() {
         .invoke_handler(commands())
         .setup(move |app| {
             if let Some(folder) = folder.as_deref() {
-                manage_dock(
-                    app.handle(),
-                    folder,
-                    fresh,
-                    MainWindow(app.handle().clone()),
-                );
+                let flow = Flow::new(Repositories::load(folder, fresh));
+                let window = MainWindow(app.handle().clone());
+                start_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
             }
             open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
@@ -108,13 +107,20 @@ pub fn run() {
 /// An item of the app's menu was chosen: the dock acts on its own items, and the page on its own.
 fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     if let Some(dock) = app.try_state::<Arc<Dock>>() {
-        dock.menu_item_chosen(event.id().as_ref());
+        let id = event.id().as_ref().to_owned();
+        // Show in Finder checks the folder first, which waits on the disk.
+        if id == menu::SHOW_IN_FINDER.id || menu::DOCK_SHOW_IN_FINDER.menu_number(&id).is_some() {
+            dock.in_background(move |dock| dock.menu_item_chosen(&id));
+        } else {
+            dock.menu_item_chosen(&id);
+        }
     }
     menu::on_menu_event(app, event);
 }
 
 /// Something happened to a window. For the main window, the app records its place, saves it when it closes, and keeps
-/// what is dropped on it for the dock. The theme follows the macOS appearance on its own (see `theme::plugin`).
+/// what is dropped on it for the dock, and has the dock check the folders when it gets focus (BD-006). The theme
+/// follows the macOS appearance on its own (see `theme::plugin`).
 fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if window.label() != MAIN_WINDOW {
         return;
@@ -123,6 +129,11 @@ fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
         WindowEvent::CloseRequested { .. } => save(window.app_handle()),
         WindowEvent::DragDrop(_) => dock::window_event(window, event),
+        WindowEvent::Focused(true) => {
+            if let Some(dock) = window.try_state::<Arc<Dock>>() {
+                dock.in_background(|dock| dock.check_folders());
+            }
+        }
         _ => {}
     }
 }
@@ -139,21 +150,29 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         dock::leave_offer,
         dock::open_added,
         dock::open_repository,
+        dock::repository_menu,
         theme::choose_theme,
         menu::shortcuts,
     ]
 }
 
-/// Keeps the dock, with the repositories stored in `folder`, for the page's commands. `window` is the main window's
-/// folder chooser and page.
-fn manage_dock<R: Runtime>(
-    app: &AppHandle<R>,
-    folder: &Path,
-    fresh: bool,
-    window: impl dock::Window,
-) {
-    let flow = Flow::new(Repositories::load(folder, fresh));
-    app.manage(Dock::new(flow, window, Tools::this_mac));
+/// Starts the dock at setup: keeps it, with the menu bar set, and checks the listed folders on another thread, so the
+/// window first draws the stored list. Runs on the main thread.
+pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
+    manage_dock(app, Arc::clone(&dock));
+    dock.in_background(|dock| dock.check_folders());
+}
+
+/// Keeps `dock` for the page's commands, the window's events and the menu's, and sets the menu bar's Repository items
+/// to the repository open at the start. Runs on the main thread, at setup.
+pub fn manage_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
+    let shown = dock.current();
+    app.manage(dock);
+    dock::bar_actions_at(
+        app,
+        shown.revision,
+        dock::actions(&shown.view, shown.view.open),
+    );
 }
 
 /// What this start of the app does.
@@ -315,8 +334,8 @@ fn save<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+    use std::sync::{Arc, Condvar, Mutex};
     use std::time::{Duration, Instant};
 
     use serde_json::{Value, json};
@@ -331,15 +350,17 @@ mod tests {
         WebviewWindowBuilder, WindowEvent,
     };
 
-    use super::{MAIN_WINDOW, commands, main_window_event, manage_dock, menu_event};
-    use crate::dock::{self, Chosen, Dock, Shown};
+    use super::{MAIN_WINDOW, commands, main_window_event, menu_event, start_dock};
+    use crate::adding::{self, Flow, Tools};
+    use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
+    use crate::folder::Presence;
     use crate::git::{Git, Search};
-    use crate::menu::ADD_REPOSITORY;
+    use crate::menu::{ADD_REPOSITORY, DOCK_SHOW_IN_FINDER, SHOW_IN_FINDER};
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
-    /// was asked to open.
-    struct StandIn(Arc<AtomicUsize>);
+    /// was asked to open. It keeps the number of the last dock item menu it was asked to open.
+    struct StandIn(Arc<AtomicUsize>, Arc<AtomicU64>);
 
     impl dock::Window for StandIn {
         fn choose_folder(&self, chosen: Chosen) {
@@ -348,6 +369,18 @@ mod tests {
         }
 
         fn show(&self, _shown: Shown) {}
+
+        fn confirm_removal(&self, _name: String, answer: Confirmed) {
+            drop(answer);
+        }
+
+        fn tell_not_removed(&self, _name: String) {}
+
+        fn show_in_finder(&self, _folder: PathBuf) {}
+
+        fn repository_menu(&self, _actions: Actions, menu: u64) {
+            self.1.store(menu, Ordering::SeqCst);
+        }
     }
 
     /// A new folder under the system's temporary folder, removed when dropped.
@@ -396,20 +429,93 @@ mod tests {
         data: &Path,
         chooser_opened: &Arc<AtomicUsize>,
     ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        started_checking(data, chooser_opened, adding::check)
+    }
+
+    /// As `started`, with the folders checked by `check`.
+    fn started_checking(
+        data: &Path,
+        chooser_opened: &Arc<AtomicUsize>,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+    ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        started_with(data, chooser_opened, check, &Arc::default())
+    }
+
+    /// As `started_checking`, with the number of the last dock item menu opened kept in `menu`.
+    fn started_with(
+        data: &Path,
+        chooser_opened: &Arc<AtomicUsize>,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+        menu: &Arc<AtomicU64>,
+    ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
         let app = mock_builder()
             .invoke_handler(commands())
             .build(mock_context(noop_assets()))
             .expect("the mock app doesn't build");
-        manage_dock(
+        let flow = Flow::new(Repositories::load(data, false));
+        let window = StandIn(Arc::clone(chooser_opened), Arc::clone(menu));
+        start_dock(
             app.handle(),
-            data,
-            false,
-            StandIn(Arc::clone(chooser_opened)),
+            Dock::checking(flow, window, Tools::this_mac, check),
         );
         let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
             .build()
             .expect("the mock window doesn't build");
         (app, main)
+    }
+
+    /// A folder check that waits for the gate to open before it looks, up to 2 s, as a slow or asleep disk would.
+    #[derive(Default)]
+    struct Gate {
+        open: Mutex<bool>,
+        opened: Condvar,
+        waited_out: AtomicBool,
+        checks: AtomicUsize,
+    }
+
+    impl Gate {
+        fn check(self: &Arc<Self>) -> impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + use<> {
+            let gate = Arc::clone(self);
+            move |folders| {
+                let open = gate.open.lock().unwrap();
+                let (_open, waited) = gate
+                    .opened
+                    .wait_timeout_while(open, Duration::from_secs(2), |open| !*open)
+                    .unwrap();
+                if waited.timed_out() {
+                    gate.waited_out.store(true, Ordering::SeqCst);
+                }
+                let found = adding::check(folders);
+                // Counted once it has looked, so a test that waits for the count can change the disk after.
+                gate.checks.fetch_add(1, Ordering::SeqCst);
+                found
+            }
+        }
+
+        fn open(&self) {
+            *self.open.lock().unwrap() = true;
+            self.opened.notify_all();
+        }
+    }
+
+    /// Waits up to 10 s for `done`.
+    fn eventually(what: &str, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "never {what}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A data folder in which `notes` is stored, and the folder of `notes`.
+    fn notes_stored(label: &str) -> (TempFolder, PathBuf) {
+        let data = TempFolder::new(label);
+        let notes = data.path().join("notes");
+        std::fs::create_dir(&notes).unwrap();
+        Repositories::load(data.path(), false)
+            .add(notes.clone())
+            .unwrap();
+        (data, notes)
     }
 
     /// Sets git up in `folder`, with the git the app finds, and `home` as the home folder.
@@ -455,9 +561,9 @@ mod tests {
         let dock = app.try_state::<Arc<Dock>>().expect("the app keeps no dock");
         let revision = || dock.current().revision;
 
-        // A click on the first dock item.
+        // A click on the first dock item. It opens once its folder is checked, on another thread.
         sends("open_repository", json!({ "index": 0 }));
-        assert_eq!(dock.current().view.open, Some(0));
+        eventually("opened", || dock.current().view.open == Some(0));
 
         // ⌘O or "Add a repository", then "Choose another folder": each opens the chooser, which closes at once.
         sends("add_repository", json!({}));
@@ -534,5 +640,120 @@ mod tests {
             },
         );
         assert_eq!(chooser_opened.load(Ordering::SeqCst), 1);
+    }
+
+    /// BD-006: the folders are checked again when the window gets focus, and an item's folder when the page opens its
+    /// menu.
+    #[test]
+    fn focus_and_an_items_menu_check_the_folders_again() {
+        let (data, notes) = notes_stored("checks");
+        let gate = Arc::new(Gate::default());
+        gate.open();
+        let (app, main) =
+            started_checking(data.path(), &Arc::new(AtomicUsize::new(0)), gate.check());
+        let dock = app.state::<Arc<Dock>>();
+        let folder = || dock.current().view.repositories[0].folder;
+        eventually("checked at start", || {
+            gate.checks.load(Ordering::SeqCst) == 1
+        });
+        assert_eq!(folder(), Presence::Found);
+
+        std::fs::remove_dir(&notes).unwrap();
+        main_window_event(&main.as_ref().window(), &WindowEvent::Focused(false));
+        assert_eq!(folder(), Presence::Found, "losing focus checks nothing");
+        main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
+        eventually("checked on focus", || folder() == Presence::Missing);
+
+        std::fs::create_dir(&notes).unwrap();
+        page_sends(&main, "repository_menu", json!({ "index": 0 }))
+            .expect("the core refused repository_menu");
+        eventually("checked as the item's menu opens", || {
+            folder() == Presence::Found
+        });
+    }
+
+    /// BD-006, design §4: the window's thread never waits on a disk. Each folder check runs on another thread: at
+    /// start, as the page opens an item or its menu, as the window gets focus, and before Show in Finder.
+    #[test]
+    fn the_folder_checks_wait_on_no_thread_that_asks_for_them() {
+        let (data, _notes) = notes_stored("off-window");
+        let gate = Arc::new(Gate::default());
+        let (app, main) =
+            started_checking(data.path(), &Arc::new(AtomicUsize::new(0)), gate.check());
+        for command in ["open_repository", "repository_menu"] {
+            page_sends(&main, command, json!({ "index": 0 }))
+                .unwrap_or_else(|err| panic!("the core refused {command}: {err}"));
+        }
+        main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
+        menu_event(
+            app.handle(),
+            MenuEvent {
+                id: MenuId::new(SHOW_IN_FINDER.id),
+            },
+        );
+        gate.open();
+        eventually("checked five times", || {
+            gate.checks.load(Ordering::SeqCst) == 5
+        });
+        assert!(
+            !gate.waited_out.load(Ordering::SeqCst),
+            "a check held up the thread that asked for it"
+        );
+    }
+
+    /// A dock item menu's Show in Finder carries its menu's number, and its check too runs off the thread that chose it.
+    #[test]
+    fn a_dock_item_menus_show_in_finder_checks_off_the_thread_that_chose_it() {
+        let (data, _notes) = notes_stored("off-window-dock-menu");
+        let asking = std::thread::current().id();
+        let on_asking = Arc::new(AtomicBool::new(false));
+        let checks = Arc::new(AtomicUsize::new(0));
+        let check = {
+            let (on_asking, checks) = (Arc::clone(&on_asking), Arc::clone(&checks));
+            move |folders| {
+                if std::thread::current().id() == asking {
+                    on_asking.store(true, Ordering::SeqCst);
+                }
+                checks.fetch_add(1, Ordering::SeqCst);
+                adding::check(folders)
+            }
+        };
+        let menu = Arc::new(AtomicU64::new(0));
+        let (app, main) = started_with(data.path(), &Arc::new(AtomicUsize::new(0)), check, &menu);
+        page_sends(&main, "repository_menu", json!({ "index": 0 }))
+            .expect("the core refused repository_menu");
+        eventually("the item's menu opened", || {
+            menu.load(Ordering::SeqCst) != 0
+        });
+        let before = checks.load(Ordering::SeqCst);
+        menu_event(
+            app.handle(),
+            MenuEvent {
+                id: MenuId::new(DOCK_SHOW_IN_FINDER.numbered(menu.load(Ordering::SeqCst))),
+            },
+        );
+        eventually("checked before Show in Finder", || {
+            checks.load(Ordering::SeqCst) > before
+        });
+        assert!(
+            !on_asking.load(Ordering::SeqCst),
+            "the check ran on the thread that chose Show in Finder"
+        );
+    }
+
+    /// The window first draws the stored list, each folder counted as there, and the start check then shows one that
+    /// is gone.
+    #[test]
+    fn a_folder_gone_at_launch_shows_as_missing_once_the_start_check_ends() {
+        let (data, notes) = notes_stored("launch-check");
+        std::fs::remove_dir(&notes).unwrap();
+        let gate = Arc::new(Gate::default());
+        let (app, _main) =
+            started_checking(data.path(), &Arc::new(AtomicUsize::new(0)), gate.check());
+        let dock = app.state::<Arc<Dock>>();
+        let folder = || dock.current().view.repositories[0].folder;
+        assert_eq!(folder(), Presence::Found, "the first draw");
+        gate.open();
+        eventually("shown missing", || folder() == Presence::Missing);
     }
 }

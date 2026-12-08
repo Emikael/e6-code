@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
 use e6_code::adding::{Busy, BusyStep, Flow, Prompt, Tools, View};
-use e6_code::dock::{Chosen, Dock, Shown, Window};
+use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window};
 use e6_code::folder::Places;
 use e6_code::git::{Search, TIME_LIMIT};
 use e6_code::menu::MENUS;
@@ -55,6 +55,17 @@ impl Window for StandIn {
         self.0.seen().shown.push(shown);
         self.0.changed.notify_all();
     }
+
+    /// Removing is checked in `removing.rs`: here the confirmation is left unanswered, which counts as Cancel.
+    fn confirm_removal(&self, _name: String, answer: Confirmed) {
+        drop(answer);
+    }
+
+    fn tell_not_removed(&self, _name: String) {}
+
+    fn show_in_finder(&self, _folder: PathBuf) {}
+
+    fn repository_menu(&self, _actions: Actions, _menu: u64) {}
 }
 
 impl Screen {
