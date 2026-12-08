@@ -80,8 +80,9 @@ fn built_menus() -> Menus {
 /// BD-003, "Changes to earlier slices": the File menu gains the item for ⌘O. Its title is decision 0004's.
 const ADD_ITEM: (&str, &str) = ("Add Repository…", "⌘O");
 
-/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu and BD-003's ⌘O item in the File menu. BD-005 says
-/// only "in the E6 Code menu"; it stands after About, between separators, where Mac apps put it.
+/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu, BD-003's ⌘O item in the File menu and BD-006's
+/// Repository menu. BD-005 says only "in the E6 Code menu"; it stands after About, between separators, where Mac apps
+/// put it. BD-006 doesn't place its menu; it stands before Window, where Mac apps put their own menus (decision 0006).
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
     let mut described = described_menus();
@@ -104,7 +105,34 @@ fn the_menu_bar_has_the_described_menus_items_and_keys() {
         .find(|(title, _)| title == "File")
         .expect("the description has no File menu");
     file.insert(0, (ADD_ITEM.0.to_owned(), Some(ADD_ITEM.1.to_owned())));
+    assert!(
+        read("../docs/behaviour/BD-006-remove-repository.md").contains(
+            "Both hold **Show in Finder** and **Remove from E6 Code…**. Neither has a shortcut."
+        ),
+        "BD-006 no longer gives the Repository menu these items"
+    );
+    let window = described
+        .iter()
+        .position(|(title, _)| title == "Window")
+        .expect("the description has no Window menu");
+    described.insert(
+        window,
+        (
+            "Repository".to_owned(),
+            vec![
+                ("Show in Finder".to_owned(), None),
+                ("Remove from E6 Code…".to_owned(), None),
+            ],
+        ),
+    );
     assert_eq!(built_menus(), described);
+}
+
+/// BD-006: the Repository menu's items have no shortcut, so Settings' shortcut list doesn't name them.
+#[test]
+fn the_repository_menus_items_are_not_in_the_shortcut_list() {
+    let names: Vec<&str> = e6_code::menu::shortcuts().iter().map(|row| row.name).collect();
+    assert_eq!(names, ["Open settings", "Add a repository folder"]);
 }
 
 #[test]
