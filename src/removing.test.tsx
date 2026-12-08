@@ -221,6 +221,36 @@ describe("after a removal (criterion 7, and the announcement of criterion 10)", 
     expect(announced()).toBe("notes removed from E6 Code");
   });
 
+  it("announces a second removal of a repository with the same name again, once it was added back", async () => {
+    const before = view({ repositories: THREE, open: 0 });
+    const core = await start(before);
+    await core.show({
+      ...before,
+      revision: 2,
+      repositories: [NOTES, DESIGN],
+      removed: { serial: 1, name: "factory-app" },
+    });
+    expect(announced()).toBe("factory-app removed from E6 Code");
+
+    const changes: MutationRecord[] = [];
+    const watch = new MutationObserver((records) => changes.push(...records));
+    watch.observe(screen.getByRole("status"), {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    await core.show({
+      ...before,
+      revision: 3,
+      repositories: [NOTES, DESIGN],
+      removed: { serial: 2, name: "factory-app" },
+    });
+    changes.push(...watch.takeRecords());
+    watch.disconnect();
+    expect(changes).not.toEqual([]);
+    expect(announced()).toBe("factory-app removed from E6 Code");
+  });
+
   it("announces each removal once, and not one made before the page first drew", async () => {
     const before = view({
       repositories: THREE,
