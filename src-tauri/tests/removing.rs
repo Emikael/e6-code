@@ -8,10 +8,11 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
+use std::time::Duration;
 
 use common::{TempFolder, snapshot};
-use e6_code::adding::{Flow, Removed, Tools, View};
+use e6_code::adding::{self, Flow, Removed, Tools, View};
 use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window, actions};
 use e6_code::folder::{Places, Presence};
 use e6_code::git::{Git, Search, TIME_LIMIT};
@@ -433,6 +434,43 @@ fn show_in_finder_shows_the_open_folder_and_not_one_gone_since_the_last_check() 
         "a gone folder isn't shown"
     );
     assert_eq!(bench.presences()[1], Presence::Missing);
+}
+
+/// Checks run on threads of their own, so two can overlap, and the older can end last.
+#[test]
+fn a_check_that_ends_after_a_later_one_changes_nothing() {
+    let bench = Bench::new("removing-overlap", &["notes"]);
+    let (looked, first_looked) = mpsc::channel();
+    let (release, released) = mpsc::channel::<()>();
+    let gate = Mutex::new(Some((looked, released)));
+    let dock = Dock::checking(
+        Flow::new(Repositories::load(bench.data.path(), false)),
+        StandIn::default(),
+        Tools::this_mac,
+        move |folders| {
+            let found = adding::check(folders);
+            let first = gate.lock().unwrap().take();
+            if let Some((looked, released)) = first {
+                looked.send(()).unwrap();
+                let _ = released.recv_timeout(Duration::from_secs(10));
+            }
+            found
+        },
+    );
+    let older = {
+        let dock = Arc::clone(&dock);
+        std::thread::spawn(move || dock.check_folders())
+    };
+    first_looked.recv().unwrap();
+    std::fs::remove_dir(bench.folder("notes")).unwrap();
+    dock.check_folders();
+    release.send(()).unwrap();
+    older.join().unwrap();
+    assert_eq!(
+        dock.current().view.repositories[0].folder,
+        Presence::Missing,
+        "the older check undid the later one"
+    );
 }
 
 /// A check runs off the dock's lock, so a repository can be removed while its folder is checked.
