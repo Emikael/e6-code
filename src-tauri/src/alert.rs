@@ -5,9 +5,10 @@ use std::ptr::NonNull;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
 use objc2_app_kit::{
     NSAlert, NSAlertFirstButtonReturn, NSAlertStyle, NSButtonCell, NSEvent, NSEventMask,
-    NSEventModifierFlags,
+    NSEventModifierFlags, NSWindow,
 };
 use objc2_foundation::{MainThreadMarker, NSString};
 
@@ -51,33 +52,45 @@ pub fn removal(main_thread: MainThreadMarker, name: &str) -> Retained<NSAlert> {
 /// the alert presses Cancel.
 pub fn confirm_removal(main_thread: MainThreadMarker, name: &str) -> bool {
     let alert = removal(main_thread, name);
-    let window = alert.window();
     let cancel = alert.buttons().firstObject();
+    let watch = watch_esc(alert.window(), move || {
+        if let Some(cancel) = &cancel {
+            // SAFETY: no sender is passed, which a button's click allows.
+            unsafe { cancel.performClick(None) };
+        }
+    });
+    let response = alert.runModal();
+    drop(watch);
+    removal_confirmed(response)
+}
+
+/// Watches the app's key presses until dropped: an Esc that `presses_cancel` takes, in `window`, calls `press` and goes
+/// no further. The window is compared when the key is pressed, since a window has its number only once it shows.
+pub fn watch_esc(window: Retained<NSWindow>, press: impl Fn() + 'static) -> Option<EscWatch> {
     let esc = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: AppKit passes the event it is about to send, which lives for the call.
         let event = unsafe { event.as_ref() };
-        let in_alert = event
-            .window(main_thread)
-            .is_some_and(|shown| Retained::as_ptr(&shown) == Retained::as_ptr(&window));
-        if in_alert && presses_cancel(event.keyCode(), event.modifierFlags()) {
-            if let Some(cancel) = &cancel {
-                // SAFETY: no sender is passed, which a button's click allows.
-                unsafe { cancel.performClick(None) };
-            }
+        if event.windowNumber() == window.windowNumber()
+            && presses_cancel(event.keyCode(), event.modifierFlags())
+        {
+            press();
             return std::ptr::null_mut();
         }
         std::ptr::from_ref(event).cast_mut()
     });
     // SAFETY: the handler returns the event it was given, or null.
-    let monitor = unsafe {
-        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &esc)
-    };
-    let response = alert.runModal();
-    if let Some(monitor) = monitor {
-        // SAFETY: `monitor` is what `addLocalMonitorForEventsMatchingMask_handler` gave.
-        unsafe { NSEvent::removeMonitor(&monitor) };
+    unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &esc) }
+        .map(EscWatch)
+}
+
+/// The watch of `watch_esc`, which ends when dropped.
+pub struct EscWatch(Retained<AnyObject>);
+
+impl Drop for EscWatch {
+    fn drop(&mut self) {
+        // SAFETY: the monitor is what `addLocalMonitorForEventsMatchingMask_handler` gave, and is removed once.
+        unsafe { NSEvent::removeMonitor(&self.0) };
     }
-    removal_confirmed(response)
 }
 
 /// Shows the message that `name` couldn't be removed, and waits for OK.
