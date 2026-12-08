@@ -374,15 +374,23 @@ fn the_folders_are_checked_at_start_on_focus_and_when_an_item_or_its_menu_opens(
     let bench = Bench::new("removing-checks", &["notes", "factory-app"]);
     std::fs::remove_dir(bench.folder("notes")).unwrap();
     let started = Bench::dock(&bench.data, &StandIn::default());
-    let at_start: Vec<Presence> = started
-        .current()
-        .view
-        .repositories
-        .iter()
-        .map(|item| item.folder)
-        .collect();
+    let presences = || -> Vec<Presence> {
+        started
+            .current()
+            .view
+            .repositories
+            .iter()
+            .map(|item| item.folder)
+            .collect()
+    };
     assert_eq!(
-        at_start,
+        presences(),
+        [Presence::Found, Presence::Found],
+        "not checked before the start check (start_dock runs it on another thread)"
+    );
+    started.check_folders();
+    assert_eq!(
+        presences(),
         [Presence::Missing, Presence::Found],
         "checked at start"
     );

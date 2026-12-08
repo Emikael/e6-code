@@ -107,7 +107,13 @@ pub fn run() {
 /// An item of the app's menu was chosen: the dock acts on its own items, and the page on its own.
 fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     if let Some(dock) = app.try_state::<Arc<Dock>>() {
-        dock.menu_item_chosen(event.id().as_ref());
+        let id = event.id().as_ref().to_owned();
+        // Show in Finder checks the folder first, which waits on the disk.
+        if id == menu::SHOW_IN_FINDER.id || id == menu::DOCK_SHOW_IN_FINDER.id {
+            dock.in_background(move |dock| dock.menu_item_chosen(&id));
+        } else {
+            dock.menu_item_chosen(&id);
+        }
     }
     menu::on_menu_event(app, event);
 }
@@ -125,7 +131,7 @@ fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::DragDrop(_) => dock::window_event(window, event),
         WindowEvent::Focused(true) => {
             if let Some(dock) = window.try_state::<Arc<Dock>>() {
-                dock.check_folders();
+                dock.in_background(|dock| dock.check_folders());
             }
         }
         _ => {}
@@ -150,10 +156,11 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
     ]
 }
 
-/// Starts the dock at setup: keeps it, with the menu bar set, and checks the listed folders. Runs on the main thread.
+/// Starts the dock at setup: keeps it, with the menu bar set, and checks the listed folders on another thread, so the
+/// window first draws the stored list. Runs on the main thread.
 pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
     manage_dock(app, Arc::clone(&dock));
-    dock.check_folders();
+    dock.in_background(|dock| dock.check_folders());
 }
 
 /// Keeps `dock` for the page's commands, the window's events and the menu's, and sets the menu bar's Repository items
@@ -536,9 +543,9 @@ mod tests {
         let dock = app.try_state::<Arc<Dock>>().expect("the app keeps no dock");
         let revision = || dock.current().revision;
 
-        // A click on the first dock item.
+        // A click on the first dock item. It opens once the folders are checked, on another thread.
         sends("open_repository", json!({ "index": 0 }));
-        assert_eq!(dock.current().view.open, Some(0));
+        eventually("opened", || dock.current().view.open == Some(0));
 
         // ⌘O or "Add a repository", then "Choose another folder": each opens the chooser, which closes at once.
         sends("add_repository", json!({}));
@@ -620,27 +627,30 @@ mod tests {
     /// BD-006: the folders are checked again when the window gets focus, and when the page opens an item's menu.
     #[test]
     fn focus_and_an_items_menu_check_the_folders_again() {
-        let data = TempFolder::new("checks");
-        let notes = data.path().join("notes");
-        std::fs::create_dir(&notes).unwrap();
-        Repositories::load(data.path(), false)
-            .add(notes.clone())
-            .unwrap();
-        let (app, main) = started(data.path(), &Arc::new(AtomicUsize::new(0)));
+        let (data, notes) = notes_stored("checks");
+        let gate = Arc::new(Gate::default());
+        gate.open();
+        let (app, main) =
+            started_checking(data.path(), &Arc::new(AtomicUsize::new(0)), gate.check());
         let dock = app.state::<Arc<Dock>>();
         let folder = || dock.current().view.repositories[0].folder;
+        eventually("checked at start", || {
+            gate.checks.load(Ordering::SeqCst) == 1
+        });
         assert_eq!(folder(), Presence::Found);
 
         std::fs::remove_dir(&notes).unwrap();
         main_window_event(&main.as_ref().window(), &WindowEvent::Focused(false));
         assert_eq!(folder(), Presence::Found, "losing focus checks nothing");
         main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
-        assert_eq!(folder(), Presence::Missing, "getting focus checks");
+        eventually("checked on focus", || folder() == Presence::Missing);
 
         std::fs::create_dir(&notes).unwrap();
         page_sends(&main, "repository_menu", json!({ "index": 0 }))
             .expect("the core refused repository_menu");
-        assert_eq!(folder(), Presence::Found, "opening the item's menu checks");
+        eventually("checked as the item's menu opens", || {
+            folder() == Presence::Found
+        });
     }
 
     /// BD-006, design §4: the window's thread never waits on a disk. Each folder check runs on another thread: at

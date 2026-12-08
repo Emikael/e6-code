@@ -291,9 +291,9 @@ pub struct Flow {
 }
 
 impl Flow {
-    /// The flow at start, with each listed folder checked.
+    /// The flow at start. The folders aren't checked yet, so each counts as there until the dock checks them.
     pub fn new(repositories: Repositories) -> Flow {
-        let mut flow = Flow {
+        Flow {
             repositories,
             choosing: false,
             busy: None,
@@ -301,9 +301,7 @@ impl Flow {
             prompt_serial: 0,
             presence: HashMap::new(),
             removed: None,
-        };
-        flow.checked(check(flow.folders()));
-        flow
+        }
     }
 
     pub fn view(&self) -> View {
@@ -343,6 +341,14 @@ impl Flow {
             .list()
             .get(index)
             .map(|item| item.path.clone())
+    }
+
+    /// Where `folder` is in the list, if it is listed.
+    pub fn index_of(&self, folder: &Path) -> Option<usize> {
+        self.repositories
+            .list()
+            .iter()
+            .position(|item| item.path == folder)
     }
 
     /// The open repository's folder, if one is open.

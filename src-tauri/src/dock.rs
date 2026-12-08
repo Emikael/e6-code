@@ -173,7 +173,8 @@ impl Dock {
         }
     }
 
-    /// Checks each listed folder, off the lock, and shows the result when a folder's state changed.
+    /// Checks each listed folder, off the lock, and shows the result when a folder's state changed. It waits on the
+    /// disk, so the window's events call it through `in_background`.
     pub fn check_folders(&self) {
         let folders = self.lock().flow.folders();
         let found = (self.check)(folders);
@@ -183,11 +184,38 @@ impl Dock {
         }
     }
 
+    /// Runs `work` on another thread, so the thread that asks, the window's, doesn't wait on a disk. When no thread
+    /// can start, `work` runs here.
+    pub fn in_background(self: &Arc<Self>, work: impl FnOnce(&Arc<Dock>) + Send + 'static) {
+        let dock = Arc::clone(self);
+        let work = Arc::new(Mutex::new(Some(work)));
+        let unstarted = Arc::clone(&work);
+        let started = std::thread::Builder::new()
+            .name("checking the folders".to_owned())
+            .spawn(move || run_once(&work, &dock));
+        if let Err(err) = started {
+            eprintln!("E6 Code could not check the folders on another thread: {err}");
+            run_once(&unstarted, self);
+        }
+    }
+
+    /// The folder of the dock item at `index` now.
+    pub fn folder_at(&self, index: usize) -> Option<PathBuf> {
+        self.lock().flow.folder_at(index)
+    }
+
     /// The page opened the menu of the dock item at `index`: checks the folders, then opens it.
     pub fn repository_menu(&self, index: usize) {
+        if let Some(folder) = self.folder_at(index) {
+            self.repository_menu_of(folder);
+        }
+    }
+
+    /// Checks the folders, then opens the menu of the dock item of `folder`, when it is still listed.
+    pub fn repository_menu_of(&self, folder: PathBuf) {
         self.check_folders();
         let mut state = self.lock();
-        let Some(folder) = state.flow.folder_at(index) else {
+        let Some(index) = state.flow.index_of(&folder) else {
             return;
         };
         state.menu_target = Some(folder);
@@ -276,9 +304,23 @@ impl Dock {
 
     /// A click on the dock item at `index`. The folders are checked first.
     pub fn open(&self, index: usize) {
+        if let Some(folder) = self.folder_at(index) {
+            self.open_folder(folder);
+        }
+    }
+
+    /// Checks the folders, then opens the repository of `folder`, when it is still listed.
+    pub fn open_folder(&self, folder: PathBuf) {
         self.check_folders();
-        if let Err(err) = self.change(|flow| flow.open(index)) {
-            eprintln!("E6 Code could not open repository {index}, or keep that it is open: {err}");
+        let opened = self.change(|flow| match flow.index_of(&folder) {
+            Some(index) => flow.open(index),
+            None => Ok(()),
+        });
+        if let Err(err) = opened {
+            eprintln!(
+                "E6 Code could not open {}, or keep that it is open: {err}",
+                folder.display()
+            );
         }
     }
 
@@ -334,6 +376,14 @@ impl Dock {
 
     fn lock(&self) -> MutexGuard<'_, Revised> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Runs the work in `work`, unless it ran already.
+fn run_once(work: &Mutex<Option<impl FnOnce(&Arc<Dock>)>>, dock: &Arc<Dock>) {
+    let work = work.lock().unwrap_or_else(PoisonError::into_inner).take();
+    if let Some(work) = work {
+        work(dock);
     }
 }
 
@@ -428,31 +478,42 @@ impl<R: Runtime> Window for MainWindow<R> {
     }
 
     fn repository_menu(&self, actions: Actions) {
-        let app = &self.0;
-        let menu = (|| {
-            let show = MenuItem::with_id(
-                app,
-                DOCK_SHOW_IN_FINDER.id,
-                show_title(actions),
-                actions.show_in_finder,
-                None::<&str>,
-            )?;
-            let remove = MenuItem::with_id(
-                app,
-                DOCK_REMOVE.id,
-                DOCK_REMOVE.title,
-                actions.remove,
-                None::<&str>,
-            )?;
-            Menu::with_items(app, &[&show, &remove])
-        })();
-        let shown = menu.and_then(|menu| match app.get_webview_window(MAIN_WINDOW) {
-            Some(window) => window.popup_menu(&menu),
-            None => Ok(()),
-        });
-        if let Err(err) = shown {
+        // The menu is built and opened on the main thread, which runs it until it closes; the caller doesn't wait.
+        let app = self.0.clone();
+        let posted = self
+            .0
+            .run_on_main_thread(move || popup_repository_menu(&app, actions));
+        if let Err(err) = posted {
             eprintln!("E6 Code could not open the repository's menu: {err}");
         }
+    }
+}
+
+/// Opens a dock item's menu, with `actions`, under the pointer. Runs on the main thread.
+fn popup_repository_menu<R: Runtime>(app: &AppHandle<R>, actions: Actions) {
+    let menu = (|| {
+        let show = MenuItem::with_id(
+            app,
+            DOCK_SHOW_IN_FINDER.id,
+            show_title(actions),
+            actions.show_in_finder,
+            None::<&str>,
+        )?;
+        let remove = MenuItem::with_id(
+            app,
+            DOCK_REMOVE.id,
+            DOCK_REMOVE.title,
+            actions.remove,
+            None::<&str>,
+        )?;
+        Menu::with_items(app, &[&show, &remove])
+    })();
+    let shown = menu.and_then(|menu| match app.get_webview_window(MAIN_WINDOW) {
+        Some(window) => window.popup_menu(&menu),
+        None => Ok(()),
+    });
+    if let Err(err) = shown {
+        eprintln!("E6 Code could not open the repository's menu: {err}");
     }
 }
 
@@ -580,13 +641,19 @@ pub fn open_added(dock: State<'_, Arc<Dock>>) {
     dock.open_it();
 }
 
+/// A click on the dock item at `index`. The item is the one there now; the folders are checked on another thread.
 #[tauri::command]
 pub fn open_repository(dock: State<'_, Arc<Dock>>, index: usize) {
-    dock.open(index);
+    if let Some(folder) = dock.folder_at(index) {
+        dock.in_background(move |dock| dock.open_folder(folder));
+    }
 }
 
-/// The dock item at `index` was right-clicked, or Control-clicked: its menu opens.
+/// The dock item at `index` was right-clicked, or Control-clicked: its menu opens, once the folders are checked on
+/// another thread.
 #[tauri::command]
 pub fn repository_menu(dock: State<'_, Arc<Dock>>, index: usize) {
-    dock.repository_menu(index);
+    if let Some(folder) = dock.folder_at(index) {
+        dock.in_background(move |dock| dock.repository_menu_of(folder));
+    }
 }
