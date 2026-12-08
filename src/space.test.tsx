@@ -727,10 +727,47 @@ describe("the open repository's colour (criterion 5)", () => {
   });
 });
 
+// Criterion 6 and "Narrow windows": tab labels never wrap, and the header holds down to the minimum window size. The
+// test setup (jsdom) doesn't lay pages out. In Chrome on this Mac, with the app's markup and styles (decision 0007),
+// the tab row was 467 px wide; with the header on one row, the tabs ran past the window at 600 px and the name was
+// cut to 45 px at 700 px.
+describe("the header in narrow windows (criterion 6)", () => {
+  const TAB_ROW = 467;
+
+  it("moves the tabs to a row of their own, at its start, when they and 160 px of title don't fit beside the glyph", () => {
+    expect(rule(".space-header")).toMatchObject({
+      "flex-wrap": "wrap",
+      "min-height": "58px",
+      "row-gap": "10px",
+    });
+    expect(rule(".space-header")).not.toHaveProperty("height");
+    expect(rule(".space-title")).toMatchObject({ flex: "1 1 160px" });
+    expect(rule(".place-tabs")).toMatchObject({ flex: "none" });
+    expect(rule(".place-tabs")).not.toHaveProperty("margin-left");
+  });
+
+  it("has room for the tab row in the narrow content column at the minimum window width", () => {
+    const config = JSON.parse(
+      readFileSync(
+        join(
+          dirname(fileURLToPath(import.meta.url)),
+          "../src-tauri/tauri.conf.json",
+        ),
+        "utf8",
+      ),
+    ) as { app: { windows: { minWidth: number }[] } };
+    const minWidth = config.app.windows[0]?.minWidth ?? 0;
+    const px = (value: string | undefined) => Number.parseFloat(value ?? "");
+    const narrowDock = px(rule('.shell[data-dock="narrow"]')["--dock-width"]);
+    const margin = px(rule(".shell")["--content-margin"]);
+    expect(minWidth - narrowDock - margin).toBeGreaterThanOrEqual(TAB_ROW);
+  });
+});
+
 describe("the space's styles", () => {
-  it("draws the header 58 px high, 28 px from the top, with the glyph at 52 px and radius 15", () => {
+  it("draws the header at least 58 px high, 28 px from the top, with the glyph at 52 px and radius 15", () => {
     expect(rule(".space")).toMatchObject({ "padding-top": "28px" });
-    expect(rule(".space-header")).toMatchObject({ height: "58px" });
+    expect(rule(".space-header")).toMatchObject({ "min-height": "58px" });
     expect(rule(".space-glyph")).toMatchObject({
       width: "52px",
       height: "52px",
