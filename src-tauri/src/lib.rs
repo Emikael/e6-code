@@ -150,9 +150,12 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
     ]
 }
 
-/// Keeps `dock` for the page's commands, the window's events and the menu's. Runs on the main thread, at setup.
+/// Keeps `dock` for the page's commands, the window's events and the menu's, and sets the menu bar's Repository items
+/// to the repository open at the start. Runs on the main thread, at setup.
 pub fn manage_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
+    let shown = dock.current();
     app.manage(dock);
+    dock::bar_actions(app, dock::actions(&shown.view, shown.view.open));
 }
 
 /// What this start of the app does.
