@@ -842,6 +842,18 @@ describe("switching spaces (criterion 11)", () => {
     expect(selected()).toEqual(["Overview"]);
   });
 
+  // The view transition takes the new look as soon as the update returns, so the update can't leave the drawing to
+  // React's next turn.
+  it("has the new space drawn by the time the crossfade's update returns", async () => {
+    const { crossfade, updates } = held();
+    const { core } = await start(TWO, crossfade);
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    act(() => {
+      updates[0]?.();
+      expect(title()).toBe("api");
+    });
+  });
+
   it("draws the newest view once the crossfade runs, when more came while it waited", async () => {
     const { crossfade, updates, finish } = held();
     const { core } = await start(TWO, crossfade);
