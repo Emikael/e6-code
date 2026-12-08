@@ -59,8 +59,7 @@ pub fn confirm_removal(main_thread: MainThreadMarker, name: &str) -> bool {
         let in_alert = event
             .window(main_thread)
             .is_some_and(|shown| Retained::as_ptr(&shown) == Retained::as_ptr(&window));
-        let modifiers = event.modifierFlags() & NSEventModifierFlags::DeviceIndependentFlagsMask;
-        if in_alert && event.keyCode() == ESC_KEY_CODE && modifiers.is_empty() {
+        if in_alert && presses_cancel(event.keyCode(), event.modifierFlags()) {
             if let Some(cancel) = &cancel {
                 // SAFETY: no sender is passed, which a button's click allows.
                 unsafe { cancel.performClick(None) };
@@ -88,6 +87,12 @@ pub fn tell_not_removed(main_thread: MainThreadMarker, name: &str) {
 
 /// The Esc key's code on Mac keyboards.
 const ESC_KEY_CODE: u16 = 53;
+
+/// Whether a key press in the confirmation presses Cancel: Esc with no modifier held.
+pub fn presses_cancel(key_code: u16, modifiers: NSEventModifierFlags) -> bool {
+    key_code == ESC_KEY_CODE
+        && (modifiers & NSEventModifierFlags::DeviceIndependentFlagsMask).is_empty()
+}
 
 /// Whether the answer to `removal` was Remove.
 pub fn removal_confirmed(response: isize) -> bool {
