@@ -26,6 +26,9 @@ from the inputs listed below. This page is the rule sheet for them.
 4. Public documentation and specifications for what E6 Code works with: git, the GitHub REST and GraphQL APIs and
    GitHub Apps, the Model Context Protocol, the AI providers' command-line tool docs, Tauri, Rust, WebKit, WCAG, and the
    docs of the dependencies you use. Matching a public protocol is fine. Build it from the public spec.
+   To see a layout, you may open https://example.com, a domain reserved for examples, as a blank page in your browser,
+   and replace its page with your own markup and styles. Load nothing else into it: no other address, no request from
+   your scripts. Use none of its text. List each time in the provenance note.
 5. Open-source packages, used as dependencies (never copied in), under the licence policy below. To check how a
    dependency, or a package you are considering, behaves, you may read its source in the local package cache inside
    your workspace (`node_modules/`, or `registry/` under your `CARGO_HOME`). This doesn't cover packages from another
