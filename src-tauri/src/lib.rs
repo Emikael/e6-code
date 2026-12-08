@@ -78,12 +78,9 @@ pub fn run() {
         .invoke_handler(commands())
         .setup(move |app| {
             if let Some(folder) = folder.as_deref() {
-                manage_dock(
-                    app.handle(),
-                    folder,
-                    fresh,
-                    MainWindow(app.handle().clone()),
-                );
+                let flow = Flow::new(Repositories::load(folder, fresh));
+                let window = MainWindow(app.handle().clone());
+                manage_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
             }
             open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
@@ -153,16 +150,9 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
     ]
 }
 
-/// Keeps the dock, with the repositories stored in `folder`, for the page's commands. `window` is the main window's
-/// folder chooser and page.
-fn manage_dock<R: Runtime>(
-    app: &AppHandle<R>,
-    folder: &Path,
-    fresh: bool,
-    window: impl dock::Window,
-) {
-    let flow = Flow::new(Repositories::load(folder, fresh));
-    app.manage(Dock::new(flow, window, Tools::this_mac));
+/// Keeps `dock` for the page's commands, the window's events and the menu's. Runs on the main thread, at setup.
+pub fn manage_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
+    app.manage(dock);
 }
 
 /// What this start of the app does.
@@ -341,6 +331,7 @@ mod tests {
     };
 
     use super::{MAIN_WINDOW, commands, main_window_event, manage_dock, menu_event};
+    use crate::adding::{Flow, Tools};
     use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
     use crate::folder::Presence;
     use crate::git::{Git, Search};
@@ -420,12 +411,9 @@ mod tests {
             .invoke_handler(commands())
             .build(mock_context(noop_assets()))
             .expect("the mock app doesn't build");
-        manage_dock(
-            app.handle(),
-            data,
-            false,
-            StandIn(Arc::clone(chooser_opened)),
-        );
+        let flow = Flow::new(Repositories::load(data, false));
+        let window = StandIn(Arc::clone(chooser_opened));
+        manage_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
         let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
             .build()
             .expect("the mock window doesn't build");

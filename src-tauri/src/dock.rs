@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
-use tauri::{AppHandle, DragDropEvent, Emitter, Manager, Runtime, State, WindowEvent};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, Runtime, State, WindowEvent, Wry};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::MAIN_WINDOW;
@@ -354,9 +354,9 @@ pub fn window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) 
 }
 
 /// The app's window: the macOS folder chooser, as a sheet on it, and the page, which gets each change as an event.
-pub struct MainWindow(pub AppHandle);
+pub struct MainWindow<R: Runtime = Wry>(pub AppHandle<R>);
 
-impl Window for MainWindow {
+impl<R: Runtime> Window for MainWindow<R> {
     fn choose_folder(&self, chosen: Chosen) {
         let mut chooser = self.0.dialog().file();
         if let Some(window) = self.0.get_webview_window(MAIN_WINDOW) {
@@ -449,8 +449,8 @@ fn show_title(actions: Actions) -> &'static str {
     }
 }
 
-/// Sets the menu bar's Repository items to the open repository's `actions`.
-fn bar_actions(app: &AppHandle, actions: Actions) {
+/// Sets the menu bar's Repository items to the open repository's `actions`. Runs on the main thread.
+pub fn bar_actions<R: Runtime>(app: &AppHandle<R>, actions: Actions) {
     let Some(bar) = app.menu() else {
         return;
     };
