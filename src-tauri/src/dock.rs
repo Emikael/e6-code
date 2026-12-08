@@ -108,8 +108,9 @@ struct Revised {
     revision: u64,
     /// What was last dropped on the main window, until the page asks for it to be added.
     dropped: Option<Vec<PathBuf>>,
-    /// The folder of the dock item whose menu opened last, which that menu's items act on.
-    menu_target: Option<PathBuf>,
+    /// The number of the dock item menu that opened last, and its item's folder, which that menu's items act on. An
+    /// item of an earlier menu acts on nothing.
+    menu_target: Option<(u64, PathBuf)>,
     /// How many dock item menus have opened.
     menus_opened: u64,
     /// How many folder checks have begun, and the number of the last one taken. A check that ends after a later one
@@ -170,8 +171,13 @@ impl Dock {
             .or_else(|| DOCK_REMOVE.menu_number(id));
         let target = if id == SHOW_IN_FINDER.id || id == REMOVE_REPOSITORY.id {
             self.lock().flow.open_folder()
-        } else if dock_menu.is_some() {
-            self.lock().menu_target.clone()
+        } else if let Some(menu) = dock_menu {
+            let state = self.lock();
+            state
+                .menu_target
+                .as_ref()
+                .filter(|(target, _)| *target == menu)
+                .map(|(_, folder)| folder.clone())
         } else {
             return;
         };
@@ -238,9 +244,9 @@ impl Dock {
         let Some(index) = state.flow.index_of(&folder) else {
             return;
         };
-        state.menu_target = Some(folder);
         state.menus_opened += 1;
         let menu = state.menus_opened;
+        state.menu_target = Some((menu, folder));
         let actions = actions(&state.flow.view(), Some(index));
         drop(state);
         self.window.repository_menu(actions, menu);
