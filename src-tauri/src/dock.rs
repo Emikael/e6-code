@@ -634,11 +634,26 @@ fn show_title(actions: Actions) -> &'static str {
     }
 }
 
-/// Sets the menu bar's Repository items to the open repository's `actions`, as the dock showed them at `revision`. Runs
-/// on the main thread.
-pub fn bar_actions_at<R: Runtime>(app: &AppHandle<R>, _revision: u64, actions: Actions) {
+/// Sets the menu bar's Repository items to the open repository's `actions`, as the dock showed them at `revision`,
+/// unless the items set last are from a later revision. Runs on the main thread, where each change's post can run
+/// after a later one.
+pub fn bar_actions_at<R: Runtime>(app: &AppHandle<R>, revision: u64, actions: Actions) {
+    if app.try_state::<BarRevision>().is_none() {
+        app.manage(BarRevision::default());
+    }
+    let set = app.state::<BarRevision>();
+    let mut last = set.0.lock().unwrap_or_else(PoisonError::into_inner);
+    if revision < *last {
+        return;
+    }
+    *last = revision;
+    drop(last);
     bar_actions(app, actions);
 }
+
+/// The dock's revision whose Repository items the menu bar shows.
+#[derive(Default)]
+struct BarRevision(Mutex<u64>);
 
 /// Sets the menu bar's Repository items to `actions`.
 fn bar_actions<R: Runtime>(app: &AppHandle<R>, actions: Actions) {
