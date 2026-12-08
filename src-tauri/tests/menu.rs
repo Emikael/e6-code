@@ -555,13 +555,14 @@ fn page_files() -> Vec<PathBuf> {
 const FOCUSED_KEY_PROP: &str = "onKeyDown={";
 
 /// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
-/// Return), an offer or message (Esc), the shell while Settings is open (Esc) and the theme chip's menu. Another one, in these files or any other, is a change to this list, for
-/// review.
-const FOCUSED_KEY_SITES: [(&str, usize); 4] = [
+/// Return), an offer or message (Esc), the shell while Settings is open (Esc), the theme chip's menu and the space's
+/// tabs (← and →, BD-004). Another one, in these files or any other, is a change to this list, for review.
+const FOCUSED_KEY_SITES: [(&str, usize); 5] = [
     ("../src/dock-list.tsx", 1),
     ("../src/prompt.tsx", 1),
     ("../src/App.tsx", 1),
     ("../src/dock/ThemeChip.tsx", 1),
+    ("../src/space.tsx", 1),
 ];
 
 /// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or

@@ -287,7 +287,8 @@ describe("when the page can't get the repositories", () => {
 });
 
 describe("after adding (criterion 2)", () => {
-  it("shows one dock item with its name, letter and colour, open, an empty content column and the Add row under the items", async () => {
+  // BD-004 changes this criterion: the added repository's space opens in the content column.
+  it("shows one dock item with its name, letter and colour, open, its space in the content column and the Add row under the items", async () => {
     const { core } = await start(view());
     await core.show(view({ revision: 2, repositories: ONE, open: 0 }));
     expect(items()).toHaveLength(1);
@@ -297,7 +298,9 @@ describe("after adding (criterion 2)", () => {
     expect(glyph?.textContent).toBe("F");
     expect(glyph?.getAttribute("data-colour")).toBe("ocean");
     expect(glyph?.getAttribute("aria-hidden")).toBe("true");
-    expect(content().childNodes).toHaveLength(0);
+    expect(
+      within(content()).getByRole("heading", { level: 1 }).textContent,
+    ).toBe("factory-app");
     const add = within(dock()).getByRole("button", {
       name: "Add a repository",
     });
@@ -462,7 +465,11 @@ describe("the order of changes", () => {
     answer(view({ revision: 0 }));
     await settle();
     expect(items()).toHaveLength(1);
-    expect(within(content()).queryByRole("heading")).toBeNull();
+    expect(
+      within(content()).queryByRole("heading", {
+        name: "Bring your first repository",
+      }),
+    ).toBeNull();
   });
 });
 

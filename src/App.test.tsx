@@ -77,12 +77,16 @@ describe("the shell", () => {
     ).not.toBe(0);
   });
 
-  it("leaves the content empty with a repository open, and shows no version: the version is in the About window", async () => {
+  // BD-004 fills the content column BD-003 left empty: the open repository's space, on Overview.
+  it("fills the content with the open repository's space, and shows no version: the version is in the About window", async () => {
     const { container } = await renderApp();
-    expect(screen.getByRole("main").childNodes).toHaveLength(0);
-    expect(container.textContent).toBe(
-      "RepositoriesFfactory-appAdd a repositoryE6 Code",
+    expect(screen.getByRole("main").textContent).toBe(
+      "Ffactory-app/Users/someone/factory-app" +
+        "OverviewPull requestsCodeAgents at workBranches" +
+        "Overview will be here in a later build.",
     );
+    // A version is a number; the app's name is the only text with a digit.
+    expect(container.textContent?.replaceAll("E6 Code", "")).not.toMatch(/\d/);
   });
 
   it.each([
