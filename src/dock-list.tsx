@@ -59,7 +59,10 @@ const ROWS = '[role="treeitem"]:not([aria-disabled="true"])';
 /** Names a row: a repository's by its place in the list, a place's by its name for the core. */
 type RowKey = `repository:${number}` | `place:${Place}`;
 
-/** Where Tab enters the list: the row that last had focus, while the same repository stays open and the row shows. */
+/**
+ * Where Tab enters the list: the row that last had focus, while the repository open as it took focus stays open and the
+ * row shows.
+ */
 interface TabStop {
   key: RowKey;
   open: number | null;
@@ -115,6 +118,10 @@ export function DockList({
       : []),
   ]);
   const [moved, setMoved] = useState<TabStop | null>(null);
+  // Once another repository opens, the row that had focus no longer stands for the Tab stop, even when the repository
+  // open as it took focus opens again: as when that row opened its own repository with a click or Return, and the
+  // Repository menu then went back.
+  if (moved !== null && moved.open !== open) setMoved(null);
   const tabStop: RowKey =
     moved !== null && moved.open === open && shown.includes(moved.key)
       ? moved.key
