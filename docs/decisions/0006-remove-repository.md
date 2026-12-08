@@ -98,9 +98,10 @@ in Documents, before the user allows it) can't be set up in a test; QA tries it 
   used. At launch, a missing folder shows as found until the first check ends.
 - **The checking threads aren't capped.** Each check starts its own thread. A folder that never answers (a share on a
   network that went away) holds its thread, and each later use of that item starts another. One shared thread would
-  cap them, but then opening any item would wait behind that folder's check. A request that a later one has retired
-  returns before it looks at the disk, so repeated clicks and right-clicks add no thread past the latest; each focus
-  and each Show in Finder still starts its own.
+  cap them, but then opening any item would wait behind that folder's check. So each use of an item whose folder
+  doesn't answer adds a thread: each click, right-click, focus and Show in Finder. Five clicks 100 ms apart leave five
+  threads, because each one has started its check before the next click retires it. A retired request skips the disk
+  only when it was retired before its thread got there.
 
 ## Sources
 
