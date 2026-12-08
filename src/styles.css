@@ -129,6 +129,12 @@ img {
   pointer-events: none;
 }
 
+/* BD-004: the open repository's glow, beside the Iris glow, in its fill. It comes after the Iris glow's rule, which
+   weighs the same, so its fill wins. */
+.repository-glow {
+  background: var(--tile-fill);
+}
+
 /* The drag strips: pressing one moves the window. Each lies across the top of what holds it: the dock's strip follows
    the dock's width, and the window's strip, last in the page, lies over everything else. Both come after the dock in
    the page, so at the dock's level they still lie over it. */
@@ -218,7 +224,7 @@ button {
 }
 
 /* §6 Dock · open space: the open repository is a glass card that holds its item and, in the full dock, its places:
-   the panel's gradient and blur, its edge and its shadow. */
+   the panel's gradient and blur, with its edge and its shadow in the repository's colour (§5.2). */
 .dock-card {
   position: relative;
   border-radius: var(--e6-radius-dock-item);
@@ -226,17 +232,18 @@ button {
     var(--e6-glass-panel-top),
     var(--e6-glass-panel-bottom)
   );
-  box-shadow: var(--e6-glass-shadow);
+  box-shadow: var(--tile-card-shadow);
   -webkit-backdrop-filter: blur(var(--e6-glass-blur));
   backdrop-filter: blur(var(--e6-glass-blur));
 }
 
+/* The colour's edge runs all round; the glass's top highlight sits just inside it. */
 .dock-card::before {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--e6-glass-border);
-  border-top-color: var(--e6-glass-highlight);
+  border: 1px solid var(--tile-card-border);
   border-radius: inherit;
+  box-shadow: inset 0 1px 0 var(--e6-glass-highlight);
   content: "";
   pointer-events: none;
 }
@@ -318,52 +325,69 @@ button {
   line-height: 1;
 }
 
-.glyph[data-colour="ocean"] {
+/* Each repository colour from the shared set, for whatever is marked with it: a glyph, the open card, its glow. */
+[data-colour="ocean"] {
   --tile-fill: var(--e6-repository-ocean-fill);
   --tile-deep: var(--e6-repository-ocean-deep);
   --tile-shadow: var(--e6-repository-ocean-shadow);
+  --tile-card-border: var(--e6-repository-ocean-card-border);
+  --tile-card-shadow: var(--e6-repository-ocean-card-shadow);
 }
 
-.glyph[data-colour="copper"] {
+[data-colour="copper"] {
   --tile-fill: var(--e6-repository-copper-fill);
   --tile-deep: var(--e6-repository-copper-deep);
   --tile-shadow: var(--e6-repository-copper-shadow);
+  --tile-card-border: var(--e6-repository-copper-card-border);
+  --tile-card-shadow: var(--e6-repository-copper-card-shadow);
 }
 
-.glyph[data-colour="olive"] {
+[data-colour="olive"] {
   --tile-fill: var(--e6-repository-olive-fill);
   --tile-deep: var(--e6-repository-olive-deep);
   --tile-shadow: var(--e6-repository-olive-shadow);
+  --tile-card-border: var(--e6-repository-olive-card-border);
+  --tile-card-shadow: var(--e6-repository-olive-card-shadow);
 }
 
-.glyph[data-colour="orchid"] {
+[data-colour="orchid"] {
   --tile-fill: var(--e6-repository-orchid-fill);
   --tile-deep: var(--e6-repository-orchid-deep);
   --tile-shadow: var(--e6-repository-orchid-shadow);
+  --tile-card-border: var(--e6-repository-orchid-card-border);
+  --tile-card-shadow: var(--e6-repository-orchid-card-shadow);
 }
 
-.glyph[data-colour="bronze"] {
+[data-colour="bronze"] {
   --tile-fill: var(--e6-repository-bronze-fill);
   --tile-deep: var(--e6-repository-bronze-deep);
   --tile-shadow: var(--e6-repository-bronze-shadow);
+  --tile-card-border: var(--e6-repository-bronze-card-border);
+  --tile-card-shadow: var(--e6-repository-bronze-card-shadow);
 }
 
-.glyph[data-colour="teal"] {
+[data-colour="teal"] {
   --tile-fill: var(--e6-repository-teal-fill);
   --tile-deep: var(--e6-repository-teal-deep);
   --tile-shadow: var(--e6-repository-teal-shadow);
+  --tile-card-border: var(--e6-repository-teal-card-border);
+  --tile-card-shadow: var(--e6-repository-teal-card-shadow);
 }
 
-.glyph[data-colour="rose"] {
+[data-colour="rose"] {
   --tile-fill: var(--e6-repository-rose-fill);
   --tile-deep: var(--e6-repository-rose-deep);
   --tile-shadow: var(--e6-repository-rose-shadow);
+  --tile-card-border: var(--e6-repository-rose-card-border);
+  --tile-card-shadow: var(--e6-repository-rose-card-shadow);
 }
 
-.glyph[data-colour="cobalt"] {
+[data-colour="cobalt"] {
   --tile-fill: var(--e6-repository-cobalt-fill);
   --tile-deep: var(--e6-repository-cobalt-deep);
   --tile-shadow: var(--e6-repository-cobalt-shadow);
+  --tile-card-border: var(--e6-repository-cobalt-card-border);
+  --tile-card-shadow: var(--e6-repository-cobalt-card-shadow);
 }
 
 /* A folder being added has no colour yet: its tile is the hover fill with the secondary ink (decision 0004). */
@@ -788,10 +812,9 @@ button {
   display: none;
 }
 
-/* The open card's highlight is the surface colour then, so its top edge takes the glass border, as the folder card's
-   whole edge does (decision 0004). */
-:root[data-transparency="reduced"] .dock-card::before {
-  border-top-color: var(--e6-glass-border);
+/* The open card keeps its coloured edge, and has no shadow, as the glass has none then. */
+:root[data-transparency="reduced"] .dock-card {
+  box-shadow: none;
 }
 
 /* The theme crossfade: the page's old and new looks fade into each other over 200 ms. It's the only motion. */

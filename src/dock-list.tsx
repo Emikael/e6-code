@@ -75,11 +75,11 @@ const focusLost = () =>
  * control is its icon. When the first repository is added, first run goes, and with it Choose folder… if it had
  * focus: focus then moves to the open repository.
  *
- * BD-004 makes the list a tree (decision 0007). The open repository is a glass card that holds its row and, in the
- * full dock, its five places under it, the current one marked; VoiceOver hears the open repository and the current
- * place as selected. The list is one Tab stop: ↑ and ↓ pass through the repositories and the places, moving focus
- * alone, and Return does what a click does: it opens a repository or chooses a place. When the focused place goes, as
- * the window narrows or another repository opens, focus moves to the open repository.
+ * BD-004 makes the list a tree (decision 0007). The open repository is a glass card in its colour that holds its row
+ * and, in the full dock, its five places under it, the current one marked; VoiceOver hears the open repository and the
+ * current place as selected. The list is one Tab stop: ↑ and ↓ pass through the repositories and the places, moving
+ * focus alone, and Return does what a click does: it opens a repository or chooses a place. When the focused place
+ * goes, as the window narrows or another repository opens, focus moves to the open repository.
  */
 export function DockList({
   repositories,
@@ -214,6 +214,7 @@ export function DockList({
             key={repository.path}
             role="none"
             className={index === open ? "dock-card" : undefined}
+            data-colour={index === open ? repository.colour : undefined}
           >
             <div
               className="repository"
