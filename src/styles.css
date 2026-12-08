@@ -177,7 +177,7 @@ button {
 
 /* The list scrolls when it is longer than the dock, while the Add row and the foot stay where they are. A scroll view
    cuts off what lies outside it, so the list is one only while the page marks it as scrolling (dock-list.tsx): while
-   every item fits, the open item's glass shadow shows whole. Its 4 px inset keeps the focus ring inside what scrolls.
+   every item fits, the open card's glass shadow shows whole. Its 4 px inset keeps the focus ring inside what scrolls.
    With nothing in it, it takes no room. */
 .repository-list {
   display: flex;
@@ -198,9 +198,9 @@ button {
   display: none;
 }
 
-/* §6 Dock · item: padding 10 × 12, radius 14, the glyph and the name 10 apart, and the hover fill. */
+/* §6 Dock · item: padding 10 × 12, radius 14, the glyph and the name 10 apart, and the hover fill. The open item takes
+   no fill: the glyph never sits on a selected row (BD-004). */
 .repository {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -213,12 +213,15 @@ button {
   text-align: start;
 }
 
-button.repository:hover {
+.repository[aria-selected="false"]:hover {
   background: var(--e6-bg-hover);
 }
 
-/* The open item sits on a glass card: the panel's gradient and blur, its edge and its shadow. */
-.repository[aria-current="page"] {
+/* §6 Dock · open space: the open repository is a glass card that holds its item and, in the full dock, its places:
+   the panel's gradient and blur, its edge and its shadow. */
+.dock-card {
+  position: relative;
+  border-radius: var(--e6-radius-dock-item);
   background: linear-gradient(
     var(--e6-glass-panel-top),
     var(--e6-glass-panel-bottom)
@@ -228,7 +231,7 @@ button.repository:hover {
   backdrop-filter: blur(var(--e6-glass-blur));
 }
 
-.repository[aria-current="page"]::before {
+.dock-card::before {
   position: absolute;
   inset: 0;
   border: 1px solid var(--e6-glass-border);
@@ -245,6 +248,55 @@ button.repository:hover {
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* In the full dock the open card's glyph is 34 px, radius 10, its letter 0.46 × its size, and the name 14 px. */
+.shell[data-dock="full"] .dock-card .glyph {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 15.64px;
+}
+
+.shell[data-dock="full"] .dock-card .repository-name {
+  font-size: 14px;
+}
+
+/* The open card's places, under its item: rows 30 high, radius 9, a 16 px icon, the label at 13 px as in Settings'
+   section list (decision 0007), and no counts. The current place takes the pressed fill and weight 600. */
+.dock-places {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 8px 8px;
+  list-style: none;
+}
+
+.dock-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--e6-text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dock-place svg {
+  flex: none;
+}
+
+.dock-place[aria-selected="false"]:hover {
+  background: var(--e6-bg-hover);
+}
+
+.dock-place[aria-selected="true"] {
+  background: var(--e6-bg-pressed);
+  color: var(--e6-text-primary);
+  font-weight: 600;
 }
 
 /* §6 Dock · glyph: 30 px, radius 9 (0.3 × its size), a white letter at 800 and 0.46 × its size on a 145° gradient
@@ -736,9 +788,9 @@ button.repository:hover {
   display: none;
 }
 
-/* The open item's highlight is the surface colour then, so its top edge takes the glass border, as the folder card's
+/* The open card's highlight is the surface colour then, so its top edge takes the glass border, as the folder card's
    whole edge does (decision 0004). */
-:root[data-transparency="reduced"] .repository[aria-current="page"]::before {
+:root[data-transparency="reduced"] .dock-card::before {
   border-top-color: var(--e6-glass-border);
 }
 

@@ -1,6 +1,12 @@
-// The icon's own entry, as in first-run.tsx.
+// Each icon's own entry, as in first-run.tsx.
+import { CodeIcon } from "@phosphor-icons/react/Code";
+import { EyeIcon } from "@phosphor-icons/react/Eye";
+import { GitBranchIcon } from "@phosphor-icons/react/GitBranch";
+import { GitPullRequestIcon } from "@phosphor-icons/react/GitPullRequest";
+import { LightningIcon } from "@phosphor-icons/react/Lightning";
 import { PlusIcon } from "@phosphor-icons/react/Plus";
 import {
+  type FocusEvent,
   type KeyboardEvent,
   useEffect,
   useId,
@@ -10,6 +16,7 @@ import {
 } from "react";
 
 import { letterOf } from "./letter.ts";
+import { type Place, PLACES } from "./places.ts";
 import { type Busy, type Listed, send } from "./repositories.ts";
 
 const ADD = "Add a repository";
@@ -37,58 +44,100 @@ function markScrolling(list: HTMLElement) {
   list.toggleAttribute("data-scrolls", list.scrollHeight > list.clientHeight);
 }
 
-/** Where Tab enters the list: the item moved to with the arrows, while the same repository stays open. */
+/** Each place's icon in the open card (decision 0007). */
+const ICONS: Record<Place, typeof EyeIcon> = {
+  overview: EyeIcon,
+  "pull-requests": GitPullRequestIcon,
+  code: CodeIcon,
+  "agents-at-work": LightningIcon,
+  branches: GitBranchIcon,
+};
+
+/** The rows ↑ and ↓ pass through, in the order they show: every row but a folder being added. */
+const ROWS = '[role="treeitem"]:not([aria-disabled="true"])';
+
+/** Names a row: a repository's by its place in the list, a place's by its name for the core. */
+type RowKey = `repository:${number}` | `place:${Place}`;
+
+/** Where Tab enters the list: the row that last had focus, while the same repository stays open and the row shows. */
 interface TabStop {
-  index: number;
+  key: RowKey;
   open: number | null;
 }
+
+/** Whether focus has left the page's controls: it is on the page itself, or nowhere. */
+const focusLost = () =>
+  document.activeElement === null || document.activeElement === document.body;
 
 /**
  * The dock above its foot (BD-003): the Repositories label, the list, and the Add card on first run or the Add row
  * under the items. In the narrow dock each item is its glyph alone, named by its label and tooltip, and the Add
- * control is its icon. The list is one Tab stop; ↑ and ↓ move in it and Return opens the focused repository. When
- * the first repository is added, first run goes, and with it Choose folder… if it had focus: focus then moves to the
- * open repository.
+ * control is its icon. When the first repository is added, first run goes, and with it Choose folder… if it had
+ * focus: focus then moves to the open repository.
+ *
+ * BD-004 makes the list a tree (decision 0007). The open repository is a glass card that holds its row and, in the
+ * full dock, its five places under it, the current one marked; VoiceOver hears the open repository and the current
+ * place as selected. The list is one Tab stop: ↑ and ↓ pass through the repositories and the places, moving focus
+ * alone, and Return does what a click does: it opens a repository or chooses a place. When the focused place goes, as
+ * the window narrows or another repository opens, focus moves to the open repository.
  */
 export function DockList({
   repositories,
   open,
   busy,
   narrow,
+  place,
   onOpen,
+  onChoose,
 }: {
   repositories: Listed[];
   open: number | null;
   busy: Busy | null;
   narrow: boolean;
+  /** The place that shows, marked in the open card. */
+  place: Place;
   /** Called with its index as the user opens a repository, by a click or Return, the open one included. */
   onOpen: (index: number) => void;
+  /** Called as the user chooses a place in the open card, by a click or Return. */
+  onChoose: (place: Place) => void;
 }) {
   const openAt = (index: number) => {
     send("open_repository", { index });
     onOpen(index);
   };
   const list = useRef<HTMLUListElement>(null);
+  const placesShow = !narrow && open !== null;
+  const shown: RowKey[] = repositories.flatMap((_, index) => [
+    `repository:${index}` as const,
+    ...(placesShow && index === open
+      ? PLACES.map(({ id }) => `place:${id}` as const)
+      : []),
+  ]);
   const [moved, setMoved] = useState<TabStop | null>(null);
-  const tabStop =
-    moved !== null && moved.open === open && moved.index < repositories.length
-      ? moved.index
-      : (open ?? 0);
+  const tabStop: RowKey =
+    moved !== null && moved.open === open && shown.includes(moved.key)
+      ? moved.key
+      : `repository:${open ?? 0}`;
+  /** The row that last had focus, while focus stays in the list. */
+  const focusedRow = useRef<HTMLElement | null>(null);
   const empty = repositories.length === 0;
   const wasEmpty = useRef(empty);
 
+  /** Focuses the row Tab enters the list at. */
+  const focusTabStop = () =>
+    list.current?.querySelector<HTMLElement>(`${ROWS}[tabindex="0"]`)?.focus();
+
   useEffect(() => {
-    const lost =
-      document.activeElement === null ||
-      document.activeElement === document.body;
-    if (wasEmpty.current && !empty && lost) {
-      list.current
-        ?.querySelectorAll<HTMLButtonElement>("button.repository")
-        .item(tabStop)
-        ?.focus();
-    }
+    if (wasEmpty.current && !empty && focusLost()) focusTabStop();
     wasEmpty.current = empty;
-  }, [empty, tabStop]);
+  }, [empty]);
+
+  // A focused place goes as the window narrows or another repository opens, and focus with it: it moves to the row
+  // Tab enters the list at, before the change is drawn.
+  useLayoutEffect(() => {
+    const row = focusedRow.current;
+    if (row !== null && !row.isConnected && focusLost()) focusTabStop();
+  });
 
   // The items' height is checked against the list's room after each change to the list, before it is drawn, and
   // again each time the room changes, as when the window is resized.
@@ -103,12 +152,26 @@ export function DockList({
     return () => observer.disconnect();
   }, []);
 
-  function moveOrOpen(event: KeyboardEvent, index: number) {
+  /** What the row named `key` takes: whether Tab enters the list at it, and, as it takes focus, that Tab enters there. */
+  const rowProps = (key: RowKey) => ({
+    tabIndex: key === tabStop ? 0 : -1,
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      focusedRow.current = event.currentTarget;
+      setMoved({ key, open });
+    },
+  });
+
+  // One key-down prop for the whole list: the scan in src-tauri/tests/menu.rs counts one here (decision 0007).
+  function moveOrChoose(event: KeyboardEvent<HTMLUListElement>) {
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(ROWS)];
+    const at = rows.findIndex((row) => row === event.target);
+    const row = rows[at];
+    if (!row) return;
     const modified = event.metaKey || event.ctrlKey || event.altKey;
     if (event.key === "Enter") {
-      // Return opens. With ⌘, ⌃ or ⌥ held it does nothing, so the button's own click on Return is kept back too.
+      // Return does what a click does. With ⌘, ⌃ or ⌥ held it does nothing, and its default is kept back all the same.
       event.preventDefault();
-      if (!modified) openAt(index);
+      if (!modified) row.click();
       return;
     }
     if (modified) return;
@@ -116,12 +179,18 @@ export function DockList({
       event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
     if (step === 0) return;
     event.preventDefault();
-    const to = Math.min(Math.max(index + step, 0), repositories.length - 1);
-    setMoved({ index: to, open });
-    const buttons =
-      list.current?.querySelectorAll<HTMLButtonElement>("button.repository");
-    buttons?.item(to).focus();
+    rows[Math.min(Math.max(at + step, 0), rows.length - 1)]?.focus();
   }
+
+  /** Focus that leaves the list for another control leaves no row behind to stand in for. */
+  function leave(event: FocusEvent<HTMLUListElement>) {
+    const to = event.relatedTarget;
+    if (to instanceof Node && !event.currentTarget.contains(to)) {
+      focusedRow.current = null;
+    }
+  }
+
+  const rowsInSet = repositories.length + (busy ? 1 : 0);
 
   return (
     <>
@@ -130,18 +199,33 @@ export function DockList({
           Repositories
         </div>
       )}
-      <ul className="repository-list" aria-label="Repositories" ref={list}>
+      <ul
+        className="repository-list"
+        role="tree"
+        aria-label="Repositories"
+        ref={list}
+        onKeyDown={moveOrChoose}
+        onBlur={leave}
+      >
         {repositories.map((repository, index) => (
-          <li key={repository.path}>
-            <button
-              type="button"
+          // The row and its places are side by side in the card, so a click on a place isn't one on the row, and the
+          // row's name is its own; their levels and places in their sets are written out (decision 0007).
+          <li
+            key={repository.path}
+            role="none"
+            className={index === open ? "dock-card" : undefined}
+          >
+            <div
               className="repository"
-              aria-current={index === open ? "page" : undefined}
-              aria-label={narrow ? repository.name : undefined}
+              role="treeitem"
+              aria-label={repository.name}
+              aria-selected={index === open}
+              aria-level={1}
+              aria-posinset={index + 1}
+              aria-setsize={rowsInSet}
               title={tooltipOf(repository, repositories)}
-              tabIndex={index === tabStop ? 0 : -1}
               onClick={() => openAt(index)}
-              onKeyDown={(event) => moveOrOpen(event, index)}
+              {...rowProps(`repository:${index}`)}
             >
               <span
                 className="glyph"
@@ -153,20 +237,53 @@ export function DockList({
               {!narrow && (
                 <span className="repository-name">{repository.name}</span>
               )}
-            </button>
+            </div>
+            {placesShow && index === open && (
+              <ul className="dock-places" role="group">
+                {PLACES.map(({ id, name }, at) => {
+                  const Icon = ICONS[id];
+                  return (
+                    <li
+                      key={id}
+                      className="dock-place"
+                      role="treeitem"
+                      aria-selected={id === place}
+                      aria-level={2}
+                      aria-posinset={at + 1}
+                      aria-setsize={PLACES.length}
+                      onClick={() => onChoose(id)}
+                      {...rowProps(`place:${id}`)}
+                    >
+                      <Icon size={16} aria-hidden="true" />
+                      {name}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </li>
         ))}
         {busy && (
-          <li className="repository repository-busy" title={busy.name}>
-            <span className="glyph" aria-hidden="true">
-              {letterOf(busy.name)}
-            </span>
-            <span
-              className={narrow ? "busy-text visually-hidden" : "busy-text"}
+          <li role="none">
+            <div
+              className="repository repository-busy"
+              role="treeitem"
+              aria-disabled="true"
+              aria-level={1}
+              aria-posinset={rowsInSet}
+              aria-setsize={rowsInSet}
+              title={busy.name}
             >
-              <span className="busy-name">{busy.name}</span>
-              <span className="busy-step">{STEPS[busy.step]}</span>
-            </span>
+              <span className="glyph" aria-hidden="true">
+                {letterOf(busy.name)}
+              </span>
+              <span
+                className={narrow ? "busy-text visually-hidden" : "busy-text"}
+              >
+                <span className="busy-name">{busy.name}</span>
+                <span className="busy-step">{STEPS[busy.step]}</span>
+              </span>
+            </div>
           </li>
         )}
       </ul>
