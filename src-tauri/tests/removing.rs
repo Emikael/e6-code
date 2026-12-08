@@ -428,6 +428,76 @@ fn a_dock_menu_choice_without_its_menus_number_does_nothing() {
     assert_eq!(bench.window.seen().asked, ["notes"]);
 }
 
+/// Each click takes a number of its own, so of two clicks whose checks end in the order they began, the later opens.
+#[test]
+fn of_two_clicks_whose_checks_end_in_order_the_later_one_opens() {
+    let bench = Bench::new(
+        "removing-clicks-in-order",
+        &["notes", "factory-app", "design"],
+    );
+    let (first, check_notes) = Held::of(bench.folder("notes"));
+    let (second, check_factory) = Held::of(bench.folder("factory-app"));
+    let notes = bench.folder("notes");
+    let dock = bench.checking(move |folders: Vec<PathBuf>| {
+        if folders.contains(&notes) {
+            check_notes(folders)
+        } else {
+            check_factory(folders)
+        }
+    });
+    let earlier = {
+        let dock = Arc::clone(&dock);
+        first.hold(move || dock.open(0))
+    };
+    let later = {
+        let dock = Arc::clone(&dock);
+        second.hold(move || dock.open(1))
+    };
+    first.let_go(earlier);
+    second.let_go(later);
+    assert_eq!(open_name(&dock).as_deref(), Some("factory-app"));
+}
+
+/// Show in Finder checks the open repository's folder only.
+#[test]
+fn show_in_finder_checks_only_its_own_folder() {
+    let bench = Bench::new("removing-finder-own-folder", &["notes", "factory-app"]);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let dock = {
+        let asked = Arc::clone(&asked);
+        bench.checking(move |folders: Vec<PathBuf>| {
+            asked.lock().unwrap().push(folders.clone());
+            adding::check(folders)
+        })
+    };
+    dock.menu_item_chosen(SHOW_IN_FINDER.id);
+    assert_eq!(*asked.lock().unwrap(), [vec![bench.folder("factory-app")]]);
+}
+
+/// A check's answer for a folder is dropped only for a later check of that folder: a later check of another folder
+/// doesn't make it old.
+#[test]
+fn a_check_ending_after_a_later_check_of_another_folder_still_marks_its_own() {
+    let bench = Bench::new("removing-numbers-per-folder", &["notes", "factory-app"]);
+    std::fs::remove_dir(bench.folder("notes")).unwrap();
+    let (held, check) = Held::of(bench.folder("notes"));
+    let dock = bench.checking(check);
+    let all = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.check_folders())
+    };
+    dock.open(1);
+    held.let_go(all);
+    let presences: Vec<Presence> = dock
+        .current()
+        .view
+        .repositories
+        .into_iter()
+        .map(|item| item.folder)
+        .collect();
+    assert_eq!(presences, [Presence::Missing, Presence::Found]);
+}
+
 #[test]
 fn the_repository_menus_remove_asks_first_and_cancel_changes_nothing() {
     let bench = Bench::new("removing-cancel", &["notes", "factory-app"]);

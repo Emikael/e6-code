@@ -262,6 +262,29 @@ mod macos {
         );
     }
 
+    /// The dock's own posts carry the revision it showed, so an older post that comes after one is skipped.
+    fn the_dock_posts_the_menu_bar_items_with_the_revision_it_showed(app: &NSApplication) {
+        let folders = TempFolder::new("menu-bar-dock-revision");
+        let data = TempFolder::new("menu-bar-dock-revision-data");
+        let notes = one_stored(&folders, &data);
+        let (started, dock) = started(&data);
+        std::fs::remove_dir(&notes).unwrap();
+        dock.check_folders();
+        let revision = dock.current().revision;
+        assert!(revision > 0, "the check showed nothing");
+        let found = Actions {
+            show_in_finder: true,
+            folder_not_found: false,
+            remove: true,
+        };
+        dock::bar_actions_at(started.handle(), revision - 1, found);
+        assert_eq!(
+            repository_items(app),
+            items((FOLDER_NOT_FOUND, false), true),
+            "a post older than the dock's last one was set"
+        );
+    }
+
     pub fn run() {
         let _app = mock_builder()
             .menu(menu::build)
@@ -270,7 +293,7 @@ mod macos {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
         let app = NSApplication::sharedApplication(main_thread);
         // The Repository checks build their own app, which installs its own menu bar, so they come last.
-        let checks: [Check; 7] = [
+        let checks: [Check; 8] = [
             (
                 "the_installed_menu_bar_has_every_listed_menu_item_and_key",
                 the_installed_menu_bar_has_every_listed_menu_item_and_key,
@@ -298,6 +321,10 @@ mod macos {
             (
                 "a_menu_bar_post_older_than_the_last_one_set_is_skipped",
                 a_menu_bar_post_older_than_the_last_one_set_is_skipped,
+            ),
+            (
+                "the_dock_posts_the_menu_bar_items_with_the_revision_it_showed",
+                the_dock_posts_the_menu_bar_items_with_the_revision_it_showed,
             ),
         ];
         let mut failed = 0;
