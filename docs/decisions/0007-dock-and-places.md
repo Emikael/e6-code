@@ -42,10 +42,12 @@ record.
 - **A switch of space** is a change of the open repository's folder between two views that both have one open. The
   first view, a change of place and the first repository opening from first run don't crossfade.
 - **Focus as the Repository menu acts** (⌘1 to ⌘5, ⌃⌘↑, ⌃⌘↓): the tab row and the dock's tree each keep focus on their
-  Tab stop. Focus on a tab moves to the selected tab; focus on the open repository's row moves to the row of the
-  repository that opens. Focus on a place in the dock stays as ⌘1 to ⌘5 choose another, and that row stays the
-  dock's Tab stop, as a row the user moved to does. Focus on the place that shows, or outside the tab row and the
-  tree, stays where it is.
+  Tab stop. Focus on a tab moves to the selected tab. In the tree, ⌘1 to ⌘5 leave focus where it is, and the row
+  that has it, a place or a repository's row the user moved to, stays the dock's Tab stop. As ⌃⌘↑ or ⌃⌘↓ opens
+  another repository, focus on any row of the tree moves to the row of the repository that opens: the open
+  repository's row, another repository's row the user moved to, or a place in the card that goes. The dock's Tab stop
+  is then that row wherever focus is, even when the repository open before opens again. Focus on the place that
+  shows, or outside the tab row and the tree, stays where it is.
 - **Focus as Settings closes:** Settings takes the space's place, so the tab or the place it was opened from is drawn
   anew. Focus returns, once the space is drawn again, to the Tab stop of the group it was opened from: the selected
   tab, the place that shows, or the dock's Tab stop. When the Repository menu acts while Settings is open, focus goes

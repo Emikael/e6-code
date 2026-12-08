@@ -82,8 +82,8 @@ const focusLost = () =>
  * and, in the full dock, its five places under it, the current one marked; VoiceOver hears the open repository and the
  * current place as selected. The list is one Tab stop: ↑ and ↓ pass through the repositories and the places, moving
  * focus alone, and Return does what a click does: it opens a repository or chooses a place. When the focused place
- * goes, as the window narrows or another repository opens, focus moves to the open repository; so does focus on the
- * row of the repository that was open, as the Repository menu opens another.
+ * goes, as the window narrows or another repository opens, focus moves to the open repository; so does focus on any
+ * repository's row, as the Repository menu opens another.
  */
 export function DockList({
   repositories,
