@@ -41,6 +41,16 @@ record.
 - **While a dialog shows**, the Repository items stay on and do nothing, as Settings… does (BD-005).
 - **A switch of space** is a change of the open repository's folder between two views that both have one open. The
   first view, a change of place and the first repository opening from first run don't crossfade.
+- **Focus as the Repository menu acts** (⌘1 to ⌘5, ⌃⌘↑, ⌃⌘↓): the tab row and the dock's tree each keep focus on their
+  Tab stop. Focus on a tab moves to the selected tab; focus on the open repository's row moves to the row of the
+  repository that opens. Focus on a place in the dock stays as ⌘1 to ⌘5 choose another, and that row stays the
+  dock's Tab stop, as a row the user moved to does. Focus on the place that shows, or outside the tab row and the
+  tree, stays where it is.
+- **Focus as Settings closes:** Settings takes the space's place, so the tab or the place it was opened from is drawn
+  anew. Focus returns, once the space is drawn again, to the Tab stop of the group it was opened from: the selected
+  tab, the place that shows, or the dock's Tab stop. When the Repository menu acts while Settings is open, focus goes
+  where that leaves the Tab stop: Code's tab after ⌘3 from a tab, the row of the repository that opens after ⌃⌘↓ from
+  a place in the dock. When Settings was opened with focus on the page itself, focus goes to the selected tab.
 
 ## Open questions for the maintainer
 
@@ -55,12 +65,16 @@ These are look or product choices that the experiments don't settle:
 6. **The tree with no ← and →:** VoiceOver users may expect them to close and open the card.
 7. **A crossfade from first run to the first space:** none, as now, or one.
 8. **The minimum size:** 600 × 400 as now, or raised to keep the header on one row.
+9. **Where focus lands when the Repository menu closes Settings:** BD-004 doesn't say. Now it is the Tab stop of the
+   group Settings was opened from, after the menu's change; the selected tab every time would be the other choice.
 
 ## Sources
 
 - The design: [DIRECTION.md](../design/DIRECTION.md) §3, §4 (screen 7), §5.2, §5.3, §6, §7 and §8, and the renders
   `0-overview-dark.png`, `6-overview-light.png` and `7-settings.png`, viewed and sampled by pixel as listed in the
   [provenance note](../provenance/BD-004.md).
+- Where focus returns as Settings closes: [BD-005](../behaviour/BD-005-settings.md)'s "Close" and its criterion 1,
+  and DIRECTION.md §8.
 - How Tauri 2.13.0, tauri-runtime-wry 2.13.0 and muda 0.22.1 build and update the menu: their published source in the
   caches, by file and line in the provenance note.
 - The experiments' records, in the pull request.
