@@ -450,6 +450,26 @@ fn a_check_that_began_before_a_removal_marks_nothing_for_the_removed_folder() {
     );
 }
 
+/// A check shows the dock again only when a listed folder is found otherwise than before; one not checked yet counts
+/// as there.
+#[test]
+fn a_check_that_finds_each_folder_as_before_changes_nothing() {
+    let bench = Bench::new("removing-same-check", &["notes", "factory-app"]);
+    let notes = bench.folder("notes");
+    let mut flow = Flow::new(Repositories::load(bench.data.path(), false));
+    assert!(flow.remove(&bench.folder("factory-app")).unwrap());
+    assert!(
+        !flow.checked(vec![(notes.clone(), Presence::Found)]),
+        "after a removal"
+    );
+    assert!(flow.checked(vec![(notes.clone(), Presence::Missing)]));
+    assert!(flow.checked(vec![(notes.clone(), Presence::Found)]));
+    assert!(
+        !flow.checked(Vec::new()),
+        "a folder not checked counts as there"
+    );
+}
+
 #[test]
 fn nothing_is_removed_while_the_chooser_is_open_a_folder_is_being_added_or_a_prompt_shows() {
     let bench = Bench::new("removing-busy", &["notes"]);
