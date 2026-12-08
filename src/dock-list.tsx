@@ -1,4 +1,6 @@
-// The icon's own entry, as in first-run.tsx.
+// Each icon's own entry, as in first-run.tsx.
+import { FolderDashedIcon } from "@phosphor-icons/react/FolderDashed";
+import { FolderLockIcon } from "@phosphor-icons/react/FolderLock";
 import { PlusIcon } from "@phosphor-icons/react/Plus";
 import {
   type KeyboardEvent,
@@ -10,7 +12,7 @@ import {
 } from "react";
 
 import { letterOf } from "./letter.ts";
-import { type Busy, type Listed, send } from "./repositories.ts";
+import { type Busy, type Listed, type Presence, send } from "./repositories.ts";
 
 const ADD = "Add a repository";
 const ADD_HELP = "A git repository on this Mac. Your repositories show here.";
@@ -21,12 +23,34 @@ const STEPS: Record<Busy["step"], string> = {
   settingUp: "Setting up git…",
 };
 
-/** An item's tooltip: its name, and its folder's path when another repository has the same name. */
-function tooltipOf(repository: Listed, repositories: Listed[]): string {
+/** What an item says, and its icon, when its folder is gone or macOS refuses it (BD-006, decision 0006). */
+const FOLDER_STATES: Record<
+  Exclude<Presence, "found">,
+  { words: string; Icon: typeof FolderDashedIcon }
+> = {
+  missing: { words: "Folder not found", Icon: FolderDashedIcon },
+  refused: { words: "macOS denied access", Icon: FolderLockIcon },
+};
+
+const folderStateOf = (repository: Listed) =>
+  repository.folder === "found" ? null : FOLDER_STATES[repository.folder];
+
+/**
+ * An item's tooltip: its name, and its folder's path when another repository has the same name. In the narrow dock it
+ * also says when the folder is gone or refused.
+ */
+function tooltipOf(
+  repository: Listed,
+  repositories: Listed[],
+  narrow: boolean,
+): string {
   const shared = repositories.some(
     (other) => other !== repository && other.name === repository.name,
   );
-  return shared ? `${repository.name}\n${repository.path}` : repository.name;
+  const lines = shared ? [repository.name, repository.path] : [repository.name];
+  const state = folderStateOf(repository);
+  if (narrow && state) lines.push(state.words);
+  return lines.join("\n");
 }
 
 /**
@@ -49,21 +73,29 @@ interface TabStop {
  * control is its icon. The list is one Tab stop; ↑ and ↓ move in it and Return opens the focused repository. When
  * the first repository is added, first run goes, and with it Choose folder… if it had focus: focus then moves to the
  * open repository.
+ *
+ * BD-006: an item whose folder is gone or refused says so under its name, with an icon, or in the narrow dock in its
+ * label and tooltip. A right-click asks the core for the item's menu. After each removal focus moves to the open
+ * item, or to the Add control when none is left.
  */
 export function DockList({
   repositories,
   open,
   busy,
   narrow,
+  removal,
   onOpen,
 }: {
   repositories: Listed[];
   open: number | null;
   busy: Busy | null;
   narrow: boolean;
+  /** The number of the last removal, which is new for each one. */
+  removal: number | null;
   /** Called as the user opens a repository, by a click or Return, the open one included. */
   onOpen: () => void;
 }) {
+  const statusId = useId();
   const openAt = (index: number) => {
     send("open_repository", { index });
     onOpen();
@@ -89,6 +121,23 @@ export function DockList({
     }
     wasEmpty.current = empty;
   }, [empty, tabStop]);
+
+  // After a removal, focus moves to the open item, or to the Add control with none left. The removal the dock first
+  // shows was made before, and moves nothing.
+  const removalBefore = useRef(removal);
+  useEffect(() => {
+    if (removal === removalBefore.current) return;
+    removalBefore.current = removal;
+    const target =
+      open === null
+        ? list.current?.parentElement?.querySelector<HTMLElement>(
+            ".add-card, .add-row",
+          )
+        : list.current
+            ?.querySelectorAll<HTMLButtonElement>("button.repository")
+            .item(open);
+    target?.focus();
+  }, [removal, open]);
 
   // The items' height is checked against the list's room after each change to the list, before it is drawn, and
   // again each time the room changes, as when the window is resized.
@@ -131,31 +180,60 @@ export function DockList({
         </div>
       )}
       <ul className="repository-list" aria-label="Repositories" ref={list}>
-        {repositories.map((repository, index) => (
-          <li key={repository.path}>
-            <button
-              type="button"
-              className="repository"
-              aria-current={index === open ? "page" : undefined}
-              aria-label={narrow ? repository.name : undefined}
-              title={tooltipOf(repository, repositories)}
-              tabIndex={index === tabStop ? 0 : -1}
-              onClick={() => openAt(index)}
-              onKeyDown={(event) => moveOrOpen(event, index)}
-            >
-              <span
-                className="glyph"
-                data-colour={repository.colour}
-                aria-hidden="true"
+        {repositories.map((repository, index) => {
+          const state = folderStateOf(repository);
+          const status = `${statusId}-${index}`;
+          const name = (
+            <span className="repository-name">{repository.name}</span>
+          );
+          return (
+            <li key={repository.path}>
+              <button
+                type="button"
+                className="repository"
+                aria-current={index === open ? "page" : undefined}
+                aria-label={
+                  narrow
+                    ? [repository.name, state?.words].filter(Boolean).join(", ")
+                    : undefined
+                }
+                aria-describedby={!narrow && state ? status : undefined}
+                title={tooltipOf(repository, repositories, narrow)}
+                tabIndex={index === tabStop ? 0 : -1}
+                onClick={() => openAt(index)}
+                onKeyDown={(event) => moveOrOpen(event, index)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  send("repository_menu", { index });
+                }}
               >
-                {letterOf(repository.name)}
-              </span>
-              {!narrow && (
-                <span className="repository-name">{repository.name}</span>
-              )}
-            </button>
-          </li>
-        ))}
+                <span
+                  className="glyph"
+                  data-colour={repository.colour}
+                  aria-hidden="true"
+                >
+                  {letterOf(repository.name)}
+                </span>
+                {!narrow &&
+                  (state ? (
+                    <span className="repository-words">
+                      {name}
+                      <span
+                        className="repository-status"
+                        id={status}
+                        aria-hidden="true"
+                      >
+                        <state.Icon aria-hidden="true" size={12} />
+                        {state.words}
+                      </span>
+                    </span>
+                  ) : (
+                    name
+                  ))}
+              </button>
+            </li>
+          );
+        })}
         {busy && (
           <li className="repository repository-busy" title={busy.name}>
             <span className="glyph" aria-hidden="true">

@@ -320,6 +320,22 @@ button.repository:hover {
   color: var(--e6-text-secondary);
 }
 
+/* A missing or refused folder's words, under the name (BD-006). */
+.repository-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.repository-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+  white-space: nowrap;
+}
+
 .busy-text {
   display: flex;
   flex-direction: column;
