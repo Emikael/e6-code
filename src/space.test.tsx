@@ -682,6 +682,47 @@ describe("the open repository's colour (criterion 5)", () => {
     expect(colourOf(card())).toBe("copper");
   });
 
+  // Design screen 7 draws Settings with the Iris glow only, while the open card keeps its colour (decision 0007).
+  it("draws only the Iris glow while Settings shows, and the second glow again once Settings closes", async () => {
+    const { core } = await start();
+    openSettings();
+    expect(settingsShows()).toBe(true);
+    expect(glows().map(colourOf)).toEqual([null]);
+    expect(colourOf(card())).toBe("ocean");
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    expect(settingsShows()).toBe(false);
+    expect(glows().map(colourOf)).toEqual([null, "ocean"]);
+    openSettings();
+    expect(glows().map(colourOf)).toEqual([null]);
+    await core.goTo("code");
+    expect(settingsShows()).toBe(false);
+    expect(glows().map(colourOf)).toEqual([null, "ocean"]);
+  });
+
+  // Where the second glow sits (decision 0007): under the Iris glow, at the content column's bottom right, where the
+  // design's overview render draws the colour; in short windows it stops 360 px under the Iris glow's top. In Chrome
+  // with the app's markup and styles, from 600 × 400 to 1440 × 900, it then reached no text outside a panel beyond the
+  // blur's faint edge on the placeholder at 600 px wide; at the bottom without the stop it came up under the
+  // placeholder and the tabs at the minimum size.
+  it("puts the second glow under the Iris glow, at the window's bottom, but no higher than 360 px under the Iris glow's top", () => {
+    const iris = rule(".glow");
+    expect(iris).toMatchObject({
+      "--glow-size": "420px",
+      width: "var(--glow-size)",
+      height: "var(--glow-size)",
+    });
+    const stop = Number.parseFloat(iris.top ?? "") + 360;
+    expect(rule(".repository-glow")).toMatchObject({
+      top: `max(${stop}px, 100% - var(--glow-size))`,
+    });
+    // It keeps the Iris glow's size and its distance from the column's right edge.
+    for (const property of ["right", "left", "bottom", "width", "height"]) {
+      expect(rule(".repository-glow")).not.toHaveProperty(property);
+    }
+  });
+
   it("hides the second glow from VoiceOver, and from Reduce Transparency's rule for glows", async () => {
     await start();
     const second = glows()[1];
