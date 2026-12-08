@@ -24,10 +24,20 @@ interface Shortcut {
   keys: string[];
 }
 
-/** What the core's menu holds in this build (src-tauri/src/menu.rs, `shortcuts`). */
+/** The place items' one row, as design screen 7 names it. */
+const PLACES_ROW =
+  "Go to a place: Overview, Pull requests, Code, Agents at work, Branches";
+
+/**
+ * What the core's menu holds in this build (src-tauri/src/menu.rs, `shortcuts`): BD-004's five place items share one
+ * row, whose last keycap spans their keys.
+ */
 const MENU_SHORTCUTS: Shortcut[] = [
   { name: "Open settings", group: "app", keys: ["⌘", ","] },
   { name: "Add a repository folder", group: "app", keys: ["⌘", "O"] },
+  { name: PLACES_ROW, group: "repositories", keys: ["⌘", "1–5"] },
+  { name: "Previous repository", group: "repositories", keys: ["⌃", "⌘", "↑"] },
+  { name: "Next repository", group: "repositories", keys: ["⌃", "⌘", "↓"] },
 ];
 
 let menuShortcuts: Shortcut[] = MENU_SHORTCUTS;
@@ -789,7 +799,8 @@ describe("the shortcut list (criterion 9)", () => {
       }));
   }
 
-  it("holds the menu's shortcuts once, with their keys, plus the Esc row, and no group without a shortcut", async () => {
+  // BD-004 changes this criterion: the Repositories group holds three rows, the five place shortcuts sharing one.
+  it("holds the menu's shortcuts once, with their keys, plus the Esc row, and the Repositories group in three rows", async () => {
     drawApp();
     expect(await groups()).toEqual([
       {
@@ -798,6 +809,14 @@ describe("the shortcut list (criterion 9)", () => {
           ["Open settings", ["⌘", ","]],
           ["Add a repository folder", ["⌘", "O"]],
           ["Close settings", ["Esc"]],
+        ],
+      },
+      {
+        group: "Repositories",
+        rows: [
+          [PLACES_ROW, ["⌘", "1–5"]],
+          ["Previous repository", ["⌃", "⌘", "↑"]],
+          ["Next repository", ["⌃", "⌘", "↓"]],
         ],
       },
     ]);
@@ -809,20 +828,18 @@ describe("the shortcut list (criterion 9)", () => {
   it("shows a shortcut added to the menu, in its group", async () => {
     menuShortcuts = [
       ...MENU_SHORTCUTS,
-      { name: "Next repository", group: "repositories", keys: ["⌃", "⌘", "↓"] },
+      { name: "A row added in a test", group: "app", keys: ["⇧", "⌘", "K"] },
     ];
     drawApp();
-    expect(await groups()).toEqual([
-      {
-        group: "App",
-        rows: [
-          ["Open settings", ["⌘", ","]],
-          ["Add a repository folder", ["⌘", "O"]],
-          ["Close settings", ["Esc"]],
-        ],
-      },
-      { group: "Repositories", rows: [["Next repository", ["⌃", "⌘", "↓"]]] },
-    ]);
+    expect((await groups())[0]).toEqual({
+      group: "App",
+      rows: [
+        ["Open settings", ["⌘", ","]],
+        ["Add a repository folder", ["⌘", "O"]],
+        ["A row added in a test", ["⇧", "⌘", "K"]],
+        ["Close settings", ["Esc"]],
+      ],
+    });
   });
 
   it("says that shortcuts with a menu item are also in the menu bar", async () => {
