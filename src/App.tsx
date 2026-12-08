@@ -112,10 +112,10 @@ function contentOf(shown: Shown | null): string | null {
  * get the repositories, the content says so.
  *
  * BD-004 fills the content with the open repository's space, and adds a second glow, beside the Iris glow, in the open
- * repository's colour. The space opens on Overview each time, the open repository's dock item clicked again included;
- * while a folder is added it keeps its place. A place is chosen in the dock's open card or in the space's tabs, which
- * mirror each other. The Repository menu's places and ⌘1 to ⌘5 reach the page from the core. Each of these closes
- * Settings, as the dock's items do.
+ * repository's colour; Settings shows without it, as design screen 7 draws it. The space opens on Overview each time,
+ * the open repository's dock item clicked again included; while a folder is added it keeps its place. A place is
+ * chosen in the dock's open card or in the space's tabs, which mirror each other. The Repository menu's places and ⌘1
+ * to ⌘5 reach the page from the core. Each of these closes Settings, as the dock's items do.
  *
  * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
  * or the settings chip, but not while a dialog shows, which is answered first, as a modal one on the Mac. It also
@@ -238,7 +238,7 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
       onKeyDown={closeOnEscape}
     >
       {!firstRunShows && <div className="glow" aria-hidden="true" />}
-      {space && (
+      {space && !settingsOpen && (
         <div
           className="glow repository-glow"
           data-colour={space.colour}

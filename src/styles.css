@@ -117,11 +117,12 @@ img {
 /* One Iris glow at the top right of the content column: a 420 px circle whose centre sits 120 px in from the
    column's top right corner (decision 0003), with the shared set's blur and the appearance's opacity. */
 .glow {
+  --glow-size: 420px;
   position: absolute;
   top: -90px;
   right: -64px;
-  width: 420px;
-  height: 420px;
+  width: var(--glow-size);
+  height: var(--glow-size);
   border-radius: 50%;
   background: var(--e6-iris);
   filter: blur(var(--e6-glow-blur));
@@ -129,9 +130,11 @@ img {
   pointer-events: none;
 }
 
-/* BD-004: the open repository's glow, beside the Iris glow, in its fill. It comes after the Iris glow's rule, which
-   weighs the same, so its fill wins. */
+/* BD-004: the open repository's glow, in its fill, under the Iris glow: at the window's bottom, but no higher than
+   360 px under the Iris glow's top, so it stays clear of the header and the place in short windows (decision 0007).
+   It comes after the Iris glow's rule, which weighs the same, so its fill and top win. */
 .repository-glow {
+  top: max(270px, 100% - var(--glow-size));
   background: var(--tile-fill);
 }
 
