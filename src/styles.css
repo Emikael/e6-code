@@ -1236,13 +1236,16 @@ button {
 }
 
 /* §6 Space header: 58 px high, 28 px from the window's top, the glyph, the name over the path, and the tabs at the
-   right end. The name and the path give way before the tabs do. */
+   right end. The name and the path give way before the tabs do. When the tabs and 160 px of title don't fit beside
+   the glyph, as in narrow windows, the tabs take a row of their own, at its start (decision 0007). */
 .space-header {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: 14px;
-  height: 58px;
+  row-gap: 10px;
+  min-height: 58px;
 }
 
 /* §6 Space header · glyph: 52 px, radius 15 (0.3 × its size), its letter 0.46 × its size. */
@@ -1255,7 +1258,7 @@ button {
 
 .space-title {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 160px;
   flex-direction: column;
   min-width: 0;
 }
@@ -1300,7 +1303,7 @@ button {
 }
 
 /* §6 Space header · tabs: a glass holder, radius 12 and padding 4, with its edge and top highlight. Its labels never
-   wrap, so it keeps its width while the title gives way. */
+   wrap, so it keeps its width while the title gives way, down to 160 px. */
 .place-tabs {
   display: flex;
   flex: none;
