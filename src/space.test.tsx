@@ -653,6 +653,83 @@ describe("a place chosen in the dock while Settings is open (criterion 10)", () 
   });
 });
 
+// Settings takes the space's place, so the tab or the place it was opened from is drawn anew as it closes, and the
+// place or the repository may change while it is open. Focus returns to the Tab stop of the group it was opened from:
+// the selected tab, the place that shows, or the dock's row (BD-005 criterion 1, decision 0007).
+describe("focus as Settings closes over the space (criterion 10)", () => {
+  /** ⌘, and the menu item tell the page with this event (src-tauri/src/menu.rs). */
+  const openSettingsWithKeys = () =>
+    act(() => {
+      window.dispatchEvent(new Event("e6-open-settings"));
+    });
+  const CLOSE = [
+    ["Esc", () => press("Escape")],
+    [
+      "the back button",
+      () =>
+        fireEvent.click(within(content()).getByRole("button", { name: "web" })),
+    ],
+  ] as const;
+
+  it.each(CLOSE)(
+    "returns to the tab it was opened from, closed with %s",
+    async (_how, close) => {
+      await start();
+      fireEvent.click(tab("Code"));
+      tab("Code").focus();
+      openSettingsWithKeys();
+      expect(settingsShows()).toBe(true);
+      close();
+      expect(settingsShows()).toBe(false);
+      expect(document.activeElement).toBe(tab("Code"));
+    },
+  );
+
+  it.each(CLOSE)(
+    "returns to the place it was opened from, closed with %s",
+    async (_how, close) => {
+      await start();
+      fireEvent.click(tab("Code"));
+      panel().focus();
+      openSettingsWithKeys();
+      close();
+      expect(settingsShows()).toBe(false);
+      expect(document.activeElement).toBe(panel());
+      expect(panel().textContent).toBe(placeholderOf("Code"));
+    },
+  );
+
+  it("returns to the tab of the place the core sends, opened from a tab, as ⌘3 makes it", async () => {
+    const { core } = await start();
+    tab("Overview").focus();
+    openSettingsWithKeys();
+    await core.goTo("code");
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(tab("Code"));
+  });
+
+  it("returns to the row of the repository the core opens, opened from a place in the dock, as ⌃⌘↓ makes it", async () => {
+    const { core } = await start();
+    dockItem("Pull requests").focus();
+    openSettingsWithKeys();
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(settingsShows()).toBe(false);
+    expect(focused()).toBe("api");
+    expect(dockStops()).toEqual(["api"]);
+  });
+
+  it("falls back to the selected tab when it was opened with focus on the page itself", async () => {
+    await start();
+    fireEvent.click(tab("Code"));
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    openSettingsWithKeys();
+    press("Escape");
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(tab("Code"));
+  });
+});
+
 describe("the open card in narrow windows (criterion 6)", () => {
   it("holds the places at 1120 px; at 1119 px they are in the tabs alone, and the open repository is still marked", async () => {
     setWidth(1120);
