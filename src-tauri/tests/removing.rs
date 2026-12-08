@@ -427,6 +427,29 @@ fn show_in_finder_shows_the_open_folder_and_not_one_gone_since_the_last_check() 
     assert_eq!(bench.presences()[1], Presence::Missing);
 }
 
+/// A check runs off the dock's lock, so a repository can be removed while its folder is checked.
+#[test]
+fn a_check_that_began_before_a_removal_marks_nothing_for_the_removed_folder() {
+    let bench = Bench::new("removing-stale-check", &["notes", "factory-app"]);
+    let notes = bench.folder("notes");
+    let factory = bench.folder("factory-app");
+    let mut flow = Flow::new(Repositories::load(bench.data.path(), false));
+    let began = vec![
+        (notes, Presence::Found),
+        (factory.clone(), Presence::Missing),
+    ];
+    assert!(flow.remove(&factory).unwrap());
+    assert!(
+        !flow.checked(began),
+        "a folder no longer listed changed nothing"
+    );
+    assert_eq!(
+        flow.folder_presence(&factory),
+        Presence::Found,
+        "the folder, added again, isn't shown missing"
+    );
+}
+
 #[test]
 fn nothing_is_removed_while_the_chooser_is_open_a_folder_is_being_added_or_a_prompt_shows() {
     let bench = Bench::new("removing-busy", &["notes"]);
