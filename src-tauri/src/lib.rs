@@ -144,9 +144,10 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
     ]
 }
 
-/// Keeps the dock, with the repositories stored in `folder`, for the page's commands. `window` is the main window's
-/// folder chooser and page.
-fn manage_dock<R: Runtime>(
+/// Keeps the dock, with the repositories stored in `folder`, for the page's commands, and sets the Repository menu's
+/// items for it. `window` is the main window's folder chooser and page. The app calls it as it starts; it is public so
+/// that tests/native_menu.rs starts the dock the same way.
+pub fn manage_dock<R: Runtime>(
     app: &AppHandle<R>,
     folder: &Path,
     fresh: bool,
