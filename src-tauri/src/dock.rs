@@ -96,7 +96,12 @@ pub struct Dock {
     window: Box<dyn Window>,
     /// What adding needs from the Mac, read again for each job.
     tools: Box<dyn Fn() -> Tools + Send + Sync>,
+    /// Checks whether each folder is there: `adding::check`, or a test's stand-in.
+    check: Box<Check>,
 }
+
+/// What checks the listed folders, as `adding::check` does.
+pub type Check = dyn Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync;
 
 struct Revised {
     flow: Flow,
@@ -113,6 +118,16 @@ impl Dock {
         window: impl Window,
         tools: impl Fn() -> Tools + Send + Sync + 'static,
     ) -> Arc<Dock> {
+        Dock::checking(flow, window, tools, adding::check)
+    }
+
+    /// A dock whose folders are checked by `check`.
+    pub fn checking(
+        flow: Flow,
+        window: impl Window,
+        tools: impl Fn() -> Tools + Send + Sync + 'static,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+    ) -> Arc<Dock> {
         Arc::new(Dock {
             state: Mutex::new(Revised {
                 flow,
@@ -122,6 +137,7 @@ impl Dock {
             }),
             window: Box::new(window),
             tools: Box::new(tools),
+            check: Box::new(check),
         })
     }
 
@@ -160,7 +176,7 @@ impl Dock {
     /// Checks each listed folder, off the lock, and shows the result when a folder's state changed.
     pub fn check_folders(&self) {
         let folders = self.lock().flow.folders();
-        let found = adding::check(folders);
+        let found = (self.check)(folders);
         let mut state = self.lock();
         if state.flow.checked(found) {
             Dock::show(&*self.window, &mut state);

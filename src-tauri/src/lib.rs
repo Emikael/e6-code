@@ -80,7 +80,7 @@ pub fn run() {
             if let Some(folder) = folder.as_deref() {
                 let flow = Flow::new(Repositories::load(folder, fresh));
                 let window = MainWindow(app.handle().clone());
-                manage_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
+                start_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
             }
             open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
@@ -148,6 +148,12 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         theme::choose_theme,
         menu::shortcuts,
     ]
+}
+
+/// Starts the dock at setup: keeps it, with the menu bar set, and checks the listed folders. Runs on the main thread.
+pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
+    manage_dock(app, Arc::clone(&dock));
+    dock.check_folders();
 }
 
 /// Keeps `dock` for the page's commands, the window's events and the menu's, and sets the menu bar's Repository items
@@ -333,7 +339,7 @@ mod tests {
         WebviewWindowBuilder, WindowEvent,
     };
 
-    use super::{MAIN_WINDOW, commands, main_window_event, manage_dock, menu_event};
+    use super::{MAIN_WINDOW, commands, main_window_event, menu_event, start_dock};
     use crate::adding::{Flow, Tools};
     use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
     use crate::folder::Presence;
@@ -416,7 +422,7 @@ mod tests {
             .expect("the mock app doesn't build");
         let flow = Flow::new(Repositories::load(data, false));
         let window = StandIn(Arc::clone(chooser_opened));
-        manage_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
+        start_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
         let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
             .build()
             .expect("the mock window doesn't build");
