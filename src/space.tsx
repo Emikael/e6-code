@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useRef } from "react";
+import { type KeyboardEvent, useId, useLayoutEffect, useRef } from "react";
 
 import { letterOf } from "./letter.ts";
 import { type Place, PLACES } from "./places.ts";
@@ -17,8 +17,9 @@ function splitPath(path: string): [string, string] {
  * The open repository's space (BD-004), in the content column: the header with the repository's glyph, its name, its
  * folder's path under the name, and a tab for each of its five places; then the place that shows, which says that it
  * comes in a later build. The tabs are one Tab stop: ← and → move along them, and a place shows as its tab takes
- * focus. The place takes focus next, so focus goes from the header to the content. Keys with ⌘, ⌃ or ⌥ held are left
- * to macOS.
+ * focus. When the place changes another way, as ⌘1 to ⌘5 or another repository opening change it, focus on a tab
+ * moves to the selected one. The place takes focus next, so focus goes from the header to the content. Keys with ⌘, ⌃
+ * or ⌥ held are left to macOS.
  */
 export function Space({
   repository,
@@ -39,6 +40,18 @@ export function Space({
     0,
   );
   const [head, tail] = splitPath(repository.path);
+
+  // Focus on a tab that is no longer the Tab stop moves to the one that is, before the change is drawn.
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (
+      focused instanceof HTMLElement &&
+      focused.tabIndex !== 0 &&
+      tabList.current?.contains(focused)
+    ) {
+      tabList.current.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+    }
+  });
 
   function moveOnArrow(event: KeyboardEvent) {
     if (event.metaKey || event.ctrlKey || event.altKey) return;

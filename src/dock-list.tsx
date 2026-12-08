@@ -79,7 +79,8 @@ const focusLost = () =>
  * and, in the full dock, its five places under it, the current one marked; VoiceOver hears the open repository and the
  * current place as selected. The list is one Tab stop: ↑ and ↓ pass through the repositories and the places, moving
  * focus alone, and Return does what a click does: it opens a repository or chooses a place. When the focused place
- * goes, as the window narrows or another repository opens, focus moves to the open repository.
+ * goes, as the window narrows or another repository opens, focus moves to the open repository; so does focus on the
+ * row of the repository that was open, as the Repository menu opens another.
  */
 export function DockList({
   repositories,
@@ -132,11 +133,22 @@ export function DockList({
     wasEmpty.current = empty;
   }, [empty]);
 
-  // A focused place goes as the window narrows or another repository opens, and focus with it: it moves to the row
-  // Tab enters the list at, before the change is drawn.
+  // Focus stays on the row Tab enters the list at, before the change is drawn: a focused row that no longer is it, as
+  // when the core opens another repository, hands focus to it, and so does a focused place that goes as the window
+  // narrows or another repository opens.
   useLayoutEffect(() => {
+    const focused = document.activeElement;
     const row = focusedRow.current;
-    if (row !== null && !row.isConnected && focusLost()) focusTabStop();
+    if (
+      focused instanceof HTMLElement &&
+      focused.tabIndex !== 0 &&
+      focused.matches(ROWS) &&
+      list.current?.contains(focused)
+    ) {
+      focusTabStop();
+    } else if (row !== null && !row.isConnected && focusLost()) {
+      focusTabStop();
+    }
   });
 
   // The items' height is checked against the list's room after each change to the list, before it is drawn, and
