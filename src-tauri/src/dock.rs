@@ -94,7 +94,8 @@ impl Dock {
     }
 
     /// A menu item of the app's own was chosen. An item that is off can't be chosen, but macOS may say it was before it
-    /// shows the item off, so each item is checked again here, and does nothing when it can't act.
+    /// shows the item off, so each item is checked again here, and does nothing when it can't act. While a dialog shows,
+    /// the Repository items do nothing too: the dialog is answered first, as "Settings…" waits for it (decision 0007).
     pub fn menu_item_chosen(self: &Arc<Self>, id: &str) {
         let Some(command) = menu::command(id) else {
             return;
@@ -102,23 +103,22 @@ impl Dock {
         match command.action {
             Action::AddRepository => self.add(),
             Action::OpenSettings => {}
-            Action::GoTo(place) => {
-                let state = self.lock();
-                let view = state.flow.view();
-                if command.can_act(view.repositories.len(), view.open) {
-                    self.window.go_to(place);
-                }
-            }
-            Action::PreviousRepository | Action::NextRepository => {
+            Action::GoTo(_) | Action::PreviousRepository | Action::NextRepository => {
                 let mut state = self.lock();
                 let view = state.flow.view();
-                let Some(index) = command.action.beside(view.repositories.len(), view.open) else {
+                if view.prompt.is_some() || !command.can_act(view.repositories.len(), view.open) {
                     return;
-                };
-                let opened = state.flow.open(index);
-                self.show(&mut state);
-                if let Err(err) = opened {
-                    eprintln!("E6 Code could not keep that repository {index} is open: {err}");
+                }
+                if let Action::GoTo(place) = command.action {
+                    self.window.go_to(place);
+                } else if let Some(index) =
+                    command.action.beside(view.repositories.len(), view.open)
+                {
+                    let opened = state.flow.open(index);
+                    self.show(&mut state);
+                    if let Err(err) = opened {
+                        eprintln!("E6 Code could not keep that repository {index} is open: {err}");
+                    }
                 }
             }
         }
