@@ -101,10 +101,16 @@ pub fn tell_not_removed(main_thread: MainThreadMarker, name: &str) {
 /// The Esc key's code on Mac keyboards.
 const ESC_KEY_CODE: u16 = 53;
 
-/// Whether a key press in the confirmation presses Cancel: Esc with no modifier held.
+/// Whether a key press in the confirmation presses Cancel: Esc with none of Command, Shift, Option and Control held.
+/// Caps Lock and fn don't count, and nor do the bits that name the keyboard's own keys.
 pub fn presses_cancel(key_code: u16, modifiers: NSEventModifierFlags) -> bool {
     key_code == ESC_KEY_CODE
-        && (modifiers & NSEventModifierFlags::DeviceIndependentFlagsMask).is_empty()
+        && !modifiers.intersects(
+            NSEventModifierFlags::Command
+                | NSEventModifierFlags::Shift
+                | NSEventModifierFlags::Option
+                | NSEventModifierFlags::Control,
+        )
 }
 
 /// Whether the answer to `removal` was Remove.
