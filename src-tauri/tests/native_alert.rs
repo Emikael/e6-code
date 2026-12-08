@@ -1,8 +1,8 @@
 //! BD-006 criterion 1's confirmation, as AppKit builds it (design §4): the native alert names the repository, says the
 //! folder stays, and has Cancel and Remove, with Cancel the default for Return. AppKit makes alerts on the main
 //! thread only, so this file has its own `main` instead of the test harness. Running an alert needs a desktop session,
-//! which the tests may not have, so Esc, which `confirm_removal` passes to Cancel while the alert runs, and pressing
-//! the keys are QA's to try (decision 0006).
+//! which the tests may not have, so which keys press Cancel is checked here, and pressing them in a running alert is
+//! QA's to try (decision 0006).
 
 fn main() {
     #[cfg(target_os = "macos")]
@@ -14,7 +14,7 @@ mod macos {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     use e6_code::alert::{self, REMOVAL_TEXT};
-    use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn};
+    use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSEventModifierFlags};
     use objc2_foundation::MainThreadMarker;
 
     type Check = (&'static str, fn(MainThreadMarker));
@@ -73,6 +73,26 @@ mod macos {
         ));
     }
 
+    fn esc_with_no_modifier_presses_cancel_and_nothing_else_does(_: MainThreadMarker) {
+        const ESC: u16 = 53;
+        const RETURN: u16 = 36;
+        let none = NSEventModifierFlags::empty();
+        assert!(alert::presses_cancel(ESC, none));
+        assert!(
+            alert::presses_cancel(ESC, NSEventModifierFlags::from_bits_retain(0x100)),
+            "bits that name the keyboard's own keys don't count as a modifier"
+        );
+        for held in [
+            NSEventModifierFlags::Command,
+            NSEventModifierFlags::Shift,
+            NSEventModifierFlags::Option,
+            NSEventModifierFlags::Control,
+        ] {
+            assert!(!alert::presses_cancel(ESC, held), "Esc with {held:?}");
+        }
+        assert!(!alert::presses_cancel(RETURN, none));
+    }
+
     fn the_failure_message_names_the_repository_and_has_ok(main_thread: MainThreadMarker) {
         let alert = alert::not_removed(main_thread, "factory-app");
         assert_eq!(
@@ -85,7 +105,7 @@ mod macos {
 
     pub fn run() {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
-        let checks: [Check; 4] = [
+        let checks: [Check; 5] = [
             (
                 "the_confirmation_names_the_repository_and_says_the_folder_stays",
                 the_confirmation_names_the_repository_and_says_the_folder_stays,
@@ -97,6 +117,10 @@ mod macos {
             (
                 "return_presses_cancel_as_the_windows_default_button",
                 return_presses_cancel_as_the_windows_default_button,
+            ),
+            (
+                "esc_with_no_modifier_presses_cancel_and_nothing_else_does",
+                esc_with_no_modifier_presses_cancel_and_nothing_else_does,
             ),
             (
                 "the_failure_message_names_the_repository_and_has_ok",
