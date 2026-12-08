@@ -183,6 +183,18 @@ mod macos {
         ]
     }
 
+    /// With no data folder, setup keeps no dock, so the menu bar stays as it was built.
+    fn with_no_data_folder_the_repository_items_are_off(app: &NSApplication) {
+        let _app = mock_builder()
+            .menu(menu::build)
+            .build(mock_context(noop_assets()))
+            .expect("the mock app doesn't build");
+        assert_eq!(
+            repository_items(app),
+            items((SHOW_IN_FINDER.title, false), false)
+        );
+    }
+
     fn with_no_repository_the_repository_items_are_off(app: &NSApplication) {
         let data = TempFolder::new("menu-bar-none");
         let _started = started(&data);
@@ -232,7 +244,7 @@ mod macos {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
         let app = NSApplication::sharedApplication(main_thread);
         // The Repository checks build their own app, which installs its own menu bar, so they come last.
-        let checks: [Check; 5] = [
+        let checks: [Check; 6] = [
             (
                 "the_installed_menu_bar_has_every_listed_menu_item_and_key",
                 the_installed_menu_bar_has_every_listed_menu_item_and_key,
@@ -240,6 +252,10 @@ mod macos {
             (
                 "the_window_menu_is_the_apps_windows_menu",
                 the_window_menu_is_the_apps_windows_menu,
+            ),
+            (
+                "with_no_data_folder_the_repository_items_are_off",
+                with_no_data_folder_the_repository_items_are_off,
             ),
             (
                 "with_no_repository_the_repository_items_are_off",
