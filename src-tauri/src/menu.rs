@@ -1,11 +1,12 @@
 //! The menu bar (BD-002, "Menus and shortcuts"): the standard macOS menus and items with their standard keys, and the
-//! app's own items, each with its key: Settings… (BD-005) and File's Add Repository… for ⌘O (BD-003). Every key
-//! combination the app reacts to is one of these items' key equivalents; the page listens for no key but Esc (BD-005).
-//! Settings lists the app's own items' keys (BD-005, "Keyboard shortcuts").
+//! app's own items, each with its key: Settings… (BD-005), File's Add Repository… for ⌘O (BD-003), and the Repository
+//! menu's places and previous and next repository (BD-004). Every key combination the app reacts to is one of these
+//! items' key equivalents; the page listens for no key but Esc (BD-005) and the keys of the list or tabs that has focus
+//! (BD-004). Settings lists the app's own items' keys (BD-005, "Keyboard shortcuts").
 
 use serde::Serialize;
 use tauri::menu::{
-    AboutMetadata, Menu as MenuBar, MenuEvent, MenuItem, PredefinedMenuItem, Submenu,
+    AboutMetadata, Menu as MenuBar, MenuEvent, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu,
     WINDOW_SUBMENU_ID,
 };
 use tauri::{AppHandle, Runtime};
@@ -20,6 +21,40 @@ pub enum Group {
     Repositories,
 }
 
+/// One of the five places of a repository's space (BD-004), by the name the page knows it by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Place {
+    Overview,
+    PullRequests,
+    Code,
+    AgentsAtWork,
+    Branches,
+}
+
+/// What a menu item of the app's own does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    OpenSettings,
+    AddRepository,
+    GoTo(Place),
+    PreviousRepository,
+    NextRepository,
+}
+
+impl Action {
+    /// For "previous" and "next", where the repository to open is in a dock of `count` repositories with the one at
+    /// `open` open: the one before or after it, when there is one. Other actions open none.
+    pub fn beside(self, count: usize, open: Option<usize>) -> Option<usize> {
+        let open = open?;
+        match self {
+            Self::PreviousRepository => open.checked_sub(1),
+            Self::NextRepository => Some(open + 1).filter(|&next| next < count),
+            Self::OpenSettings | Self::AddRepository | Self::GoTo(_) => None,
+        }
+    }
+}
+
 /// A menu item of the app's own: what it shows in its menu, and how Settings' shortcut list names it.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Command {
@@ -31,9 +66,25 @@ pub struct Command {
     pub key: &'static str,
     /// The same key as the menu library takes it.
     pub key_equivalent: &'static str,
-    /// The row's name in the shortcut list, as screen 7 draws it.
+    /// The row's name in the shortcut list, as screen 7 draws it. Items with the same name share a row.
     pub name: &'static str,
     pub group: Group,
+    pub action: Action,
+}
+
+impl Command {
+    /// Whether the item can act on a dock of `count` repositories with the one at `open` open. An item that can't is
+    /// off (BD-004): every Repository item with no repository, "previous" while the first is open, "next" while the
+    /// last is.
+    pub fn can_act(&self, count: usize, open: Option<usize>) -> bool {
+        match self.action {
+            Action::OpenSettings | Action::AddRepository => true,
+            Action::GoTo(_) => open.is_some(),
+            Action::PreviousRepository | Action::NextRepository => {
+                self.action.beside(count, open).is_some()
+            }
+        }
+    }
 }
 
 /// Settings… (BD-005).
@@ -44,6 +95,7 @@ pub const SETTINGS: Command = Command {
     key_equivalent: "CmdOrCtrl+,",
     name: "Open settings",
     group: Group::App,
+    action: Action::OpenSettings,
 };
 
 /// Add Repository… in the File menu, which opens the folder chooser (BD-003). Its title is decision 0004's.
@@ -54,6 +106,80 @@ pub const ADD_REPOSITORY: Command = Command {
     key_equivalent: "CmdOrCtrl+O",
     name: "Add a repository folder",
     group: Group::App,
+    action: Action::AddRepository,
+};
+
+/// The row screen 7 draws for the five places, which share it (BD-004, "Changes to earlier slices").
+const GO_TO_A_PLACE: &str =
+    "Go to a place: Overview, Pull requests, Code, Agents at work, Branches";
+
+/// Go to a place, ⌘1 to ⌘5 (BD-004). The titles are decision 0007's: screen 7's names, in the Mac's title style.
+pub const GO_TO_OVERVIEW: Command = Command {
+    id: "go-to-overview",
+    title: "Go to Overview",
+    key: "⌘1",
+    key_equivalent: "CmdOrCtrl+1",
+    name: GO_TO_A_PLACE,
+    group: Group::Repositories,
+    action: Action::GoTo(Place::Overview),
+};
+
+pub const GO_TO_PULL_REQUESTS: Command = Command {
+    id: "go-to-pull-requests",
+    title: "Go to Pull Requests",
+    key: "⌘2",
+    key_equivalent: "CmdOrCtrl+2",
+    action: Action::GoTo(Place::PullRequests),
+    ..GO_TO_OVERVIEW
+};
+
+pub const GO_TO_CODE: Command = Command {
+    id: "go-to-code",
+    title: "Go to Code",
+    key: "⌘3",
+    key_equivalent: "CmdOrCtrl+3",
+    action: Action::GoTo(Place::Code),
+    ..GO_TO_OVERVIEW
+};
+
+pub const GO_TO_AGENTS_AT_WORK: Command = Command {
+    id: "go-to-agents-at-work",
+    title: "Go to Agents at Work",
+    key: "⌘4",
+    key_equivalent: "CmdOrCtrl+4",
+    action: Action::GoTo(Place::AgentsAtWork),
+    ..GO_TO_OVERVIEW
+};
+
+pub const GO_TO_BRANCHES: Command = Command {
+    id: "go-to-branches",
+    title: "Go to Branches",
+    key: "⌘5",
+    key_equivalent: "CmdOrCtrl+5",
+    action: Action::GoTo(Place::Branches),
+    ..GO_TO_OVERVIEW
+};
+
+/// Opens the repository above the open one in the dock (BD-004).
+pub const PREVIOUS_REPOSITORY: Command = Command {
+    id: "previous-repository",
+    title: "Previous Repository",
+    key: "⌃⌘↑",
+    key_equivalent: "Ctrl+Cmd+ArrowUp",
+    name: "Previous repository",
+    group: Group::Repositories,
+    action: Action::PreviousRepository,
+};
+
+/// Opens the repository below the open one in the dock (BD-004).
+pub const NEXT_REPOSITORY: Command = Command {
+    id: "next-repository",
+    title: "Next Repository",
+    key: "⌃⌘↓",
+    key_equivalent: "Ctrl+Cmd+ArrowDown",
+    name: "Next repository",
+    group: Group::Repositories,
+    action: Action::NextRepository,
 };
 
 /// The script that tells the page to open Settings.
@@ -127,6 +253,19 @@ pub const MENUS: &[Menu] = &[
         ],
     },
     Menu {
+        title: REPOSITORY_MENU,
+        items: &[
+            Item::Own(&GO_TO_OVERVIEW),
+            Item::Own(&GO_TO_PULL_REQUESTS),
+            Item::Own(&GO_TO_CODE),
+            Item::Own(&GO_TO_AGENTS_AT_WORK),
+            Item::Own(&GO_TO_BRANCHES),
+            Item::Separator,
+            Item::Own(&PREVIOUS_REPOSITORY),
+            Item::Own(&NEXT_REPOSITORY),
+        ],
+    },
+    Menu {
         title: "Window",
         items: &[
             Item::Minimize,
@@ -139,6 +278,21 @@ pub const MENUS: &[Menu] = &[
 
 /// The title of the Window menu, which macOS fills with the open windows.
 const WINDOW_MENU: &str = "Window";
+
+/// The Repository menu (BD-004), whose items are on only while they can act, and its id in the menu bar.
+const REPOSITORY_MENU: &str = "Repository";
+const REPOSITORY_SUBMENU_ID: &str = "repository";
+
+/// The app's own item whose id is `id`.
+pub fn command(id: &str) -> Option<&'static Command> {
+    MENUS
+        .iter()
+        .flat_map(|menu| menu.items)
+        .find_map(|item| match item {
+            Item::Own(command) if command.id == id => Some(*command),
+            _ => None,
+        })
+}
 
 impl Item {
     /// The item's title in its menu.
@@ -196,14 +350,14 @@ impl Item {
     }
 
     /// Adds the item to `submenu`: a standard item does the system's own action for it, and the app's own items send
-    /// their id with a menu event.
+    /// their id with a menu event. Until the dock starts, no repository is open, so the items that need one are off.
     fn append_to<R: Runtime>(self, app: &AppHandle<R>, submenu: &Submenu<R>) -> tauri::Result<()> {
         match self {
             Self::Own(command) => submenu.append(&MenuItem::with_id(
                 app,
                 command.id,
                 command.title,
-                true,
+                command.can_act(0, None),
                 Some(command.key_equivalent),
             )?),
             item => submenu.append(&item.build_standard(app)?),
@@ -254,10 +408,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuBar<R>> {
     for menu in MENUS {
         // macOS takes a windows menu only from the installed menu bar, so the app can't name it while building the
         // bar. Tauri names the submenu with this id once it has installed the bar.
-        let submenu = if menu.title == WINDOW_MENU {
-            Submenu::with_id(app, WINDOW_SUBMENU_ID, menu.title, true)?
-        } else {
-            Submenu::new(app, menu.title, true)?
+        let submenu = match menu.title {
+            WINDOW_MENU => Submenu::with_id(app, WINDOW_SUBMENU_ID, menu.title, true)?,
+            REPOSITORY_MENU => Submenu::with_id(app, REPOSITORY_SUBMENU_ID, menu.title, true)?,
+            _ => Submenu::new(app, menu.title, true)?,
         };
         for item in menu.items {
             item.append_to(app, &submenu)?;
@@ -265,6 +419,33 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<MenuBar<R>> {
         bar.append(&submenu)?;
     }
     Ok(bar)
+}
+
+/// Turns each Repository item on or off for a dock of `count` repositories with the one at `open` open. The menu
+/// library keeps macOS from doing it itself, so an item that is off stays off, and macOS sends it no shortcut. On the
+/// main thread this is done at once; elsewhere it waits for the main thread.
+pub fn show_repository_items<R: Runtime>(app: &AppHandle<R>, count: usize, open: Option<usize>) {
+    let Some(submenu) = app
+        .menu()
+        .and_then(|bar| bar.get(REPOSITORY_SUBMENU_ID))
+        .and_then(|kind| kind.as_submenu().cloned())
+    else {
+        return;
+    };
+    let items = MENUS
+        .iter()
+        .filter(|menu| menu.title == REPOSITORY_MENU)
+        .flat_map(|menu| menu.items);
+    for item in items {
+        let Item::Own(command) = item else {
+            continue;
+        };
+        if let Some(MenuItemKind::MenuItem(menu_item)) = submenu.get(command.id)
+            && let Err(err) = menu_item.set_enabled(command.can_act(count, open))
+        {
+            eprintln!("E6 Code could not turn {} on or off: {err}", command.title);
+        }
+    }
 }
 
 /// A row of Settings' shortcut list.
@@ -277,9 +458,10 @@ pub struct Shortcut {
 }
 
 /// The shortcut list of `menus`: each of the app's own items once, in menu order, with the keys its menu shows. The
-/// standard macOS items aren't listed.
+/// standard macOS items aren't listed. Items with the same name and modifiers, one after another in menu order, share
+/// a row, with their keys from the first to the last: ⌘1 to ⌘5 show as ⌘ and 1–5 (BD-004).
 pub fn shortcut_list(menus: &[Menu]) -> Vec<Shortcut> {
-    let mut list: Vec<Shortcut> = Vec::new();
+    let mut rows: Vec<(&Command, Option<&Command>)> = Vec::new();
     let mut listed: Vec<&str> = Vec::new();
     for item in menus.iter().flat_map(|menu| menu.items) {
         let Item::Own(command) = item else {
@@ -289,13 +471,35 @@ pub fn shortcut_list(menus: &[Menu]) -> Vec<Shortcut> {
             continue;
         }
         listed.push(command.id);
-        list.push(Shortcut {
-            name: command.name,
-            group: command.group,
-            keys: keycaps(command.key),
-        });
+        match rows.last_mut() {
+            Some((first, last)) if shares_a_row(first, command) => *last = Some(command),
+            _ => rows.push((command, None)),
+        }
     }
-    list
+    rows.into_iter()
+        .map(|(first, last)| {
+            let mut keys = keycaps(first.key);
+            if let (Some(last), Some(key)) = (last, keys.last_mut()) {
+                let last_key = keycaps(last.key).pop().unwrap_or_default();
+                *key = format!("{key}–{last_key}");
+            }
+            Shortcut {
+                name: first.name,
+                group: first.group,
+                keys,
+            }
+        })
+        .collect()
+}
+
+/// Whether `next` shares `first`'s row: the same name and group, and the same modifiers.
+fn shares_a_row(first: &Command, next: &Command) -> bool {
+    let modifiers = |command: &Command| {
+        let mut caps = keycaps(command.key);
+        caps.pop();
+        caps
+    };
+    first.name == next.name && first.group == next.group && modifiers(first) == modifiers(next)
 }
 
 /// A key as macOS shows it, one keycap per key: each modifier sign, then the rest.

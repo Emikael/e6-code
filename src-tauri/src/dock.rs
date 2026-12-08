@@ -7,6 +7,9 @@
 //! The flow is locked only to change it and show the change, never while the chooser is open or a job runs, so the
 //! window stays usable while a folder is added. Each change is shown with a revision one higher than the last, so the
 //! window can tell an older view that reaches it late.
+//!
+//! The Repository menu (BD-004) opens the previous or the next repository, as a click on its dock item does, and sends
+//! the page to a place. Each change also turns the menu's items on or off, on the main thread, where menus are changed.
 
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -18,10 +21,13 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::MAIN_WINDOW;
 use crate::adding::{Flow, Job, Tools, View};
-use crate::menu::ADD_REPOSITORY;
+use crate::menu::{self, Action, Place};
 
 /// The event that carries each change to the window.
 pub const REPOSITORIES_EVENT: &str = "repositories";
+
+/// The event that sends the page to one of the open repository's places.
+pub const PLACE_EVENT: &str = "place";
 
 /// The folder chooser's answer: the folder the user chose, or `None` when they cancelled.
 pub type Chosen = Box<dyn FnOnce(Option<PathBuf>) + Send>;
@@ -33,6 +39,9 @@ pub trait Window: Send + Sync + 'static {
 
     /// Shows a change. The dock is locked meanwhile, so this must not call the dock.
     fn show(&self, shown: Shown);
+
+    /// Goes to one of the open repository's places. The dock is locked meanwhile, so this must not call the dock.
+    fn go_to(&self, place: Place);
 }
 
 /// A view of the dock, with its revision.
@@ -84,10 +93,34 @@ impl Dock {
         }
     }
 
-    /// A menu item of the app's own was chosen.
+    /// A menu item of the app's own was chosen. An item that is off can't be chosen, but macOS may say it was before it
+    /// shows the item off, so each item is checked again here, and does nothing when it can't act.
     pub fn menu_item_chosen(self: &Arc<Self>, id: &str) {
-        if id == ADD_REPOSITORY.id {
-            self.add();
+        let Some(command) = menu::command(id) else {
+            return;
+        };
+        match command.action {
+            Action::AddRepository => self.add(),
+            Action::OpenSettings => {}
+            Action::GoTo(place) => {
+                let state = self.lock();
+                let view = state.flow.view();
+                if command.can_act(view.repositories.len(), view.open) {
+                    self.window.go_to(place);
+                }
+            }
+            Action::PreviousRepository | Action::NextRepository => {
+                let mut state = self.lock();
+                let view = state.flow.view();
+                let Some(index) = command.action.beside(view.repositories.len(), view.open) else {
+                    return;
+                };
+                let opened = state.flow.open(index);
+                self.show(&mut state);
+                if let Err(err) = opened {
+                    eprintln!("E6 Code could not keep that repository {index} is open: {err}");
+                }
+            }
         }
     }
 
@@ -180,12 +213,17 @@ impl Dock {
     fn change<T>(&self, change: impl FnOnce(&mut Flow) -> T) -> T {
         let mut state = self.lock();
         let result = change(&mut state.flow);
+        self.show(&mut state);
+        result
+    }
+
+    /// Shows a change made to the locked `state`, with the next revision.
+    fn show(&self, state: &mut Revised) {
         state.revision += 1;
         self.window.show(Shown {
             revision: state.revision,
             view: state.flow.view(),
         });
-        result
     }
 
     fn lock(&self) -> MutexGuard<'_, Revised> {
@@ -225,10 +263,18 @@ pub fn window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) 
     }
 }
 
-/// The app's window: the macOS folder chooser, as a sheet on it, and the page, which gets each change as an event.
-pub struct MainWindow(pub AppHandle);
+/// Keeps `dock` for the app's commands and events, and turns the Repository menu's items on or off for it.
+pub fn manage<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
+    let view = dock.current().view;
+    menu::show_repository_items(app, view.repositories.len(), view.open);
+    app.manage(dock);
+}
 
-impl Window for MainWindow {
+/// The app's window: the macOS folder chooser, as a sheet on it, and the page, which gets each change as an event. The
+/// menu bar follows each change.
+pub struct MainWindow<R: Runtime>(pub AppHandle<R>);
+
+impl<R: Runtime> Window for MainWindow<R> {
     fn choose_folder(&self, chosen: Chosen) {
         let mut chooser = self.0.dialog().file();
         if let Some(window) = self.0.get_webview_window(MAIN_WINDOW) {
@@ -240,8 +286,24 @@ impl Window for MainWindow {
     }
 
     fn show(&self, shown: Shown) {
+        // The dock is locked, so the menu is changed later, on the main thread, from what is shown now: changes are
+        // shown in order, so the menu ends as the last one. Waiting here for the main thread could wait forever.
+        let (count, open) = (shown.view.repositories.len(), shown.view.open);
         if let Err(err) = self.0.emit_to(MAIN_WINDOW, REPOSITORIES_EVENT, shown) {
             eprintln!("E6 Code could not show the repositories: {err}");
+        }
+        let app = self.0.clone();
+        if let Err(err) = self
+            .0
+            .run_on_main_thread(move || menu::show_repository_items(&app, count, open))
+        {
+            eprintln!("E6 Code could not update the Repository menu: {err}");
+        }
+    }
+
+    fn go_to(&self, place: Place) {
+        if let Err(err) = self.0.emit_to(MAIN_WINDOW, PLACE_EVENT, place) {
+            eprintln!("E6 Code could not go to a place: {err}");
         }
     }
 }

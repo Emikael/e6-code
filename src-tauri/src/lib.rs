@@ -153,7 +153,7 @@ fn manage_dock<R: Runtime>(
     window: impl dock::Window,
 ) {
     let flow = Flow::new(Repositories::load(folder, fresh));
-    app.manage(Dock::new(flow, window, Tools::this_mac));
+    dock::manage(app, Dock::new(flow, window, Tools::this_mac));
 }
 
 /// What this start of the app does.
