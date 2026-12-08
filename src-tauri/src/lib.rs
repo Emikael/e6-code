@@ -334,7 +334,7 @@ mod tests {
     use super::{MAIN_WINDOW, commands, main_window_event, manage_dock, menu_event};
     use crate::dock::{self, Chosen, Dock, Shown};
     use crate::git::{Git, Search};
-    use crate::menu::ADD_REPOSITORY;
+    use crate::menu::{self, ADD_REPOSITORY, PREVIOUS_REPOSITORY};
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
@@ -348,6 +348,8 @@ mod tests {
         }
 
         fn show(&self, _shown: Shown) {}
+
+        fn go_to(&self, _place: menu::Place) {}
     }
 
     /// A new folder under the system's temporary folder, removed when dropped.
@@ -534,5 +536,25 @@ mod tests {
             },
         );
         assert_eq!(chooser_opened.load(Ordering::SeqCst), 1);
+    }
+
+    /// "Previous Repository" in the app's menu, as the app hears it, opens the repository before the open one.
+    #[test]
+    fn the_menu_s_previous_repository_item_opens_the_one_before() {
+        let data = TempFolder::new("menu-previous");
+        let mut stored = Repositories::load(data.path(), false);
+        for name in ["notes", "factory-app"] {
+            let folder = data.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            stored.add(folder).unwrap();
+        }
+        let (app, _main) = started(data.path(), &Arc::new(AtomicUsize::new(0)));
+        menu_event(
+            app.handle(),
+            MenuEvent {
+                id: MenuId::new(PREVIOUS_REPOSITORY.id),
+            },
+        );
+        assert_eq!(app.state::<Arc<Dock>>().current().view.open, Some(0));
     }
 }
