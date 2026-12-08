@@ -5,8 +5,8 @@ Status: proposed, for the maintainer's approval. Task ENG-418, for
 
 This slice adds no package. It names `objc2` 0.6.5 (MIT), already in the build through objc2-app-kit, as a direct
 dependency, and turns on more features of objc2-app-kit 0.3.2 (Zlib OR Apache-2.0 OR MIT) and objc2-foundation 0.3.2
-(MIT), both already direct dependencies, for the native alert, its key handling and Show in Finder. The rest uses the standard library,
-React, plain CSS and Tauri.
+(MIT), both already direct dependencies, for the native alert, its key handling and Show in Finder. The rest uses the
+standard library, React, plain CSS and Tauri.
 
 ## Choices
 
@@ -26,8 +26,8 @@ React, plain CSS and Tauri.
   The page asks the core for it with `repository_menu` and stops the web view's own menu.
 - **Remove is refused while the app is busy**: the folder chooser is open, a folder is being added, or a dialog shows.
   Nothing is removed then, and no confirmation shows.
-- **Removing:** the list is saved without the repository first; only then does the view change. A confirmation closed
-  without an answer counts as Cancel. When the save fails, the item stays and the alert "… couldn't be removed. Try
+- **Removing:** the list is saved without the repository first; only then does the view change. A dismissed
+  confirmation counts as Cancel. When the save fails, the item stays and the alert "… couldn't be removed. Try
   again." shows, after the core has let go of the list.
 - **Settings and a removal (BD-005's Removing rule):** each removal has a number in the view (`removed`). The page
   closes Settings when the open repository changes, except when that change came with a new removal number. The back
@@ -37,7 +37,21 @@ React, plain CSS and Tauri.
 - **The announcement:** "factory-app removed from E6 Code", read by VoiceOver from a polite status region, once per
   removal, and not for one made before the page first drew.
 - **The menu bar follows the view** without waiting: the core posts the change to the main thread, so the menu bar and
-  the list's lock can't wait on each other.
+  the list's lock can't wait on each other. Setup sets the Repository items from the view it starts with, so after a
+  relaunch with a repository open they are on before anything changes.
+- **Folder checks run off the window's thread.** The check at launch, the check when the window gets focus, and the
+  check before an item opens, before its menu is built and before Show in Finder, run on a thread of their own
+  ("checking the folders"), so a slow disk can't hold up the window or the menu bar. Each still checks, then acts:
+  an item opens, or its menu is built, only after its folder was checked. The window first draws with every folder
+  as found; the launch check then marks the missing ones. Each check has a number; a check that ends after a later
+  one has ended changes nothing, so an old answer can't undo a newer one.
+- **The dock item's menu is posted to the main thread.** The checking thread checks the folder and works out which
+  items are on; then it posts the rest to the main thread (`run_on_main_thread`) and moves on: building the menu and
+  opening it under the pointer. Prototype, read from Tauri 2.13's source: `MenuItem` and `popup_menu` called off the
+  main thread send their work to the main thread and wait for it, and `popup_menu` returns only when the menu closes,
+  so calling them from the checking thread would hold every later check while a menu is open. The mock runtime runs
+  posted work at once and shows no menu, so the tests check the items' states through a stand-in window, and QA
+  right-clicks an item live to see the menu open.
 
 ## The experiment
 
@@ -68,7 +82,7 @@ in Documents, before the user allows it) can't be set up in a test; QA tries it 
 - **Meeting points with BD-004 and BD-007** (criteria 12 and 13): neither slice is on `main`, so whichever merges after
   this one makes them true.
 - A folder that comes back while the window is inactive shows as missing until the window gets focus or the item is
-  used.
+  used. At launch, a missing folder shows as found until the first check ends, a few milliseconds on a local disk.
 
 ## Sources
 
