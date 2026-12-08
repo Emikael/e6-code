@@ -63,10 +63,16 @@ const WEB = listed("web");
 const API = listed("api", "copper", "/Volumes/Work/api");
 const TWO = view({ repositories: [WEB, API], open: 0 });
 
-/** Draws the app with the core showing `first`, and waits until the page shows it. */
-async function start(first: View = TWO) {
+/**
+ * Draws the app with the core showing `first`, and waits until the page shows it. `crossfade` runs a switch of space;
+ * without it a switch is instant.
+ */
+async function start(
+  first: View = TWO,
+  crossfade?: (update: () => void) => void,
+) {
   const core = fakeCore(first);
-  const drawn = render(<App theme={testTheme()} />);
+  const drawn = render(<App theme={testTheme()} crossfade={crossfade} />);
   await settle();
   return { core, ...drawn };
 }
@@ -802,6 +808,123 @@ describe("the header in narrow windows (criterion 6)", () => {
     const narrowDock = px(rule('.shell[data-dock="narrow"]')["--dock-width"]);
     const margin = px(rule(".shell")["--content-margin"]);
     expect(minWidth - narrowDock - margin).toBeGreaterThanOrEqual(TAB_ROW);
+  });
+});
+
+// Criterion 11 and "Motion": switching spaces crossfades the content column. space-crossfade.ts runs the crossfade
+// through the web view's view transition, or at once with Reduce Motion on; here the test holds it, to see which
+// changes are switches and what shows before and after. In Chrome with the app's markup and styles (decision 0007),
+// a crossfade of the whole window ghosted the dock's open card between its rows.
+describe("switching spaces (criterion 11)", () => {
+  /** A crossfade that holds each switch until the test finishes it, as the view transition holds its update. */
+  function held() {
+    const updates: (() => void)[] = [];
+    const crossfade = (update: () => void) => {
+      updates.push(update);
+    };
+    const finish = () => {
+      act(() => {
+        for (const update of updates.splice(0)) update();
+      });
+    };
+    return { crossfade, updates, finish };
+  }
+
+  it("crossfades when another repository opens: the old space shows until the crossfade draws the new one", async () => {
+    const { crossfade, updates, finish } = held();
+    const { core } = await start(TWO, crossfade);
+    fireEvent.click(dockItem("api"));
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(updates).toHaveLength(1);
+    expect(title()).toBe("web");
+    finish();
+    expect(title()).toBe("api");
+    expect(selected()).toEqual(["Overview"]);
+  });
+
+  it("draws the newest view once the crossfade runs, when more came while it waited", async () => {
+    const { crossfade, updates, finish } = held();
+    const { core } = await start(TWO, crossfade);
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    await core.show(
+      view({ repositories: [WEB, API, listed("docs")], open: 1, revision: 3 }),
+    );
+    expect(updates).toHaveLength(1);
+    expect(title()).toBe("web");
+    finish();
+    expect(title()).toBe("api");
+    expect(dockItem("docs")).toBeTruthy();
+    expect(updates).toEqual([]);
+  });
+
+  it("doesn't crossfade the first view, a change of place, or a view that keeps the same repository open", async () => {
+    const { crossfade, updates } = held();
+    const { core } = await start(TWO, crossfade);
+    fireEvent.click(tab("Code"));
+    await core.goTo("branches");
+    await core.show(
+      view({ repositories: [WEB, API, listed("docs")], open: 0, revision: 2 }),
+    );
+    // The same repository at another place in the list.
+    await core.show(view({ repositories: [API, WEB], open: 1, revision: 3 }));
+    expect(updates).toEqual([]);
+    expect(title()).toBe("web");
+    expect(selected()).toEqual(["Branches"]);
+  });
+
+  it("doesn't crossfade the first repository opening from first run: there was no space before it", async () => {
+    const { crossfade, updates } = held();
+    const { core } = await start(view(), crossfade);
+    await core.show(view({ repositories: [WEB], open: 0, revision: 2 }));
+    expect(updates).toEqual([]);
+    expect(title()).toBe("web");
+  });
+
+  // While a switch runs the page marks the root (space-crossfade.ts): the content column then fades on its own, and
+  // the rest of the window, the dock and the glows among it, shows the new space at once. The glows don't move.
+  it("fades the content column only, while the root is marked", () => {
+    expect(rule(':root[data-crossfade="space"] .content')).toEqual({
+      "view-transition-name": "space",
+    });
+    expect(
+      rule(':root[data-crossfade="space"]::view-transition-old(root)'),
+    ).toEqual({ display: "none" });
+    expect(
+      rule(':root[data-crossfade="space"]::view-transition-new(root)'),
+    ).toEqual({ animation: "none" });
+  });
+
+  const PARTS = [
+    "::view-transition-group(space)",
+    "::view-transition-old(space)",
+    "::view-transition-new(space)",
+  ];
+  /** The values of a property for one part of the crossfade, in rules inside the blocks `outer`. */
+  const valuesFor = (part: string, property: string, outer: string[]) =>
+    sheet
+      .filter(
+        (declaration) =>
+          declaration.property === property &&
+          declaration.blocks.length === outer.length + 1 &&
+          outer.every((block, index) => declaration.blocks[index] === block) &&
+          (declaration.blocks.at(-1) ?? "")
+            .split(",")
+            .map((selector) => selector.trim())
+            .includes(part),
+      )
+      .map((declaration) => declaration.value);
+
+  // Design §7 M1 allows 300 ms at most; the theme's crossfade takes 200 (decision 0003), and so does this one.
+  it.each(PARTS)("lasts 200 ms, within the design's 300: %s", (part) => {
+    const durations = valuesFor(part, "animation-duration", []);
+    expect(durations).toEqual(["200ms"]);
+    expect(Number.parseFloat(durations[0] ?? "")).toBeLessThanOrEqual(300);
+  });
+
+  it.each(PARTS)("has no animation under Reduce Motion: %s", (part) => {
+    expect(
+      valuesFor(part, "animation", ["@media (prefers-reduced-motion: reduce)"]),
+    ).toEqual(["none"]);
   });
 });
 
