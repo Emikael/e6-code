@@ -848,8 +848,10 @@ describe("switching spaces (criterion 11)", () => {
     const { crossfade, updates } = held();
     const { core } = await start(TWO, crossfade);
     await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(updates).toHaveLength(1);
+    const [update] = updates;
     act(() => {
-      updates[0]?.();
+      update?.();
       expect(title()).toBe("api");
     });
   });
