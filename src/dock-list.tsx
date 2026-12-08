@@ -122,12 +122,13 @@ export function DockList({
     wasEmpty.current = empty;
   }, [empty, tabStop]);
 
-  // After a removal, focus moves to the open item, or to the Add control with none left. The removal the dock first
-  // shows was made before, and moves nothing.
+  // After a removal, the Tab stop and focus move to the open item, or focus to the Add control with none left. The
+  // removal the dock first shows was made before, and moves nothing.
   const removalBefore = useRef(removal);
   useEffect(() => {
     if (removal === removalBefore.current) return;
     removalBefore.current = removal;
+    setMoved(null);
     const target =
       open === null
         ? list.current?.parentElement?.querySelector<HTMLElement>(
