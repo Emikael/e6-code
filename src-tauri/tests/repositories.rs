@@ -351,3 +351,106 @@ fn a_list_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
     assert_eq!(file["dataVersion"], 3);
     assert_eq!(paths(&load(data.path())), vec![folder(0), folder(1)]);
 }
+
+/// Removes the repository of `folder(number)`, which the list holds.
+fn remove(list: &mut Repositories, number: usize) {
+    assert!(
+        list.remove(&folder(number)).expect("the test list can be saved"),
+        "the list held project-{number}"
+    );
+}
+
+#[test]
+fn removing_the_open_repository_opens_the_next_one_or_the_one_above_the_last() {
+    let data = TempFolder::new("repositories-remove-open");
+    let mut list = load(data.path());
+    add_all(&mut list, 4);
+    list.open_at(1).unwrap();
+    remove(&mut list, 1);
+    assert_eq!(paths(&list), [folder(0), folder(2), folder(3)]);
+    assert_eq!(list.open(), Some(1), "the next one, project-2, opens");
+    list.open_at(2).unwrap();
+    remove(&mut list, 3);
+    assert_eq!(list.open(), Some(1), "the last went: the one above, project-2, opens");
+    assert_eq!(paths(&list)[1], folder(2));
+}
+
+#[test]
+fn removing_another_repository_keeps_the_open_one_open() {
+    let data = TempFolder::new("repositories-remove-other");
+    let mut list = load(data.path());
+    add_all(&mut list, 3);
+    list.open_at(1).unwrap();
+    remove(&mut list, 0);
+    assert_eq!(list.open(), Some(0));
+    assert_eq!(paths(&list)[0], folder(1), "project-1 stays open, one place up");
+    remove(&mut list, 2);
+    assert_eq!(list.open(), Some(0));
+    assert_eq!(paths(&list), [folder(1)]);
+}
+
+#[test]
+fn removing_the_only_repository_leaves_none_open() {
+    let data = TempFolder::new("repositories-remove-only");
+    let mut list = load(data.path());
+    add_all(&mut list, 1);
+    remove(&mut list, 0);
+    assert!(list.list().is_empty());
+    assert_eq!(list.open(), None);
+    drop(list);
+    let list = load(data.path());
+    assert!(list.list().is_empty(), "first run after a restart too");
+}
+
+#[test]
+fn a_removed_repositorys_colour_is_free_for_the_next_one_added() {
+    let data = TempFolder::new("repositories-remove-colour");
+    let mut list = load(data.path());
+    add_all(&mut list, 3);
+    remove(&mut list, 1);
+    assert_eq!(colours(&list), [Ocean, Olive]);
+    list.add(folder(10)).unwrap();
+    assert_eq!(colours(&list), [Ocean, Olive, Copper], "copper was freed");
+}
+
+#[test]
+fn a_removal_is_kept_after_a_restart_with_the_open_one() {
+    let data = TempFolder::new("repositories-remove-restart");
+    let mut list = load(data.path());
+    add_all(&mut list, 3);
+    remove(&mut list, 2);
+    let before = (paths(&list), colours(&list), list.open());
+    drop(list);
+    let list = load(data.path());
+    assert_eq!((paths(&list), colours(&list), list.open()), before);
+    assert_eq!(list.open(), Some(1));
+}
+
+#[test]
+fn a_folder_the_list_does_not_hold_is_not_removed_and_nothing_is_saved() {
+    let data = TempFolder::new("repositories-remove-unheld");
+    let mut list = load(data.path());
+    add_all(&mut list, 2);
+    let before = snapshot(data.path());
+    assert!(!list.remove(&folder(5)).unwrap());
+    assert_eq!(paths(&list), [folder(0), folder(1)]);
+    assert_eq!(snapshot(data.path()), before);
+}
+
+#[test]
+fn a_repository_whose_removal_cannot_be_saved_stays_also_after_a_restart() {
+    use std::os::unix::fs::PermissionsExt;
+    let data = TempFolder::new("repositories-remove-fails");
+    let mut list = load(data.path());
+    add_all(&mut list, 2);
+    let before = snapshot(data.path());
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let removed = list.remove(&folder(1));
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(removed.is_err(), "the save into a read-only folder failed");
+    assert_eq!(paths(&list), [folder(0), folder(1)]);
+    assert_eq!(list.open(), Some(1));
+    assert_eq!(snapshot(data.path()), before);
+    drop(list);
+    assert_eq!(paths(&load(data.path())), [folder(0), folder(1)]);
+}
