@@ -48,14 +48,14 @@ standard library, React, plain CSS and Tauri.
   ones. Each check has a number, and each folder keeps the number of the check that last answered for it; an answer
   older than that changes nothing, so an old answer can't undo a newer one.
 - **Only the latest request applies.** Each click on an item and each right-click has a number. Once its folder is
-  checked, a click opens its item only if no later click came and the open repository didn't change meanwhile (an
-  add, a removal, or "Open it"); a right-click opens its menu only if no later right-click came. Either finds its item
-  again by its folder after the check, so a removal meanwhile can't make it act on the item that took its place; an
-  item no longer listed does nothing. Keeping only the latest right-click is a choice: a menu the user asked for
-  before another is no longer what they're looking at.
+  checked, a click opens its item only if no later click came and the open repository didn't change meanwhile (an add,
+  the open one's removal, or "Open it"; removing another item retires nothing); a right-click opens its menu only if
+  no later right-click came. Either finds its item again by its folder after the check, so a removal meanwhile can't
+  make it act on the item that took its place; an item no longer listed does nothing. Keeping only the latest
+  right-click is a choice: a menu the user asked for before another is no longer what they're looking at.
 - **A dock item's menu acts on its own item.** Each menu's items carry the menu's number in their ids
-  (`dock-remove-repository:7`). A choice acts only when its number is the last menu's, on the folder that menu was for; any
-  other id, or one without a number, does nothing.
+  (`dock-remove-repository:7`). A choice acts only when its number is the last menu's, on the folder that menu was
+  for; any other id, or one without a number, does nothing.
 - **The menu bar takes the latest view.** Each change posts the Repository items with the view's revision; a post
   older than the last one set is skipped, so posts that reach the main thread out of order can't leave old items.
 - **The dock item's menu is posted to the main thread.** The checking thread checks the folder and works out which
@@ -99,7 +99,8 @@ in Documents, before the user allows it) can't be set up in a test; QA tries it 
 - **The checking threads aren't capped.** Each check starts its own thread. A folder that never answers (a share on a
   network that went away) holds its thread, and each later use of that item starts another. One shared thread would
   cap them, but then opening any item would wait behind that folder's check. A request that a later one has retired
-  returns before it looks at the disk, so only the latest click and right-click can add a thread.
+  returns before it looks at the disk, so repeated clicks and right-clicks add no thread past the latest; each focus
+  and each Show in Finder still starts its own.
 
 ## Sources
 
