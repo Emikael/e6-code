@@ -647,3 +647,39 @@ fn the_place_items_go_to_their_place_only_with_a_repository_open() {
         "going to a place changed the dock"
     );
 }
+
+/// Decision 0007: while a dialog shows, the Repository items stay on but do nothing, as "Settings…" waits for the
+/// dialog (BD-005): the dialog is answered first, and the dock under it is out of reach. Once it goes they act again.
+#[test]
+fn while_a_dialog_shows_the_repository_items_do_nothing() {
+    let bench = Bench::holding("dock-dialog", &["first", "second", "third"]);
+    let notes = bench.folder("notes");
+    bench.dock.add();
+    bench.screen.answer(Some(&notes));
+    bench
+        .screen
+        .wait_for(|view| view.busy.is_none() && view.prompt.is_some());
+    let before = bench.dock.current();
+    assert_eq!(before.view.open, Some(2));
+
+    for key in ["⌃⌘↑", "⌃⌘↓"].into_iter().chain(PLACE_KEYS) {
+        bench.dock.menu_item_chosen(repository_item(key));
+    }
+    assert_eq!(
+        bench.dock.current().revision,
+        before.revision,
+        "the dock changed under the dialog"
+    );
+    assert_eq!(
+        bench.screen.seen().places,
+        [],
+        "a place was chosen under the dialog"
+    );
+
+    bench.dock.leave();
+    bench.dock.menu_item_chosen(repository_item("⌃⌘↑"));
+    assert_eq!(bench.screen.last().open, Some(1));
+    bench.dock.menu_item_chosen(repository_item("⌘2"));
+    assert_eq!(bench.screen.seen().places, [Place::PullRequests]);
+    bench.screen.assert_in_order();
+}
