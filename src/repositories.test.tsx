@@ -1307,22 +1307,19 @@ describe("the styles of first run and the dock", () => {
   // the shell's is, and fades out whole down to 600 × 400 (criterion 14), first run's scroll view reaches under the
   // dock and across the content column's right margin, and its padding keeps the hero centred in the column.
   it("lays first run's scroll view under the dock and the right margin, with the hero still in the content column", () => {
-    const margin = rule(".content")["margin-right"];
-    const dock = rule(".dock").width;
-    const narrowDock = rule('.shell[data-dock="narrow"] .dock').width;
-    expect(margin).toBe("26px");
+    // The dock's width, in both widths, and the column's margin are the shell's properties, which the dock and the
+    // content read too.
+    expect(rule(".dock").width).toBe("var(--dock-width)");
+    expect(rule(".content")["margin-right"]).toBe("var(--content-margin)");
     expect(rule(".first-run")).toMatchObject({
       top: "0",
       bottom: "0",
-      left: `-${dock}`,
-      right: `-${margin}`,
-      "padding-left": dock,
-      "padding-right": margin,
+      left: "calc(-1 * var(--dock-width))",
+      right: "calc(-1 * var(--content-margin))",
+      "padding-left": "var(--dock-width)",
+      "padding-right": "var(--content-margin)",
     });
-    expect(rule('.shell[data-dock="narrow"] .first-run')).toEqual({
-      left: `-${narrowDock}`,
-      "padding-left": narrowDock,
-    });
+    expect(rule('.shell[data-dock="narrow"] .first-run')).toEqual({});
   });
 
   // The dock and its drag strip come before the content in the page, so without this first run's scroll view would lie

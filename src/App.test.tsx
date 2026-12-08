@@ -161,19 +161,42 @@ describe("the shell's styles", () => {
     );
 
   it("gives the dock the design's width, padding and gap, and a narrow width below 1120 px", () => {
+    expect(rule(".shell")).toMatchObject({ "--dock-width": "264px" });
+    expect(rule('.shell[data-dock="narrow"]')).toEqual({
+      "--dock-width": "82px",
+    });
     expect(rule(".dock")).toMatchObject({
-      width: "264px",
+      width: "var(--dock-width)",
       padding: "56px 14px 14px",
       gap: "10px",
     });
-    expect(rule('.shell[data-dock="narrow"] .dock')).toMatchObject({
-      width: "82px",
-    });
+    expect(rule('.shell[data-dock="narrow"] .dock')).toEqual({});
   });
 
   // The test setup (jsdom) doesn't lay pages out, so the margin is pinned here, in the style sheet.
   it("gives the content a 26 px right margin", () => {
-    expect(rule(".content")).toMatchObject({ "margin-right": "26px" });
+    expect(rule(".shell")).toMatchObject({ "--content-margin": "26px" });
+    expect(rule(".content")).toMatchObject({
+      "margin-right": "var(--content-margin)",
+    });
+  });
+
+  // Whatever lines up with the dock's edge or the window's right edge reads these two properties, so no copy of a
+  // width can drift and open a gap at the window's edge.
+  it("writes the dock's two widths once each, on the shell", () => {
+    const writing = (length: string) =>
+      sheet
+        .filter((declaration) =>
+          new RegExp(`(^|[^\\d.])${length}\\b`).test(declaration.value),
+        )
+        .map(
+          (declaration) =>
+            `${declaration.blocks.join(" ")} ${declaration.property}`,
+        );
+    expect(writing("264px")).toEqual([".shell --dock-width"]);
+    expect(writing("82px")).toEqual([
+      '.shell[data-dock="narrow"] --dock-width',
+    ]);
   });
 
   it("draws the Loop at 24 px", () => {
