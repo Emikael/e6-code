@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App.tsx";
 import { installPageGuards } from "./page-guards.ts";
+import { crossfadeSpaces } from "./space-crossfade.ts";
 import { followTheme } from "./theme/appearance.ts";
 import "./theme/values.css";
 import "./styles.css";
@@ -23,11 +24,21 @@ const theme = followTheme({
   save: (choice) => invoke("choose_theme", { choice }),
 });
 
+// A switch of space crossfades the content column the same way (BD-004).
+const crossfade = crossfadeSpaces({
+  root: document.documentElement,
+  media: (query) => window.matchMedia(query),
+  start:
+    "startViewTransition" in document
+      ? (update) => document.startViewTransition(update)
+      : undefined,
+});
+
 const container = document.getElementById("root");
 if (!container) throw new Error("index.html has no element with id root.");
 
 createRoot(container).render(
   <StrictMode>
-    <App theme={theme} />
+    <App theme={theme} crossfade={crossfade} />
   </StrictMode>,
 );

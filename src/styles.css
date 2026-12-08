@@ -827,11 +827,36 @@ button {
   animation-duration: 200ms;
 }
 
+/*
+ * BD-004: a switch of space crossfades the content column only, over the same 200 ms. The script marks the root while
+ * it runs; the rest of the window, the dock and the glows among it, shows the new space at once (decision 0007).
+ */
+:root[data-crossfade="space"] .content {
+  view-transition-name: space;
+}
+
+:root[data-crossfade="space"]::view-transition-old(root) {
+  display: none;
+}
+
+:root[data-crossfade="space"]::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(space),
+::view-transition-old(space),
+::view-transition-new(space) {
+  animation-duration: 200ms;
+}
+
 /* Under Reduce Motion the change is instant. The script doesn't start a crossfade then; this holds if one runs. */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(root),
   ::view-transition-old(root),
-  ::view-transition-new(root) {
+  ::view-transition-new(root),
+  ::view-transition-group(space),
+  ::view-transition-old(space),
+  ::view-transition-new(space) {
     animation: none;
   }
 }

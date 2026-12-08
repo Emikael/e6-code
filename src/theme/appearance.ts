@@ -51,7 +51,8 @@ export interface FollowThemeOptions {
 }
 
 const DARK = "(prefers-color-scheme: dark)";
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+/** The media query for macOS's Reduce Motion, which makes the page's crossfades instant. */
+export const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 const CHOICES: readonly string[] = ["system", "light", "dark"];
 const APPEARANCES: readonly string[] = ["light", "dark"];
 
