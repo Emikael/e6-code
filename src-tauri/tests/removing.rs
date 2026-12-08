@@ -244,6 +244,28 @@ fn remove_in_an_items_menu_removes_that_item_and_keeps_the_open_one() {
     );
 }
 
+/// Each dock item menu opens on the main thread once its item's check ends, so an earlier one can still show when a
+/// later one opens. A choice acts on the item whose menu it came from, or on none, never on the later menu's item.
+#[test]
+fn a_choice_in_an_earlier_items_menu_never_acts_on_a_later_menus_item() {
+    let bench = Bench::new("removing-two-menus", &["notes", "factory-app"]);
+    bench.dock.repository_menu(0);
+    let remove = bench.window.in_last_menu(&DOCK_REMOVE);
+    let show = bench.window.in_last_menu(&DOCK_SHOW_IN_FINDER);
+    bench.dock.repository_menu(1);
+    bench.dock.menu_item_chosen(&remove);
+    bench.dock.menu_item_chosen(&show);
+    let seen = bench.window.seen();
+    assert!(
+        !seen.asked.contains(&"factory-app".to_owned()),
+        "notes' Remove asked about factory-app"
+    );
+    assert!(
+        !seen.in_finder.contains(&bench.folder("factory-app")),
+        "notes' Show in Finder showed factory-app"
+    );
+}
+
 #[test]
 fn each_removal_gets_a_new_number() {
     let bench = Bench::new("removing-numbers", &["a", "b", "c"]);
