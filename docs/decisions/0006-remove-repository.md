@@ -47,11 +47,11 @@ standard library, React, plain CSS and Tauri.
   one has ended changes nothing, so an old answer can't undo a newer one.
 - **The dock item's menu is posted to the main thread.** The checking thread checks the folder and works out which
   items are on; then it posts the rest to the main thread (`run_on_main_thread`) and moves on: building the menu and
-  opening it under the pointer. Prototype, read from Tauri 2.13's source: `MenuItem` and `popup_menu` called off the
-  main thread send their work to the main thread and wait for it, and `popup_menu` returns only when the menu closes,
-  so calling them from the checking thread would hold every later check while a menu is open. The mock runtime runs
-  posted work at once and shows no menu, so the tests check the items' states through a stand-in window, and QA
-  right-clicks an item live to see the menu open.
+  opening it under the pointer. Not prototyped live: a menu can't show in the sandbox the work was done in. From
+  Tauri 2.13's source: `MenuItem` and `popup_menu` called off the main thread send their work there and wait for it,
+  and `popup_menu` returns only when the menu closes, so calling them from the checking thread would hold every later
+  check while a menu is open. The mock runtime runs posted work at once and shows no menu, so the tests check the
+  items' states through a stand-in window, and QA right-clicks an item live to see the menu open.
 
 ## The experiment
 
@@ -82,7 +82,7 @@ in Documents, before the user allows it) can't be set up in a test; QA tries it 
 - **Meeting points with BD-004 and BD-007** (criteria 12 and 13): neither slice is on `main`, so whichever merges after
   this one makes them true.
 - A folder that comes back while the window is inactive shows as missing until the window gets focus or the item is
-  used. At launch, a missing folder shows as found until the first check ends, a few milliseconds on a local disk.
+  used. At launch, a missing folder shows as found until the first check ends.
 
 ## Sources
 
