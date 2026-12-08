@@ -17,11 +17,13 @@ mod macos {
 
     use e6_code::alert::{self, REMOVAL_TEXT};
     use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::sel;
     use objc2_app_kit::{
         NSAlert, NSAlertFirstButtonReturn, NSApplication, NSEvent, NSEventModifierFlags,
         NSEventType,
     };
-    use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
+    use objc2_foundation::{MainThreadMarker, NSMutableArray, NSPoint, NSString};
 
     type Check = (&'static str, fn(MainThreadMarker));
 
@@ -163,6 +165,25 @@ mod macos {
         assert!(!presses(ESC, none, number), "Esc once the alert is gone");
     }
 
+    /// `confirm_removal` runs the confirmation with its Esc watch on: a plain Esc in it presses Cancel. The Cancel
+    /// button is pointed at a list here, which each press adds the button to, since the alert doesn't run.
+    fn the_confirmation_runs_with_its_esc_watch_on(main_thread: MainThreadMarker) {
+        let app = NSApplication::sharedApplication(main_thread);
+        let pressed = NSMutableArray::<AnyObject>::new();
+        alert::confirm_removal_with(main_thread, "factory-app", |confirmation| {
+            let cancel = confirmation.buttons().firstObject().expect("no Cancel");
+            // SAFETY: the list outlives the run, and `addObject:` takes the button that sends it.
+            unsafe {
+                cancel.setTarget(Some(&pressed));
+                cancel.setAction(Some(sel!(addObject:)));
+            }
+            let number = confirmation.window().windowNumber();
+            app.sendEvent(&key(ESC, NSEventModifierFlags::empty(), number));
+            NSAlertFirstButtonReturn
+        });
+        assert_eq!(pressed.count(), 1, "Esc pressed Cancel");
+    }
+
     fn the_failure_message_names_the_repository_and_has_ok(main_thread: MainThreadMarker) {
         let alert = alert::not_removed(main_thread, "factory-app");
         assert_eq!(
@@ -175,7 +196,7 @@ mod macos {
 
     pub fn run() {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
-        let checks: [Check; 6] = [
+        let checks: [Check; 7] = [
             (
                 "the_confirmation_names_the_repository_and_says_the_folder_stays",
                 the_confirmation_names_the_repository_and_says_the_folder_stays,
@@ -195,6 +216,10 @@ mod macos {
             (
                 "the_alerts_esc_watch_presses_cancel_as_presses_cancel_says",
                 the_alerts_esc_watch_presses_cancel_as_presses_cancel_says,
+            ),
+            (
+                "the_confirmation_runs_with_its_esc_watch_on",
+                the_confirmation_runs_with_its_esc_watch_on,
             ),
             (
                 "the_failure_message_names_the_repository_and_has_ok",

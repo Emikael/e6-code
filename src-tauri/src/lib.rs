@@ -355,7 +355,7 @@ mod tests {
     use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
     use crate::folder::Presence;
     use crate::git::{Git, Search};
-    use crate::menu::{ADD_REPOSITORY, SHOW_IN_FINDER};
+    use crate::menu::{ADD_REPOSITORY, DOCK_SHOW_IN_FINDER, SHOW_IN_FINDER};
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
@@ -696,6 +696,46 @@ mod tests {
         assert!(
             !gate.waited_out.load(Ordering::SeqCst),
             "a check held up the thread that asked for it"
+        );
+    }
+
+    /// A dock item menu's Show in Finder carries its menu's number, and its check too runs off the thread that chose it.
+    #[test]
+    fn a_dock_item_menus_show_in_finder_checks_off_the_thread_that_chose_it() {
+        let (data, _notes) = notes_stored("off-window-dock-menu");
+        let asking = std::thread::current().id();
+        let on_asking = Arc::new(AtomicBool::new(false));
+        let checks = Arc::new(AtomicUsize::new(0));
+        let check = {
+            let (on_asking, checks) = (Arc::clone(&on_asking), Arc::clone(&checks));
+            move |folders| {
+                if std::thread::current().id() == asking {
+                    on_asking.store(true, Ordering::SeqCst);
+                }
+                checks.fetch_add(1, Ordering::SeqCst);
+                adding::check(folders)
+            }
+        };
+        let menu = Arc::new(AtomicU64::new(0));
+        let (app, main) = started_with(data.path(), &Arc::new(AtomicUsize::new(0)), check, &menu);
+        page_sends(&main, "repository_menu", json!({ "index": 0 }))
+            .expect("the core refused repository_menu");
+        eventually("the item's menu opened", || {
+            menu.load(Ordering::SeqCst) != 0
+        });
+        let before = checks.load(Ordering::SeqCst);
+        menu_event(
+            app.handle(),
+            MenuEvent {
+                id: MenuId::new(DOCK_SHOW_IN_FINDER.numbered(menu.load(Ordering::SeqCst))),
+            },
+        );
+        eventually("checked before Show in Finder", || {
+            checks.load(Ordering::SeqCst) > before
+        });
+        assert!(
+            !on_asking.load(Ordering::SeqCst),
+            "the check ran on the thread that chose Show in Finder"
         );
     }
 

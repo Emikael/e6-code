@@ -178,7 +178,8 @@ impl Bench {
     }
 }
 
-/// A folder check whose first call, once it has looked, waits to be let go, as a slow disk would.
+/// A folder check whose first call, or first call that looks at a given folder, waits to be let go once it has looked,
+/// as a slow disk would.
 struct Held {
     looked: mpsc::Receiver<()>,
     release: mpsc::Sender<()>,
@@ -189,12 +190,36 @@ impl Held {
         Held,
         impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
     ) {
+        Held::when(|_| true)
+    }
+
+    /// Holds the first check that looks at `folder`.
+    fn of(
+        folder: PathBuf,
+    ) -> (
+        Held,
+        impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+    ) {
+        Held::when(move |folders| folders.contains(&folder))
+    }
+
+    fn when(
+        holds: impl Fn(&[PathBuf]) -> bool + Send + Sync + 'static,
+    ) -> (
+        Held,
+        impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+    ) {
         let (looked, first_looked) = mpsc::channel();
         let (release, released) = mpsc::channel::<()>();
         let gate = Mutex::new(Some((looked, released)));
-        let check = move |folders| {
+        let check = move |folders: Vec<PathBuf>| {
+            let held = holds(&folders);
             let found = adding::check(folders);
-            let first = gate.lock().unwrap().take();
+            let first = if held {
+                gate.lock().unwrap().take()
+            } else {
+                None
+            };
             if let Some((looked, released)) = first {
                 looked.send(()).unwrap();
                 let _ = released.recv_timeout(Duration::from_secs(10));
@@ -315,6 +340,92 @@ fn an_item_and_its_menu_open_without_waiting_for_another_items_folder() {
         "factory-app's menu waited for slow"
     );
     assert_eq!(bench.window.seen().menus.len(), 1);
+}
+
+/// The click names its item by place, and the item is looked up again by its folder once the check ends: a removal
+/// meanwhile moves it.
+#[test]
+fn a_click_opens_its_item_when_a_removal_moved_it_during_the_check() {
+    let bench = Bench::new("removing-click-moved", &["notes", "factory-app", "design"]);
+    let (held, check) = Held::of(bench.folder("factory-app"));
+    let dock = bench.checking(check);
+    let click = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.open(1))
+    };
+    dock.repository_menu(0);
+    dock.menu_item_chosen(&bench.window.in_last_menu(&DOCK_REMOVE));
+    bench.window.answer(true);
+    held.let_go(click);
+    assert_eq!(open_name(&dock).as_deref(), Some("factory-app"));
+}
+
+#[test]
+fn a_right_click_opens_its_items_menu_when_a_removal_moved_it_during_the_check() {
+    let bench = Bench::new("removing-menu-moved", &["notes", "factory-app", "design"]);
+    let (held, check) = Held::of(bench.folder("factory-app"));
+    let dock = bench.checking(check);
+    dock.open(0);
+    std::fs::remove_dir(bench.folder("factory-app")).unwrap();
+    let right_click = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.repository_menu(1))
+    };
+    dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    bench.window.answer(true);
+    held.let_go(right_click);
+    assert_eq!(
+        bench.window.seen().menus,
+        [Actions {
+            show_in_finder: false,
+            folder_not_found: true,
+            remove: true
+        }],
+        "the menu has factory-app's actions"
+    );
+    dock.menu_item_chosen(&bench.window.in_last_menu(&DOCK_REMOVE));
+    assert_eq!(bench.window.seen().asked, ["notes", "factory-app"]);
+}
+
+/// A check that finds every folder as before doesn't show the dock again, whether it checks all or one.
+#[test]
+fn a_check_that_changes_nothing_shows_nothing() {
+    let bench = Bench::new("removing-quiet-check", &["notes", "factory-app"]);
+    let shown = || bench.window.seen().shown.len();
+    let before = shown();
+    bench.dock.check_folders();
+    bench.dock.menu_item_chosen(SHOW_IN_FINDER.id);
+    assert_eq!(shown(), before);
+}
+
+#[test]
+fn checking_one_items_folder_keeps_what_was_found_for_the_others() {
+    let bench = Bench::new("removing-keeps-others", &["notes", "factory-app"]);
+    std::fs::remove_dir(bench.folder("notes")).unwrap();
+    bench.dock.check_folders();
+    bench.dock.open(1);
+    bench.dock.repository_menu(1);
+    assert_eq!(bench.presences(), [Presence::Missing, Presence::Found]);
+}
+
+/// Only the app's own dock item menus make these ids; one with no number, or a garbled one, is no menu's.
+#[test]
+fn a_dock_menu_choice_without_its_menus_number_does_nothing() {
+    let bench = Bench::new("removing-bare-id", &["notes"]);
+    bench.dock.repository_menu(0);
+    let number = *bench.window.seen().menu_numbers.last().unwrap();
+    for id in [
+        DOCK_REMOVE.id.to_owned(),
+        format!("{}:", DOCK_REMOVE.id),
+        format!("{}:+{number}", DOCK_REMOVE.id),
+        format!("{}:{number}x", DOCK_REMOVE.id),
+        format!("{}{number}", DOCK_REMOVE.id),
+    ] {
+        bench.dock.menu_item_chosen(&id);
+        assert!(bench.window.seen().asked.is_empty(), "{id} asked");
+    }
+    bench.dock.menu_item_chosen(&DOCK_REMOVE.numbered(number));
+    assert_eq!(bench.window.seen().asked, ["notes"]);
 }
 
 #[test]
