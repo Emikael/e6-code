@@ -198,6 +198,53 @@ describe("opening or adding a repository while Settings is open", () => {
   });
 });
 
+// BD-006's meeting point with BD-005: a removal isn't the user opening a repository, so Settings stays.
+describe("removing the open repository while Settings is open", () => {
+  it("keeps Settings open, and its back button names the one that opens next, then Back with none left", async () => {
+    const web = listed("web");
+    const shown = view({ repositories: [web, listed("api", "moss")], open: 1 });
+    const core = await start(shown);
+    openSettings();
+    expect(backButton().textContent).toBe("api");
+
+    await core.show({
+      ...shown,
+      revision: 2,
+      repositories: [web],
+      open: 0,
+      removed: { serial: 1, name: "api" },
+    });
+    expect(settingsShows()).toBe(true);
+    expect(backButton().textContent).toBe("web");
+
+    await core.show(view({ revision: 3, removed: { serial: 2, name: "web" } }));
+    expect(settingsShows()).toBe(true);
+    expect(backButton().textContent).toBe("Back");
+    expect(firstRunShows()).toBe(false);
+  });
+
+  it("still closes Settings when the user opens a repository after a removal", async () => {
+    const shown = view({
+      repositories: [listed("web"), listed("api", "moss"), listed("cli")],
+      open: 2,
+    });
+    const core = await start(shown);
+    openSettings();
+    const removed = {
+      ...shown,
+      revision: 2,
+      repositories: shown.repositories.slice(0, 2),
+      open: 1,
+      removed: { serial: 1, name: "cli" },
+    };
+    await core.show(removed);
+    expect(settingsShows()).toBe(true);
+
+    await core.show({ ...removed, revision: 3, open: 0 });
+    expect(settingsShows()).toBe(false);
+  });
+});
+
 describe("adding the first repository while Settings is open", () => {
   it("keeps Settings while the folder chooser is open and after it is cancelled", async () => {
     const core = await start(view());
