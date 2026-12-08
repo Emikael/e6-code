@@ -961,12 +961,22 @@ describe("the space's styles", () => {
       display: "flex",
       "font-family": "var(--e6-font-code)",
     });
+    // The start shrinks; the folder's name keeps its width, but never more than the line's, so a name too long for
+    // the line alone gives way with its own ellipsis.
     expect(rule(".space-path-head")).toMatchObject({
+      flex: "0 1000 auto",
+      "min-width": "0",
       overflow: "hidden",
       "text-overflow": "ellipsis",
       "white-space": "nowrap",
     });
-    expect(rule(".space-path-tail")).toMatchObject({ "white-space": "nowrap" });
+    expect(rule(".space-path-tail")).toMatchObject({
+      flex: "0 0 auto",
+      "max-width": "100%",
+      overflow: "hidden",
+      "text-overflow": "ellipsis",
+      "white-space": "nowrap",
+    });
   });
 
   it("draws the tabs as a segmented control: a glass holder, tabs 28 px high whose labels never wrap, and the selected one filled", () => {
