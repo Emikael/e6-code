@@ -110,6 +110,10 @@ struct Revised {
     dropped: Option<Vec<PathBuf>>,
     /// The folder of the dock item whose menu opened last, which that menu's items act on.
     menu_target: Option<PathBuf>,
+    /// How many folder checks have begun, and the number of the last one taken. A check that ends after a later one
+    /// was taken is dropped.
+    checks_begun: u64,
+    check_taken: u64,
 }
 
 impl Dock {
@@ -134,6 +138,8 @@ impl Dock {
                 revision: 0,
                 dropped: None,
                 menu_target: None,
+                checks_begun: 0,
+                check_taken: 0,
             }),
             window: Box::new(window),
             tools: Box::new(tools),
@@ -176,9 +182,17 @@ impl Dock {
     /// Checks each listed folder, off the lock, and shows the result when a folder's state changed. It waits on the
     /// disk, so the window's events call it through `in_background`.
     pub fn check_folders(&self) {
-        let folders = self.lock().flow.folders();
+        let (number, folders) = {
+            let mut state = self.lock();
+            state.checks_begun += 1;
+            (state.checks_begun, state.flow.folders())
+        };
         let found = (self.check)(folders);
         let mut state = self.lock();
+        if number < state.check_taken {
+            return;
+        }
+        state.check_taken = number;
         if state.flow.checked(found) {
             Dock::show(&*self.window, &mut state);
         }
