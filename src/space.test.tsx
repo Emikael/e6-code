@@ -583,6 +583,55 @@ describe("the dock from the keyboard (criterion 8)", () => {
   });
 });
 
+// The Repository menu changes the place or the open repository wherever focus is. Focus in the tab row or the dock's
+// tree moves with the row's Tab stop; focus anywhere else stays (decision 0007).
+describe("focus as the Repository menu changes the place or the repository (criterion 8)", () => {
+  it("moves from a tab to the tab of the place the core sends, as ⌘3 makes it", async () => {
+    const { core } = await start();
+    tab("Overview").focus();
+    await core.goTo("code");
+    expect(document.activeElement).toBe(tab("Code"));
+    expect(tabs().filter((each) => each.tabIndex === 0)).toEqual([tab("Code")]);
+  });
+
+  it("moves from a tab to Overview's tab when another repository opens, as ⌃⌘↓ makes it", async () => {
+    const { core } = await start();
+    fireEvent.click(tab("Code"));
+    tab("Code").focus();
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(title()).toBe("api");
+    expect(document.activeElement).toBe(tab("Overview"));
+  });
+
+  it("moves from the open repository's row to the repository the core opens, as ⌃⌘↓ makes it", async () => {
+    const { core } = await start();
+    dockItem("web").focus();
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(focused()).toBe("api");
+    expect(dockStops()).toEqual(["api"]);
+  });
+
+  it("stays on a place in the dock as the core sends another place: that row stays the dock's Tab stop", async () => {
+    const { core } = await start();
+    arrowDown(1);
+    expect(focused()).toBe("Overview");
+    await core.goTo("code");
+    expect(selectedInDock()).toEqual(["web", "Code"]);
+    expect(focused()).toBe("Overview");
+    expect(dockStops()).toEqual(["Overview"]);
+  });
+
+  it("stays on the place that shows, as the core sends another place or opens another repository", async () => {
+    const { core } = await start();
+    panel().focus();
+    await core.goTo("code");
+    expect(document.activeElement).toBe(panel());
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(title()).toBe("api");
+    expect(document.activeElement).toBe(panel());
+  });
+});
+
 describe("a place chosen in the dock while Settings is open (criterion 10)", () => {
   it("closes Settings and shows the place clicked", async () => {
     await start();
