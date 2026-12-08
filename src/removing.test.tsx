@@ -203,6 +203,26 @@ describe("after a removal (criterion 7, and the announcement of criterion 10)", 
     expect(announced()).toBe("notes removed from E6 Code");
   });
 
+  it("puts the Tab stop back on the open one when the item the arrows reached was removed", async () => {
+    const SITE = listed("site");
+    const before = view({ repositories: [...THREE, SITE], open: 0 });
+    const core = await start(before);
+    const [notes, factory] = items();
+    notes?.focus();
+    fireEvent.keyDown(notes as Element, { key: "ArrowDown" });
+    fireEvent.keyDown(factory as Element, { key: "ArrowDown" });
+    expect(items().map((item) => item.tabIndex)).toEqual([-1, -1, 0, -1]);
+
+    await core.show({
+      ...before,
+      revision: 2,
+      repositories: [NOTES, FACTORY, SITE],
+      removed: { serial: 1, name: "design" },
+    });
+    expect(items().map((item) => item.tabIndex)).toEqual([0, -1, -1]);
+    expect(document.activeElement).toBe(openItem());
+  });
+
   it("shows first run when the only one was removed, with focus on Add a repository", async () => {
     const before = view({ repositories: [NOTES], open: 0 });
     const core = await start(before);
