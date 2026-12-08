@@ -18,8 +18,8 @@ function splitPath(path: string): [string, string] {
  * folder's path under the name, and a tab for each of its five places; then the place that shows, which says that it
  * comes in a later build. The tabs are one Tab stop: ← and → move along them, and a place shows as its tab takes
  * focus. When the place changes another way, as ⌘1 to ⌘5 or another repository opening change it, focus on a tab
- * moves to the selected one. The place takes focus next, so focus goes from the header to the content. Keys with ⌘, ⌃
- * or ⌥ held are left to macOS.
+ * moves to the selected one. The place takes focus next, so focus goes from the header to the content. Keys with ⌘,
+ * ⌃ or ⌥ held are left to macOS.
  */
 export function Space({
   repository,

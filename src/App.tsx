@@ -6,6 +6,7 @@ import {
   type MouseEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -73,18 +74,42 @@ function CouldNotShow() {
   );
 }
 
+/** Finds where focus returns as Settings closes, in the content column drawn again. */
+type ReturnPoint = (content: HTMLElement | null) => HTMLElement | null;
+
+/** The space's selected tab, which is its tab row's Tab stop. */
+const selectedTab = (content: HTMLElement | null) =>
+  content?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+  null;
+
 /**
- * Where focus returns when Settings closes: the element it was opened from, or, for a choice in a menu, the control
- * that opened the menu, since the menu closes once Settings takes focus.
+ * Where focus returns when Settings closes (decision 0007). Settings takes the content's place, so the space's tabs and
+ * place are drawn anew as it closes, and the Repository menu may change the place or the open repository while it is
+ * open: focus returns to the selected tab, the place that shows, or the dock's Tab stop, whichever group it was opened
+ * from. A choice in a menu returns to the control that opened the menu, since the menu closes once Settings takes
+ * focus. Any other element returns to itself.
  */
-function returnPoint(opener: Element | null): HTMLElement | null {
-  if (!(opener instanceof HTMLElement)) return null;
+function returnPoint(opener: Element | null): ReturnPoint {
+  if (!(opener instanceof HTMLElement)) return () => null;
+  if (opener.closest('[role="tablist"]')) return selectedTab;
+  if (opener.closest('[role="tabpanel"]')) {
+    return (content) =>
+      content?.querySelector<HTMLElement>('[role="tabpanel"]') ?? null;
+  }
+  const tree = opener.closest('[role="tree"]');
+  if (tree) {
+    return () =>
+      tree.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]');
+  }
   const menu = opener.closest('[role="menu"]');
-  if (!menu) return opener;
-  return (
-    menu.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ??
-    null
-  );
+  if (menu) {
+    const button =
+      menu.parentElement?.querySelector<HTMLElement>(
+        '[aria-haspopup="menu"]',
+      ) ?? null;
+    return () => button;
+  }
+  return () => opener;
 }
 
 /** Where focus goes as Settings closes: see `closeSettings`. */
@@ -122,11 +147,13 @@ function contentOf(shown: Shown | null): string | null {
  * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
  * or the settings chip, but not while a dialog shows, which is answered first, as a modal one on the Mac. It also
  * closes whenever a dialog shows, the first view's included, so it never shows under one. It closes with the back
- * button or Esc; focus then returns to where it was opened from. BD-003's repositories close it too: opening one from
- * the dock, a folder being added, another repository opening or a prompt showing; the folder chooser opening or being
- * cancelled keeps it. Its back button carries the open repository's name. The shell hears Esc through its own key-down
- * prop, so Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme menu, takes
- * it first and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out of the page.
+ * button or Esc; focus then returns to where it was opened from, as `returnPoint` finds it once the space is drawn
+ * again, or to the selected tab when there is nowhere to return to. BD-003's repositories close it too: opening one
+ * from the dock, a folder being added, another repository opening or a prompt showing; the folder chooser opening or
+ * being cancelled keeps it. Its back button carries the open repository's name. The shell hears Esc through its own
+ * key-down prop, so Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme
+ * menu, takes it first and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out
+ * of the page.
  */
 export function App({
   theme,
@@ -142,7 +169,11 @@ export function App({
   const firstRun = shown?.repositories.length === 0;
   const dialog = shown && !firstRun ? shown.prompt : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const openedFrom = useRef<HTMLElement | null>(null);
+  /** Where focus returns as Settings closes, set while it is open. */
+  const openedFrom = useRef<ReturnPoint | null>(null);
+  /** Where focus returns once Settings has gone, set as it closes. */
+  const returnTo = useRef<ReturnPoint | null>(null);
+  const contentColumn = useRef<HTMLElement>(null);
   const firstRunShows = firstRun && !settingsOpen;
   const space =
     shown && !firstRun && shown.open !== null
@@ -174,7 +205,8 @@ export function App({
 
   /**
    * Closes Settings. With Esc and the back button focus returns to where Settings was opened from. A dock item the user
-   * opened keeps focus. When the core's view closes it, focus returns only if it was in Settings, which goes.
+   * opened keeps focus. When the core's view or the Repository menu closes it, focus returns only if it was in
+   * Settings, which goes.
    */
   const closeSettings = useCallback((focus: FocusOnClose) => {
     const opener = openedFrom.current;
@@ -187,8 +219,21 @@ export function App({
     setSettingsOpen(false);
     const back =
       focus === "return" || (focus === "fromSettings" && wasInSettings);
-    if (back && opener?.isConnected) opener.focus();
+    if (back && opener !== null) returnTo.current = opener;
   }, []);
+
+  // Focus returns once Settings has gone and what it stood in for is drawn again, before it is shown. With nowhere to
+  // return to, it goes to the selected tab, so that it doesn't fall to the page itself.
+  useLayoutEffect(() => {
+    const find = returnTo.current;
+    if (settingsOpen || find === null) return;
+    returnTo.current = null;
+    find(contentColumn.current)?.focus();
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      selectedTab(contentColumn.current)?.focus();
+    }
+  });
 
   // Settings closes when what the content shows changes, and whenever a dialog shows, the first view's included.
   const content = contentOf(shown);
@@ -307,7 +352,7 @@ export function App({
         aria-hidden="true"
         onMouseDown={onDragStripPress}
       />
-      <main className="content" inert={dialog !== null}>
+      <main className="content" inert={dialog !== null} ref={contentColumn}>
         {settingsOpen ? (
           <Settings
             theme={theme}
