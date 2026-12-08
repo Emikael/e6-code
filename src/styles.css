@@ -106,7 +106,7 @@ img {
 }
 
 /* The content column fills the rest, with the shell's right margin. It shows first run while the app holds no
-   repository, and is empty with a repository open until BD-004. */
+   repository, and the open repository's space otherwise (BD-004). */
 .content {
   position: relative;
   flex: 1;
@@ -1148,4 +1148,133 @@ button.repository:hover {
   flex-direction: row;
   align-self: stretch;
   width: auto;
+}
+
+/* BD-004: the open repository's space fills the content column, the header first, then the place. */
+.space {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: 28px;
+  gap: 22px;
+}
+
+/* §6 Space header: 58 px high, 28 px from the window's top, the glyph, the name over the path, and the tabs at the
+   right end. The name and the path give way before the tabs do. */
+.space-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 14px;
+  height: 58px;
+}
+
+/* §6 Space header · glyph: 52 px, radius 15 (0.3 × its size), its letter 0.46 × its size. */
+.space-glyph {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  font-size: 23.92px;
+}
+
+.space-title {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.space-name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--e6-text-primary);
+  font-size: var(--e6-type-space-title-size);
+  font-weight: var(--e6-type-space-title-weight);
+  letter-spacing: var(--e6-type-space-title-tracking);
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The path is shortened in the middle (§1 rule 5): the part before the last folder gives way first, ending in "…", and
+   the last folder's name gives way only when it alone is too long. */
+.space-path {
+  display: flex;
+  min-width: 0;
+  margin: 2px 0 0;
+  color: var(--e6-text-secondary);
+  font-family: var(--e6-font-code);
+  font-size: var(--e6-type-meta-size);
+}
+
+.space-path-head {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-path-tail {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* §6 Space header · tabs: a glass holder, radius 12 and padding 4, with its edge and top highlight. Its labels never
+   wrap, so it keeps its width while the title gives way. */
+.place-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: 12px;
+  background: linear-gradient(
+    var(--e6-glass-panel-top),
+    var(--e6-glass-panel-bottom)
+  );
+  box-shadow: inset 0 1px 0 var(--e6-glass-highlight);
+  -webkit-backdrop-filter: blur(var(--e6-glass-blur));
+  backdrop-filter: blur(var(--e6-glass-blur));
+}
+
+/* §6 Space header · tab: 28 px high, padding 0 × 12, radius 9. The selected one is filled, with a top highlight. */
+.place-tab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--e6-text-secondary);
+  font: inherit;
+  font-size: var(--e6-type-body-size);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.place-tab:hover {
+  background: var(--e6-bg-hover);
+}
+
+.place-tab[aria-selected="true"] {
+  background: var(--e6-bg-pressed);
+  box-shadow: inset 0 1px 0 var(--e6-glass-highlight);
+  color: var(--e6-text-primary);
+}
+
+/* The place, under the header: until its build, it says what it will hold. It takes focus after the tabs. */
+.place {
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--e6-radius-card);
+}
+
+.place-placeholder {
+  margin: 0;
+  color: var(--e6-text-secondary);
 }

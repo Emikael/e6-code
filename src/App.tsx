@@ -16,9 +16,11 @@ import loopOnLight from "../assets/loop/loop-mark.svg";
 import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
 import { FirstRun } from "./first-run.tsx";
+import { FIRST_PLACE, listenForPlaces, type Place } from "./places.ts";
 import { PromptView } from "./prompt.tsx";
 import { type Shown, useRepositories } from "./repositories.ts";
 import { Settings } from "./settings/Settings.tsx";
+import { Space } from "./space.tsx";
 import type { ThemeStore } from "./theme/appearance.ts";
 
 /** From this window width up, in points, the full dock shows; below it the dock is narrow (BD-002, narrow windows). */
@@ -106,8 +108,12 @@ function contentOf(shown: Shown | null): string | null {
  *
  * BD-003 fills it from the core's repositories once the core answers: the dock lists them above the foot, and while
  * there is none the content shows first run, whose hero glow takes the shell's place. With repositories present an
- * offer or message shows as a dialog, and the dock and the content are out of reach until it goes. The content stays
- * empty with a repository open; BD-004 fills it. When the page can't get the repositories, the content says so.
+ * offer or message shows as a dialog, and the dock and the content are out of reach until it goes. When the page can't
+ * get the repositories, the content says so.
+ *
+ * BD-004 fills the content with the open repository's space. It opens on Overview each time, the open repository's
+ * dock item clicked again included; while a folder is added it keeps its place. The Repository menu's places and ⌘1
+ * to ⌘5 reach the page from the core, and close Settings as the menu's other items do.
  *
  * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
  * or the settings chip, but not while a dialog shows, which is answered first, as a modal one on the Mac. It also
@@ -128,6 +134,23 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const openedFrom = useRef<HTMLElement | null>(null);
   const firstRunShows = firstRun && !settingsOpen;
+  const space =
+    shown && !firstRun && shown.open !== null
+      ? (shown.repositories[shown.open] ?? null)
+      : null;
+
+  // The place shows for the repository it was chosen in: when another repository opens, it opens on Overview.
+  const openPath = space?.path ?? null;
+  const [placeOf, setPlaceOf] = useState<{
+    path: string | null;
+    place: Place;
+  }>({ path: openPath, place: FIRST_PLACE });
+  if (placeOf.path !== openPath) {
+    setPlaceOf({ path: openPath, place: FIRST_PLACE });
+  }
+  const goTo = useCallback((place: Place) => {
+    setPlaceOf((before) => ({ ...before, place }));
+  }, []);
 
   /** Opens Settings, unless it is open or a dialog shows: the dialog is answered first, as a modal one on the Mac. */
   const openSettings = useCallback(
@@ -174,6 +197,15 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
       ? (shown.repositories[shown.open]?.name ?? "Back")
       : "Back";
 
+  useEffect(
+    () =>
+      listenForPlaces((place) => {
+        closeSettings("fromSettings");
+        goTo(place);
+      }),
+    [closeSettings, goTo],
+  );
+
   useEffect(() => {
     const openFromMenu = () => openSettings(document.activeElement);
     window.addEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
@@ -211,8 +243,9 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
             open={shown.open}
             busy={shown.busy}
             narrow={narrow}
-            onOpen={() => {
+            onOpen={(index) => {
               if (settingsOpen) closeSettings("stay");
+              if (index === shown.open) goTo(FIRST_PLACE);
             }}
           />
         )}
@@ -261,6 +294,9 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
           />
         ) : (
           <>
+            {space && (
+              <Space repository={space} place={placeOf.place} onChoose={goTo} />
+            )}
             {shown && firstRun && (
               <FirstRun
                 prompt={shown.prompt}

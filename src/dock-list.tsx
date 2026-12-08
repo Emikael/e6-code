@@ -61,12 +61,12 @@ export function DockList({
   open: number | null;
   busy: Busy | null;
   narrow: boolean;
-  /** Called as the user opens a repository, by a click or Return, the open one included. */
-  onOpen: () => void;
+  /** Called with its index as the user opens a repository, by a click or Return, the open one included. */
+  onOpen: (index: number) => void;
 }) {
   const openAt = (index: number) => {
     send("open_repository", { index });
-    onOpen();
+    onOpen(index);
   };
   const list = useRef<HTMLUListElement>(null);
   const [moved, setMoved] = useState<TabStop | null>(null);
