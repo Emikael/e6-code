@@ -334,7 +334,8 @@ mod tests {
     };
 
     use super::{MAIN_WINDOW, commands, main_window_event, manage_dock, menu_event};
-    use crate::dock::{self, Chosen, Dock, Shown};
+    use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
+    use crate::folder::Presence;
     use crate::git::{Git, Search};
     use crate::menu::ADD_REPOSITORY;
     use crate::repositories::Repositories;
@@ -350,6 +351,16 @@ mod tests {
         }
 
         fn show(&self, _shown: Shown) {}
+
+        fn confirm_removal(&self, _name: String, answer: Confirmed) {
+            drop(answer);
+        }
+
+        fn tell_not_removed(&self, _name: String) {}
+
+        fn show_in_finder(&self, _folder: PathBuf) {}
+
+        fn repository_menu(&self, _actions: Actions) {}
     }
 
     /// A new folder under the system's temporary folder, removed when dropped.
@@ -536,5 +547,29 @@ mod tests {
             },
         );
         assert_eq!(chooser_opened.load(Ordering::SeqCst), 1);
+    }
+
+    /// BD-006: the folders are checked again when the window gets focus, and when the page opens an item's menu.
+    #[test]
+    fn focus_and_an_items_menu_check_the_folders_again() {
+        let data = TempFolder::new("checks");
+        let notes = data.path().join("notes");
+        std::fs::create_dir(&notes).unwrap();
+        Repositories::load(data.path(), false).add(notes.clone()).unwrap();
+        let (app, main) = started(data.path(), &Arc::new(AtomicUsize::new(0)));
+        let dock = app.state::<Arc<Dock>>();
+        let folder = || dock.current().view.repositories[0].folder;
+        assert_eq!(folder(), Presence::Found);
+
+        std::fs::remove_dir(&notes).unwrap();
+        main_window_event(&main.as_ref().window(), &WindowEvent::Focused(false));
+        assert_eq!(folder(), Presence::Found, "losing focus checks nothing");
+        main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
+        assert_eq!(folder(), Presence::Missing, "getting focus checks");
+
+        std::fs::create_dir(&notes).unwrap();
+        page_sends(&main, "repository_menu", json!({ "index": 0 }))
+            .expect("the core refused repository_menu");
+        assert_eq!(folder(), Presence::Found, "opening the item's menu checks");
     }
 }
