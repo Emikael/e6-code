@@ -78,8 +78,8 @@ pub trait Window: Send + Sync + 'static {
     /// Shows `folder` selected in a Finder window.
     fn show_in_finder(&self, folder: PathBuf);
 
-    /// Opens a dock item's menu, under the pointer, with `actions`.
-    fn repository_menu(&self, actions: Actions);
+    /// Opens a dock item's menu, under the pointer, with `actions`. Its items' ids carry the menu's number, `menu`.
+    fn repository_menu(&self, actions: Actions, menu: u64);
 }
 
 /// A view of the dock, with its revision.
@@ -110,6 +110,8 @@ struct Revised {
     dropped: Option<Vec<PathBuf>>,
     /// The folder of the dock item whose menu opened last, which that menu's items act on.
     menu_target: Option<PathBuf>,
+    /// How many dock item menus have opened.
+    menus_opened: u64,
     /// How many folder checks have begun, and the number of the last one taken. A check that ends after a later one
     /// was taken is dropped.
     checks_begun: u64,
@@ -138,6 +140,7 @@ impl Dock {
                 revision: 0,
                 dropped: None,
                 menu_target: None,
+                menus_opened: 0,
                 checks_begun: 0,
                 check_taken: 0,
             }),
@@ -162,9 +165,12 @@ impl Dock {
             self.add();
             return;
         }
+        let dock_menu = DOCK_SHOW_IN_FINDER
+            .menu_number(id)
+            .or_else(|| DOCK_REMOVE.menu_number(id));
         let target = if id == SHOW_IN_FINDER.id || id == REMOVE_REPOSITORY.id {
             self.lock().flow.open_folder()
-        } else if id == DOCK_SHOW_IN_FINDER.id || id == DOCK_REMOVE.id {
+        } else if dock_menu.is_some() {
             self.lock().menu_target.clone()
         } else {
             return;
@@ -172,7 +178,7 @@ impl Dock {
         let Some(folder) = target else {
             return;
         };
-        if id == SHOW_IN_FINDER.id || id == DOCK_SHOW_IN_FINDER.id {
+        if id == SHOW_IN_FINDER.id || DOCK_SHOW_IN_FINDER.menu_number(id).is_some() {
             self.show_in_finder(folder);
         } else {
             self.ask_to_remove(folder);
@@ -233,9 +239,11 @@ impl Dock {
             return;
         };
         state.menu_target = Some(folder);
+        state.menus_opened += 1;
+        let menu = state.menus_opened;
         let actions = actions(&state.flow.view(), Some(index));
         drop(state);
-        self.window.repository_menu(actions);
+        self.window.repository_menu(actions, menu);
     }
 
     /// Shows `folder` in Finder, when it is still there.
@@ -449,6 +457,7 @@ impl<R: Runtime> Window for MainWindow<R> {
 
     fn show(&self, shown: Shown) {
         let actions = actions(&shown.view, shown.view.open);
+        let revision = shown.revision;
         if let Err(err) = self.0.emit_to(MAIN_WINDOW, REPOSITORIES_EVENT, shown) {
             eprintln!("E6 Code could not show the repositories: {err}");
         }
@@ -456,7 +465,7 @@ impl<R: Runtime> Window for MainWindow<R> {
         let app = self.0.clone();
         let sync = self
             .0
-            .run_on_main_thread(move || bar_actions(&app, actions));
+            .run_on_main_thread(move || bar_actions_at(&app, revision, actions));
         if let Err(err) = sync {
             eprintln!("E6 Code could not update the Repository menu: {err}");
         }
@@ -491,31 +500,31 @@ impl<R: Runtime> Window for MainWindow<R> {
         }
     }
 
-    fn repository_menu(&self, actions: Actions) {
+    fn repository_menu(&self, actions: Actions, menu: u64) {
         // The menu is built and opened on the main thread, which runs it until it closes; the caller doesn't wait.
         let app = self.0.clone();
         let posted = self
             .0
-            .run_on_main_thread(move || popup_repository_menu(&app, actions));
+            .run_on_main_thread(move || popup_repository_menu(&app, actions, menu));
         if let Err(err) = posted {
             eprintln!("E6 Code could not open the repository's menu: {err}");
         }
     }
 }
 
-/// Opens a dock item's menu, with `actions`, under the pointer. Runs on the main thread.
-fn popup_repository_menu<R: Runtime>(app: &AppHandle<R>, actions: Actions) {
+/// Opens the dock item menu numbered `number`, with `actions`, under the pointer. Runs on the main thread.
+fn popup_repository_menu<R: Runtime>(app: &AppHandle<R>, actions: Actions, number: u64) {
     let menu = (|| {
         let show = MenuItem::with_id(
             app,
-            DOCK_SHOW_IN_FINDER.id,
+            DOCK_SHOW_IN_FINDER.numbered(number),
             show_title(actions),
             actions.show_in_finder,
             None::<&str>,
         )?;
         let remove = MenuItem::with_id(
             app,
-            DOCK_REMOVE.id,
+            DOCK_REMOVE.numbered(number),
             DOCK_REMOVE.title,
             actions.remove,
             None::<&str>,
@@ -540,8 +549,14 @@ fn show_title(actions: Actions) -> &'static str {
     }
 }
 
-/// Sets the menu bar's Repository items to the open repository's `actions`. Runs on the main thread.
-pub fn bar_actions<R: Runtime>(app: &AppHandle<R>, actions: Actions) {
+/// Sets the menu bar's Repository items to the open repository's `actions`, as the dock showed them at `revision`. Runs
+/// on the main thread.
+pub fn bar_actions_at<R: Runtime>(app: &AppHandle<R>, _revision: u64, actions: Actions) {
+    bar_actions(app, actions);
+}
+
+/// Sets the menu bar's Repository items to `actions`.
+fn bar_actions<R: Runtime>(app: &AppHandle<R>, actions: Actions) {
     let Some(bar) = app.menu() else {
         return;
     };

@@ -65,7 +65,7 @@ impl Window for StandIn {
 
     fn show_in_finder(&self, _folder: PathBuf) {}
 
-    fn repository_menu(&self, _actions: Actions) {}
+    fn repository_menu(&self, _actions: Actions, _menu: u64) {}
 }
 
 impl Screen {

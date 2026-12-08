@@ -51,6 +51,15 @@ pub fn removal(main_thread: MainThreadMarker, name: &str) -> Retained<NSAlert> {
 /// Shows the confirmation as a modal alert and waits for the answer: true for Remove. While it shows, a plain Esc in
 /// the alert presses Cancel.
 pub fn confirm_removal(main_thread: MainThreadMarker, name: &str) -> bool {
+    confirm_removal_with(main_thread, name, |alert| alert.runModal())
+}
+
+/// As `confirm_removal`, with the confirmation run by `run`, which gives AppKit's answer.
+pub fn confirm_removal_with(
+    main_thread: MainThreadMarker,
+    name: &str,
+    run: impl FnOnce(&NSAlert) -> isize,
+) -> bool {
     let alert = removal(main_thread, name);
     let cancel = alert.buttons().firstObject();
     let watch = watch_esc(alert.window(), move || {
@@ -59,7 +68,7 @@ pub fn confirm_removal(main_thread: MainThreadMarker, name: &str) -> bool {
             unsafe { cancel.performClick(None) };
         }
     });
-    let response = alert.runModal();
+    let response = run(&alert);
     drop(watch);
     removal_confirmed(response)
 }

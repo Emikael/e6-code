@@ -16,7 +16,7 @@ use e6_code::adding::{self, Flow, Removed, Tools, View};
 use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window, actions};
 use e6_code::folder::{Places, Presence};
 use e6_code::git::{Git, Search, TIME_LIMIT};
-use e6_code::menu::{DOCK_REMOVE, DOCK_SHOW_IN_FINDER, REMOVE_REPOSITORY, SHOW_IN_FINDER};
+use e6_code::menu::{Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, REMOVE_REPOSITORY, SHOW_IN_FINDER};
 use e6_code::repositories::{Colour, Repositories};
 
 /// What the stand-in window was asked to do.
@@ -29,6 +29,8 @@ struct Seen {
     not_removed: Vec<String>,
     in_finder: Vec<PathBuf>,
     menus: Vec<Actions>,
+    /// The number of each dock item menu opened, in order.
+    menu_numbers: Vec<u64>,
 }
 
 #[derive(Clone, Default)]
@@ -41,6 +43,16 @@ impl StandIn {
 
     fn last(&self) -> View {
         self.seen().shown.last().expect("never shown").view.clone()
+    }
+
+    /// The id of `item` in the dock item menu that opened last.
+    fn in_last_menu(&self, item: &Action) -> String {
+        let menu = *self
+            .seen()
+            .menu_numbers
+            .last()
+            .expect("no item's menu opened");
+        item.numbered(menu)
     }
 
     /// Answers the confirmation that shows: Remove when `remove`, Cancel otherwise.
@@ -73,8 +85,10 @@ impl Window for StandIn {
         self.seen().in_finder.push(folder);
     }
 
-    fn repository_menu(&self, actions: Actions) {
-        self.seen().menus.push(actions);
+    fn repository_menu(&self, actions: Actions, menu: u64) {
+        let mut seen = self.seen();
+        seen.menus.push(actions);
+        seen.menu_numbers.push(menu);
     }
 }
 
@@ -216,7 +230,9 @@ fn remove_in_an_items_menu_removes_that_item_and_keeps_the_open_one() {
             remove: true
         }]
     );
-    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    bench
+        .dock
+        .menu_item_chosen(&bench.window.in_last_menu(&DOCK_REMOVE));
     assert_eq!(bench.window.seen().asked, ["notes"]);
     bench.window.answer(true);
     let view = bench.window.last();
@@ -255,7 +271,9 @@ fn removing_the_only_repository_leaves_none_open() {
 fn a_removed_repositorys_colour_is_free_for_the_next_one() {
     let bench = Bench::new("removing-colour", &["a", "b", "c"]);
     bench.dock.repository_menu(1);
-    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    bench
+        .dock
+        .menu_item_chosen(&bench.window.in_last_menu(&DOCK_REMOVE));
     bench.window.answer(true);
     let colours: Vec<Colour> = bench
         .window
@@ -343,7 +361,9 @@ fn a_missing_repository_can_be_removed() {
     let bench = Bench::new("removing-missing-remove", &["notes", "factory-app"]);
     std::fs::remove_dir(bench.folder("factory-app")).unwrap();
     bench.dock.repository_menu(1);
-    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    bench
+        .dock
+        .menu_item_chosen(&bench.window.in_last_menu(&DOCK_REMOVE));
     bench.window.answer(true);
     assert_eq!(bench.names(), ["notes"]);
 }
@@ -355,7 +375,9 @@ fn a_refused_folder_shows_as_refused_and_can_be_shown_in_finder() {
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
     bench.dock.repository_menu(1);
     let presences = bench.presences();
-    bench.dock.menu_item_chosen(DOCK_SHOW_IN_FINDER.id);
+    bench
+        .dock
+        .menu_item_chosen(&bench.window.in_last_menu(&DOCK_SHOW_IN_FINDER));
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(presences, [Presence::Found, Presence::Refused]);
     let seen = bench.window.seen();
@@ -618,8 +640,12 @@ fn checking_showing_and_removing_leave_the_folder_and_its_git_data_as_they_were_
     bench.dock.check_folders();
     bench.dock.open(1);
     bench.dock.repository_menu(1);
-    bench.dock.menu_item_chosen(DOCK_SHOW_IN_FINDER.id);
-    bench.dock.menu_item_chosen(DOCK_REMOVE.id);
+    bench
+        .dock
+        .menu_item_chosen(&bench.window.in_last_menu(&DOCK_SHOW_IN_FINDER));
+    bench
+        .dock
+        .menu_item_chosen(&bench.window.in_last_menu(&DOCK_REMOVE));
     bench.window.answer(true);
     assert_eq!(bench.names(), ["notes"]);
     assert_eq!(

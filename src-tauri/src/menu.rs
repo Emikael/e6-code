@@ -64,6 +64,22 @@ pub struct Action {
     pub title: &'static str,
 }
 
+impl Action {
+    /// The item's id in the dock item menu numbered `menu`, as "dock-remove-repository:3".
+    pub fn numbered(&self, menu: u64) -> String {
+        format!("{}:{menu}", self.id)
+    }
+
+    /// The number of the dock item menu that the item `id` came from, when `id` is this item's numbered id.
+    pub fn menu_number(&self, id: &str) -> Option<u64> {
+        let number = id.strip_prefix(self.id)?.strip_prefix(':')?;
+        if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        number.parse().ok()
+    }
+}
+
 /// Show in Finder, for the open repository.
 pub const SHOW_IN_FINDER: Action = Action {
     id: "show-in-finder",

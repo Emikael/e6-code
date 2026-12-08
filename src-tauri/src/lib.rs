@@ -109,7 +109,7 @@ fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     if let Some(dock) = app.try_state::<Arc<Dock>>() {
         let id = event.id().as_ref().to_owned();
         // Show in Finder checks the folder first, which waits on the disk.
-        if id == menu::SHOW_IN_FINDER.id || id == menu::DOCK_SHOW_IN_FINDER.id {
+        if id == menu::SHOW_IN_FINDER.id || menu::DOCK_SHOW_IN_FINDER.menu_number(&id).is_some() {
             dock.in_background(move |dock| dock.menu_item_chosen(&id));
         } else {
             dock.menu_item_chosen(&id);
@@ -168,7 +168,11 @@ pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
 pub fn manage_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
     let shown = dock.current();
     app.manage(dock);
-    dock::bar_actions(app, dock::actions(&shown.view, shown.view.open));
+    dock::bar_actions_at(
+        app,
+        shown.revision,
+        dock::actions(&shown.view, shown.view.open),
+    );
 }
 
 /// What this start of the app does.
@@ -330,7 +334,7 @@ fn save<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
     use std::time::{Duration, Instant};
 
@@ -355,8 +359,8 @@ mod tests {
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
-    /// was asked to open.
-    struct StandIn(Arc<AtomicUsize>);
+    /// was asked to open. It keeps the number of the last dock item menu it was asked to open.
+    struct StandIn(Arc<AtomicUsize>, Arc<AtomicU64>);
 
     impl dock::Window for StandIn {
         fn choose_folder(&self, chosen: Chosen) {
@@ -374,7 +378,9 @@ mod tests {
 
         fn show_in_finder(&self, _folder: PathBuf) {}
 
-        fn repository_menu(&self, _actions: Actions) {}
+        fn repository_menu(&self, _actions: Actions, menu: u64) {
+            self.1.store(menu, Ordering::SeqCst);
+        }
     }
 
     /// A new folder under the system's temporary folder, removed when dropped.
@@ -432,12 +438,22 @@ mod tests {
         chooser_opened: &Arc<AtomicUsize>,
         check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
     ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        started_with(data, chooser_opened, check, &Arc::default())
+    }
+
+    /// As `started_checking`, with the number of the last dock item menu opened kept in `menu`.
+    fn started_with(
+        data: &Path,
+        chooser_opened: &Arc<AtomicUsize>,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+        menu: &Arc<AtomicU64>,
+    ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
         let app = mock_builder()
             .invoke_handler(commands())
             .build(mock_context(noop_assets()))
             .expect("the mock app doesn't build");
         let flow = Flow::new(Repositories::load(data, false));
-        let window = StandIn(Arc::clone(chooser_opened));
+        let window = StandIn(Arc::clone(chooser_opened), Arc::clone(menu));
         start_dock(
             app.handle(),
             Dock::checking(flow, window, Tools::this_mac, check),
