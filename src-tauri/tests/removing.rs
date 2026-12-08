@@ -131,6 +131,15 @@ impl Bench {
         })
     }
 
+    /// A dock on the same data and window, whose folders are checked by `check`.
+    fn checking(
+        &self,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+    ) -> Arc<Dock> {
+        let flow = Flow::new(Repositories::load(self.data.path(), false));
+        Dock::checking(flow, self.window.clone(), Tools::this_mac, check)
+    }
+
     fn folder(&self, name: &str) -> PathBuf {
         std::fs::canonicalize(self.folders.path())
             .unwrap()
@@ -167,6 +176,119 @@ impl Bench {
             .map(|item| item.name)
             .collect()
     }
+}
+
+/// A folder check whose first call, once it has looked, waits to be let go, as a slow disk would.
+struct Held {
+    looked: mpsc::Receiver<()>,
+    release: mpsc::Sender<()>,
+}
+
+impl Held {
+    fn new() -> (
+        Held,
+        impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+    ) {
+        let (looked, first_looked) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let gate = Mutex::new(Some((looked, released)));
+        let check = move |folders| {
+            let found = adding::check(folders);
+            let first = gate.lock().unwrap().take();
+            if let Some((looked, released)) = first {
+                looked.send(()).unwrap();
+                let _ = released.recv_timeout(Duration::from_secs(10));
+            }
+            found
+        };
+        let held = Held {
+            looked: first_looked,
+            release,
+        };
+        (held, check)
+    }
+
+    /// Runs `work` on another thread until the first check has looked, and gives the thread.
+    fn hold(&self, work: impl FnOnce() + Send + 'static) -> std::thread::JoinHandle<()> {
+        let thread = std::thread::spawn(work);
+        self.looked
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the first check never looked");
+        thread
+    }
+
+    /// Lets the first check end, and waits for its thread.
+    fn let_go(&self, thread: std::thread::JoinHandle<()>) {
+        let _ = self.release.send(());
+        thread.join().unwrap();
+    }
+}
+
+/// The name of the repository open in `dock`.
+fn open_name(dock: &Dock) -> Option<String> {
+    let view = dock.current().view;
+    view.open.map(|index| view.repositories[index].name.clone())
+}
+
+/// Each click checks its item's folder on another thread, so the checks can end in any order.
+#[test]
+fn only_the_latest_click_on_an_item_opens_its_repository() {
+    let bench = Bench::new("removing-latest-click", &["notes", "factory-app", "design"]);
+    let (held, check) = Held::new();
+    let dock = bench.checking(check);
+    let earlier = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.open(0))
+    };
+    dock.open(1);
+    held.let_go(earlier);
+    assert_eq!(
+        open_name(&dock).as_deref(),
+        Some("factory-app"),
+        "the earlier click, whose check ended last, opened its item"
+    );
+}
+
+#[test]
+fn a_removal_that_opens_another_repository_retires_an_earlier_click() {
+    let bench = Bench::new(
+        "removing-retired-click",
+        &["notes", "factory-app", "design"],
+    );
+    let (held, check) = Held::new();
+    let dock = bench.checking(check);
+    let earlier = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.open(0))
+    };
+    dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    bench.window.answer(true);
+    let after_removal = open_name(&dock);
+    assert_ne!(after_removal.as_deref(), Some("design"));
+    held.let_go(earlier);
+    assert_eq!(
+        open_name(&dock),
+        after_removal,
+        "the click from before the removal opened its item"
+    );
+}
+
+#[test]
+fn only_the_latest_right_click_opens_an_items_menu() {
+    let bench = Bench::new("removing-latest-menu", &["notes", "factory-app"]);
+    let (held, check) = Held::new();
+    let dock = bench.checking(check);
+    let earlier = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.repository_menu(0))
+    };
+    dock.repository_menu(1);
+    held.let_go(earlier);
+    assert_eq!(
+        bench.window.seen().menus.len(),
+        1,
+        "the earlier right-click, whose check ended last, opened a menu"
+    );
 }
 
 #[test]
