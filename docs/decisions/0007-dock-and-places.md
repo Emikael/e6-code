@@ -6,9 +6,10 @@ Status: proposed, for the maintainer's approval. Task ENG-415, for
 This slice adds no crate and no npm package. It uses React, plain CSS, Tauri's menu, the Phosphor icons BD-003 added,
 and the web view's view transitions, as the theme's crossfade does (0003).
 
-The experiments below ran in Chrome, in the agent's browser, on the app's own markup (rendered from `App` in vitest)
-with `src/styles.css`. Chrome isn't WKWebView, so the live criteria (13 to 15) still need the app. The pull request
-holds each experiment's record.
+The experiments below on the header, the second glow and the crossfade ran in Chrome, in the agent's browser, on the
+app's own markup (rendered from `App` in vitest) with `src/styles.css`. The one on the dock's keys ran in vitest only.
+Chrome isn't WKWebView, so the live criteria (13 to 15) still need the app. The pull request holds each experiment's
+record.
 
 ## Choices
 
