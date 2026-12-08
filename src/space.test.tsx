@@ -649,6 +649,14 @@ describe("focus as the Repository menu changes the place or the repository (crit
     },
   );
 
+  it("moves from a repository's row the user moved to, not the open one's, to the row of the repository that opens", async () => {
+    const { core } = await start(THREE(1));
+    dockItem("alpha").focus();
+    await core.show(THREE(2, 2));
+    expect(focused()).toBe("gamma");
+    expect(dockStops()).toEqual(["gamma"]);
+  });
+
   it("leaves the dock's Tab stop on the open repository's row once another repository has opened, not on the place that had focus", async () => {
     const { core } = await start();
     arrowDown(3);
