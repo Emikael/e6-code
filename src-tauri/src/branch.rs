@@ -1,11 +1,23 @@
 //! The branch line and the remote (BD-007): what git says a listed repository has checked out, and where its remote
-//! is, read without writing anything and without running anything the repository or the git settings name.
+//! is. A read only asks git, which runs nothing the repository or the git settings name and writes nothing (see
+//! `git::Git::run`), and looks at a few files in the git data.
+//!
+//! A remote's address can hold a user name, password or token. Git gives the address in one place only, the answer to
+//! `git remote get-url`, and the read turns it at once into a `Remote`, which keeps only what the header shows.
+//!
+//! The app reads every listed repository when its window gets focus, and while it has focus, reads again each
+//! repository whose git data changed. A read tells that from what the last one saw (`Seen`), without running git:
+//! that is the files git keeps the checked-out branch and the repository's settings in (decision 0008).
 
-use std::path::Path;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::process::Output;
 
 use serde::Serialize;
 
-use crate::folder::{Places, Presence};
+use crate::folder::{self, Places, Presence, same_folder};
 use crate::git::Git;
 
 /// What the branch line and the header's second line show for a repository.
@@ -17,8 +29,9 @@ pub struct Info {
     pub remote: Option<Remote>,
 }
 
-/// A remote as the header shows it: "owner/name" for GitHub, else its host and path. It never holds a user name,
-/// password or token.
+/// A remote as the header shows it: "owner/name" for GitHub, else its host and path, or its path on this Mac. It never
+/// holds a user name, password or token: the only way to make one keeps none of the address before its last `@`, and
+/// what it keeps never holds an `@`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub struct Remote(String);
@@ -27,11 +40,32 @@ impl Remote {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// The remote that git's answer to `git remote get-url` shows as. The answer goes nowhere else.
+    fn from_answer(answer: Output) -> Option<Remote> {
+        if !answer.status.success() {
+            return None;
+        }
+        let address = answer.stdout.strip_suffix(b"\n")?;
+        reduce(std::str::from_utf8(address).ok()?)
+    }
 }
 
-/// What a read saw of a repository's git data, so the next read can tell nothing changed without running git.
+/// What a read saw of a repository's git data, so the next read can tell nothing changed without running git. A read
+/// that found no repository saw nothing, so the next one asks git again.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Seen(());
+pub struct Seen(Option<Watched>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Watched {
+    git_dir: PathBuf,
+    common_dir: PathBuf,
+    stamps: Vec<Stamp>,
+}
+
+/// A file as a change to it shows: its disk, file number, size and the times it last changed. A folder shows only its
+/// disk and file number, as anything git does in it changes its times. `None` when nothing is there.
+type Stamp = Option<(u64, u64, u64, i64, i64, i64, i64)>;
 
 /// What a read found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,14 +78,313 @@ pub enum Reading {
     Read(Option<Info>, Seen),
 }
 
-/// Reads the branch and the remote of the repository whose top folder is `folder`.
-pub fn read(_git: &Git, _places: &Places, _folder: &Path, _seen: &Seen) -> Reading {
-    Reading::Read(None, Seen::default())
+/// Reads the branch and the remote of the repository whose top folder is `folder`. Git runs only when what `seen`
+/// holds changed, or holds nothing.
+pub fn read(git: &Git, places: &Places, folder: &Path, seen: &Seen) -> Reading {
+    match folder::presence(folder) {
+        Presence::Found => {}
+        absent => return Reading::Absent(absent),
+    }
+    if let Seen(Some(watched)) = seen
+        && stamps(folder, &watched.git_dir, &watched.common_dir) == watched.stamps
+    {
+        return Reading::Unchanged;
+    }
+    let ceilings = places.ceilings(folder);
+    let Some((git_dir, common_dir)) = locate(git, folder, &ceilings) else {
+        return Reading::Read(None, Seen::default());
+    };
+    // Taken before git reads, so a change while it reads shows at the next read.
+    let stamps = stamps(folder, &git_dir, &common_dir);
+    let Some(branch) = branch(git, folder, &ceilings) else {
+        return Reading::Read(None, Seen::default());
+    };
+    let info = Info {
+        branch,
+        remote: remote(git, folder, &ceilings),
+    };
+    let watched = Watched {
+        git_dir,
+        common_dir,
+        stamps,
+    };
+    Reading::Read(Some(info), Seen(Some(watched)))
 }
 
-/// The remote `address` shows as, or `None` when it shows as nothing.
-fn reduce(_address: &str) -> Option<Remote> {
-    None
+/// The git data of the repository whose top folder is `folder`, and the git data it shares with its other worktrees.
+/// `None` when git finds no repository there, or finds one whose top is another folder.
+fn locate(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Option<(PathBuf, PathBuf)> {
+    let output = git
+        .run(
+            folder,
+            ceilings,
+            &[
+                "rev-parse",
+                "--path-format=absolute",
+                "--git-dir",
+                "--git-common-dir",
+                "--show-toplevel",
+            ],
+        )
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let lines: Vec<&[u8]> = output
+        .stdout
+        .strip_suffix(b"\n")?
+        .split(|byte| *byte == b'\n')
+        .collect();
+    let [git_dir, common_dir, top] = lines[..] else {
+        return None;
+    };
+    let path = |bytes: &[u8]| PathBuf::from(OsStr::from_bytes(bytes));
+    same_folder(&path(top), folder).then(|| (path(git_dir), path(common_dir)))
+}
+
+/// The files the branch and the remote are read from: the `.git` in the folder, which can name git data elsewhere,
+/// the checked-out branch, as files or in a reftable, and the repository's settings.
+fn stamps(folder: &Path, git_dir: &Path, common_dir: &Path) -> Vec<Stamp> {
+    [
+        folder.join(".git"),
+        git_dir.join("HEAD"),
+        git_dir.join("config.worktree"),
+        common_dir.join("config"),
+        common_dir.join("reftable").join("tables.list"),
+    ]
+    .iter()
+    .map(|path| {
+        let metadata = std::fs::symlink_metadata(path).ok()?;
+        Some(if metadata.is_dir() {
+            (metadata.dev(), metadata.ino(), 0, 0, 0, 0, 0)
+        } else {
+            (
+                metadata.dev(),
+                metadata.ino(),
+                metadata.size(),
+                metadata.mtime(),
+                metadata.mtime_nsec(),
+                metadata.ctime(),
+                metadata.ctime_nsec(),
+            )
+        })
+    })
+    .collect()
+}
+
+/// The branch checked out, or the short commit id of a detached checkout.
+fn branch(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Option<String> {
+    let output = git
+        .run(folder, ceilings, &["symbolic-ref", "--quiet", "HEAD"])
+        .ok()?;
+    match output.status.code() {
+        Some(0) => {
+            let reference = one_line(&output.stdout)?;
+            Some(
+                reference
+                    .strip_prefix("refs/heads/")
+                    .unwrap_or(&reference)
+                    .to_owned(),
+            )
+        }
+        // `--quiet` gives 1, and says nothing, when the checkout is detached.
+        Some(1) => {
+            let output = git
+                .run(folder, ceilings, &["rev-parse", "--short", "HEAD"])
+                .ok()?;
+            output
+                .status
+                .success()
+                .then(|| one_line(&output.stdout))
+                .flatten()
+        }
+        _ => None,
+    }
+}
+
+/// `bytes` as one line of text ending in a new line, without it.
+fn one_line(bytes: &[u8]) -> Option<String> {
+    let line = bytes.strip_suffix(b"\n")?;
+    (!line.is_empty() && !line.contains(&b'\n')).then(|| String::from_utf8_lossy(line).into_owned())
+}
+
+/// The remote the header shows: "origin", else the first remote the settings name. Only the remotes' names are read
+/// from the settings; their addresses come from git, which applies the settings' `insteadOf` rewrites.
+fn remote(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Option<Remote> {
+    let output = git
+        .run(
+            folder,
+            ceilings,
+            &[
+                "config",
+                "--name-only",
+                "-z",
+                "--get-regexp",
+                r"^remote\..*\.url$",
+            ],
+        )
+        .ok()?;
+    // 1 when no remote is set.
+    if !output.status.success() {
+        return None;
+    }
+    let names: Vec<&[u8]> = output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter_map(|key| key.strip_prefix(b"remote.")?.strip_suffix(b".url"))
+        .collect();
+    let name = names
+        .iter()
+        .find(|name| **name == b"origin")
+        .or_else(|| names.first())?;
+    let answer = git
+        .run(
+            folder,
+            ceilings,
+            &[
+                OsStr::new("remote"),
+                OsStr::new("get-url"),
+                OsStr::new("--"),
+                OsStr::from_bytes(name),
+            ],
+        )
+        .ok()?;
+    Remote::from_answer(answer)
+}
+
+/// The remote `address` shows as, or `None` when it shows as nothing, and the header shows the folder's path.
+///
+/// What comes before the last `@` of a remote address, a user name, password or token, is never kept. Nor is an
+/// address that could hold one where it can't be told apart: with a query or a fragment, a port that isn't a number, a
+/// host with a `%`, or a remote helper's own address (`<transport>::<address>`).
+fn reduce(address: &str) -> Option<Remote> {
+    if address.is_empty() || address.chars().any(char::is_control) {
+        return None;
+    }
+    let shown = if is_for_helper(address) {
+        None
+    } else if let Some((scheme, rest)) = address.split_once("://") {
+        url(scheme, rest)
+    } else if is_scp_like(address) {
+        scp_like(address)
+    } else {
+        Some(on_this_mac(address))
+    };
+    shown.filter(|shown| !shown.contains('@')).map(Remote)
+}
+
+/// Whether `address` is `<transport>::<address>`, for a remote helper git runs.
+fn is_for_helper(address: &str) -> bool {
+    address.split_once("::").is_some_and(|(transport, _)| {
+        !transport.is_empty()
+            && transport
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    })
+}
+
+/// `<scheme>://<rest>` as it shows.
+fn url(scheme: &str, rest: &str) -> Option<String> {
+    let mut chars = scheme.chars();
+    let valid = chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+    if !valid {
+        return None;
+    }
+    if scheme.eq_ignore_ascii_case("file") {
+        return rest.starts_with('/').then(|| on_this_mac(rest));
+    }
+    if rest.contains(['?', '#']) {
+        return None;
+    }
+    let rest = rest.rsplit_once('@').map_or(rest, |(_, after)| after);
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(bracketed) => {
+            let (inside, after) = bracketed.split_once(']')?;
+            let port = if after.is_empty() {
+                ""
+            } else {
+                after.strip_prefix(':')?
+            };
+            (&authority[..inside.len() + 2], port)
+        }
+        None => authority.split_once(':').unwrap_or((authority, "")),
+    };
+    if !port.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(host_and_path(&host_name(host)?, path))
+}
+
+/// Whether `address` is git's scp-like `[<user>@]<host>:<path>`: a `:` with no `/` before it.
+fn is_scp_like(address: &str) -> bool {
+    address
+        .find(':')
+        .is_some_and(|colon| !address[..colon].contains('/'))
+}
+
+/// `[<user>@]<host>:<path>` as it shows.
+fn scp_like(address: &str) -> Option<String> {
+    if address.contains(['?', '#']) {
+        return None;
+    }
+    let rest = address.rsplit_once('@').map_or(address, |(_, after)| after);
+    let (host, path) = match rest.strip_prefix('[') {
+        Some(bracketed) => {
+            let (inside, after) = bracketed.split_once(']')?;
+            (&rest[..inside.len() + 2], after.strip_prefix(':')?)
+        }
+        None => rest.split_once(':')?,
+    };
+    Some(host_and_path(&host_name(host)?, path))
+}
+
+/// `host` in lower case, when it is a host's name or an IPv6 address in brackets.
+fn host_name(host: &str) -> Option<String> {
+    let valid = match host
+        .strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+    {
+        Some(address) => {
+            !address.is_empty()
+                && address
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() || c == ':' || c == '.')
+        }
+        None => {
+            !host.is_empty()
+                && host
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-._".contains(c))
+        }
+    };
+    valid.then(|| host.to_ascii_lowercase())
+}
+
+/// "owner/name" for a GitHub repository, else the host and the path, without `.git`.
+fn host_and_path(host: &str, path: &str) -> String {
+    let path = path.trim_matches('/');
+    let path = path
+        .strip_suffix(".git")
+        .unwrap_or(path)
+        .trim_end_matches('/');
+    let github = ["github.com", "www.github.com", "ssh.github.com"].contains(&host);
+    match path.split('/').collect::<Vec<_>>()[..] {
+        [owner, name] if github && !owner.is_empty() && !name.is_empty() => {
+            format!("{owner}/{name}")
+        }
+        _ if path.is_empty() => host.to_owned(),
+        _ => format!("{host}/{path}"),
+    }
+}
+
+/// A remote on this Mac, as its path.
+fn on_this_mac(path: &str) -> String {
+    match path.trim_end_matches('/') {
+        "" => "/".to_owned(),
+        trimmed => trimmed.to_owned(),
+    }
 }
 
 #[cfg(test)]

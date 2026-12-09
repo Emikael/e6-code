@@ -1,6 +1,6 @@
 //! Finds git on this Mac and runs it so that nothing a repository or the git settings name runs (BD-003, "Nothing from
-//! the folder runs"): no hook, no file system monitor, no pager, and no prompt. The app only asks git where a
-//! repository is, and sets one up when the user chooses "Initialize git".
+//! the folder runs"): no hook, no file system monitor, no pager, no prompt, and no trace file. The app asks git where a
+//! repository is, sets one up when the user chooses "Initialize git", and reads its branch and remote (BD-007).
 //!
 //! A git that gives no answer in its time limit, on a disk that hangs for example, is stopped, so adding a folder
 //! always ends (decision 0004).
@@ -128,7 +128,11 @@ impl Git {
             .env("PATH", SYSTEM_PATH)
             .env("LC_ALL", "C")
             .env("GIT_OPTIONAL_LOCKS", "0")
-            .env("GIT_TERMINAL_PROMPT", "0");
+            .env("GIT_TERMINAL_PROMPT", "0")
+            // The git settings can name a trace file, which git writes to on every run; these turn tracing off.
+            .env("GIT_TRACE2", "0")
+            .env("GIT_TRACE2_EVENT", "0")
+            .env("GIT_TRACE2_PERF", "0");
         if let Some(home) = &self.home {
             command.env("HOME", home);
         }

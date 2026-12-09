@@ -129,9 +129,11 @@ impl Mac {
     }
 }
 
-/// Every file, folder and link under `folder`, the folder itself included: its contents, permissions, size, and the
-/// times it was last changed. Reading a file changes none of these.
-fn stamped(folder: &Path) -> BTreeMap<PathBuf, (Option<Vec<u8>>, u32, u64, i64, i64, i64, i64)> {
+/// A file's contents (none for a folder), permissions, size, and the times it was last changed.
+type Stamp = (Option<Vec<u8>>, u32, u64, i64, i64, i64, i64);
+
+/// Every file, folder and link under `folder`, the folder itself included. Reading a file changes none of its stamp.
+fn stamped(folder: &Path) -> BTreeMap<PathBuf, Stamp> {
     let mut found = BTreeMap::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(path) = pending.pop() {
