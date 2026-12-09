@@ -142,7 +142,7 @@ export function DockList({
   // Repository menu then went back.
   if (moved !== null && moved.open !== open) setMoved(null);
   const tabStop: RowKey =
-    moved !== null && moved.open === open && shown.includes(moved.key)
+    moved !== null && shown.includes(moved.key)
       ? moved.key
       : `repository:${open ?? 0}`;
   /** The row that last had focus, while focus stays in the list. */
