@@ -24,6 +24,9 @@ function splitPath(path: string): [string, string] {
  *
  * While the repository's folder is missing, or macOS refuses it, the header still shows its path, and each place says
  * so in the words and with the icon of its dock item, in place of its placeholder (BD-004 built beside BD-006).
+ *
+ * BD-007: the header's second line shows the repository's remote when it has one, as the core reduced it, and its
+ * folder's path when it has none or the folder is away. Either is shortened in the middle, and is whole in its tooltip.
  */
 export function Space({
   repository,
@@ -43,8 +46,10 @@ export function Space({
     PLACES.findIndex((each) => each.id === place),
     0,
   );
-  const [head, tail] = splitPath(repository.path);
   const folder = folderStateOf(repository);
+  // The core sends no remote while the folder is away.
+  const second = repository.remote ?? repository.path;
+  const [head, tail] = splitPath(second);
 
   // Focus on a tab that is no longer the Tab stop moves to the one that is, before the change is drawn.
   useLayoutEffect(() => {
@@ -86,7 +91,7 @@ export function Space({
         </span>
         <div className="space-title">
           <h1 className="space-name">{repository.name}</h1>
-          <p className="space-path" title={repository.path}>
+          <p className="space-path" title={second}>
             <span className="space-path-head">{head}</span>
             <span className="space-path-tail">{tail}</span>
           </p>
