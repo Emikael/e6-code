@@ -1,6 +1,6 @@
 # 0007: The dock and places
 
-Status: proposed, for the maintainer's approval. Task ENG-415, for
+Status: approved by the maintainer on 2026-12-09, as written, with all ten open questions as built. Task ENG-415, for
 [BD-004](../behaviour/BD-004-dock-and-places.md) version 1, on `main` at `e9f15dd` with the design in `docs/design/`.
 `main` at `7da2c2b`, with [BD-006](../behaviour/BD-006-remove-repository.md), is merged in; see "Beside BD-006".
 

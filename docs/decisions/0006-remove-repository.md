@@ -1,6 +1,6 @@
 # 0006: Removing repositories, and missing folders
 
-Status: proposed, for the maintainer's approval. Task ENG-418, for
+Status: approved by the maintainer on 2026-12-08, as written, with both open questions as proposed. Task ENG-418, for
 [BD-006](../behaviour/BD-006-remove-repository.md) version 1, built on `main` at `e9f15dd`, after BD-003 and BD-005.
 
 This slice adds no package. It names `objc2` 0.6.5 (MIT), already in the build through objc2-app-kit, as a direct

@@ -1,7 +1,7 @@
 # 0005: Settings choices
 
-Status: proposed, for the maintainer's approval. Task ENG-416, for [BD-005](../behaviour/BD-005-settings.md) version
-1, built on `main` at `4fd73e2`, in parallel with BD-003.
+Status: approved by the maintainer on 2026-12-05, and the changes of the later rounds on 2026-12-07. Task ENG-416, for
+[BD-005](../behaviour/BD-005-settings.md) version 1, built on `main` at `4fd73e2`, in parallel with BD-003.
 
 This slice adds one npm package, `@phosphor-icons/react` 2.1.10 (MIT), the icon set BD-005 names, regular weight,
 imported one icon per file. Its licence ships with the app in `src-tauri/THIRD-PARTY-NOTICES.txt`, the notice BD-003
