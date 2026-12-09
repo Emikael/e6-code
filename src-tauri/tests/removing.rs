@@ -8,15 +8,19 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
 use e6_code::adding::{self, Flow, Removed, Tools, View};
 use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window, actions};
 use e6_code::folder::{Places, Presence};
 use e6_code::git::{Git, Search, TIME_LIMIT};
-use e6_code::menu::{Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, REMOVE_REPOSITORY, SHOW_IN_FINDER};
+use e6_code::menu::{
+    Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, NEXT_REPOSITORY, PREVIOUS_REPOSITORY, Place,
+    REMOVE_REPOSITORY, SHOW_IN_FINDER,
+};
 use e6_code::repositories::{Colour, Repositories};
 
 /// What the stand-in window was asked to do.
@@ -70,6 +74,9 @@ impl Window for StandIn {
     fn show(&self, shown: Shown) {
         self.seen().shown.push(shown);
     }
+
+    /// Places are checked in `dock.rs`.
+    fn go_to(&self, _place: Place) {}
 
     fn confirm_removal(&self, name: String, answer: Confirmed) {
         let mut seen = self.seen();
@@ -1005,4 +1012,95 @@ fn checking_showing_and_removing_leave_the_folder_and_its_git_data_as_they_were_
         "the folder and its git data are byte for byte unchanged"
     );
     assert!(!mark.exists(), "a program the repository names ran");
+}
+
+// Previous and Next Repository (BD-004), built beside BD-006: ⌃⌘↑ and ⌃⌘↓ open their neighbour at once, retiring the
+// clicks before them as any change of the open repository does, and then check the folder they opened.
+
+#[test]
+fn a_click_whose_check_ends_after_next_repository_does_not_open_its_item() {
+    let bench = Bench::new(
+        "removing-click-before-next",
+        &["notes", "factory-app", "design"],
+    );
+    let (held, check) = Held::of(bench.folder("notes"));
+    let dock = bench.checking(check);
+    dock.open(1);
+    let click = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.open(0))
+    };
+    dock.menu_item_chosen(NEXT_REPOSITORY.id);
+    assert_eq!(open_name(&dock).as_deref(), Some("design"));
+    held.let_go(click);
+    assert_eq!(
+        open_name(&dock).as_deref(),
+        Some("design"),
+        "the click from before ⌃⌘↓, whose check ended after it, opened its item"
+    );
+}
+
+#[test]
+fn previous_repository_checks_the_folder_it_opens_on_another_thread() {
+    let bench = Bench::new(
+        "removing-previous-checks",
+        &["notes", "factory-app", "design"],
+    );
+    std::fs::remove_dir(bench.folder("factory-app")).unwrap();
+    let (checked, checks) = mpsc::channel();
+    let dock = bench.checking(move |folders| {
+        let _ = checked.send((folders.clone(), std::thread::current().id()));
+        adding::check(folders)
+    });
+    dock.menu_item_chosen(PREVIOUS_REPOSITORY.id);
+    assert_eq!(open_name(&dock).as_deref(), Some("factory-app"));
+    let (folders, thread) = checks
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the folder that ⌃⌘↑ opened was never checked");
+    assert_eq!(folders, [bench.folder("factory-app")]);
+    assert_ne!(
+        thread,
+        std::thread::current().id(),
+        "the menu's thread waited on the disk"
+    );
+    let until = Instant::now() + Duration::from_secs(10);
+    while dock.current().view.repositories[1].folder != Presence::Missing && Instant::now() < until
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        dock.current()
+            .view
+            .repositories
+            .iter()
+            .map(|item| item.folder)
+            .collect::<Vec<_>>(),
+        [Presence::Found, Presence::Missing, Presence::Found]
+    );
+}
+
+/// Each press opens its neighbour before the next press asks which one is beside the open one, however slow the disk.
+#[test]
+fn two_quick_presses_of_previous_repository_go_two_rows_up_while_the_disk_is_slow() {
+    let bench = Bench::new("removing-two-presses", &["notes", "factory-app", "design"]);
+    let slow = Arc::new(AtomicBool::new(true));
+    let dock = {
+        let slow = Arc::clone(&slow);
+        bench.checking(move |folders| {
+            let until = Instant::now() + Duration::from_secs(10);
+            while slow.load(Ordering::SeqCst) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            adding::check(folders)
+        })
+    };
+    dock.menu_item_chosen(PREVIOUS_REPOSITORY.id);
+    dock.menu_item_chosen(PREVIOUS_REPOSITORY.id);
+    let opened = open_name(&dock);
+    slow.store(false, Ordering::SeqCst);
+    assert_eq!(
+        opened.as_deref(),
+        Some("notes"),
+        "the second press didn't go on from the first one's neighbour"
+    );
 }

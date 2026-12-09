@@ -8,6 +8,9 @@
 //! window stays usable while a folder is added. Each change is shown with a revision one higher than the last, so the
 //! window can tell an older view that reaches it late.
 //!
+//! The Repository menu (BD-004) opens the previous or the next repository, as a click on its dock item does, and sends
+//! the page to a place. Each change also turns the menu's items on or off, on the main thread, where menus are changed.
+//!
 //! BD-006: the menu bar's Repository menu acts on the open repository, and a dock item's own menu on that item. Remove
 //! asks first, in a native alert, and removes only on Remove. The listed folders are checked at start and when the
 //! window gets focus, and an item's own folder as it or its menu opens, off the lock; a change shows only when a
@@ -27,12 +30,15 @@ use crate::MAIN_WINDOW;
 use crate::adding::{self, Flow, Job, Tools, View};
 use crate::folder::Presence;
 use crate::menu::{
-    ADD_REPOSITORY, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, FOLDER_NOT_FOUND, REMOVE_REPOSITORY,
+    self, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, Effect, FOLDER_NOT_FOUND, Place, REMOVE_REPOSITORY,
     SHOW_IN_FINDER,
 };
 
 /// The event that carries each change to the window.
 pub const REPOSITORIES_EVENT: &str = "repositories";
+
+/// The event that sends the page to one of the open repository's places.
+pub const PLACE_EVENT: &str = "place";
 
 /// The folder chooser's answer: the folder the user chose, or `None` when they cancelled.
 pub type Chosen = Box<dyn FnOnce(Option<PathBuf>) + Send>;
@@ -70,6 +76,9 @@ pub trait Window: Send + Sync + 'static {
 
     /// Shows a change. The dock is locked meanwhile, so this must not call the dock.
     fn show(&self, shown: Shown);
+
+    /// Goes to one of the open repository's places. The dock is locked meanwhile, so this must not call the dock.
+    fn go_to(&self, place: Place);
 
     /// Asks whether to remove the repository `name` from E6 Code.
     fn confirm_removal(&self, name: String, answer: Confirmed);
@@ -173,10 +182,42 @@ impl Dock {
         }
     }
 
-    /// A menu item of the app's own was chosen.
+    /// A menu item of the app's own was chosen. An item that is off can't be chosen, but macOS may say it was before it
+    /// shows the item off, so each item is checked again here, and does nothing when it can't act. While a dialog shows,
+    /// the places and previous and next do nothing too: the dialog is answered first, as "Settings…" waits for it
+    /// (decision 0007). Previous and next open their neighbour at once, so that a second press goes on from it, and
+    /// then check its folder on another thread; a place changes no data, so it only goes to the window.
     pub fn menu_item_chosen(self: &Arc<Self>, id: &str) {
-        if id == ADD_REPOSITORY.id {
-            self.add();
+        if let Some(command) = menu::command(id) {
+            match command.effect {
+                Effect::AddRepository => self.add(),
+                Effect::OpenSettings => {}
+                Effect::GoTo(_) | Effect::PreviousRepository | Effect::NextRepository => {
+                    let mut state = self.lock();
+                    let view = state.flow.view();
+                    if view.prompt.is_some() || !command.can_act(view.repositories.len(), view.open)
+                    {
+                        return;
+                    }
+                    if let Effect::GoTo(place) = command.effect {
+                        self.window.go_to(place);
+                    } else if let Some(index) =
+                        command.effect.beside(view.repositories.len(), view.open)
+                    {
+                        let opened =
+                            Dock::apply(&*self.window, &mut state, |flow| flow.open(index));
+                        if let Err(err) = opened {
+                            eprintln!(
+                                "E6 Code could not keep that repository {index} is open: {err}"
+                            );
+                        }
+                        if let Some(folder) = state.flow.open_folder() {
+                            drop(state);
+                            self.in_background(move |dock| dock.check(vec![folder]));
+                        }
+                    }
+                }
+            }
             return;
         }
         let dock_menu = DOCK_SHOW_IN_FINDER
@@ -526,7 +567,8 @@ pub fn window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) 
     }
 }
 
-/// The app's window: the macOS folder chooser, as a sheet on it, and the page, which gets each change as an event.
+/// The app's window: the macOS folder chooser, as a sheet on it, and the page, which gets each change as an event. The
+/// menu bar follows each change.
 pub struct MainWindow<R: Runtime = Wry>(pub AppHandle<R>);
 
 impl<R: Runtime> Window for MainWindow<R> {
@@ -541,18 +583,29 @@ impl<R: Runtime> Window for MainWindow<R> {
     }
 
     fn show(&self, shown: Shown) {
+        // The dock is locked, so the menu bar is changed later, on the main thread, from what is shown now. Waiting
+        // here for the main thread could wait forever.
+        let (count, open) = (shown.view.repositories.len(), shown.view.open);
         let actions = actions(&shown.view, shown.view.open);
         let revision = shown.revision;
         if let Err(err) = self.0.emit_to(MAIN_WINDOW, REPOSITORIES_EVENT, shown) {
             eprintln!("E6 Code could not show the repositories: {err}");
         }
-        // The menu bar is changed on the main thread, without waiting, since the dock is locked meanwhile.
         let app = self.0.clone();
-        let sync = self
-            .0
-            .run_on_main_thread(move || bar_actions_at(&app, revision, actions));
+        let sync = self.0.run_on_main_thread(move || {
+            // A post that comes after a later one sets neither slice's items.
+            if bar_actions_at(&app, revision, actions) {
+                menu::show_repository_items(&app, count, open);
+            }
+        });
         if let Err(err) = sync {
             eprintln!("E6 Code could not update the Repository menu: {err}");
+        }
+    }
+
+    fn go_to(&self, place: Place) {
+        if let Err(err) = self.0.emit_to(MAIN_WINDOW, PLACE_EVENT, place) {
+            eprintln!("E6 Code could not go to a place: {err}");
         }
     }
 
@@ -636,19 +689,20 @@ fn show_title(actions: Actions) -> &'static str {
 
 /// Sets the menu bar's Repository items to the open repository's `actions`, as the dock showed them at `revision`,
 /// unless the items set last are from a later revision. Runs on the main thread, where each change's post can run
-/// after a later one.
-pub fn bar_actions_at<R: Runtime>(app: &AppHandle<R>, revision: u64, actions: Actions) {
+/// after a later one. Says whether it set them, so that the caller sets BD-004's items under the same check.
+pub fn bar_actions_at<R: Runtime>(app: &AppHandle<R>, revision: u64, actions: Actions) -> bool {
     if app.try_state::<BarRevision>().is_none() {
         app.manage(BarRevision::default());
     }
     let set = app.state::<BarRevision>();
     let mut last = set.0.lock().unwrap_or_else(PoisonError::into_inner);
     if revision < *last {
-        return;
+        return false;
     }
     *last = revision;
     drop(last);
     bar_actions(app, actions);
+    true
 }
 
 /// The dock's revision whose Repository items the menu bar shows.

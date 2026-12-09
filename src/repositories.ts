@@ -3,6 +3,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+
+import type { SpaceCrossfade } from "./space-crossfade.ts";
 
 /** Whether a repository's folder was there when the core last checked (BD-006): found, gone, or refused by macOS. */
 export type Presence = "found" | "missing" | "refused";
@@ -227,28 +230,65 @@ export function readShown(value: unknown): Shown {
 /** What the page has of the repositories: no answer yet, the newest view, or the news that the first ask failed. */
 export type Answer = "waiting" | "failed" | Shown;
 
+/** The folder of the repository a view has open, or null. */
+const openFolder = (view: Shown) =>
+  view.open === null ? null : (view.repositories[view.open]?.path ?? null);
+
+/** A switch of space (BD-004): a repository was open, and another one opens. */
+function switchesSpace(before: Shown | null, after: Shown): boolean {
+  const from = before && openFolder(before);
+  const to = openFolder(after);
+  return from !== null && to !== null && from !== to;
+}
+
 /**
  * The newest view of the repositories, "waiting" until the core first answers, or "failed" when the first ask got
  * no view the page can read. The page listens for changes before it asks for the current view, so no change is
  * missed, and keeps only a view newer than the last one it drew: a change can reach the page before the answer to its
  * first ask, and a change after a failed ask still shows.
+ *
+ * A view that switches spaces is drawn through `crossfade`, which should stay the same from one draw to the next. Its
+ * update draws the newest view at once, for the view transition to take the new look as the update returns; views
+ * that come while it waits are drawn with it. Without `crossfade` a switch is instant.
  */
-export function useRepositories(): Answer {
+export function useRepositories(crossfade?: SpaceCrossfade): Answer {
   const [answer, setAnswer] = useState<Answer>("waiting");
 
   useEffect(() => {
     let newest = -1;
     let stopped = false;
     let stopListening: (() => void) | undefined;
+    /** The view last drawn, the newest one taken, and whether a switch waits for its crossfade. */
+    let drawn: Shown | null = null;
+    let latest: Shown | null = null;
+    let waiting = false;
     const report = (error: unknown) => {
       console.error("Could not show the repositories.", error);
+    };
+    const draw = (view: Shown) => {
+      drawn = view;
+      setAnswer(view);
     };
     const take = (value: unknown) => {
       if (stopped) return;
       const view = readShown(value);
       if (view.revision <= newest) return;
       newest = view.revision;
-      setAnswer(view);
+      latest = view;
+      if (waiting) return;
+      if (crossfade === undefined || !switchesSpace(drawn, view)) {
+        draw(view);
+        return;
+      }
+      waiting = true;
+      crossfade(() => {
+        waiting = false;
+        const next = latest;
+        if (stopped || next === null) return;
+        flushSync(() => {
+          draw(next);
+        });
+      });
     };
     const failed = (error: unknown) => {
       report(error);
@@ -276,7 +316,7 @@ export function useRepositories(): Answer {
       stopped = true;
       stopListening?.();
     };
-  }, []);
+  }, [crossfade]);
 
   return answer;
 }

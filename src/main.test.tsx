@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The page's start, as main.tsx runs it when the web view loads the page (BD-002, "Appearance"): it sets the
 // appearance before React first draws the app, and a change of the macOS appearance crossfades through the web
-// view's view transition, or is instant where the web view has none.
+// view's view transition, or is instant where the web view has none. A switch of space does the same (BD-004).
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +31,22 @@ function drawnTheme(): ThemeStore {
     children: ReactElement<{ theme: ThemeStore }>;
   }>;
   return strict.props.children.props.theme;
+}
+
+/** The crossfade main.tsx gave the app for a switch of space: `<StrictMode><App crossfade={…} /></StrictMode>`. */
+function drawnCrossfade(): unknown {
+  const strict = drawn.last as ReactElement<{
+    children: ReactElement<{ crossfade?: unknown }>;
+  }>;
+  return strict.props.children.props.crossfade;
+}
+
+/** A view transition that records each update and doesn't end in the test. */
+function recordingTransition(updates: (() => void)[]) {
+  return (update: () => void) => {
+    updates.push(update);
+    return { finished: new Promise<void>(() => undefined) };
+  };
 }
 
 /**
@@ -67,6 +83,7 @@ afterEach(() => {
   delete document.documentElement.dataset.appearance;
   delete document.documentElement.dataset.themeChoice;
   delete document.documentElement.dataset.macosAppearance;
+  delete document.documentElement.dataset.crossfade;
   document.body.innerHTML = "";
   clearMocks();
 });
@@ -118,4 +135,41 @@ describe("the page's start", () => {
       { command: "choose_theme", payload: { choice: "dark" } },
     ]);
   });
+
+  it("gives the app a crossfade for a switch of space, through the web view's view transition (BD-004 criterion 11)", async () => {
+    const updates: (() => void)[] = [];
+    await loadPage(fakeSystem(false), recordingTransition(updates));
+    const crossfade = drawnCrossfade();
+    expect(crossfade).toBeTypeOf("function");
+    let space = "web";
+    (crossfade as (update: () => void) => void)(() => {
+      space = "api";
+    });
+    expect(updates).toHaveLength(1);
+    expect(document.documentElement.dataset.crossfade).toBe("space");
+    expect(space).toBe("web");
+    updates[0]?.();
+    expect(space).toBe("api");
+  });
+
+  it.each([
+    ["the web view has no view transitions", false, false],
+    ["Reduce Motion is on", true, true],
+  ])(
+    "switches spaces at once where %s",
+    async (_where, reducedMotion, transitions) => {
+      const updates: (() => void)[] = [];
+      await loadPage(
+        fakeSystem(false, reducedMotion),
+        transitions ? recordingTransition(updates) : undefined,
+      );
+      let space = "web";
+      (drawnCrossfade() as (update: () => void) => void)(() => {
+        space = "api";
+      });
+      expect(space).toBe("api");
+      expect(updates).toEqual([]);
+      expect(document.documentElement.dataset.crossfade).toBeUndefined();
+    },
+  );
 });

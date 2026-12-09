@@ -164,15 +164,15 @@ pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
 }
 
 /// Keeps `dock` for the page's commands, the window's events and the menu's, and sets the menu bar's Repository items
-/// to the repository open at the start. Runs on the main thread, at setup.
+/// for the dock at the start: each place and previous and next on or off (BD-004), and the open repository's actions
+/// (BD-006). Runs on the main thread, at setup. It is public so that tests/native_menu.rs starts the dock the same way.
 pub fn manage_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
     let shown = dock.current();
     app.manage(dock);
-    dock::bar_actions_at(
-        app,
-        shown.revision,
-        dock::actions(&shown.view, shown.view.open),
-    );
+    let actions = dock::actions(&shown.view, shown.view.open);
+    if dock::bar_actions_at(app, shown.revision, actions) {
+        menu::show_repository_items(app, shown.view.repositories.len(), shown.view.open);
+    }
 }
 
 /// What this start of the app does.
@@ -355,7 +355,9 @@ mod tests {
     use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
     use crate::folder::Presence;
     use crate::git::{Git, Search};
-    use crate::menu::{ADD_REPOSITORY, DOCK_SHOW_IN_FINDER, SHOW_IN_FINDER};
+    use crate::menu::{
+        self, ADD_REPOSITORY, DOCK_SHOW_IN_FINDER, PREVIOUS_REPOSITORY, SHOW_IN_FINDER,
+    };
     use crate::repositories::Repositories;
 
     /// The window for the test. Its folder chooser closes at once, as when it can't open, and counts how often it
@@ -369,6 +371,8 @@ mod tests {
         }
 
         fn show(&self, _shown: Shown) {}
+
+        fn go_to(&self, _place: menu::Place) {}
 
         fn confirm_removal(&self, _name: String, answer: Confirmed) {
             drop(answer);
@@ -640,6 +644,26 @@ mod tests {
             },
         );
         assert_eq!(chooser_opened.load(Ordering::SeqCst), 1);
+    }
+
+    /// "Previous Repository" in the app's menu, as the app hears it, opens the repository before the open one.
+    #[test]
+    fn the_menu_s_previous_repository_item_opens_the_one_before() {
+        let data = TempFolder::new("menu-previous");
+        let mut stored = Repositories::load(data.path(), false);
+        for name in ["notes", "factory-app"] {
+            let folder = data.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            stored.add(folder).unwrap();
+        }
+        let (app, _main) = started(data.path(), &Arc::new(AtomicUsize::new(0)));
+        menu_event(
+            app.handle(),
+            MenuEvent {
+                id: MenuId::new(PREVIOUS_REPOSITORY.id),
+            },
+        );
+        assert_eq!(app.state::<Arc<Dock>>().current().view.open, Some(0));
     }
 
     /// BD-006: the folders are checked again when the window gets focus, and an item's folder when the page opens its

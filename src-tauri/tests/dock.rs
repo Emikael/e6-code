@@ -1,6 +1,7 @@
 //! Checks the dock's side in the core (BD-003, criterion 13 and "The window stays usable"): the ⌘O menu item and the
 //! buttons open the folder chooser, its answer starts the check on another thread, and the window is shown each change,
-//! in order. The window here is a stand-in that records what it was asked to do.
+//! in order. The window here is a stand-in that records what it was asked to do. BD-004 adds the Repository menu: the
+//! previous and the next repository, and the five places.
 
 mod common;
 
@@ -13,7 +14,7 @@ use e6_code::adding::{Busy, BusyStep, Flow, Prompt, Tools, View};
 use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window};
 use e6_code::folder::Places;
 use e6_code::git::{Search, TIME_LIMIT};
-use e6_code::menu::MENUS;
+use e6_code::menu::{MENUS, Place};
 use e6_code::repositories::Repositories;
 use tauri::ipc::{CallbackFn, InvokeBody};
 use tauri::test::{
@@ -33,6 +34,8 @@ struct Seen {
     /// The answers of the choosers that are open.
     choosers: Vec<Chosen>,
     shown: Vec<Shown>,
+    /// The places the window was asked to go to, in order.
+    places: Vec<Place>,
 }
 
 #[derive(Default)]
@@ -53,6 +56,11 @@ impl Window for StandIn {
 
     fn show(&self, shown: Shown) {
         self.0.seen().shown.push(shown);
+        self.0.changed.notify_all();
+    }
+
+    fn go_to(&self, place: Place) {
+        self.0.seen().places.push(place);
         self.0.changed.notify_all();
     }
 
@@ -142,7 +150,7 @@ impl Screen {
 
 struct Bench {
     mac: TempFolder,
-    _data: TempFolder,
+    data: TempFolder,
     screen: Arc<Screen>,
     dock: Arc<Dock>,
 }
@@ -154,6 +162,15 @@ impl Bench {
 
     /// With `tools`, adding uses them instead of the small Mac's.
     fn with_tools(label: &str, tools: Option<fn() -> Tools>) -> Bench {
+        Bench::build(label, tools, &[])
+    }
+
+    /// Already holding a repository for each of `names`, in that order, with the last open, as after a restart.
+    fn holding(label: &str, names: &[&str]) -> Bench {
+        Bench::build(label, None, names)
+    }
+
+    fn build(label: &str, tools: Option<fn() -> Tools>, names: &[&str]) -> Bench {
         let mac = TempFolder::new(label);
         let data = TempFolder::new(&format!("{label}-data"));
         for name in ["home", "disk"] {
@@ -161,6 +178,12 @@ impl Bench {
         }
         let home = std::fs::canonicalize(mac.path().join("home")).unwrap();
         let disk = std::fs::canonicalize(mac.path().join("disk")).unwrap();
+        let mut stored = Repositories::load(data.path(), false);
+        for name in names {
+            let folder = disk.join(name);
+            std::fs::create_dir(&folder).unwrap();
+            stored.add(folder).unwrap();
+        }
         let screen = Arc::new(Screen::default());
         let flow = Flow::new(Repositories::load(data.path(), false));
         let window = StandIn(Arc::clone(&screen));
@@ -176,7 +199,7 @@ impl Bench {
         };
         Bench {
             mac,
-            _data: data,
+            data,
             screen,
             dock,
         }
@@ -209,6 +232,22 @@ fn add_item_id() -> &'static str {
     item.id()
         .expect("the ⌘O item is a standard macOS one, which the core never sees")
 }
+
+/// The id the Repository menu's item with `key` sends when it is chosen.
+fn repository_item(key: &str) -> &'static str {
+    let repository = MENUS
+        .iter()
+        .find(|menu| menu.title == "Repository")
+        .expect("there is no Repository menu");
+    repository
+        .items
+        .iter()
+        .find(|item| item.key() == Some(key))
+        .and_then(|item| item.id())
+        .unwrap_or_else(|| panic!("the Repository menu has no {key} item of the app's own"))
+}
+
+const PLACE_KEYS: [&str; 5] = ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5"];
 
 #[test]
 fn the_file_menus_command_o_item_opens_the_folder_chooser_once() {
@@ -536,4 +575,122 @@ fn the_window_reads_the_view_with_the_last_revision_shown() {
         serde_json::json!(true)
     );
     bench.screen.answer(None);
+}
+
+/// BD-004 criterion 4: ⌃⌘↑ and ⌃⌘↓ open the previous and the next repository in the dock, which is kept as BD-003 keeps
+/// a click. "Previous" does nothing while the first repository is open, and "next" while the last is.
+#[test]
+fn previous_and_next_open_the_neighbours_and_stop_at_the_ends() {
+    let bench = Bench::holding("dock-neighbours", &["first", "second", "third"]);
+    let (previous, next) = (repository_item("⌃⌘↑"), repository_item("⌃⌘↓"));
+    let start = bench.dock.current();
+    assert_eq!(start.view.open, Some(2));
+
+    bench.dock.menu_item_chosen(next);
+    assert_eq!(
+        bench.dock.current().revision,
+        start.revision,
+        "next changed the dock while the last repository was open"
+    );
+    bench.dock.menu_item_chosen(previous);
+    assert_eq!(bench.screen.last().open, Some(1));
+    bench.dock.menu_item_chosen(previous);
+    assert_eq!(bench.screen.last().open, Some(0));
+    let first = bench.dock.current().revision;
+    bench.dock.menu_item_chosen(previous);
+    assert_eq!(
+        bench.dock.current().revision,
+        first,
+        "previous changed the dock while the first repository was open"
+    );
+    bench.dock.menu_item_chosen(next);
+    assert_eq!(bench.screen.last().open, Some(1));
+    assert_eq!(bench.screen.views().len(), 3);
+    bench.screen.assert_in_order();
+    assert_eq!(
+        Repositories::load(bench.data.path(), false).open(),
+        Some(1),
+        "the open repository wasn't kept"
+    );
+}
+
+/// BD-004 criterion 4: with one repository, or none, both are off, and their shortcuts change nothing.
+#[test]
+fn with_one_repository_or_none_previous_and_next_change_nothing() {
+    for names in [&[][..], &["only"][..]] {
+        let bench = Bench::holding(&format!("dock-ends-{}", names.len()), names);
+        let start = bench.dock.current();
+        for key in ["⌃⌘↑", "⌃⌘↓"] {
+            bench.dock.menu_item_chosen(repository_item(key));
+        }
+        assert_eq!(bench.dock.current().revision, start.revision, "{names:?}");
+        assert_eq!(bench.screen.views(), Vec::<View>::new(), "{names:?}");
+    }
+}
+
+/// BD-004 criterion 4: ⌘1 to ⌘5 go to the open repository's five places, in order, and leave the dock as it is. With
+/// no repository they are off, and do nothing.
+#[test]
+fn the_place_items_go_to_their_place_only_with_a_repository_open() {
+    let none = Bench::holding("dock-places-none", &[]);
+    for key in PLACE_KEYS {
+        none.dock.menu_item_chosen(repository_item(key));
+    }
+    assert_eq!(none.screen.seen().places, []);
+
+    let one = Bench::holding("dock-places", &["only"]);
+    for key in PLACE_KEYS {
+        one.dock.menu_item_chosen(repository_item(key));
+    }
+    assert_eq!(
+        one.screen.seen().places,
+        [
+            Place::Overview,
+            Place::PullRequests,
+            Place::Code,
+            Place::AgentsAtWork,
+            Place::Branches,
+        ]
+    );
+    assert_eq!(
+        one.screen.views(),
+        Vec::<View>::new(),
+        "going to a place changed the dock"
+    );
+}
+
+/// Decision 0007: while a dialog shows, the Repository items stay on but do nothing, as "Settings…" waits for the
+/// dialog (BD-005): the dialog is answered first, and the dock under it is out of reach. Once it goes they act again.
+#[test]
+fn while_a_dialog_shows_the_repository_items_do_nothing() {
+    let bench = Bench::holding("dock-dialog", &["first", "second", "third"]);
+    let notes = bench.folder("notes");
+    bench.dock.add();
+    bench.screen.answer(Some(&notes));
+    bench
+        .screen
+        .wait_for(|view| view.busy.is_none() && view.prompt.is_some());
+    let before = bench.dock.current();
+    assert_eq!(before.view.open, Some(2));
+
+    for key in ["⌃⌘↑", "⌃⌘↓"].into_iter().chain(PLACE_KEYS) {
+        bench.dock.menu_item_chosen(repository_item(key));
+    }
+    assert_eq!(
+        bench.dock.current().revision,
+        before.revision,
+        "the dock changed under the dialog"
+    );
+    assert_eq!(
+        bench.screen.seen().places,
+        [],
+        "a place was chosen under the dialog"
+    );
+
+    bench.dock.leave();
+    bench.dock.menu_item_chosen(repository_item("⌃⌘↑"));
+    assert_eq!(bench.screen.last().open, Some(1));
+    bench.dock.menu_item_chosen(repository_item("⌘2"));
+    assert_eq!(bench.screen.seen().places, [Place::PullRequests]);
+    bench.screen.assert_in_order();
 }

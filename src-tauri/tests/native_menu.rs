@@ -3,8 +3,12 @@
 //! windows and its own window items. BD-006: the Repository menu's items follow the open repository from the start,
 //! through the main window the app shows the dock in.
 //!
+//! BD-004 criterion 4, as macOS gets it: the Repository menu's items are off until they can act, and they follow the
+//! dock as it opens one repository after another. An off item is drawn grey, and macOS sends no shortcut to it.
+//!
 //! Tauri's mock app builds the menu bar with `menu::build` and installs it as the app's main menu, as the app does at
-//! launch. The checks read the result back from AppKit. AppKit menus are made on the main thread only, so this file
+//! launch, and the dock starts with `manage_dock`, which the app's launch calls. The checks read the result back from
+//! AppKit. AppKit menus are made on the main thread only, so this file
 //! has its own `main`, which runs there, instead of the test harness.
 
 #[cfg(target_os = "macos")]
@@ -19,17 +23,17 @@ fn main() {
 #[cfg(target_os = "macos")]
 mod macos {
     use std::panic::{AssertUnwindSafe, catch_unwind};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use e6_code::adding::{Flow, Tools};
-    use e6_code::dock::{self, Actions, Dock, MainWindow};
+    use e6_code::dock::{self, Actions, Dock, MainWindow, PLACE_EVENT, Window};
     use e6_code::manage_dock;
     use e6_code::menu::{self, FOLDER_NOT_FOUND, Item, MENUS, REMOVE_REPOSITORY, SHOW_IN_FINDER};
     use e6_code::repositories::Repositories;
-    use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenuItem};
+    use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
     use objc2_foundation::MainThreadMarker;
-    use tauri::App;
     use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
+    use tauri::{App, Listener};
 
     use super::common::TempFolder;
 
@@ -66,8 +70,8 @@ mod macos {
             .collect()
     }
 
-    /// The item's key as macOS shows it: the modifiers in macOS's order, then the key in upper case. macOS reads an
-    /// upper-case letter as Shift and that letter.
+    /// The item's key as macOS shows it: the modifiers in macOS's order, then the key in upper case, or the arrow macOS
+    /// draws for an arrow key's character. macOS reads an upper-case letter as Shift and that letter.
     fn shown_key(item: &NSMenuItem) -> Option<String> {
         let key = item.keyEquivalent().to_string();
         if key.is_empty() {
@@ -87,7 +91,11 @@ mod macos {
                 shown.push_str(sign);
             }
         }
-        shown.push_str(&key.to_uppercase());
+        shown.push_str(&match key.as_str() {
+            "\u{F700}" => "↑".to_owned(),
+            "\u{F701}" => "↓".to_owned(),
+            key => key.to_uppercase(),
+        });
         Some(shown)
     }
 
@@ -138,6 +146,122 @@ mod macos {
         );
     }
 
+    /// What `look` reads from the Repository menu.
+    fn in_repository_menu<T>(app: &NSApplication, look: impl FnOnce(&NSMenu) -> T) -> T {
+        let bar = app.mainMenu().expect("the app has no main menu");
+        let menu = bar
+            .itemArray()
+            .iter()
+            .find(|item| item.title().to_string() == "Repository")
+            .and_then(|item| item.submenu())
+            .expect("the menu bar has no Repository menu");
+        look(&menu)
+    }
+
+    /// The titles of the Repository menu's items that are on.
+    fn on(app: &NSApplication) -> Vec<String> {
+        in_repository_menu(app, |menu| {
+            menu.itemArray()
+                .iter()
+                .filter(|item| !item.isSeparatorItem() && item.isEnabled())
+                .map(|item| item.title().to_string())
+                .collect()
+        })
+    }
+
+    const PLACES: [&str; 5] = [
+        "Go to Overview",
+        "Go to Pull Requests",
+        "Go to Code",
+        "Go to Agents at Work",
+        "Go to Branches",
+    ];
+
+    fn places_and(others: &[&str]) -> Vec<String> {
+        PLACES
+            .iter()
+            .chain(others)
+            .map(|title| (*title).to_owned())
+            .collect()
+    }
+
+    /// Until the dock is there, no repository is open, so no Repository item can act. macOS doesn't turn them on
+    /// itself.
+    fn the_repository_items_are_off_until_the_dock_starts(app: &NSApplication) {
+        assert_eq!(on(app), Vec::<String>::new());
+        assert!(
+            !in_repository_menu(app, |menu| menu.autoenablesItems()),
+            "macOS turns the Repository items on and off itself"
+        );
+    }
+
+    /// The app starts with three repositories stored, the first open, and the menu follows its dock: as the app starts,
+    /// as "next" opens the second and the third. A place item sends its place to the page. BD-006's items, for the
+    /// open repository, are on throughout.
+    fn the_repository_items_follow_the_dock(app: &NSApplication) {
+        let folders = TempFolder::new("native-menu-dock");
+        let data = TempFolder::new("native-menu-dock-data");
+        three_stored(&folders, &data);
+        let (started, dock) = started(&data);
+        let actions = [SHOW_IN_FINDER.title, REMOVE_REPOSITORY.title];
+        assert_eq!(
+            on(app),
+            places_and(&[&["Next Repository"][..], &actions].concat()),
+            "as the app starts"
+        );
+
+        dock.menu_item_chosen("next-repository");
+        assert_eq!(
+            on(app),
+            places_and(&[&["Previous Repository", "Next Repository"][..], &actions].concat()),
+            "with the second open"
+        );
+        dock.menu_item_chosen("next-repository");
+        assert_eq!(
+            on(app),
+            places_and(&[&["Previous Repository"][..], &actions].concat()),
+            "with the last open"
+        );
+
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let hearing = Arc::clone(&heard);
+        started.listen_any(PLACE_EVENT, move |event| {
+            hearing.lock().unwrap().push(event.payload().to_owned());
+        });
+        dock.menu_item_chosen("go-to-code");
+        assert_eq!(*heard.lock().unwrap(), [r#""code""#]);
+    }
+
+    /// BD-004 beside BD-006 (criterion 12): the dock posts each change's items to the main thread, where a post can run
+    /// after a later one. BD-004's items are skipped with BD-006's then, so an older view never sets them back.
+    fn an_older_post_never_sets_previous_and_next_back(app: &NSApplication) {
+        let folders = TempFolder::new("native-menu-older-post");
+        let data = TempFolder::new("native-menu-older-post-data");
+        three_stored(&folders, &data);
+        let (started, dock) = started(&data);
+        let first_open = dock.current();
+        dock.menu_item_chosen("next-repository");
+        MainWindow(started.handle().clone()).show(first_open);
+        let actions = [SHOW_IN_FINDER.title, REMOVE_REPOSITORY.title];
+        assert_eq!(
+            on(app),
+            places_and(&[&["Previous Repository", "Next Repository"][..], &actions].concat()),
+            "the post of the view with the first open, older than the one with the second, was set"
+        );
+    }
+
+    /// Three repositories stored in `data`, `first`, `second` and `third`, each a folder in `folders`, with the first
+    /// open.
+    fn three_stored(folders: &TempFolder, data: &TempFolder) {
+        let mut stored = Repositories::load(data.path(), false);
+        for name in ["first", "second", "third"] {
+            let folder = folders.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            stored.add(folder).unwrap();
+        }
+        stored.open_at(0).unwrap();
+    }
+
     /// The app as it starts, with the menu bar installed and the repositories stored in `data`: setup builds the dock
     /// with the main window and keeps it.
     fn started(data: &TempFolder) -> (App<MockRuntime>, Arc<Dock>) {
@@ -161,19 +285,20 @@ mod macos {
         notes
     }
 
-    /// The Repository menu's items, as macOS shows them: each one's title and whether it is on.
+    /// BD-006's Repository items, as macOS shows them: each one's title and whether it is on. They follow BD-004's
+    /// items in the one Repository menu, after its last separator.
     fn repository_items(app: &NSApplication) -> Vec<(String, bool)> {
-        let bar = app.mainMenu().expect("the app has no main menu");
-        let menu = bar
-            .itemArray()
-            .iter()
-            .find(|item| item.title().to_string() == "Repository")
-            .and_then(|item| item.submenu())
-            .expect("the menu bar has no Repository menu");
-        menu.itemArray()
-            .iter()
-            .map(|item| (item.title().to_string(), item.isEnabled()))
-            .collect()
+        in_repository_menu(app, |menu| {
+            let items: Vec<_> = menu.itemArray().iter().collect();
+            let after = items
+                .iter()
+                .rposition(|item| item.isSeparatorItem())
+                .map_or(0, |separator| separator + 1);
+            items[after..]
+                .iter()
+                .map(|item| (item.title().to_string(), item.isEnabled()))
+                .collect()
+        })
     }
 
     fn items(show_in_finder: (&str, bool), remove: bool) -> Vec<(String, bool)> {
@@ -292,8 +417,9 @@ mod macos {
             .expect("the mock app doesn't build");
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
         let app = NSApplication::sharedApplication(main_thread);
-        // The Repository checks build their own app, which installs its own menu bar, so they come last.
-        let checks: [Check; 8] = [
+        // The Repository checks after the first three build their own app, which installs its own menu bar, so they
+        // come last.
+        let checks: [Check; 11] = [
             (
                 "the_installed_menu_bar_has_every_listed_menu_item_and_key",
                 the_installed_menu_bar_has_every_listed_menu_item_and_key,
@@ -301,6 +427,10 @@ mod macos {
             (
                 "the_window_menu_is_the_apps_windows_menu",
                 the_window_menu_is_the_apps_windows_menu,
+            ),
+            (
+                "the_repository_items_are_off_until_the_dock_starts",
+                the_repository_items_are_off_until_the_dock_starts,
             ),
             (
                 "with_no_data_folder_the_repository_items_are_off",
@@ -325,6 +455,14 @@ mod macos {
             (
                 "the_dock_posts_the_menu_bar_items_with_the_revision_it_showed",
                 the_dock_posts_the_menu_bar_items_with_the_revision_it_showed,
+            ),
+            (
+                "the_repository_items_follow_the_dock",
+                the_repository_items_follow_the_dock,
+            ),
+            (
+                "an_older_post_never_sets_previous_and_next_back",
+                an_older_post_never_sets_previous_and_next_back,
             ),
         ];
         let mut failed = 0;

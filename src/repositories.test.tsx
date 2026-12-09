@@ -58,8 +58,17 @@ afterEach(() => {
 
 const dock = () => screen.getByRole("navigation");
 const content = () => screen.getByRole("main");
-const list = () => within(dock()).getByRole("list", { name: "Repositories" });
-const items = () => within(list()).queryAllByRole("button");
+// BD-004 makes the dock's list a tree: each repository is a row at its first level, and the open one's places are rows
+// at the second, while the window is wide enough to show them.
+const list = () => within(dock()).getByRole("tree", { name: "Repositories" });
+/** The rows at the list's first level: the repositories, and a folder being added. */
+const rows = () =>
+  within(list())
+    .queryAllByRole("treeitem")
+    .filter((row) => row.getAttribute("aria-level") === "1");
+/** The repositories' rows, without a folder being added, which can't be opened. */
+const items = () =>
+  rows().filter((row) => row.getAttribute("aria-disabled") !== "true");
 const glyphOf = (element: Element) => element.querySelector(".glyph");
 
 /** Draws the app with the core answering `first`, and waits until the page shows it. */
@@ -183,7 +192,7 @@ describe("the shell before the core answers", () => {
     const { container } = render(<App theme={testTheme()} />);
     await settle();
     expect(content().childNodes).toHaveLength(0);
-    expect(within(dock()).queryByRole("list")).toBeNull();
+    expect(within(dock()).queryByRole("tree")).toBeNull();
     // The dock's foot keeps its theme and settings chips (BD-005); no other button shows.
     expect(
       within(dock())
@@ -250,7 +259,7 @@ describe("when the page can't get the repositories", () => {
     render(<App theme={testTheme()} />);
     await settle();
     saysItCouldNot();
-    expect(within(dock()).queryByRole("list")).toBeNull();
+    expect(within(dock()).queryByRole("tree")).toBeNull();
     expect(console.error).toHaveBeenCalled();
   });
 
@@ -282,22 +291,27 @@ describe("when the page can't get the repositories", () => {
     );
     expect(within(content()).queryByRole("alert")).toBeNull();
     expect(items()).toHaveLength(1);
-    expect(within(list()).getByRole("button", { name: "notes" })).toBeDefined();
+    expect(
+      within(list()).getByRole("treeitem", { name: "notes" }),
+    ).toBeDefined();
   });
 });
 
 describe("after adding (criterion 2)", () => {
-  it("shows one dock item with its name, letter and colour, open, an empty content column and the Add row under the items", async () => {
+  // BD-004 changes this criterion: the added repository's space opens in the content column.
+  it("shows one dock item with its name, letter and colour, open, its space in the content column and the Add row under the items", async () => {
     const { core } = await start(view());
     await core.show(view({ revision: 2, repositories: ONE, open: 0 }));
     expect(items()).toHaveLength(1);
-    const item = within(list()).getByRole("button", { name: "factory-app" });
-    expect(item.getAttribute("aria-current")).toBe("page");
+    const item = within(list()).getByRole("treeitem", { name: "factory-app" });
+    expect(item.getAttribute("aria-selected")).toBe("true");
     const glyph = glyphOf(item);
     expect(glyph?.textContent).toBe("F");
     expect(glyph?.getAttribute("data-colour")).toBe("ocean");
     expect(glyph?.getAttribute("aria-hidden")).toBe("true");
-    expect(content().childNodes).toHaveLength(0);
+    expect(
+      within(content()).getByRole("heading", { level: 1 }).textContent,
+    ).toBe("factory-app");
     const add = within(dock()).getByRole("button", {
       name: "Add a repository",
     });
@@ -332,7 +346,7 @@ describe("after adding (criterion 2)", () => {
       view({ revision: 4, repositories: [listed("notes")], open: 0 }),
     );
     expect(document.activeElement).toBe(
-      within(list()).getByRole("button", { name: "notes" }),
+      within(list()).getByRole("treeitem", { name: "notes" }),
     );
   });
 
@@ -372,10 +386,10 @@ describe("after adding (criterion 2)", () => {
       "Bbeta",
       "Ggamma",
     ]);
-    expect(items().map((item) => item.getAttribute("aria-current"))).toEqual([
-      null,
-      "page",
-      null,
+    expect(items().map((item) => item.getAttribute("aria-selected"))).toEqual([
+      "false",
+      "true",
+      "false",
     ]);
     expect(
       items().map((item) => glyphOf(item)?.getAttribute("data-colour")),
@@ -386,7 +400,7 @@ describe("after adding (criterion 2)", () => {
     const { core } = await start(
       view({ repositories: [listed("alpha"), listed("beta")], open: 0 }),
     );
-    const beta = within(list()).getByRole("button", { name: "beta" });
+    const beta = within(list()).getByRole("treeitem", { name: "beta" });
     const name = beta.querySelector(".repository-name");
     if (!name) throw new Error("the item has no name");
     fireEvent.click(name);
@@ -409,6 +423,9 @@ describe("a folder being added", () => {
       if (!busy) throw new Error("the folder being added has no item");
       expect(within(busy).getByText(line)).toBeDefined();
       expect(within(busy).queryByRole("button")).toBeNull();
+      expect(
+        within(busy).getByRole("treeitem").getAttribute("aria-disabled"),
+      ).toBe("true");
       expect(busy.getAttribute("aria-live")).toBeNull();
       expect(glyphOf(busy)?.getAttribute("data-colour")).toBeNull();
       expect(glyphOf(busy)?.textContent).toBe("F");
@@ -428,8 +445,7 @@ describe("a folder being added", () => {
         busy: { name: "notes", step: "adding" },
       }),
     );
-    const rows = within(list()).getAllByRole("listitem");
-    expect(rows.map((row) => row.textContent)).toEqual([
+    expect(rows().map((row) => row.textContent)).toEqual([
       "Ffactory-app",
       "NnotesAdding…",
     ]);
@@ -462,7 +478,11 @@ describe("the order of changes", () => {
     answer(view({ revision: 0 }));
     await settle();
     expect(items()).toHaveLength(1);
-    expect(within(content()).queryByRole("heading")).toBeNull();
+    expect(
+      within(content()).queryByRole("heading", {
+        name: "Bring your first repository",
+      }),
+    ).toBeNull();
   });
 });
 
@@ -960,7 +980,10 @@ describe("using the list (criterion 13)", () => {
     expect(tabStops()).toEqual([-1, 0, -1]);
   });
 
+  // In a full window ↑ and ↓ pass through the open repository's places too (space.test.tsx); in a narrow one the list
+  // holds the repositories alone.
   it("moves with ↓ and ↑, stopping at the ends", async () => {
+    setWidth(1119);
     await start(view({ repositories: THREE, open: 1 }));
     const [alpha, beta, gamma] = items();
     beta?.focus();
@@ -1011,7 +1034,7 @@ describe("using the list (criterion 13)", () => {
       expect(
         fireEvent.keyDown(beta, { key: "ArrowUp", [modifier]: true }),
       ).toBe(true);
-      // Return's default would be the button's own click, which WebKit makes and jsdom doesn't: it is kept back.
+      // Return's default is kept back, as it was when the items were buttons, whose own click it would make.
       expect(fireEvent.keyDown(beta, { key: "Enter", [modifier]: true })).toBe(
         false,
       );
@@ -1059,7 +1082,7 @@ describe("using the list (criterion 13)", () => {
   it("keeps a long name whole in the tooltip and the VoiceOver label", async () => {
     const name = "a-repository-whose-name-is-far-too-long-for-the-dock";
     await start(view({ repositories: [listed(name)], open: 0 }));
-    const item = within(list()).getByRole("button", { name });
+    const item = within(list()).getByRole("treeitem", { name });
     expect(item.getAttribute("title")).toBe(name);
   });
 });
@@ -1188,21 +1211,13 @@ describe("the styles of first run and the dock", () => {
     });
   });
 
+  // BD-004: the card holds the open item and its places.
   it("puts the open item on a glass card", () => {
-    expect(rule('.repository[aria-current="page"]')).toMatchObject({
+    expect(rule(".dock-card")).toMatchObject({
       background:
         "linear-gradient(var(--e6-glass-panel-top), var(--e6-glass-panel-bottom))",
       "backdrop-filter": "blur(var(--e6-glass-blur))",
     });
-  });
-
-  it("draws the open item's edge all round in the glass border under Reduce Transparency, as the folder card's", () => {
-    // The highlight on its top edge is the surface colour then, so without this the top edge would vanish.
-    expect(
-      rule(
-        ':root[data-transparency="reduced"] .repository[aria-current="page"]::before',
-      ),
-    ).toEqual({ "border-top-color": "var(--e6-glass-border)" });
   });
 
   it("draws the glyph at 30 px with radius 9: a white letter at 800 and 0.46 × its size on a 145° gradient, with the highlight and shadow", () => {
@@ -1229,10 +1244,14 @@ describe("the styles of first run and the dock", () => {
     "rose",
     "cobalt",
   ])("colours the %s tile from the shared set", (colour) => {
-    expect(rule(`.glyph[data-colour="${colour}"]`)).toEqual({
+    // BD-004 gives the open repository's dock card and second glow the same colour, so any element marked with it
+    // takes the set's values for that colour.
+    expect(rule(`[data-colour="${colour}"]`)).toEqual({
       "--tile-fill": `var(--e6-repository-${colour}-fill)`,
       "--tile-deep": `var(--e6-repository-${colour}-deep)`,
       "--tile-shadow": `var(--e6-repository-${colour}-shadow)`,
+      "--tile-card-border": `var(--e6-repository-${colour}-card-border)`,
+      "--tile-card-shadow": `var(--e6-repository-${colour}-card-shadow)`,
     });
   });
 
@@ -1307,22 +1326,19 @@ describe("the styles of first run and the dock", () => {
   // the shell's is, and fades out whole down to 600 × 400 (criterion 14), first run's scroll view reaches under the
   // dock and across the content column's right margin, and its padding keeps the hero centred in the column.
   it("lays first run's scroll view under the dock and the right margin, with the hero still in the content column", () => {
-    const margin = rule(".content")["margin-right"];
-    const dock = rule(".dock").width;
-    const narrowDock = rule('.shell[data-dock="narrow"] .dock').width;
-    expect(margin).toBe("26px");
+    // The dock's width, in both widths, and the column's margin are the shell's properties, which the dock and the
+    // content read too.
+    expect(rule(".dock").width).toBe("var(--dock-width)");
+    expect(rule(".content")["margin-right"]).toBe("var(--content-margin)");
     expect(rule(".first-run")).toMatchObject({
       top: "0",
       bottom: "0",
-      left: `-${dock}`,
-      right: `-${margin}`,
-      "padding-left": dock,
-      "padding-right": margin,
+      left: "calc(-1 * var(--dock-width))",
+      right: "calc(-1 * var(--content-margin))",
+      "padding-left": "var(--dock-width)",
+      "padding-right": "var(--content-margin)",
     });
-    expect(rule('.shell[data-dock="narrow"] .first-run')).toEqual({
-      left: `-${narrowDock}`,
-      "padding-left": narrowDock,
-    });
+    expect(rule('.shell[data-dock="narrow"] .first-run')).toEqual({});
   });
 
   // The dock and its drag strip come before the content in the page, so without this first run's scroll view would lie

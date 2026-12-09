@@ -107,6 +107,9 @@ describe("the shared set of values", () => {
         "color-scheme",
         ...Object.keys(palette.themes[appearance].colours).map(roleProperty),
         ...Object.keys(GLASS[appearance]),
+        ...palette.repository_colours.colours.map(
+          ({ name }) => `--e6-repository-${name.toLowerCase()}-card-shadow`,
+        ),
       ];
       const values = block(appearanceBlock(appearance));
       expect([...values.keys()].sort()).toEqual(expected.sort());
@@ -177,6 +180,42 @@ describe("the shared set of values", () => {
       );
     }
   });
+
+  it("has each colour's dock card border, its fill at 33%, which is the glyph's shadow colour", () => {
+    // Design §5.2: the open repository's dock card has its border at 33%, as §6 gives the glyph's shadow. One value
+    // serves both, so the two can't drift apart.
+    const values = Object.fromEntries(block(":root"));
+    for (const { name } of palette.repository_colours.colours) {
+      const property = `--e6-repository-${name.toLowerCase()}`;
+      expect(values[`${property}-card-border`], name).toBe(
+        `var(${property}-shadow)`,
+      );
+    }
+  });
+
+  // Design §5.2: the dock card's shadow is the repository's fill at 20% in dark and 13% in light, 0x33 and 0x21 in an
+  // 8-digit hex colour. Its offset and blur are the glass shadow's in the same theme (decision 0007).
+  const CARD_SHADOW = {
+    dark: { offsetAndBlur: "0 20px 50px", alpha: "33" },
+    light: { offsetAndBlur: "0 18px 40px", alpha: "21" },
+  };
+
+  it.each(APPEARANCES)(
+    "has each colour's dock card shadow in the %s theme",
+    (appearance) => {
+      const values = block(appearanceBlock(appearance));
+      const { offsetAndBlur, alpha } = CARD_SHADOW[appearance];
+      expect(GLASS[appearance]["--e6-glass-shadow"]).toMatch(
+        new RegExp(`^${offsetAndBlur} `),
+      );
+      for (const { name, fill } of palette.repository_colours.colours) {
+        expect(
+          values.get(`--e6-repository-${name.toLowerCase()}-card-shadow`),
+          name,
+        ).toBe(`${offsetAndBlur} ${fill.toLowerCase()}${alpha}`);
+      }
+    },
+  );
 
   it("has the primary button's Iris shadow, the same in both themes: Iris at 33%, as the glyph's (decision 0004)", () => {
     const iris = APPEARANCES.map((appearance) =>

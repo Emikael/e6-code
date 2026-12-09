@@ -97,6 +97,14 @@ export function fakeCore(first: View | Promise<View> | "never" | "refuse") {
         await emit("repositories", asSent(shown));
       }),
     /**
+     * The core sends the page to a place of the open repository, as the Repository menu's items and ⌘1 to ⌘5 make it
+     * (BD-004), by the name in src-tauri/src/menu.rs.
+     */
+    goTo: (place: string) =>
+      act(async () => {
+        await emit("place", place);
+      }),
+    /**
      * Things dropped on the window from Finder, at a place from the web view's top left in the page's pixels, which is
      * how macOS gives it at any screen scale.
      */

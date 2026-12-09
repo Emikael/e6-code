@@ -1,6 +1,7 @@
 //! BD-002, "Menus and shortcuts" and criterion 6: the menu bar has the standard macOS menus and items with their
 //! standard keys, and every key combination the app reacts to is a menu item's key equivalent. BD-005 adds Settings…
-//! (⌘,) to the E6 Code menu, and the list of shortcuts that Settings shows, built from the menus.
+//! (⌘,) to the E6 Code menu, and the list of shortcuts that Settings shows, built from the menus. BD-004 adds the
+//! Repository menu, whose items are on only when they can act, and BD-006 adds Show in Finder and Remove to it.
 
 #[path = "common/screen.rs"]
 mod screen;
@@ -8,8 +9,8 @@ mod screen;
 use std::path::{Path, PathBuf};
 
 use e6_code::menu::{
-    self, Command, Group, Item, MENUS, Menu, OPEN_SETTINGS_SCRIPT, SETTINGS, Shortcut,
-    shortcut_list,
+    self, ADD_REPOSITORY, Command, Group, Item, MENUS, Menu, OPEN_SETTINGS_SCRIPT, Place, SETTINGS,
+    Shortcut, shortcut_list,
 };
 
 /// A menu as a title and its items, each with its key when it has one. Separators aren't items.
@@ -80,9 +81,23 @@ fn built_menus() -> Menus {
 /// BD-003, "Changes to earlier slices": the File menu gains the item for ⌘O. Its title is decision 0004's.
 const ADD_ITEM: (&str, &str) = ("Add Repository…", "⌘O");
 
-/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu, BD-003's ⌘O item in the File menu and BD-006's
-/// Repository menu. BD-005 says only "in the E6 Code menu"; it stands after About, between separators, where Mac apps
-/// put it. BD-006 doesn't place its menu; it stands before Window, where Mac apps put their own menus (decision 0006).
+/// BD-004, "Menus and shortcuts": the Repository menu's items, the five places in order, then the previous and the next
+/// repository. The titles are decision 0007's: screen 7's row names, in the Mac's title style.
+const REPOSITORY_ITEMS: [(&str, &str); 7] = [
+    ("Go to Overview", "⌘1"),
+    ("Go to Pull Requests", "⌘2"),
+    ("Go to Code", "⌘3"),
+    ("Go to Agents at Work", "⌘4"),
+    ("Go to Branches", "⌘5"),
+    ("Previous Repository", "⌃⌘↑"),
+    ("Next Repository", "⌃⌘↓"),
+];
+
+/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu, BD-003's ⌘O item in the File menu, and one
+/// Repository menu holding BD-004's items and BD-006's (BD-004, "Built beside BD-006"). BD-005 says only "in the E6
+/// Code menu"; it stands after About, between separators, where Mac apps put it. Neither BD-004 nor BD-006 places the
+/// Repository menu; it stands after Edit, before Window, where Mac apps put their own menus (decisions 0006 and 0007).
+/// BD-006's items follow BD-004's (decision 0007).
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
     let mut described = described_menus();
@@ -106,36 +121,116 @@ fn the_menu_bar_has_the_described_menus_items_and_keys() {
         .expect("the description has no File menu");
     file.insert(0, (ADD_ITEM.0.to_owned(), Some(ADD_ITEM.1.to_owned())));
     assert!(
+        read("../docs/behaviour/BD-004-dock-and-places.md")
+            .contains("Each is a menu item in the **Repository** menu in the menu bar."),
+        "BD-004 no longer adds the Repository menu"
+    );
+    assert!(
         read("../docs/behaviour/BD-006-remove-repository.md").contains(
             "Both hold **Show in Finder** and **Remove from E6 Code…**. Neither has a shortcut."
         ),
         "BD-006 no longer gives the Repository menu these items"
     );
-    let window = described
-        .iter()
-        .position(|(title, _)| title == "Window")
-        .expect("the description has no Window menu");
-    described.insert(
-        window,
-        (
-            "Repository".to_owned(),
-            vec![
-                ("Show in Finder".to_owned(), None),
-                ("Remove from E6 Code…".to_owned(), None),
-            ],
-        ),
+    assert!(
+        read("../docs/behaviour/BD-004-dock-and-places.md")
+            .contains("The menu bar has one Repository menu, holding the items of both slices."),
+        "BD-004 no longer asks for one Repository menu"
     );
+    let edit = described
+        .iter()
+        .position(|(title, _)| title == "Edit")
+        .expect("the description has no Edit menu");
+    let mut repository: Vec<(String, Option<String>)> = REPOSITORY_ITEMS
+        .iter()
+        .map(|(title, key)| ((*title).to_owned(), Some((*key).to_owned())))
+        .collect();
+    repository.extend([
+        ("Show in Finder".to_owned(), None),
+        ("Remove from E6 Code…".to_owned(), None),
+    ]);
+    described.insert(edit + 1, ("Repository".to_owned(), repository));
     assert_eq!(built_menus(), described);
 }
 
-/// BD-006: the Repository menu's items have no shortcut, so Settings' shortcut list doesn't name them.
+/// BD-004 criterion 4: an item is off when it can't act. Every Repository item is off with no repository; "previous"
+/// is off while the first repository in the dock is open, "next" while the last is, and both with only one. The app's
+/// other items are always on.
+#[test]
+fn a_repository_item_is_on_only_when_it_can_act() {
+    let repository = MENUS
+        .iter()
+        .find(|menu| menu.title == "Repository")
+        .expect("there is no Repository menu");
+    let on = |count: usize, open: Option<usize>| -> Vec<&str> {
+        repository
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Own(command) if command.can_act(count, open) => Some(command.key),
+                _ => None,
+            })
+            .collect()
+    };
+    let places = ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5"];
+    assert_eq!(on(0, None), Vec::<&str>::new(), "no repository");
+    assert_eq!(on(1, Some(0)), places, "one repository");
+    assert_eq!(
+        on(3, Some(0)),
+        [&places[..], &["⌃⌘↓"]].concat(),
+        "the first"
+    );
+    assert_eq!(
+        on(3, Some(1)),
+        [&places[..], &["⌃⌘↑", "⌃⌘↓"]].concat(),
+        "one in the middle"
+    );
+    assert_eq!(on(3, Some(2)), [&places[..], &["⌃⌘↑"]].concat(), "the last");
+    for command in [&SETTINGS, &ADD_REPOSITORY] {
+        assert!(command.can_act(0, None), "{} is off", command.title);
+        assert!(command.can_act(2, Some(1)), "{} is off", command.title);
+    }
+}
+
+/// The page hears each place by the name it uses for it.
+#[test]
+fn the_page_gets_each_place_by_name() {
+    assert_eq!(
+        serde_json::to_value([
+            Place::Overview,
+            Place::PullRequests,
+            Place::Code,
+            Place::AgentsAtWork,
+            Place::Branches,
+        ])
+        .unwrap(),
+        serde_json::json!([
+            "overview",
+            "pull-requests",
+            "code",
+            "agents-at-work",
+            "branches"
+        ])
+    );
+}
+
+/// BD-006: the Repository menu's Show in Finder and Remove from E6 Code… have no shortcut, so Settings' shortcut list
+/// doesn't name them. Since BD-004 shares the menu, the list holds BD-004's Repository items and nothing else from it.
 #[test]
 fn the_repository_menus_items_are_not_in_the_shortcut_list() {
     let names: Vec<&str> = e6_code::menu::shortcuts()
         .iter()
         .map(|row| row.name)
         .collect();
-    assert_eq!(names, ["Open settings", "Add a repository folder"]);
+    assert_eq!(
+        names,
+        [
+            "Open settings",
+            "Add a repository folder",
+            "Go to a place: Overview, Pull requests, Code, Agents at work, Branches",
+            "Previous repository",
+            "Next repository",
+        ]
+    );
 }
 
 #[test]
@@ -164,9 +259,16 @@ fn no_menu_item_has_esc() {
     }
 }
 
+/// The keycaps of a row, from their text.
+fn caps(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|key| (*key).to_owned()).collect()
+}
+
 /// BD-005 criterion 9: the list holds each of E6 Code's own menu shortcuts once, with the keys the menu has, one
 /// keycap per key, under the name and group screen 7 draws. The standard macOS items aren't listed. BD-005, "Meeting
-/// points": BD-003 merged first, so ⌘O, its Add Repository… item, is in the App group, in menu order.
+/// points": BD-003 merged first, so ⌘O, its Add Repository… item, is in the App group, in menu order. BD-004 changes
+/// the criterion: the Repositories group's three rows as screen 7 draws them, where the five place shortcuts share one
+/// row, which counts as each listed once.
 #[test]
 fn the_shortcut_list_holds_the_apps_own_menu_shortcuts() {
     assert_eq!(
@@ -175,12 +277,27 @@ fn the_shortcut_list_holds_the_apps_own_menu_shortcuts() {
             Shortcut {
                 name: "Open settings",
                 group: Group::App,
-                keys: vec!["⌘".to_owned(), ",".to_owned()],
+                keys: caps(&["⌘", ","]),
             },
             Shortcut {
                 name: "Add a repository folder",
                 group: Group::App,
-                keys: vec!["⌘".to_owned(), "O".to_owned()],
+                keys: caps(&["⌘", "O"]),
+            },
+            Shortcut {
+                name: "Go to a place: Overview, Pull requests, Code, Agents at work, Branches",
+                group: Group::Repositories,
+                keys: caps(&["⌘", "1–5"]),
+            },
+            Shortcut {
+                name: "Previous repository",
+                group: Group::Repositories,
+                keys: caps(&["⌃", "⌘", "↑"]),
+            },
+            Shortcut {
+                name: "Next repository",
+                group: Group::Repositories,
+                keys: caps(&["⌃", "⌘", "↓"]),
             },
         ]
     );
@@ -208,6 +325,7 @@ fn a_shortcut_added_to_the_menus_is_in_the_list() {
         key_equivalent: "CmdOrCtrl+Shift+K",
         name: "Added in a test",
         group: Group::Repositories,
+        ..SETTINGS
     };
     let mut menus: Vec<Menu> = MENUS.to_vec();
     menus.push(Menu {
@@ -226,6 +344,70 @@ fn a_shortcut_added_to_the_menus_is_in_the_list() {
     );
 }
 
+/// BD-004, "Changes to earlier slices": items that share a row name share one row, with the modifiers they share and
+/// their keys from the first to the last. Items whose modifiers differ keep their own rows.
+#[test]
+fn items_that_share_a_name_share_one_row() {
+    const FIRST: Command = Command {
+        id: "test-first",
+        title: "First",
+        key: "⌥⌘1",
+        key_equivalent: "CmdOrCtrl+Alt+1",
+        name: "Go to a test place",
+        group: Group::Repositories,
+        ..SETTINGS
+    };
+    const SECOND: Command = Command {
+        id: "test-second",
+        title: "Second",
+        key: "⌥⌘2",
+        key_equivalent: "CmdOrCtrl+Alt+2",
+        ..FIRST
+    };
+    const THIRD: Command = Command {
+        id: "test-third",
+        title: "Third",
+        key: "⌥⌘3",
+        key_equivalent: "CmdOrCtrl+Alt+3",
+        ..FIRST
+    };
+    const OTHER: Command = Command {
+        id: "test-other",
+        title: "Other",
+        key: "⇧⌘4",
+        key_equivalent: "CmdOrCtrl+Shift+4",
+        ..FIRST
+    };
+    let mut menus: Vec<Menu> = MENUS.to_vec();
+    menus.push(Menu {
+        title: "Test",
+        items: &[
+            Item::Own(&FIRST),
+            Item::Own(&SECOND),
+            Item::Separator,
+            Item::Own(&THIRD),
+            Item::Own(&OTHER),
+        ],
+    });
+    let list = shortcut_list(&menus);
+    let added = &list[shortcut_list(MENUS).len()..];
+    assert_eq!(
+        added,
+        [
+            Shortcut {
+                name: "Go to a test place",
+                group: Group::Repositories,
+                keys: caps(&["⌥", "⌘", "1–3"]),
+            },
+            Shortcut {
+                name: "Go to a test place",
+                group: Group::Repositories,
+                keys: caps(&["⇧", "⌘", "4"]),
+            },
+        ]
+    );
+}
+
 /// The page gets the list as JSON, with the groups as lower-case names.
 #[test]
 fn the_page_gets_the_list_as_json() {
@@ -234,6 +416,13 @@ fn the_page_gets_the_list_as_json() {
         serde_json::json!([
             { "name": "Open settings", "group": "app", "keys": ["⌘", ","] },
             { "name": "Add a repository folder", "group": "app", "keys": ["⌘", "O"] },
+            {
+                "name": "Go to a place: Overview, Pull requests, Code, Agents at work, Branches",
+                "group": "repositories",
+                "keys": ["⌘", "1–5"],
+            },
+            { "name": "Previous repository", "group": "repositories", "keys": ["⌃", "⌘", "↑"] },
+            { "name": "Next repository", "group": "repositories", "keys": ["⌃", "⌘", "↓"] },
         ])
     );
 }
@@ -397,13 +586,14 @@ fn page_files() -> Vec<PathBuf> {
 const FOCUSED_KEY_PROP: &str = "onKeyDown={";
 
 /// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
-/// Return), an offer or message (Esc), the shell while Settings is open (Esc) and the theme chip's menu. Another one, in these files or any other, is a change to this list, for
-/// review.
-const FOCUSED_KEY_SITES: [(&str, usize); 4] = [
+/// Return), an offer or message (Esc), the shell while Settings is open (Esc), the theme chip's menu and the space's
+/// tabs (← and →, BD-004). Another one, in these files or any other, is a change to this list, for review.
+const FOCUSED_KEY_SITES: [(&str, usize); 5] = [
     ("../src/dock-list.tsx", 1),
     ("../src/prompt.tsx", 1),
     ("../src/App.tsx", 1),
     ("../src/dock/ThemeChip.tsx", 1),
+    ("../src/space.tsx", 1),
 ];
 
 /// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or

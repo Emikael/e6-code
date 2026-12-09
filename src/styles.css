@@ -36,17 +36,26 @@ img {
 }
 
 /* The shell (BD-002): the dock on the left, on the window background, and the content filling the rest. The glow
-   comes first in the page, so it is drawn behind both, and the shell clips it at the window's edges. */
+   comes first in the page, so it is drawn behind both, and the shell clips it at the window's edges. The dock's width
+   and the content's right margin are written here once: whatever lines up with the dock's edge or the window's right
+   edge reads them. §6: the dock is 264 px wide. Below 1120 px it is narrow: 82 px holds a 30 px glyph with the item's
+   12 px padding and the dock's 14 px sides (decision 0003), and the window controls. §3: the content has a 26 px
+   right margin. */
 .shell {
+  --dock-width: 264px;
+  --content-margin: 26px;
   position: relative;
   display: flex;
   height: 100%;
   overflow: hidden;
 }
 
-/* §6 Dock: 264 px wide, padding 56 at the top and 14 at the sides, gap 10. The Repositories label, the list and the
-   Add control stack from the top, and the foot sits at the bottom. Below 1120 px the dock is narrow: 82 px holds a 30 px glyph with the item's 12 px
-   padding and the dock's 14 px sides (decision 0003), and the window controls. */
+.shell[data-dock="narrow"] {
+  --dock-width: 82px;
+}
+
+/* §6 Dock: the shell's dock width, padding 56 at the top and 14 at the sides, gap 10. The Repositories label, the list
+   and the Add control stack from the top, and the foot sits at the bottom. */
 .dock {
   position: relative;
   /* First run's scroll view reaches under the dock (below), which comes before it in the page: this keeps the dock
@@ -56,13 +65,9 @@ img {
   flex: none;
   flex-direction: column;
   box-sizing: border-box;
-  width: 264px;
+  width: var(--dock-width);
   padding: 56px 14px 14px;
   gap: 10px;
-}
-
-.shell[data-dock="narrow"] .dock {
-  width: 82px;
 }
 
 /* §6 Dock · footer: the Loop and "E6 Code". The Loop's centre lines up with the centre of a dock item's glyph, in both
@@ -100,28 +105,37 @@ img {
   display: block;
 }
 
-/* The content column fills the rest, with a 26 px right margin. It shows first run while the app holds no
-   repository, and is empty with a repository open until BD-004. */
+/* The content column fills the rest, with the shell's right margin. It shows first run while the app holds no
+   repository, and the open repository's space otherwise (BD-004). */
 .content {
   position: relative;
   flex: 1;
   min-width: 0;
-  margin-right: 26px;
+  margin-right: var(--content-margin);
 }
 
 /* One Iris glow at the top right of the content column: a 420 px circle whose centre sits 120 px in from the
    column's top right corner (decision 0003), with the shared set's blur and the appearance's opacity. */
 .glow {
+  --glow-size: 420px;
   position: absolute;
   top: -90px;
   right: -64px;
-  width: 420px;
-  height: 420px;
+  width: var(--glow-size);
+  height: var(--glow-size);
   border-radius: 50%;
   background: var(--e6-iris);
   filter: blur(var(--e6-glow-blur));
   opacity: var(--e6-glow-opacity);
   pointer-events: none;
+}
+
+/* BD-004: the open repository's glow, in its fill, under the Iris glow: at the window's bottom, but no higher than
+   360 px under the Iris glow's top, so it stays clear of the header and the place in short windows (decision 0007).
+   It comes after the Iris glow's rule, which weighs the same, so its fill and top win. */
+.repository-glow {
+  top: max(270px, 100% - var(--glow-size));
+  background: var(--tile-fill);
 }
 
 /* The drag strips: pressing one moves the window. Each lies across the top of what holds it: the dock's strip follows
@@ -138,12 +152,8 @@ img {
 /* The dock's strip sits outside the dock, which a dialog makes inert, so it takes the dock's width in both widths. */
 .drag-strip-dock {
   right: auto;
-  width: 264px;
+  width: var(--dock-width);
   height: 56px;
-}
-
-.shell[data-dock="narrow"] .drag-strip-dock {
-  width: 82px;
 }
 
 .drag-strip-top {
@@ -176,7 +186,7 @@ button {
 
 /* The list scrolls when it is longer than the dock, while the Add row and the foot stay where they are. A scroll view
    cuts off what lies outside it, so the list is one only while the page marks it as scrolling (dock-list.tsx): while
-   every item fits, the open item's glass shadow shows whole. Its 4 px inset keeps the focus ring inside what scrolls.
+   every item fits, the open card's glass shadow shows whole. Its 4 px inset keeps the focus ring inside what scrolls.
    With nothing in it, it takes no room. */
 .repository-list {
   display: flex;
@@ -197,9 +207,9 @@ button {
   display: none;
 }
 
-/* §6 Dock · item: padding 10 × 12, radius 14, the glyph and the name 10 apart, and the hover fill. */
+/* §6 Dock · item: padding 10 × 12, radius 14, the glyph and the name 10 apart, and the hover fill. The open item takes
+   no fill: the glyph never sits on a selected row (BD-004). */
 .repository {
-  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -212,27 +222,31 @@ button {
   text-align: start;
 }
 
-button.repository:hover {
+.repository[aria-selected="false"]:hover {
   background: var(--e6-bg-hover);
 }
 
-/* The open item sits on a glass card: the panel's gradient and blur, its edge and its shadow. */
-.repository[aria-current="page"] {
+/* §6 Dock · open space: the open repository is a glass card that holds its item and, in the full dock, its places:
+   the panel's gradient and blur, with its edge and its shadow in the repository's colour (§5.2). */
+.dock-card {
+  position: relative;
+  border-radius: var(--e6-radius-dock-item);
   background: linear-gradient(
     var(--e6-glass-panel-top),
     var(--e6-glass-panel-bottom)
   );
-  box-shadow: var(--e6-glass-shadow);
+  box-shadow: var(--tile-card-shadow);
   -webkit-backdrop-filter: blur(var(--e6-glass-blur));
   backdrop-filter: blur(var(--e6-glass-blur));
 }
 
-.repository[aria-current="page"]::before {
+/* The colour's edge runs all round; the glass's top highlight sits just inside it. */
+.dock-card::before {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--e6-glass-border);
-  border-top-color: var(--e6-glass-highlight);
+  border: 1px solid var(--tile-card-border);
   border-radius: inherit;
+  box-shadow: inset 0 1px 0 var(--e6-glass-highlight);
   content: "";
   pointer-events: none;
 }
@@ -244,6 +258,55 @@ button.repository:hover {
   font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* In the full dock the open card's glyph is 34 px, radius 10, its letter 0.46 × its size, and the name 14 px. */
+.shell[data-dock="full"] .dock-card .glyph {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  font-size: 15.64px;
+}
+
+.shell[data-dock="full"] .dock-card .repository-name {
+  font-size: 14px;
+}
+
+/* The open card's places, under its item: rows 30 high, radius 9, a 16 px icon, the label at 13 px as in Settings'
+   section list (decision 0007), and no counts. The current place takes the pressed fill and weight 600. */
+.dock-places {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0 8px 8px;
+  list-style: none;
+}
+
+.dock-place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--e6-text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.dock-place svg {
+  flex: none;
+}
+
+.dock-place[aria-selected="false"]:hover {
+  background: var(--e6-bg-hover);
+}
+
+.dock-place[aria-selected="true"] {
+  background: var(--e6-bg-pressed);
+  color: var(--e6-text-primary);
+  font-weight: 600;
 }
 
 /* §6 Dock · glyph: 30 px, radius 9 (0.3 × its size), a white letter at 800 and 0.46 × its size on a 145° gradient
@@ -265,52 +328,69 @@ button.repository:hover {
   line-height: 1;
 }
 
-.glyph[data-colour="ocean"] {
+/* Each repository colour from the shared set, for whatever is marked with it: a glyph, the open card, its glow. */
+[data-colour="ocean"] {
   --tile-fill: var(--e6-repository-ocean-fill);
   --tile-deep: var(--e6-repository-ocean-deep);
   --tile-shadow: var(--e6-repository-ocean-shadow);
+  --tile-card-border: var(--e6-repository-ocean-card-border);
+  --tile-card-shadow: var(--e6-repository-ocean-card-shadow);
 }
 
-.glyph[data-colour="copper"] {
+[data-colour="copper"] {
   --tile-fill: var(--e6-repository-copper-fill);
   --tile-deep: var(--e6-repository-copper-deep);
   --tile-shadow: var(--e6-repository-copper-shadow);
+  --tile-card-border: var(--e6-repository-copper-card-border);
+  --tile-card-shadow: var(--e6-repository-copper-card-shadow);
 }
 
-.glyph[data-colour="olive"] {
+[data-colour="olive"] {
   --tile-fill: var(--e6-repository-olive-fill);
   --tile-deep: var(--e6-repository-olive-deep);
   --tile-shadow: var(--e6-repository-olive-shadow);
+  --tile-card-border: var(--e6-repository-olive-card-border);
+  --tile-card-shadow: var(--e6-repository-olive-card-shadow);
 }
 
-.glyph[data-colour="orchid"] {
+[data-colour="orchid"] {
   --tile-fill: var(--e6-repository-orchid-fill);
   --tile-deep: var(--e6-repository-orchid-deep);
   --tile-shadow: var(--e6-repository-orchid-shadow);
+  --tile-card-border: var(--e6-repository-orchid-card-border);
+  --tile-card-shadow: var(--e6-repository-orchid-card-shadow);
 }
 
-.glyph[data-colour="bronze"] {
+[data-colour="bronze"] {
   --tile-fill: var(--e6-repository-bronze-fill);
   --tile-deep: var(--e6-repository-bronze-deep);
   --tile-shadow: var(--e6-repository-bronze-shadow);
+  --tile-card-border: var(--e6-repository-bronze-card-border);
+  --tile-card-shadow: var(--e6-repository-bronze-card-shadow);
 }
 
-.glyph[data-colour="teal"] {
+[data-colour="teal"] {
   --tile-fill: var(--e6-repository-teal-fill);
   --tile-deep: var(--e6-repository-teal-deep);
   --tile-shadow: var(--e6-repository-teal-shadow);
+  --tile-card-border: var(--e6-repository-teal-card-border);
+  --tile-card-shadow: var(--e6-repository-teal-card-shadow);
 }
 
-.glyph[data-colour="rose"] {
+[data-colour="rose"] {
   --tile-fill: var(--e6-repository-rose-fill);
   --tile-deep: var(--e6-repository-rose-deep);
   --tile-shadow: var(--e6-repository-rose-shadow);
+  --tile-card-border: var(--e6-repository-rose-card-border);
+  --tile-card-shadow: var(--e6-repository-rose-card-shadow);
 }
 
-.glyph[data-colour="cobalt"] {
+[data-colour="cobalt"] {
   --tile-fill: var(--e6-repository-cobalt-fill);
   --tile-deep: var(--e6-repository-cobalt-deep);
   --tile-shadow: var(--e6-repository-cobalt-shadow);
+  --tile-card-border: var(--e6-repository-cobalt-card-border);
+  --tile-card-shadow: var(--e6-repository-cobalt-card-shadow);
 }
 
 /* A folder being added has no colour yet: its tile is the hover fill with the secondary ink (decision 0004). */
@@ -511,19 +591,14 @@ button.repository:hover {
 .first-run {
   position: absolute;
   top: 0;
-  right: -26px;
+  right: calc(-1 * var(--content-margin));
   bottom: 0;
-  left: -264px;
-  padding-right: 26px;
-  padding-left: 264px;
+  left: calc(-1 * var(--dock-width));
+  padding-right: var(--content-margin);
+  padding-left: var(--dock-width);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-}
-
-.shell[data-dock="narrow"] .first-run {
-  left: -82px;
-  padding-left: 82px;
 }
 
 .first-run-hero {
@@ -756,10 +831,9 @@ button.repository:hover {
   display: none;
 }
 
-/* The open item's highlight is the surface colour then, so its top edge takes the glass border, as the folder card's
-   whole edge does (decision 0004). */
-:root[data-transparency="reduced"] .repository[aria-current="page"]::before {
-  border-top-color: var(--e6-glass-border);
+/* The open card keeps its coloured edge, and has no shadow, as the glass has none then. */
+:root[data-transparency="reduced"] .dock-card {
+  box-shadow: none;
 }
 
 /* The theme crossfade: the page's old and new looks fade into each other over 200 ms. It's the only motion. */
@@ -769,11 +843,36 @@ button.repository:hover {
   animation-duration: 200ms;
 }
 
+/*
+ * BD-004: a switch of space crossfades the content column only, over the same 200 ms. The script marks the root while
+ * it runs; the rest of the window, the dock and the glows among it, shows the new space at once (decision 0007).
+ */
+:root[data-crossfade="space"] .content {
+  view-transition-name: space;
+}
+
+:root[data-crossfade="space"]::view-transition-old(root) {
+  display: none;
+}
+
+:root[data-crossfade="space"]::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(space),
+::view-transition-old(space),
+::view-transition-new(space) {
+  animation-duration: 200ms;
+}
+
 /* Under Reduce Motion the change is instant. The script doesn't start a crossfade then; this holds if one runs. */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(root),
   ::view-transition-old(root),
-  ::view-transition-new(root) {
+  ::view-transition-new(root),
+  ::view-transition-group(space),
+  ::view-transition-old(space),
+  ::view-transition-new(space) {
     animation: none;
   }
 }
@@ -1168,4 +1267,144 @@ button.repository:hover {
   flex-direction: row;
   align-self: stretch;
   width: auto;
+}
+
+/* BD-004: the open repository's space fills the content column, the header first, then the place. */
+.space {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: 28px;
+  gap: 22px;
+}
+
+/* §6 Space header: 58 px high, 28 px from the window's top, the glyph, the name over the path, and the tabs at the
+   right end. The name and the path give way before the tabs do. When the tabs and 160 px of title don't fit beside
+   the glyph, as in narrow windows, the tabs take a row of their own, at its start (decision 0007). */
+.space-header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  row-gap: 10px;
+  min-height: 58px;
+}
+
+/* §6 Space header · glyph: 52 px, radius 15 (0.3 × its size), its letter 0.46 × its size. */
+.space-glyph {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  font-size: 23.92px;
+}
+
+.space-title {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.space-name {
+  margin: 0;
+  overflow: hidden;
+  color: var(--e6-text-primary);
+  font-size: var(--e6-type-space-title-size);
+  font-weight: var(--e6-type-space-title-weight);
+  letter-spacing: var(--e6-type-space-title-tracking);
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The path is shortened in the middle (§1 rule 5): the part before the last folder gives way, ending in "…", and the
+   last folder's name doesn't shrink: it gives way, with its own "…", only when it alone is longer than the line. */
+.space-path {
+  display: flex;
+  min-width: 0;
+  margin: 2px 0 0;
+  color: var(--e6-text-secondary);
+  font-family: var(--e6-font-code);
+  font-size: var(--e6-type-meta-size);
+}
+
+.space-path-head {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-path-tail {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* §6 Space header · tabs: a glass holder, radius 12 and padding 4, with its edge and top highlight. Its labels never
+   wrap, so it keeps its width while the title gives way, down to 160 px. */
+.place-tabs {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: 12px;
+  background: linear-gradient(
+    var(--e6-glass-panel-top),
+    var(--e6-glass-panel-bottom)
+  );
+  box-shadow: inset 0 1px 0 var(--e6-glass-highlight);
+  -webkit-backdrop-filter: blur(var(--e6-glass-blur));
+  backdrop-filter: blur(var(--e6-glass-blur));
+}
+
+/* §6 Space header · tab: 28 px high, padding 0 × 12, radius 9. The selected one is filled, with a top highlight. */
+.place-tab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--e6-text-secondary);
+  font: inherit;
+  font-size: var(--e6-type-body-size);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.place-tab:hover {
+  background: var(--e6-bg-hover);
+}
+
+.place-tab[aria-selected="true"] {
+  background: var(--e6-bg-pressed);
+  box-shadow: inset 0 1px 0 var(--e6-glass-highlight);
+  color: var(--e6-text-primary);
+}
+
+/* The place, under the header: until its build, it says what it will hold. It takes focus after the tabs. */
+.place {
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--e6-radius-card);
+}
+
+.place-placeholder {
+  margin: 0;
+  color: var(--e6-text-secondary);
+}
+
+/* A place of a repository whose folder is missing or refused says so, with its dock item's icon. */
+.place-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }

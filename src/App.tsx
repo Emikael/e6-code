@@ -6,6 +6,7 @@ import {
   type MouseEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -16,9 +17,12 @@ import loopOnLight from "../assets/loop/loop-mark.svg";
 import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
 import { FirstRun } from "./first-run.tsx";
+import { FIRST_PLACE, listenForPlaces, type Place } from "./places.ts";
 import { PromptView } from "./prompt.tsx";
 import { type Shown, useRepositories } from "./repositories.ts";
 import { Settings } from "./settings/Settings.tsx";
+import type { SpaceCrossfade } from "./space-crossfade.ts";
+import { Space } from "./space.tsx";
 import type { ThemeStore } from "./theme/appearance.ts";
 
 /** From this window width up, in points, the full dock shows; below it the dock is narrow (BD-002, narrow windows). */
@@ -70,18 +74,42 @@ function CouldNotShow() {
   );
 }
 
+/** Finds where focus returns as Settings closes, in the content column drawn again. */
+type ReturnPoint = (content: HTMLElement | null) => HTMLElement | null;
+
+/** The space's selected tab, which is its tab row's Tab stop. */
+const selectedTab = (content: HTMLElement | null) =>
+  content?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ??
+  null;
+
 /**
- * Where focus returns when Settings closes: the element it was opened from, or, for a choice in a menu, the control
- * that opened the menu, since the menu closes once Settings takes focus.
+ * Where focus returns when Settings closes (decision 0007). Settings takes the content's place, so the space's tabs and
+ * place are drawn anew as it closes, and the Repository menu may change the place or the open repository while it is
+ * open: focus returns to the selected tab, the place that shows, or the dock's Tab stop, whichever group it was opened
+ * from. A choice in a menu returns to the control that opened the menu, since the menu closes once Settings takes
+ * focus. Any other element returns to itself.
  */
-function returnPoint(opener: Element | null): HTMLElement | null {
-  if (!(opener instanceof HTMLElement)) return null;
+function returnPoint(opener: Element | null): ReturnPoint {
+  if (!(opener instanceof HTMLElement)) return () => null;
+  if (opener.closest('[role="tablist"]')) return selectedTab;
+  if (opener.closest('[role="tabpanel"]')) {
+    return (content) =>
+      content?.querySelector<HTMLElement>('[role="tabpanel"]') ?? null;
+  }
+  const tree = opener.closest('[role="tree"]');
+  if (tree) {
+    return () =>
+      tree.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]');
+  }
   const menu = opener.closest('[role="menu"]');
-  if (!menu) return opener;
-  return (
-    menu.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ??
-    null
-  );
+  if (menu) {
+    const button =
+      menu.parentElement?.querySelector<HTMLElement>(
+        '[aria-haspopup="menu"]',
+      ) ?? null;
+    return () => button;
+  }
+  return () => opener;
 }
 
 /** Where focus goes as Settings closes: see `closeSettings`. */
@@ -141,29 +169,64 @@ function useRemovalNews(shown: Shown | null): News | null {
  *
  * BD-003 fills it from the core's repositories once the core answers: the dock lists them above the foot, and while
  * there is none the content shows first run, whose hero glow takes the shell's place. With repositories present an
- * offer or message shows as a dialog, and the dock and the content are out of reach until it goes. The content stays
- * empty with a repository open; BD-004 fills it. When the page can't get the repositories, the content says so.
+ * offer or message shows as a dialog, and the dock and the content are out of reach until it goes. When the page can't
+ * get the repositories, the content says so.
+ *
+ * BD-004 fills the content with the open repository's space, and adds a second glow, beside the Iris glow, in the open
+ * repository's colour; Settings shows without it, as design screen 7 draws it. A switch to another repository's space
+ * goes through `crossfade`, which fades the content column; without it the switch is instant. The space opens on
+ * Overview each time, the open repository's dock item clicked again included; while a folder is added it keeps its
+ * place. A place is chosen in the dock's open card or in the space's tabs, which mirror each other. The Repository
+ * menu's places and ⌘1 to ⌘5 reach the page from the core. Each of these closes Settings, as the dock's items do.
  *
  * Settings (BD-005) shows in the content column, in place of what it holds otherwise. It opens from the menu item, ⌘,
  * or the settings chip, but not while a dialog shows, which is answered first, as a modal one on the Mac. It also
  * closes whenever a dialog shows, the first view's included, so it never shows under one. It closes with the back
- * button or Esc; focus then returns to where it was opened from. BD-003's repositories close it too: opening one from
- * the dock, a folder being added, another repository opening or a prompt showing; the folder chooser opening or being
- * cancelled keeps it. Removing a repository (BD-006) keeps it too. Its back button carries the open repository's name,
- * or "Back" with none. VoiceOver announces each removal. The shell hears Esc through its own key-down
- * prop, so Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme menu, takes
- * it first and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out of the page.
+ * button or Esc; focus then returns to where it was opened from, as `returnPoint` finds it once the space is drawn
+ * again, or to the selected tab when there is nowhere to return to. BD-003's repositories close it too: opening one
+ * from the dock, a folder being added, another repository opening or a prompt showing; the folder chooser opening or
+ * being cancelled keeps it. Removing a repository (BD-006) keeps it too. Its back button carries the open repository's
+ * name, or "Back" with none. VoiceOver announces each removal. The shell hears Esc through its own key-down prop, so
+ * Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme menu, takes it first
+ * and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out of the page.
  */
-export function App({ theme }: { readonly theme: ThemeStore }) {
+export function App({
+  theme,
+  crossfade,
+}: {
+  readonly theme: ThemeStore;
+  readonly crossfade?: SpaceCrossfade | undefined;
+}) {
   const dock = useSyncExternalStore(followResize, dockWidth);
   const narrow = dock === "narrow";
-  const answer = useRepositories();
+  const answer = useRepositories(crossfade);
   const shown = typeof answer === "string" ? null : answer;
   const firstRun = shown?.repositories.length === 0;
   const dialog = shown && !firstRun ? shown.prompt : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const openedFrom = useRef<HTMLElement | null>(null);
+  /** Where focus returns as Settings closes, set while it is open. */
+  const openedFrom = useRef<ReturnPoint | null>(null);
+  /** Where focus returns once Settings has gone, set as it closes. */
+  const returnTo = useRef<ReturnPoint | null>(null);
+  const contentColumn = useRef<HTMLElement>(null);
   const firstRunShows = firstRun && !settingsOpen;
+  const space =
+    shown && !firstRun && shown.open !== null
+      ? (shown.repositories[shown.open] ?? null)
+      : null;
+
+  // The place shows for the repository it was chosen in: when another repository opens, it opens on Overview.
+  const openPath = space?.path ?? null;
+  const [placeOf, setPlaceOf] = useState<{
+    path: string | null;
+    place: Place;
+  }>({ path: openPath, place: FIRST_PLACE });
+  if (placeOf.path !== openPath) {
+    setPlaceOf({ path: openPath, place: FIRST_PLACE });
+  }
+  const goTo = useCallback((place: Place) => {
+    setPlaceOf((before) => ({ ...before, place }));
+  }, []);
 
   /** Opens Settings, unless it is open or a dialog shows: the dialog is answered first, as a modal one on the Mac. */
   const openSettings = useCallback(
@@ -177,7 +240,8 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
 
   /**
    * Closes Settings. With Esc and the back button focus returns to where Settings was opened from. A dock item the user
-   * opened keeps focus. When the core's view closes it, focus returns only if it was in Settings, which goes.
+   * opened keeps focus. When the core's view or the Repository menu closes it, focus returns only if it was in
+   * Settings, which goes.
    */
   const closeSettings = useCallback((focus: FocusOnClose) => {
     const opener = openedFrom.current;
@@ -190,8 +254,21 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
     setSettingsOpen(false);
     const back =
       focus === "return" || (focus === "fromSettings" && wasInSettings);
-    if (back && opener?.isConnected) opener.focus();
+    if (back && opener !== null) returnTo.current = opener;
   }, []);
+
+  // Focus returns once Settings has gone and what it stood in for is drawn again, before it is shown. With nowhere to
+  // return to, it goes to the selected tab, so that it doesn't fall to the page itself.
+  useLayoutEffect(() => {
+    const find = returnTo.current;
+    if (settingsOpen || find === null) return;
+    returnTo.current = null;
+    find(contentColumn.current)?.focus();
+    const active = document.activeElement;
+    if (active === null || active === document.body) {
+      selectedTab(contentColumn.current)?.focus();
+    }
+  });
 
   // Settings closes when what the content shows changes, but not by a removal, and whenever a dialog shows, the
   // first view's included.
@@ -215,6 +292,15 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
     shown && shown.open !== null
       ? (shown.repositories[shown.open]?.name ?? "Back")
       : "Back";
+
+  useEffect(
+    () =>
+      listenForPlaces((place) => {
+        closeSettings("fromSettings");
+        goTo(place);
+      }),
+    [closeSettings, goTo],
+  );
 
   useEffect(() => {
     const openFromMenu = () => openSettings(document.activeElement);
@@ -246,6 +332,13 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
       onKeyDown={closeOnEscape}
     >
       {!firstRunShows && <div className="glow" aria-hidden="true" />}
+      {space && !settingsOpen && (
+        <div
+          className="glow repository-glow"
+          data-colour={space.colour}
+          aria-hidden="true"
+        />
+      )}
       <nav className="dock" aria-label="Dock" inert={dialog !== null}>
         {shown && (
           <DockList
@@ -253,9 +346,15 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
             open={shown.open}
             busy={shown.busy}
             narrow={narrow}
+            place={placeOf.place}
             removal={removal}
-            onOpen={() => {
+            onOpen={(index) => {
               if (settingsOpen) closeSettings("stay");
+              if (index === shown.open) goTo(FIRST_PLACE);
+            }}
+            onChoose={(place) => {
+              if (settingsOpen) closeSettings("stay");
+              goTo(place);
             }}
           />
         )}
@@ -295,7 +394,7 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
         aria-hidden="true"
         onMouseDown={onDragStripPress}
       />
-      <main className="content" inert={dialog !== null}>
+      <main className="content" inert={dialog !== null} ref={contentColumn}>
         {settingsOpen ? (
           <Settings
             theme={theme}
@@ -304,6 +403,9 @@ export function App({ theme }: { readonly theme: ThemeStore }) {
           />
         ) : (
           <>
+            {space && (
+              <Space repository={space} place={placeOf.place} onChoose={goTo} />
+            )}
             {shown && firstRun && (
               <FirstRun
                 prompt={shown.prompt}

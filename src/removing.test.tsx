@@ -53,9 +53,24 @@ async function start(first: View) {
 }
 
 const dock = () => screen.getByRole("navigation", { name: "Dock" });
-const list = () => within(dock()).getByRole("list", { name: "Repositories" });
-const items = () => within(list()).queryAllByRole("button");
-const openItem = () => within(list()).getByRole("button", { current: "page" });
+// BD-004 makes the dock's list a tree: the repositories are its rows at the first level, the open one's places at the
+// second.
+const list = () => within(dock()).getByRole("tree", { name: "Repositories" });
+const items = () =>
+  within(list())
+    .queryAllByRole("treeitem")
+    .filter(
+      (row) =>
+        row.getAttribute("aria-level") === "1" &&
+        row.getAttribute("aria-disabled") !== "true",
+    );
+const openItem = () => {
+  const open = items().find(
+    (item) => item.getAttribute("aria-selected") === "true",
+  );
+  if (!open) throw new Error("no open item");
+  return open;
+};
 
 const missing = (item: Listed): Listed => ({ ...item, folder: "missing" });
 const refused = (item: Listed): Listed => ({ ...item, folder: "refused" });
@@ -71,7 +86,7 @@ const THREE = [NOTES, FACTORY, DESIGN];
 describe("a repository whose folder is missing (criteria 1 and 2)", () => {
   it("shows Folder not found under the name, with an icon, and VoiceOver reads it", async () => {
     await start(view({ repositories: [NOTES, missing(FACTORY)], open: 0 }));
-    const item = within(list()).getByRole("button", {
+    const item = within(list()).getByRole("treeitem", {
       name: "factory-app",
       description: NOT_FOUND,
     });
@@ -80,7 +95,7 @@ describe("a repository whose folder is missing (criteria 1 and 2)", () => {
     expect(item.querySelector(".repository-status svg")).not.toBeNull();
     expect(
       within(list())
-        .getByRole("button", { name: "notes" })
+        .getByRole("treeitem", { name: "notes" })
         .getAttribute("aria-describedby"),
     ).toBeNull();
   });
@@ -108,7 +123,7 @@ describe("a repository whose folder is missing (criteria 1 and 2)", () => {
   it("says that macOS denied access for a folder that is there but refused, not Folder not found", async () => {
     await start(view({ repositories: [refused(NOTES)], open: 0 }));
     expect(
-      within(list()).getByRole("button", {
+      within(list()).getByRole("treeitem", {
         name: "notes",
         description: DENIED,
       }),

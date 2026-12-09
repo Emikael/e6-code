@@ -126,13 +126,13 @@ describe("the drag strips' styles", () => {
       right: "0",
     });
     expect(rule(".shell")).toMatchObject({ position: "relative" });
+    // The shell sets the dock's width for both widths, and the strip, the shell's child, reads it as the dock does.
     expect(rule(".drag-strip-dock")).toMatchObject({
       right: "auto",
-      width: rule(".dock").width,
+      width: "var(--dock-width)",
     });
-    expect(rule('.shell[data-dock="narrow"] .drag-strip-dock')).toMatchObject({
-      width: rule('.shell[data-dock="narrow"] .dock').width,
-    });
+    expect(rule(".dock").width).toBe("var(--dock-width)");
+    expect(rule('.shell[data-dock="narrow"] .drag-strip-dock')).toEqual({});
   });
 
   it("make the dock's strip 56 px high and the window's 28 px", () => {
