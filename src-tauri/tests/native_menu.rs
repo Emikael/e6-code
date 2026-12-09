@@ -26,7 +26,7 @@ mod macos {
     use std::sync::{Arc, Mutex};
 
     use e6_code::adding::{Flow, Tools};
-    use e6_code::dock::{self, Actions, Dock, MainWindow, PLACE_EVENT};
+    use e6_code::dock::{self, Actions, Dock, MainWindow, PLACE_EVENT, Window};
     use e6_code::manage_dock;
     use e6_code::menu::{self, FOLDER_NOT_FOUND, Item, MENUS, REMOVE_REPOSITORY, SHOW_IN_FINDER};
     use e6_code::repositories::Repositories;
@@ -201,14 +201,7 @@ mod macos {
     fn the_repository_items_follow_the_dock(app: &NSApplication) {
         let folders = TempFolder::new("native-menu-dock");
         let data = TempFolder::new("native-menu-dock-data");
-        let mut stored = Repositories::load(data.path(), false);
-        for name in ["first", "second", "third"] {
-            let folder = folders.path().join(name);
-            std::fs::create_dir(&folder).unwrap();
-            stored.add(folder).unwrap();
-        }
-        stored.open_at(0).unwrap();
-        drop(stored);
+        three_stored(&folders, &data);
         let (started, dock) = started(&data);
         let actions = [SHOW_IN_FINDER.title, REMOVE_REPOSITORY.title];
         assert_eq!(
@@ -237,6 +230,36 @@ mod macos {
         });
         dock.menu_item_chosen("go-to-code");
         assert_eq!(*heard.lock().unwrap(), [r#""code""#]);
+    }
+
+    /// BD-004 beside BD-006 (criterion 12): the dock posts each change's items to the main thread, where a post can run
+    /// after a later one. BD-004's items are skipped with BD-006's then, so an older view never sets them back.
+    fn an_older_post_never_sets_previous_and_next_back(app: &NSApplication) {
+        let folders = TempFolder::new("native-menu-older-post");
+        let data = TempFolder::new("native-menu-older-post-data");
+        three_stored(&folders, &data);
+        let (started, dock) = started(&data);
+        let first_open = dock.current();
+        dock.menu_item_chosen("next-repository");
+        MainWindow(started.handle().clone()).show(first_open);
+        let actions = [SHOW_IN_FINDER.title, REMOVE_REPOSITORY.title];
+        assert_eq!(
+            on(app),
+            places_and(&[&["Previous Repository", "Next Repository"][..], &actions].concat()),
+            "the post of the view with the first open, older than the one with the second, was set"
+        );
+    }
+
+    /// Three repositories stored in `data`, `first`, `second` and `third`, each a folder in `folders`, with the first
+    /// open.
+    fn three_stored(folders: &TempFolder, data: &TempFolder) {
+        let mut stored = Repositories::load(data.path(), false);
+        for name in ["first", "second", "third"] {
+            let folder = folders.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            stored.add(folder).unwrap();
+        }
+        stored.open_at(0).unwrap();
     }
 
     /// The app as it starts, with the menu bar installed and the repositories stored in `data`: setup builds the dock
@@ -396,7 +419,7 @@ mod macos {
         let app = NSApplication::sharedApplication(main_thread);
         // The Repository checks after the first three build their own app, which installs its own menu bar, so they
         // come last.
-        let checks: [Check; 10] = [
+        let checks: [Check; 11] = [
             (
                 "the_installed_menu_bar_has_every_listed_menu_item_and_key",
                 the_installed_menu_bar_has_every_listed_menu_item_and_key,
@@ -436,6 +459,10 @@ mod macos {
             (
                 "the_repository_items_follow_the_dock",
                 the_repository_items_follow_the_dock,
+            ),
+            (
+                "an_older_post_never_sets_previous_and_next_back",
+                an_older_post_never_sets_previous_and_next_back,
             ),
         ];
         let mut failed = 0;
