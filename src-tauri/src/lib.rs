@@ -169,12 +169,10 @@ pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
 pub fn manage_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
     let shown = dock.current();
     app.manage(dock);
-    menu::show_repository_items(app, shown.view.repositories.len(), shown.view.open);
-    dock::bar_actions_at(
-        app,
-        shown.revision,
-        dock::actions(&shown.view, shown.view.open),
-    );
+    let actions = dock::actions(&shown.view, shown.view.open);
+    if dock::bar_actions_at(app, shown.revision, actions) {
+        menu::show_repository_items(app, shown.view.repositories.len(), shown.view.open);
+    }
 }
 
 /// What this start of the app does.

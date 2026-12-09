@@ -588,8 +588,10 @@ impl<R: Runtime> Window for MainWindow<R> {
         }
         let app = self.0.clone();
         let sync = self.0.run_on_main_thread(move || {
-            menu::show_repository_items(&app, count, open);
-            bar_actions_at(&app, revision, actions);
+            // A post that comes after a later one sets neither slice's items.
+            if bar_actions_at(&app, revision, actions) {
+                menu::show_repository_items(&app, count, open);
+            }
         });
         if let Err(err) = sync {
             eprintln!("E6 Code could not update the Repository menu: {err}");
@@ -682,19 +684,20 @@ fn show_title(actions: Actions) -> &'static str {
 
 /// Sets the menu bar's Repository items to the open repository's `actions`, as the dock showed them at `revision`,
 /// unless the items set last are from a later revision. Runs on the main thread, where each change's post can run
-/// after a later one.
-pub fn bar_actions_at<R: Runtime>(app: &AppHandle<R>, revision: u64, actions: Actions) {
+/// after a later one. Says whether it set them, so that the caller sets BD-004's items under the same check.
+pub fn bar_actions_at<R: Runtime>(app: &AppHandle<R>, revision: u64, actions: Actions) -> bool {
     if app.try_state::<BarRevision>().is_none() {
         app.manage(BarRevision::default());
     }
     let set = app.state::<BarRevision>();
     let mut last = set.0.lock().unwrap_or_else(PoisonError::into_inner);
     if revision < *last {
-        return;
+        return false;
     }
     *last = revision;
     drop(last);
     bar_actions(app, actions);
+    true
 }
 
 /// The dock's revision whose Repository items the menu bar shows.
