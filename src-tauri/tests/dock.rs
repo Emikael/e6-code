@@ -337,6 +337,43 @@ fn a_chooser_that_closes_without_an_answer_counts_as_cancelled() {
     bench.screen.assert_in_order();
 }
 
+/// BD-003 criterion 20: when macOS doesn't open the folder chooser, nothing is added, the message shows, on first run
+/// and with repositories, and its action opens the chooser again.
+#[test]
+fn a_chooser_that_does_not_open_adds_nothing_and_its_message_opens_it_again() {
+    for (label, names) in [
+        ("dock-no-chooser-first-run", &[][..]),
+        ("dock-no-chooser", &["notes"][..]),
+    ] {
+        let bench = Bench::holding(label, names);
+        let before = bench.screen.opened();
+        bench.dock.add();
+        let chosen = bench.screen.chooser();
+        chosen(Choice::DidntOpen);
+        let view = bench.screen.last();
+        assert_eq!(
+            serde_json::to_value(&view.prompt).unwrap(),
+            serde_json::json!({ "kind": "chooserDidntOpen" }),
+            "{label}: the message shows"
+        );
+        assert!(!view.choosing, "{label}: the chooser counts as closed");
+        assert_eq!(
+            (view.repositories.len(), view.busy),
+            (names.len(), None),
+            "{label}: nothing is added"
+        );
+
+        // Its action closes the message and opens the chooser again.
+        bench.dock.choose_another();
+        assert_eq!(bench.screen.opened(), before + 2, "{label}: it opens again");
+        let view = bench.screen.last();
+        assert!(view.choosing && view.prompt.is_none(), "{label}: {view:?}");
+        bench.screen.answer(None);
+        assert_eq!(bench.screen.last().repositories.len(), names.len());
+        bench.screen.assert_in_order();
+    }
+}
+
 #[test]
 fn a_check_that_stops_unexpectedly_ends_with_a_message_and_the_dock_still_works() {
     fn broken() -> Tools {
