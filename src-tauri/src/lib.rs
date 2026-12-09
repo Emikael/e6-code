@@ -4,6 +4,7 @@ pub mod adding;
 #[cfg(target_os = "macos")]
 pub mod alert;
 pub mod appearance;
+pub mod branch;
 pub mod dock;
 pub mod folder;
 pub mod front;
