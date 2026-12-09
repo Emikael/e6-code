@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useId, useLayoutEffect, useRef } from "react";
 
+import { folderStateOf } from "./folder-state.ts";
 import { letterOf } from "./letter.ts";
 import { type Place, PLACES } from "./places.ts";
 import type { Listed } from "./repositories.ts";
@@ -20,6 +21,9 @@ function splitPath(path: string): [string, string] {
  * focus. When the place changes another way, as ⌘1 to ⌘5 or another repository opening change it, focus on a tab
  * moves to the selected one. The place takes focus next, so focus goes from the header to the content. Keys with ⌘,
  * ⌃ or ⌥ held are left to macOS.
+ *
+ * While the repository's folder is missing, or macOS refuses it, the header still shows its path, and each place says
+ * so in the words and with the icon of its dock item, in place of its placeholder (BD-004 built beside BD-006).
  */
 export function Space({
   repository,
@@ -40,6 +44,7 @@ export function Space({
     0,
   );
   const [head, tail] = splitPath(repository.path);
+  const folder = folderStateOf(repository);
 
   // Focus on a tab that is no longer the Tab stop moves to the one that is, before the change is drawn.
   useLayoutEffect(() => {
@@ -117,9 +122,16 @@ export function Space({
         aria-labelledby={tabId(PLACES[at]?.id ?? place)}
         tabIndex={0}
       >
-        <p className="place-placeholder">
-          {PLACES[at]?.name} will be here in a later build.
-        </p>
+        {folder ? (
+          <p className="place-placeholder place-folder">
+            <folder.Icon aria-hidden="true" size={16} />
+            {folder.words}
+          </p>
+        ) : (
+          <p className="place-placeholder">
+            {PLACES[at]?.name} will be here in a later build.
+          </p>
+        )}
       </div>
     </div>
   );

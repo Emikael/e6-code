@@ -1401,3 +1401,10 @@ button {
   margin: 0;
   color: var(--e6-text-secondary);
 }
+
+/* A place of a repository whose folder is missing or refused says so, with its dock item's icon. */
+.place-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

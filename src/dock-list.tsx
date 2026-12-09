@@ -1,8 +1,6 @@
 // Each icon's own entry, as in first-run.tsx.
 import { CodeIcon } from "@phosphor-icons/react/Code";
 import { EyeIcon } from "@phosphor-icons/react/Eye";
-import { FolderDashedIcon } from "@phosphor-icons/react/FolderDashed";
-import { FolderLockIcon } from "@phosphor-icons/react/FolderLock";
 import { GitBranchIcon } from "@phosphor-icons/react/GitBranch";
 import { GitPullRequestIcon } from "@phosphor-icons/react/GitPullRequest";
 import { LightningIcon } from "@phosphor-icons/react/Lightning";
@@ -17,9 +15,10 @@ import {
   useState,
 } from "react";
 
+import { folderStateOf } from "./folder-state.ts";
 import { letterOf } from "./letter.ts";
 import { type Place, PLACES } from "./places.ts";
-import { type Busy, type Listed, type Presence, send } from "./repositories.ts";
+import { type Busy, type Listed, send } from "./repositories.ts";
 
 const ADD = "Add a repository";
 const ADD_HELP = "A git repository on this Mac. Your repositories show here.";
@@ -29,18 +28,6 @@ const STEPS: Record<Busy["step"], string> = {
   adding: "Adding…",
   settingUp: "Setting up git…",
 };
-
-/** What an item says, and its icon, when its folder is gone or macOS refuses it (BD-006, decision 0006). */
-const FOLDER_STATES: Record<
-  Exclude<Presence, "found">,
-  { words: string; Icon: typeof FolderDashedIcon }
-> = {
-  missing: { words: "Folder not found", Icon: FolderDashedIcon },
-  refused: { words: "macOS denied access", Icon: FolderLockIcon },
-};
-
-const folderStateOf = (repository: Listed) =>
-  repository.folder === "found" ? null : FOLDER_STATES[repository.folder];
 
 /**
  * An item's tooltip: its name, and its folder's path when another repository has the same name. In the narrow dock it
