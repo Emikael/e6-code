@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::branch::Remote;
 use crate::folder::{self, InitFailure, Kind, Places, Presence, Refusal};
 use crate::git::{self, Git, Search};
 use crate::repositories::{Added, Colour, NotSaved, Repositories, folder_name};
@@ -85,6 +86,11 @@ pub struct Item {
     pub colour: Colour,
     /// Whether its folder was there when last checked.
     pub folder: Presence,
+    /// The branch line (BD-007): the branch checked out, or the short commit id of a detached checkout. None while its
+    /// folder isn't there, or when git can't read the repository.
+    pub branch: Option<String>,
+    /// What the header's second line shows for the repository's remote, when it has one and its folder is there.
+    pub remote: Option<Remote>,
 }
 
 /// The folder being added.
@@ -315,6 +321,8 @@ impl Flow {
                     name: item.name(),
                     colour: item.colour,
                     folder: self.folder_presence(&item.path),
+                    branch: None,
+                    remote: None,
                 })
                 .collect(),
             open: self.repositories.open(),

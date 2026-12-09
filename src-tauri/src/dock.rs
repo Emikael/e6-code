@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::Serialize;
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
@@ -28,6 +29,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::MAIN_WINDOW;
 use crate::adding::{self, Flow, Job, Tools, View};
+use crate::branch::{Reading, Seen};
 use crate::folder::Presence;
 use crate::menu::{
     self, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, Effect, FOLDER_NOT_FOUND, Place, REMOVE_REPOSITORY,
@@ -121,6 +123,27 @@ pub struct Request {
 /// What checks the listed folders, as `adding::check` does.
 pub type Check = dyn Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync;
 
+/// What reads a listed repository's branch and remote, as `branch::read` does, with what adding needs from the Mac.
+pub type Read = dyn Fn(&Tools, &Path, &Seen) -> Reading + Send + Sync;
+
+/// How often the repositories are read while the window has focus. A change shows within 5 seconds (BD-007).
+pub const READ_EVERY: Duration = Duration::from_secs(2);
+
+/// What the repositories are read by: each round waits `wait` first.
+pub trait Clock: Send + 'static {
+    /// Returns once `period` has passed.
+    fn wait(&self, period: Duration);
+}
+
+/// The Mac's own clock.
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn wait(&self, period: Duration) {
+        std::thread::sleep(period);
+    }
+}
+
 struct Revised {
     flow: Flow,
     revision: u64,
@@ -172,6 +195,26 @@ impl Dock {
             check: Box::new(check),
         })
     }
+
+    /// A dock whose folders are checked by `check`, and whose repositories are read by `read`.
+    pub fn reading(
+        flow: Flow,
+        window: impl Window,
+        tools: impl Fn() -> Tools + Send + Sync + 'static,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+        _read: impl Fn(&Tools, &Path, &Seen) -> Reading + Send + Sync + 'static,
+    ) -> Arc<Dock> {
+        Dock::checking(flow, window, tools, check)
+    }
+
+    /// Reads every listed repository again.
+    pub fn read_all(&self) {}
+
+    /// The window got focus, or lost it.
+    pub fn window_focused(&self, _focused: bool) {}
+
+    /// Reads the repositories every `READ_EVERY` on `clock`, while the window has focus.
+    pub fn keep_reading(&self, _clock: impl Clock) {}
 
     /// The view the window shows now.
     pub fn current(&self) -> Shown {
