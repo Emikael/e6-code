@@ -129,9 +129,9 @@ For review, the rest that BD-003 and the design leave open:
     the chooser inside `catch_unwind`. On the main thread the plugin runs its task at once, so the panic comes back
     through that frame. The answer waits in a shared slot that the plugin's callback and the guard each take from, so a
     panic can't answer "Cancel" first. Any panic while the chooser is built counts as "didn't open", and its words go
-    to the log. A chooser that opens answers as before. ⌘O from the menu already runs on the main thread. The page's
-    commands are plain (blocking) Tauri commands, and their thread wasn't traced in wry, so the post is what keeps the
-    guard from depending on the caller's thread.
+    to the log. A chooser that opens answers as before. Neither caller's thread was traced: ⌘O comes from the menu's
+    event, and the page's commands are plain (blocking) Tauri commands. The post is what keeps the guard from
+    depending on the caller's thread.
   - **What was tried, against the test that makes `openPanel` return nil (`src-tauri/tests/chooser.rs`):**
     - Catching around the plugin call without posting: ⌘O on the main thread passed. Try again from another thread,
       with the app's loop running, failed: the panic left the loop.
@@ -141,10 +141,14 @@ For review, the rest that BD-003 and the design leave open:
       ourselves would repeat rfd's panel setup, sheet and completion code. It needs the `NSOpenPanel` and
       `NSSavePanel` features of objc2-app-kit but no new crate. It wasn't built.
     - The posted catch: both checks passed. The test runs on Tauri's mock runtime, whose loop runs posted tasks like
-      wry's: at once on the main thread, otherwise in its loop on the main thread. The step through wry and tao comes
-      from their source, not a run; the provenance note has a manual check for it.
-  - **Limits:** the guard needs panics to unwind. No profile in `Cargo.toml` sets `panic = "abort"`; one that did would
-    make the guard useless. A failure that isn't a Rust panic isn't caught: in the sandbox the tests run in, asking
+      wry's: at once on the main thread, otherwise in its loop on the main thread. The test has no window, so rfd
+      takes its fallback without a window and builds the panel right there; the app has a window, so rfd builds it
+      through `run_on_main`, which runs at once on the main thread. That branch, and the step through wry and tao,
+      come from their source, not a run; the provenance note has a manual check for them.
+  - **Limits:** the guard needs panics to unwind. Neither `Cargo.toml` (the workspace's, where profiles count, nor
+    `src-tauri`'s) sets `panic = "abort"`, there is no `.cargo/config.toml`, and nothing in `src-tauri/src` sets a
+    panic hook. A profile that set abort would make the guard useless, and the tests wouldn't show it, as Cargo builds
+    tests to unwind. A failure that isn't a Rust panic isn't caught: in the sandbox the tests run in, asking
     AppKit for a real panel ended the test process with exit code 69, with no panic.
   - **Dependencies:** none added. The nil panel exists only in the test.
 
