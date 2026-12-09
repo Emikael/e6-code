@@ -570,6 +570,37 @@ impl Drop for Answer {
     }
 }
 
+/// Opens the plugin's folder chooser, which answers through `answer` unless it was answered already.
+fn open_chooser<R: Runtime>(app: &AppHandle<R>, answer: Arc<Mutex<Option<Chosen>>>) {
+    let mut chooser = app.dialog().file();
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        chooser = chooser.set_parent(&window);
+    }
+    chooser.pick_folder(move |folder| {
+        if let Some(chosen) = take(&answer) {
+            chosen(
+                folder
+                    .and_then(|folder| folder.into_path().ok())
+                    .map_or(Choice::Cancelled, Choice::Folder),
+            );
+        }
+    });
+}
+
+/// The chooser's answer, unless it was given already.
+fn take(answer: &Mutex<Option<Chosen>>) -> Option<Chosen> {
+    answer.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
+/// What a panic says, when it says it in words.
+fn panic_message(panicked: &(dyn std::any::Any + Send)) -> &str {
+    panicked
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panicked.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
+}
+
 /// Keeps what is dropped on the main window, for `add_dropped`. Other windows' drops, and drags that aren't dropped,
 /// are left alone.
 pub fn window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
@@ -589,17 +620,27 @@ pub struct MainWindow<R: Runtime = Wry>(pub AppHandle<R>);
 
 impl<R: Runtime> Window for MainWindow<R> {
     fn choose_folder(&self, chosen: Chosen) {
-        let mut chooser = self.0.dialog().file();
-        if let Some(window) = self.0.get_webview_window(MAIN_WINDOW) {
-            chooser = chooser.set_parent(&window);
-        }
-        chooser.pick_folder(move |folder| {
-            chosen(
-                folder
-                    .and_then(|folder| folder.into_path().ok())
-                    .map_or(Choice::Cancelled, Choice::Folder),
-            );
+        // macOS has once returned no open panel, and rfd panics then (ENG-422). The plugin opens the chooser right
+        // away on the main thread and later from its loop on any other, so the chooser is asked for from the main
+        // thread, where that panic comes back through here instead of ending the app (decision 0004).
+        let app = self.0.clone();
+        let answer = Arc::new(Mutex::new(Some(chosen)));
+        let posted = self.0.run_on_main_thread(move || {
+            let opening = Arc::clone(&answer);
+            let opened = panic::catch_unwind(AssertUnwindSafe(|| open_chooser(&app, opening)));
+            if let Err(panicked) = opened {
+                eprintln!(
+                    "E6 Code: the folder chooser didn't open: {}",
+                    panic_message(&*panicked)
+                );
+                if let Some(chosen) = take(&answer) {
+                    chosen(Choice::DidntOpen);
+                }
+            }
         });
+        if let Err(err) = posted {
+            eprintln!("E6 Code could not open the folder chooser: {err}");
+        }
     }
 
     fn show(&self, shown: Shown) {
