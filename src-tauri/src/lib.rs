@@ -124,8 +124,9 @@ fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 }
 
 /// Something happened to a window. For the main window, the app records its place, saves it when it closes, and keeps
-/// what is dropped on it for the dock, and has the dock check the folders when it gets focus (BD-006). The theme
-/// follows the macOS appearance on its own (see `theme::plugin`).
+/// what is dropped on it for the dock. When it gets focus, the dock checks the folders (BD-006) and reads the
+/// repositories (BD-007); the dock's rounds of reading run only while it has focus. The theme follows the macOS
+/// appearance on its own (see `theme::plugin`).
 fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if window.label() != MAIN_WINDOW {
         return;
@@ -134,9 +135,13 @@ fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => track(window),
         WindowEvent::CloseRequested { .. } => save(window.app_handle()),
         WindowEvent::DragDrop(_) => dock::window_event(window, event),
-        WindowEvent::Focused(true) => {
+        WindowEvent::Focused(focused) => {
             if let Some(dock) = window.try_state::<Arc<Dock>>() {
-                dock.in_background(|dock| dock.check_folders());
+                dock.window_focused(*focused);
+                if *focused {
+                    dock.in_background(|dock| dock.check_folders());
+                    dock.in_background(|dock| dock.read_all());
+                }
             }
         }
         _ => {}
@@ -161,11 +166,14 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
     ]
 }
 
-/// Starts the dock at setup: keeps it, with the menu bar set, and checks the listed folders on another thread, so the
-/// window first draws the stored list. Runs on the main thread.
-pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>, _clock: impl Clock) {
+/// Starts the dock at setup: keeps it, with the menu bar set, then checks the listed folders and reads their
+/// repositories on other threads, so the window first draws the stored list. The rounds of reading run on `clock`.
+/// Runs on the main thread.
+pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>, clock: impl Clock) {
     manage_dock(app, Arc::clone(&dock));
     dock.in_background(|dock| dock.check_folders());
+    dock.in_background(|dock| dock.read_all());
+    dock.keep_reading(clock);
 }
 
 /// Keeps `dock` for the page's commands, the window's events and the menu's, and sets the menu bar's Repository items
