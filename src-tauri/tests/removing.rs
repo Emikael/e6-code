@@ -17,7 +17,8 @@ use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window, actions};
 use e6_code::folder::{Places, Presence};
 use e6_code::git::{Git, Search, TIME_LIMIT};
 use e6_code::menu::{
-    Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, Place, REMOVE_REPOSITORY, SHOW_IN_FINDER,
+    Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, NEXT_REPOSITORY, Place, REMOVE_REPOSITORY,
+    SHOW_IN_FINDER,
 };
 use e6_code::repositories::{Colour, Repositories};
 
@@ -1010,4 +1011,30 @@ fn checking_showing_and_removing_leave_the_folder_and_its_git_data_as_they_were_
         "the folder and its git data are byte for byte unchanged"
     );
     assert!(!mark.exists(), "a program the repository names ran");
+}
+
+// Previous and Next Repository (BD-004), built beside BD-006: ⌃⌘↑ and ⌃⌘↓ open their neighbour at once, retiring the
+// clicks before them as any change of the open repository does, and then check the folder they opened.
+
+#[test]
+fn a_click_whose_check_ends_after_next_repository_does_not_open_its_item() {
+    let bench = Bench::new(
+        "removing-click-before-next",
+        &["notes", "factory-app", "design"],
+    );
+    let (held, check) = Held::of(bench.folder("notes"));
+    let dock = bench.checking(check);
+    dock.open(1);
+    let click = {
+        let dock = Arc::clone(&dock);
+        held.hold(move || dock.open(0))
+    };
+    dock.menu_item_chosen(NEXT_REPOSITORY.id);
+    assert_eq!(open_name(&dock).as_deref(), Some("design"));
+    held.let_go(click);
+    assert_eq!(
+        open_name(&dock).as_deref(),
+        Some("design"),
+        "the click from before ⌃⌘↓, whose check ended after it, opened its item"
+    );
 }
