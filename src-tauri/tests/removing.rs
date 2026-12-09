@@ -8,6 +8,7 @@ mod common;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
 
@@ -1075,5 +1076,31 @@ fn previous_repository_checks_the_folder_it_opens_on_another_thread() {
             .map(|item| item.folder)
             .collect::<Vec<_>>(),
         [Presence::Found, Presence::Missing, Presence::Found]
+    );
+}
+
+/// Each press opens its neighbour before the next press asks which one is beside the open one, however slow the disk.
+#[test]
+fn two_quick_presses_of_previous_repository_go_two_rows_up_while_the_disk_is_slow() {
+    let bench = Bench::new("removing-two-presses", &["notes", "factory-app", "design"]);
+    let slow = Arc::new(AtomicBool::new(true));
+    let dock = {
+        let slow = Arc::clone(&slow);
+        bench.checking(move |folders| {
+            let until = Instant::now() + Duration::from_secs(10);
+            while slow.load(Ordering::SeqCst) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            adding::check(folders)
+        })
+    };
+    dock.menu_item_chosen(PREVIOUS_REPOSITORY.id);
+    dock.menu_item_chosen(PREVIOUS_REPOSITORY.id);
+    let opened = open_name(&dock);
+    slow.store(false, Ordering::SeqCst);
+    assert_eq!(
+        opened.as_deref(),
+        Some("notes"),
+        "the second press didn't go on from the first one's neighbour"
     );
 }
