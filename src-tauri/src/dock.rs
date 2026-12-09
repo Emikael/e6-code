@@ -185,7 +185,8 @@ impl Dock {
     /// A menu item of the app's own was chosen. An item that is off can't be chosen, but macOS may say it was before it
     /// shows the item off, so each item is checked again here, and does nothing when it can't act. While a dialog shows,
     /// the places and previous and next do nothing too: the dialog is answered first, as "Settings…" waits for it
-    /// (decision 0007).
+    /// (decision 0007). Previous and next open their neighbour at once, so that a second press goes on from it, and
+    /// then check its folder on another thread; a place changes no data, so it only goes to the window.
     pub fn menu_item_chosen(self: &Arc<Self>, id: &str) {
         if let Some(command) = menu::command(id) {
             match command.effect {
@@ -203,12 +204,16 @@ impl Dock {
                     } else if let Some(index) =
                         command.effect.beside(view.repositories.len(), view.open)
                     {
-                        let opened = state.flow.open(index);
-                        Dock::show(&*self.window, &mut state);
+                        let opened =
+                            Dock::apply(&*self.window, &mut state, |flow| flow.open(index));
                         if let Err(err) = opened {
                             eprintln!(
                                 "E6 Code could not keep that repository {index} is open: {err}"
                             );
+                        }
+                        if let Some(folder) = state.flow.open_folder() {
+                            drop(state);
+                            self.in_background(move |dock| dock.check(vec![folder]));
                         }
                     }
                 }
