@@ -34,7 +34,7 @@ use tauri::{
 };
 
 use adding::{Flow, Tools};
-use dock::{Dock, MainWindow};
+use dock::{Clock, Dock, MainWindow, SystemClock};
 use one_copy::{Claim, FirstCopy};
 use repositories::Repositories;
 use session::{
@@ -81,7 +81,11 @@ pub fn run() {
             if let Some(folder) = folder.as_deref() {
                 let flow = Flow::new(Repositories::load(folder, fresh));
                 let window = MainWindow(app.handle().clone());
-                start_dock(app.handle(), Dock::new(flow, window, Tools::this_mac));
+                start_dock(
+                    app.handle(),
+                    Dock::new(flow, window, Tools::this_mac),
+                    SystemClock,
+                );
             }
             open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
@@ -159,7 +163,7 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
 
 /// Starts the dock at setup: keeps it, with the menu bar set, and checks the listed folders on another thread, so the
 /// window first draws the stored list. Runs on the main thread.
-pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>) {
+pub fn start_dock<R: Runtime>(app: &AppHandle<R>, dock: Arc<Dock>, _clock: impl Clock) {
     manage_dock(app, Arc::clone(&dock));
     dock.in_background(|dock| dock.check_folders());
 }
@@ -336,7 +340,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-    use std::sync::{Arc, Condvar, Mutex};
+    use std::sync::{Arc, Condvar, Mutex, mpsc};
     use std::time::{Duration, Instant};
 
     use serde_json::{Value, json};
@@ -353,7 +357,8 @@ mod tests {
 
     use super::{MAIN_WINDOW, commands, main_window_event, menu_event, start_dock};
     use crate::adding::{self, Flow, Tools};
-    use crate::dock::{self, Actions, Chosen, Confirmed, Dock, Shown};
+    use crate::branch::{self, Reading};
+    use crate::dock::{self, Actions, Chosen, Clock, Confirmed, Dock, Shown};
     use crate::folder::Presence;
     use crate::git::{Git, Search};
     use crate::menu::{
@@ -453,20 +458,48 @@ mod tests {
         check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
         menu: &Arc<AtomicU64>,
     ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        let flow = Flow::new(Repositories::load(data, false));
+        let window = StandIn(Arc::clone(chooser_opened), Arc::clone(menu));
+        launched(Dock::checking(flow, window, Tools::this_mac, check), Still)
+    }
+
+    /// The app as it starts with `dock`, which reads in rounds on `clock`, and its main window.
+    fn launched(
+        dock: Arc<Dock>,
+        clock: impl Clock,
+    ) -> (App<MockRuntime>, WebviewWindow<MockRuntime>) {
         let app = mock_builder()
             .invoke_handler(commands())
             .build(mock_context(noop_assets()))
             .expect("the mock app doesn't build");
-        let flow = Flow::new(Repositories::load(data, false));
-        let window = StandIn(Arc::clone(chooser_opened), Arc::clone(menu));
-        start_dock(
-            app.handle(),
-            Dock::checking(flow, window, Tools::this_mac, check),
-        );
+        start_dock(app.handle(), dock, clock);
         let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
             .build()
             .expect("the mock window doesn't build");
         (app, main)
+    }
+
+    /// A clock that stands still: no round of reading ever begins.
+    struct Still;
+
+    impl Clock for Still {
+        fn wait(&self, _period: Duration) {
+            loop {
+                std::thread::park();
+            }
+        }
+    }
+
+    /// A clock whose rounds the test begins: each wait ends when the test sends a tick, which waits for it. Once the
+    /// test is done, it stands still.
+    struct Ticks(Mutex<mpsc::Receiver<()>>);
+
+    impl Clock for Ticks {
+        fn wait(&self, period: Duration) {
+            if self.0.lock().unwrap().recv().is_err() {
+                Still.wait(period);
+            }
+        }
     }
 
     /// A folder check that waits for the gate to open before it looks, up to 2 s, as a slow or asleep disk would.
@@ -780,5 +813,46 @@ mod tests {
         assert_eq!(folder(), Presence::Found, "the first draw");
         gate.open();
         eventually("shown missing", || folder() == Presence::Missing);
+    }
+
+    /// BD-007 criterion 1: the app reads the repositories at start and again when the window gets focus, and in rounds
+    /// on the clock it starts the dock with, but none while the window has no focus.
+    #[test]
+    fn the_repositories_are_read_at_start_on_focus_and_in_rounds_only_with_focus() {
+        let (data, _notes) = notes_stored("reads");
+        let (sent, reads) = mpsc::channel();
+        let read = move |tools: &Tools, folder: &Path, seen: &branch::Seen| -> Reading {
+            let _ = sent.send(());
+            adding::read(tools, folder, seen)
+        };
+        let (ticks, clock) = mpsc::sync_channel(0);
+        let flow = Flow::new(Repositories::load(data.path(), false));
+        let window = StandIn(Arc::default(), Arc::default());
+        let dock = Dock::reading(flow, window, Tools::this_mac, adding::check, read);
+        let (_app, main) = launched(dock, Ticks(Mutex::new(clock)));
+        let window = main.as_ref().window();
+        let patience = Duration::from_secs(10);
+        reads.recv_timeout(patience).expect("not read at start");
+
+        // A round may find the start's read still going, which it leaves be; a later round reads.
+        let read_in_a_round = (0..100).any(|_| {
+            ticks.send(()).unwrap();
+            reads.recv_timeout(Duration::from_millis(100)).is_ok()
+        });
+        assert!(read_in_a_round, "not read in a round on the clock");
+
+        main_window_event(&window, &WindowEvent::Focused(false));
+        // The second tick waits until the round of the first is done.
+        for _ in 0..2 {
+            ticks.send(()).unwrap();
+        }
+        assert_eq!(
+            reads.recv_timeout(Duration::from_millis(300)),
+            Err(mpsc::RecvTimeoutError::Timeout),
+            "read in a round while the window had no focus"
+        );
+
+        main_window_event(&window, &WindowEvent::Focused(true));
+        reads.recv_timeout(patience).expect("not read on focus");
     }
 }
