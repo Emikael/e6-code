@@ -223,6 +223,27 @@ impl Repositories {
         position_among(self.list.iter().map(|item| item.path.as_path()), folder)
     }
 
+    /// Removes the repository of `path`, saved first: when the save fails nothing changes. Its colour is free again.
+    /// When it was open, the one after it opens, or the one above when it was last; otherwise the open one stays open.
+    /// False, with nothing saved, when the list doesn't hold `path`. Nothing in the folder is read or written.
+    pub fn remove(&mut self, path: &Path) -> Result<bool, NotSaved> {
+        let Some(index) = self.list.iter().position(|item| item.path == path) else {
+            return Ok(false);
+        };
+        let mut list = self.list.clone();
+        list.remove(index);
+        let open = match self.open {
+            _ if list.is_empty() => None,
+            Some(open) if open > index => Some(open - 1),
+            Some(open) if open == index => Some(index.min(list.len() - 1)),
+            open => open,
+        };
+        self.save(&list, open)?;
+        self.list = list;
+        self.open = open;
+        Ok(true)
+    }
+
     fn save(&self, list: &[Repository], open: Option<usize>) -> Result<(), NotSaved> {
         match self.store.save(&stored(list, open)) {
             Ok(true) => Ok(()),

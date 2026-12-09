@@ -7,11 +7,24 @@ import { flushSync } from "react-dom";
 
 import type { SpaceCrossfade } from "./space-crossfade.ts";
 
-/** A repository in the dock: its folder, the folder's name, and its colour's name in the shared set. */
+/** Whether a repository's folder was there when the core last checked (BD-006): found, gone, or refused by macOS. */
+export type Presence = "found" | "missing" | "refused";
+
+/**
+ * A repository in the dock: its folder, the folder's name, its colour's name in the shared set, and whether its folder
+ * was there.
+ */
 export interface Listed {
   path: string;
   name: string;
   colour: string;
+  folder: Presence;
+}
+
+/** The last repository removed, with its number, new for each removal in a run of the app (BD-006). */
+export interface Removed {
+  serial: number;
+  name: string;
 }
 
 /** Why a folder can't be added. */
@@ -62,6 +75,11 @@ export interface Shown {
    * as when the folder chooser opens and closes, so the page moves focus to a prompt only when the number changes.
    */
   promptSerial: number;
+  /**
+   * The last removal. A removal changes which repository is open as the user's choice does; its new number tells the
+   * two apart (decision 0006).
+   */
+  removed: Removed | null;
 }
 
 /** The commands the page sends the core, with what each takes. */
@@ -74,6 +92,8 @@ interface Commands {
   leave_offer: undefined;
   open_added: undefined;
   open_repository: { index: number };
+  /** The dock item at `index` was right-clicked: the core checks the folders and opens its menu. */
+  repository_menu: { index: number };
 }
 
 export type Command = keyof Commands;
@@ -138,13 +158,29 @@ function text(fields: Fields, key: string): string {
   return typeof value === "string" ? value : wrong(`${key} isn't text`);
 }
 
+const PRESENCES: readonly string[] = [
+  "found",
+  "missing",
+  "refused",
+] satisfies Presence[];
+
 function readListed(value: unknown): Listed {
   if (!isObject(value)) wrong("a repository isn't an object");
+  const folder = text(value, "folder");
+  if (!PRESENCES.includes(folder)) wrong(`folder ${folder}`);
   return {
     path: text(value, "path"),
     name: text(value, "name"),
     colour: text(value, "colour"),
+    folder: folder as Presence,
   };
+}
+
+function readRemoved(value: unknown): Removed | null {
+  if (value === null) return null;
+  if (!isObject(value)) wrong("removed isn't an object");
+  if (!isIndex(value.serial)) wrong("removed's serial");
+  return { serial: value.serial, name: text(value, "name") };
 }
 
 function readBusy(value: unknown): Busy | null {
@@ -187,6 +223,7 @@ export function readShown(value: unknown): Shown {
     busy: readBusy(value.busy),
     prompt: readPrompt(value.prompt),
     promptSerial,
+    removed: readRemoved(value.removed),
   };
 }
 

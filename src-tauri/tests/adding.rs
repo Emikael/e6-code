@@ -1004,12 +1004,13 @@ fn the_view_is_sent_to_the_window_with_these_names() {
     assert_eq!(
         view,
         serde_json::json!({
-            "repositories": [{ "path": top, "name": "factory-app", "colour": "ocean" }],
+            "repositories": [{ "path": top, "name": "factory-app", "colour": "ocean", "folder": "found" }],
             "open": 0,
             "busy": null,
             "prompt": { "kind": "already", "name": "factory-app" },
             "promptSerial": 1,
             "choosing": false,
+            "removed": null,
         })
     );
     bench.flow.leave();

@@ -822,9 +822,13 @@ describe("what the space leaves out (criterion 7)", () => {
       expect(container.textContent?.replaceAll("E6 Code", "")).not.toMatch(
         /\d/,
       );
-      for (const role of ["textbox", "searchbox", "combobox", "status"]) {
+      for (const role of ["textbox", "searchbox", "combobox"]) {
         expect(screen.queryAllByRole(role), role).toEqual([]);
       }
+      // The one status is BD-006's announcer, which says nothing until a removal: it is no badge.
+      expect(
+        screen.queryAllByRole("status").map((status) => status.textContent),
+      ).toEqual([""]);
       for (const words of [
         /new task/i,
         /dispatch/i,

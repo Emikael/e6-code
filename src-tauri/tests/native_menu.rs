@@ -1,6 +1,7 @@
 //! BD-002, "Menus and shortcuts" and criterion 9, as macOS gets them: the menu bar the app installs has every menu,
 //! item and key that `MENUS` lists, and its Window menu is the app's windows menu, the one macOS fills with the open
-//! windows and its own window items.
+//! windows and its own window items. BD-006: the Repository menu's items follow the open repository from the start,
+//! through the main window the app shows the dock in.
 //!
 //! BD-004 criterion 4, as macOS gets it: the Repository menu's items are off until they can act, and they follow the
 //! dock as it opens one repository after another. An off item is drawn grey, and macOS sends no shortcut to it.
@@ -24,22 +25,24 @@ mod macos {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::{Arc, Mutex};
 
-    use e6_code::dock::{Dock, MainWindow, PLACE_EVENT};
-    use e6_code::menu::{self, Item, MENUS};
+    use e6_code::adding::{Flow, Tools};
+    use e6_code::dock::{self, Actions, Dock, MainWindow, PLACE_EVENT};
+    use e6_code::manage_dock;
+    use e6_code::menu::{self, FOLDER_NOT_FOUND, Item, MENUS, REMOVE_REPOSITORY, SHOW_IN_FINDER};
     use e6_code::repositories::Repositories;
     use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
     use objc2_foundation::MainThreadMarker;
     use tauri::test::{MockRuntime, mock_builder, mock_context, noop_assets};
-    use tauri::{AppHandle, Listener, Manager};
+    use tauri::{App, Listener};
 
-    use crate::common::TempFolder;
+    use super::common::TempFolder;
 
     /// Each menu as its title and its entries. An entry is an item's title and its key, as macOS shows them, or
     /// `SEPARATOR`.
     type Menus = Vec<(String, Vec<String>)>;
 
-    /// A check by its name, run in order on the app with the installed menu bar: AppKit's side, and Tauri's.
-    type Check = (&'static str, fn(&NSApplication, &AppHandle<MockRuntime>));
+    /// A check by its name, run on the app with the installed menu bar.
+    type Check = (&'static str, fn(&NSApplication));
 
     const SEPARATOR: &str = "(separator)";
 
@@ -121,14 +124,11 @@ mod macos {
             .collect()
     }
 
-    fn the_installed_menu_bar_has_every_listed_menu_item_and_key(
-        app: &NSApplication,
-        _: &AppHandle<MockRuntime>,
-    ) {
+    fn the_installed_menu_bar_has_every_listed_menu_item_and_key(app: &NSApplication) {
         assert_eq!(installed_menus(app), listed_menus());
     }
 
-    fn the_window_menu_is_the_apps_windows_menu(app: &NSApplication, _: &AppHandle<MockRuntime>) {
+    fn the_window_menu_is_the_apps_windows_menu(app: &NSApplication) {
         let bar = app.mainMenu().expect("the app has no main menu");
         let window_menu = bar
             .itemArray()
@@ -187,10 +187,7 @@ mod macos {
 
     /// Until the dock is there, no repository is open, so no Repository item can act. macOS doesn't turn them on
     /// itself.
-    fn the_repository_items_are_off_until_the_dock_starts(
-        app: &NSApplication,
-        _: &AppHandle<MockRuntime>,
-    ) {
+    fn the_repository_items_are_off_until_the_dock_starts(app: &NSApplication) {
         assert_eq!(on(app), Vec::<String>::new());
         assert!(
             !in_repository_menu(app, |menu| menu.autoenablesItems()),
@@ -199,54 +196,207 @@ mod macos {
     }
 
     /// The app starts with three repositories stored, the first open, and the menu follows its dock: as the app starts,
-    /// as "next" opens the second and the third. A place item sends its place to the page.
-    fn the_repository_items_follow_the_dock(app: &NSApplication, handle: &AppHandle<MockRuntime>) {
-        let data = TempFolder::new("native-menu-dock");
+    /// as "next" opens the second and the third. A place item sends its place to the page. BD-006's items, for the
+    /// open repository, are on throughout.
+    fn the_repository_items_follow_the_dock(app: &NSApplication) {
+        let folders = TempFolder::new("native-menu-dock");
+        let data = TempFolder::new("native-menu-dock-data");
         let mut stored = Repositories::load(data.path(), false);
         for name in ["first", "second", "third"] {
-            stored.add(data.path().join(name)).unwrap();
+            let folder = folders.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            stored.add(folder).unwrap();
         }
         stored.open_at(0).unwrap();
         drop(stored);
-        // As the app starts (`run` in src/lib.rs), it keeps the dock with the repositories stored in its data folder.
-        e6_code::manage_dock(handle, data.path(), false, MainWindow(handle.clone()));
-        let dock = handle.state::<Arc<Dock>>();
+        let (started, dock) = started(&data);
+        let actions = [SHOW_IN_FINDER.title, REMOVE_REPOSITORY.title];
         assert_eq!(
             on(app),
-            places_and(&["Next Repository"]),
+            places_and(&[&["Next Repository"][..], &actions].concat()),
             "as the app starts"
         );
 
         dock.menu_item_chosen("next-repository");
         assert_eq!(
             on(app),
-            places_and(&["Previous Repository", "Next Repository"]),
+            places_and(&[&["Previous Repository", "Next Repository"][..], &actions].concat()),
             "with the second open"
         );
         dock.menu_item_chosen("next-repository");
         assert_eq!(
             on(app),
-            places_and(&["Previous Repository"]),
+            places_and(&[&["Previous Repository"][..], &actions].concat()),
             "with the last open"
         );
 
         let heard = Arc::new(Mutex::new(Vec::new()));
         let hearing = Arc::clone(&heard);
-        handle.listen_any(PLACE_EVENT, move |event| {
+        started.listen_any(PLACE_EVENT, move |event| {
             hearing.lock().unwrap().push(event.payload().to_owned());
         });
         dock.menu_item_chosen("go-to-code");
         assert_eq!(*heard.lock().unwrap(), [r#""code""#]);
     }
 
-    pub fn run() {
+    /// The app as it starts, with the menu bar installed and the repositories stored in `data`: setup builds the dock
+    /// with the main window and keeps it.
+    fn started(data: &TempFolder) -> (App<MockRuntime>, Arc<Dock>) {
         let app = mock_builder()
             .menu(menu::build)
             .build(mock_context(noop_assets()))
             .expect("the mock app doesn't build");
+        let flow = Flow::new(Repositories::load(data.path(), false));
+        let dock = Dock::new(flow, MainWindow(app.handle().clone()), Tools::this_mac);
+        manage_dock(app.handle(), Arc::clone(&dock));
+        (app, dock)
+    }
+
+    /// A stored list with one repository, `notes`, open, in `folders`.
+    fn one_stored(folders: &TempFolder, data: &TempFolder) -> std::path::PathBuf {
+        let notes = folders.path().join("notes");
+        std::fs::create_dir(&notes).unwrap();
+        Repositories::load(data.path(), false)
+            .add(notes.clone())
+            .unwrap();
+        notes
+    }
+
+    /// BD-006's Repository items, as macOS shows them: each one's title and whether it is on. They follow BD-004's
+    /// items in the one Repository menu, after its last separator.
+    fn repository_items(app: &NSApplication) -> Vec<(String, bool)> {
+        in_repository_menu(app, |menu| {
+            let items: Vec<_> = menu.itemArray().iter().collect();
+            let after = items
+                .iter()
+                .rposition(|item| item.isSeparatorItem())
+                .map_or(0, |separator| separator + 1);
+            items[after..]
+                .iter()
+                .map(|item| (item.title().to_string(), item.isEnabled()))
+                .collect()
+        })
+    }
+
+    fn items(show_in_finder: (&str, bool), remove: bool) -> Vec<(String, bool)> {
+        vec![
+            (show_in_finder.0.to_owned(), show_in_finder.1),
+            (REMOVE_REPOSITORY.title.to_owned(), remove),
+        ]
+    }
+
+    /// With no data folder, setup keeps no dock, so the menu bar stays as it was built.
+    fn with_no_data_folder_the_repository_items_are_off(app: &NSApplication) {
+        let _app = mock_builder()
+            .menu(menu::build)
+            .build(mock_context(noop_assets()))
+            .expect("the mock app doesn't build");
+        assert_eq!(
+            repository_items(app),
+            items((SHOW_IN_FINDER.title, false), false)
+        );
+    }
+
+    fn with_no_repository_the_repository_items_are_off(app: &NSApplication) {
+        let data = TempFolder::new("menu-bar-none");
+        let _started = started(&data);
+        assert_eq!(
+            repository_items(app),
+            items((SHOW_IN_FINDER.title, false), false)
+        );
+    }
+
+    fn after_a_relaunch_with_a_repository_open_the_repository_items_are_on(app: &NSApplication) {
+        let folders = TempFolder::new("menu-bar-relaunch");
+        let data = TempFolder::new("menu-bar-relaunch-data");
+        one_stored(&folders, &data);
+        let _started = started(&data);
+        assert_eq!(
+            repository_items(app),
+            items((SHOW_IN_FINDER.title, true), true)
+        );
+    }
+
+    fn the_repository_items_follow_the_open_repositorys_folder(app: &NSApplication) {
+        let folders = TempFolder::new("menu-bar-follows");
+        let data = TempFolder::new("menu-bar-follows-data");
+        let notes = one_stored(&folders, &data);
+        let (_app, dock) = started(&data);
+        std::fs::remove_dir(&notes).unwrap();
+        dock.check_folders();
+        assert_eq!(
+            repository_items(app),
+            items((FOLDER_NOT_FOUND, false), true),
+            "with the folder missing"
+        );
+        std::fs::create_dir(&notes).unwrap();
+        dock.check_folders();
+        assert_eq!(
+            repository_items(app),
+            items((SHOW_IN_FINDER.title, true), true),
+            "with the folder back"
+        );
+    }
+
+    /// The dock posts each change's menu bar items to the main thread from the thread that made the change, so a post
+    /// can run after a later one: it is skipped.
+    fn a_menu_bar_post_older_than_the_last_one_set_is_skipped(app: &NSApplication) {
+        let folders = TempFolder::new("menu-bar-order");
+        let data = TempFolder::new("menu-bar-order-data");
+        one_stored(&folders, &data);
+        let (started, _dock) = started(&data);
+        let missing = Actions {
+            show_in_finder: false,
+            folder_not_found: true,
+            remove: true,
+        };
+        let found = Actions {
+            show_in_finder: true,
+            folder_not_found: false,
+            remove: true,
+        };
+        dock::bar_actions_at(started.handle(), 2, missing);
+        dock::bar_actions_at(started.handle(), 1, found);
+        assert_eq!(
+            repository_items(app),
+            items((FOLDER_NOT_FOUND, false), true),
+            "the older post was set last"
+        );
+    }
+
+    /// The dock's own posts carry the revision it showed, so an older post that comes after one is skipped.
+    fn the_dock_posts_the_menu_bar_items_with_the_revision_it_showed(app: &NSApplication) {
+        let folders = TempFolder::new("menu-bar-dock-revision");
+        let data = TempFolder::new("menu-bar-dock-revision-data");
+        let notes = one_stored(&folders, &data);
+        let (started, dock) = started(&data);
+        std::fs::remove_dir(&notes).unwrap();
+        dock.check_folders();
+        let revision = dock.current().revision;
+        assert!(revision > 0, "the check showed nothing");
+        let found = Actions {
+            show_in_finder: true,
+            folder_not_found: false,
+            remove: true,
+        };
+        dock::bar_actions_at(started.handle(), revision - 1, found);
+        assert_eq!(
+            repository_items(app),
+            items((FOLDER_NOT_FOUND, false), true),
+            "a post older than the dock's last one was set"
+        );
+    }
+
+    pub fn run() {
+        let _app = mock_builder()
+            .menu(menu::build)
+            .build(mock_context(noop_assets()))
+            .expect("the mock app doesn't build");
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
-        let ns_app = NSApplication::sharedApplication(main_thread);
-        let checks: [Check; 4] = [
+        let app = NSApplication::sharedApplication(main_thread);
+        // The Repository checks after the first three build their own app, which installs its own menu bar, so they
+        // come last.
+        let checks: [Check; 10] = [
             (
                 "the_installed_menu_bar_has_every_listed_menu_item_and_key",
                 the_installed_menu_bar_has_every_listed_menu_item_and_key,
@@ -260,13 +410,37 @@ mod macos {
                 the_repository_items_are_off_until_the_dock_starts,
             ),
             (
+                "with_no_data_folder_the_repository_items_are_off",
+                with_no_data_folder_the_repository_items_are_off,
+            ),
+            (
+                "with_no_repository_the_repository_items_are_off",
+                with_no_repository_the_repository_items_are_off,
+            ),
+            (
+                "after_a_relaunch_with_a_repository_open_the_repository_items_are_on",
+                after_a_relaunch_with_a_repository_open_the_repository_items_are_on,
+            ),
+            (
+                "the_repository_items_follow_the_open_repositorys_folder",
+                the_repository_items_follow_the_open_repositorys_folder,
+            ),
+            (
+                "a_menu_bar_post_older_than_the_last_one_set_is_skipped",
+                a_menu_bar_post_older_than_the_last_one_set_is_skipped,
+            ),
+            (
+                "the_dock_posts_the_menu_bar_items_with_the_revision_it_showed",
+                the_dock_posts_the_menu_bar_items_with_the_revision_it_showed,
+            ),
+            (
                 "the_repository_items_follow_the_dock",
                 the_repository_items_follow_the_dock,
             ),
         ];
         let mut failed = 0;
         for (name, check) in checks {
-            let passed = catch_unwind(AssertUnwindSafe(|| check(&ns_app, app.handle()))).is_ok();
+            let passed = catch_unwind(AssertUnwindSafe(|| check(&app))).is_ok();
             println!("test {name} ... {}", if passed { "ok" } else { "FAILED" });
             failed += usize::from(!passed);
         }

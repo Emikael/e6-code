@@ -125,6 +125,41 @@ function contentOf(shown: Shown | null): string | null {
 }
 
 /**
+ * The number of the last removal (BD-006). A removal changes the open repository as the user's choice of one does;
+ * Settings tells them apart by this number, which is new with each removal, and stays open for a removal.
+ */
+const removalOf = (shown: Shown | null): number | null =>
+  shown?.removed?.serial ?? null;
+
+/** An announcement of a removal, with the number of that removal. */
+interface News {
+  serial: number;
+  text: string;
+}
+
+/**
+ * What VoiceOver announces of removals: "factory-app removed from E6 Code" for each new one. A removal made before the
+ * page first drew isn't announced.
+ */
+function useRemovalNews(shown: Shown | null): News | null {
+  const [news, setNews] = useState<News | null>(null);
+  const seen = useRef<number | null | undefined>(undefined);
+  const removed = shown?.removed ?? null;
+  useEffect(() => {
+    if (!shown) return;
+    const serial = removed?.serial ?? null;
+    if (seen.current !== undefined && serial !== seen.current && removed) {
+      setNews({
+        serial: removed.serial,
+        text: `${removed.name} removed from E6 Code`,
+      });
+    }
+    seen.current = serial;
+  }, [shown, removed]);
+  return news;
+}
+
+/**
  * The app shell (BD-002): the dock, a navigation region, then the content, the main region. Behind them one Iris glow,
  * and over them the drag strips: the dock's top 56 px and the window's top 28 px. VoiceOver skips the glow and the
  * strips. The strips sit outside the dock and the content, so they still move the window while a dialog shows. The
@@ -150,10 +185,10 @@ function contentOf(shown: Shown | null): string | null {
  * button or Esc; focus then returns to where it was opened from, as `returnPoint` finds it once the space is drawn
  * again, or to the selected tab when there is nowhere to return to. BD-003's repositories close it too: opening one
  * from the dock, a folder being added, another repository opening or a prompt showing; the folder chooser opening or
- * being cancelled keeps it. Its back button carries the open repository's name. The shell hears Esc through its own
- * key-down prop, so Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme
- * menu, takes it first and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out
- * of the page.
+ * being cancelled keeps it. Removing a repository (BD-006) keeps it too. Its back button carries the open repository's
+ * name, or "Back" with none. VoiceOver announces each removal. The shell hears Esc through its own key-down prop, so
+ * Esc works wherever focus is in the window: a control that handles Esc itself, such as the theme menu, takes it first
+ * and stops it. The shell takes focus itself, so a click on a blank part doesn't drop focus out of the page.
  */
 export function App({
   theme,
@@ -235,17 +270,23 @@ export function App({
     }
   });
 
-  // Settings closes when what the content shows changes, and whenever a dialog shows, the first view's included.
+  // Settings closes when what the content shows changes, but not by a removal, and whenever a dialog shows, the
+  // first view's included.
   const content = contentOf(shown);
-  const contentBefore = useRef(content);
+  const removal = removalOf(shown);
+  const contentBefore = useRef({ content, removal });
   useEffect(() => {
     const before = contentBefore.current;
-    contentBefore.current = content;
-    const changed = before !== null && before !== content;
+    contentBefore.current = { content, removal };
+    const changed =
+      before.content !== null &&
+      before.content !== content &&
+      before.removal === removal;
     if (settingsOpen && (changed || dialog !== null)) {
       closeSettings("fromSettings");
     }
-  }, [content, dialog, settingsOpen, closeSettings]);
+  }, [content, removal, dialog, settingsOpen, closeSettings]);
+  const removalNews = useRemovalNews(shown);
 
   const back =
     shown && shown.open !== null
@@ -306,6 +347,7 @@ export function App({
             busy={shown.busy}
             narrow={narrow}
             place={placeOf.place}
+            removal={removal}
             onOpen={(index) => {
               if (settingsOpen) closeSettings("stay");
               if (index === shown.open) goTo(FIRST_PLACE);
@@ -374,6 +416,12 @@ export function App({
           </>
         )}
       </main>
+      <div className="visually-hidden" role="status">
+        {/* A new node for each removal, so the same words are announced again. */}
+        {removalNews && (
+          <span key={removalNews.serial}>{removalNews.text}</span>
+        )}
+      </div>
       {shown && dialog && (
         <PromptView prompt={dialog} serial={shown.promptSerial} over="window" />
       )}

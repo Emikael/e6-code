@@ -1,6 +1,8 @@
 // Each icon's own entry, as in first-run.tsx.
 import { CodeIcon } from "@phosphor-icons/react/Code";
 import { EyeIcon } from "@phosphor-icons/react/Eye";
+import { FolderDashedIcon } from "@phosphor-icons/react/FolderDashed";
+import { FolderLockIcon } from "@phosphor-icons/react/FolderLock";
 import { GitBranchIcon } from "@phosphor-icons/react/GitBranch";
 import { GitPullRequestIcon } from "@phosphor-icons/react/GitPullRequest";
 import { LightningIcon } from "@phosphor-icons/react/Lightning";
@@ -17,7 +19,7 @@ import {
 
 import { letterOf } from "./letter.ts";
 import { type Place, PLACES } from "./places.ts";
-import { type Busy, type Listed, send } from "./repositories.ts";
+import { type Busy, type Listed, type Presence, send } from "./repositories.ts";
 
 const ADD = "Add a repository";
 const ADD_HELP = "A git repository on this Mac. Your repositories show here.";
@@ -28,12 +30,34 @@ const STEPS: Record<Busy["step"], string> = {
   settingUp: "Setting up git…",
 };
 
-/** An item's tooltip: its name, and its folder's path when another repository has the same name. */
-function tooltipOf(repository: Listed, repositories: Listed[]): string {
+/** What an item says, and its icon, when its folder is gone or macOS refuses it (BD-006, decision 0006). */
+const FOLDER_STATES: Record<
+  Exclude<Presence, "found">,
+  { words: string; Icon: typeof FolderDashedIcon }
+> = {
+  missing: { words: "Folder not found", Icon: FolderDashedIcon },
+  refused: { words: "macOS denied access", Icon: FolderLockIcon },
+};
+
+const folderStateOf = (repository: Listed) =>
+  repository.folder === "found" ? null : FOLDER_STATES[repository.folder];
+
+/**
+ * An item's tooltip: its name, and its folder's path when another repository has the same name. In the narrow dock it
+ * also says when the folder is gone or refused.
+ */
+function tooltipOf(
+  repository: Listed,
+  repositories: Listed[],
+  narrow: boolean,
+): string {
   const shared = repositories.some(
     (other) => other !== repository && other.name === repository.name,
   );
-  return shared ? `${repository.name}\n${repository.path}` : repository.name;
+  const lines = shared ? [repository.name, repository.path] : [repository.name];
+  const state = folderStateOf(repository);
+  if (narrow && state) lines.push(state.words);
+  return lines.join("\n");
 }
 
 /**
@@ -84,6 +108,10 @@ const focusLost = () =>
  * focus alone, and Return does what a click does: it opens a repository or chooses a place. When the focused place
  * goes, as the window narrows or another repository opens, focus moves to the open repository; so does focus on any
  * repository's row, as the Repository menu opens another.
+ *
+ * BD-006: an item whose folder is gone or refused says so under its name, with an icon, or in the narrow dock in its
+ * label and tooltip. A right-click asks the core for the item's menu. After each removal focus moves to the open
+ * item, or to the Add control when none is left.
  */
 export function DockList({
   repositories,
@@ -91,6 +119,7 @@ export function DockList({
   busy,
   narrow,
   place,
+  removal,
   onOpen,
   onChoose,
 }: {
@@ -100,11 +129,14 @@ export function DockList({
   narrow: boolean;
   /** The place that shows, marked in the open card. */
   place: Place;
+  /** The number of the last removal, which is new for each one. */
+  removal: number | null;
   /** Called with its index as the user opens a repository, by a click or Return, the open one included. */
   onOpen: (index: number) => void;
   /** Called as the user chooses a place in the open card, by a click or Return. */
   onChoose: (place: Place) => void;
 }) {
+  const statusId = useId();
   const openAt = (index: number) => {
     send("open_repository", { index });
     onOpen(index);
@@ -157,6 +189,22 @@ export function DockList({
       focusTabStop();
     }
   });
+
+  // After a removal, the Tab stop and focus move to the open item, or focus to the Add control with none left. The
+  // removal the dock first shows was made before, and moves nothing.
+  const removalBefore = useRef(removal);
+  useEffect(() => {
+    if (removal === removalBefore.current) return;
+    removalBefore.current = removal;
+    setMoved(null);
+    const target =
+      open === null
+        ? list.current?.parentElement?.querySelector<HTMLElement>(
+            ".add-card, .add-row",
+          )
+        : list.current?.querySelectorAll<HTMLElement>(".repository").item(open);
+    target?.focus();
+  }, [removal, open]);
 
   // The items' height is checked against the list's room after each change to the list, before it is drawn, and
   // again each time the room changes, as when the window is resized.
@@ -226,63 +274,92 @@ export function DockList({
         onKeyDown={moveOrChoose}
         onBlur={leave}
       >
-        {repositories.map((repository, index) => (
-          // The row and its places are side by side in the card, so a click on a place isn't one on the row, and the
-          // row's name is its own; their levels and places in their sets are written out (decision 0007).
-          <li
-            key={repository.path}
-            role="none"
-            className={index === open ? "dock-card" : undefined}
-            data-colour={index === open ? repository.colour : undefined}
-          >
-            <div
-              className="repository"
-              role="treeitem"
-              aria-label={repository.name}
-              aria-selected={index === open}
-              aria-level={1}
-              aria-posinset={index + 1}
-              aria-setsize={rowsInSet}
-              title={tooltipOf(repository, repositories)}
-              onClick={() => openAt(index)}
-              {...rowProps(`repository:${index}`)}
+        {repositories.map((repository, index) => {
+          const state = folderStateOf(repository);
+          const status = `${statusId}-${index}`;
+          const name = (
+            <span className="repository-name">{repository.name}</span>
+          );
+          return (
+            // The row and its places are side by side in the card, so a click on a place isn't one on the row, and the
+            // row's name is its own; their levels and places in their sets are written out (decision 0007).
+            <li
+              key={repository.path}
+              role="none"
+              className={index === open ? "dock-card" : undefined}
+              data-colour={index === open ? repository.colour : undefined}
             >
-              <span
-                className="glyph"
-                data-colour={repository.colour}
-                aria-hidden="true"
+              <div
+                className="repository"
+                role="treeitem"
+                aria-label={
+                  narrow
+                    ? [repository.name, state?.words].filter(Boolean).join(", ")
+                    : repository.name
+                }
+                aria-describedby={!narrow && state ? status : undefined}
+                aria-selected={index === open}
+                aria-level={1}
+                aria-posinset={index + 1}
+                aria-setsize={rowsInSet}
+                title={tooltipOf(repository, repositories, narrow)}
+                onClick={() => openAt(index)}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  send("repository_menu", { index });
+                }}
+                {...rowProps(`repository:${index}`)}
               >
-                {letterOf(repository.name)}
-              </span>
-              {!narrow && (
-                <span className="repository-name">{repository.name}</span>
-              )}
-            </div>
-            {placesShow && index === open && (
-              <ul className="dock-places" role="group">
-                {PLACES.map(({ id, name }, at) => {
-                  const Icon = ICONS[id];
-                  return (
-                    <li
-                      key={id}
-                      className="dock-place"
-                      role="treeitem"
-                      aria-selected={id === place}
-                      aria-level={2}
-                      aria-posinset={at + 1}
-                      aria-setsize={PLACES.length}
-                      onClick={() => onChoose(id)}
-                      {...rowProps(`place:${id}`)}
-                    >
-                      <Icon size={16} aria-hidden="true" />
+                <span
+                  className="glyph"
+                  data-colour={repository.colour}
+                  aria-hidden="true"
+                >
+                  {letterOf(repository.name)}
+                </span>
+                {!narrow &&
+                  (state ? (
+                    <span className="repository-words">
                       {name}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </li>
-        ))}
+                      <span
+                        className="repository-status"
+                        id={status}
+                        aria-hidden="true"
+                      >
+                        <state.Icon aria-hidden="true" size={12} />
+                        {state.words}
+                      </span>
+                    </span>
+                  ) : (
+                    name
+                  ))}
+              </div>
+              {placesShow && index === open && (
+                <ul className="dock-places" role="group">
+                  {PLACES.map(({ id, name }, at) => {
+                    const Icon = ICONS[id];
+                    return (
+                      <li
+                        key={id}
+                        className="dock-place"
+                        role="treeitem"
+                        aria-selected={id === place}
+                        aria-level={2}
+                        aria-posinset={at + 1}
+                        aria-setsize={PLACES.length}
+                        onClick={() => onChoose(id)}
+                        {...rowProps(`place:${id}`)}
+                      >
+                        <Icon size={16} aria-hidden="true" />
+                        {name}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </li>
+          );
+        })}
         {busy && (
           <li role="none">
             <div

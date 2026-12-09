@@ -1,7 +1,7 @@
 //! BD-002, "Menus and shortcuts" and criterion 6: the menu bar has the standard macOS menus and items with their
 //! standard keys, and every key combination the app reacts to is a menu item's key equivalent. BD-005 adds Settings…
 //! (⌘,) to the E6 Code menu, and the list of shortcuts that Settings shows, built from the menus. BD-004 adds the
-//! Repository menu, whose items are on only when they can act.
+//! Repository menu, whose items are on only when they can act, and BD-006 adds Show in Finder and Remove to it.
 
 #[path = "common/screen.rs"]
 mod screen;
@@ -93,10 +93,11 @@ const REPOSITORY_ITEMS: [(&str, &str); 7] = [
     ("Next Repository", "⌃⌘↓"),
 ];
 
-/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu, BD-003's ⌘O item in the File menu and BD-004's
-/// Repository menu. BD-005 says only "in the E6 Code menu"; it stands after About, between separators, where Mac apps
-/// put it. BD-004 doesn't place the Repository menu; it stands after Edit, before Window, where Mac apps put their own
-/// menus.
+/// BD-002's list, with BD-005's Settings… (⌘,) in the E6 Code menu, BD-003's ⌘O item in the File menu, and one
+/// Repository menu holding BD-004's items and BD-006's (BD-004, "Built beside BD-006"). BD-005 says only "in the E6
+/// Code menu"; it stands after About, between separators, where Mac apps put it. Neither BD-004 nor BD-006 places the
+/// Repository menu; it stands after Edit, before Window, where Mac apps put their own menus (decisions 0006 and 0007).
+/// BD-006's items follow BD-004's (decision 0007).
 #[test]
 fn the_menu_bar_has_the_described_menus_items_and_keys() {
     let mut described = described_menus();
@@ -124,20 +125,30 @@ fn the_menu_bar_has_the_described_menus_items_and_keys() {
             .contains("Each is a menu item in the **Repository** menu in the menu bar."),
         "BD-004 no longer adds the Repository menu"
     );
+    assert!(
+        read("../docs/behaviour/BD-006-remove-repository.md").contains(
+            "Both hold **Show in Finder** and **Remove from E6 Code…**. Neither has a shortcut."
+        ),
+        "BD-006 no longer gives the Repository menu these items"
+    );
+    assert!(
+        read("../docs/behaviour/BD-004-dock-and-places.md")
+            .contains("The menu bar has one Repository menu, holding the items of both slices."),
+        "BD-004 no longer asks for one Repository menu"
+    );
     let edit = described
         .iter()
         .position(|(title, _)| title == "Edit")
         .expect("the description has no Edit menu");
-    described.insert(
-        edit + 1,
-        (
-            "Repository".to_owned(),
-            REPOSITORY_ITEMS
-                .iter()
-                .map(|(title, key)| ((*title).to_owned(), Some((*key).to_owned())))
-                .collect(),
-        ),
-    );
+    let mut repository: Vec<(String, Option<String>)> = REPOSITORY_ITEMS
+        .iter()
+        .map(|(title, key)| ((*title).to_owned(), Some((*key).to_owned())))
+        .collect();
+    repository.extend([
+        ("Show in Finder".to_owned(), None),
+        ("Remove from E6 Code…".to_owned(), None),
+    ]);
+    described.insert(edit + 1, ("Repository".to_owned(), repository));
     assert_eq!(built_menus(), described);
 }
 
@@ -199,6 +210,26 @@ fn the_page_gets_each_place_by_name() {
             "agents-at-work",
             "branches"
         ])
+    );
+}
+
+/// BD-006: the Repository menu's Show in Finder and Remove from E6 Code… have no shortcut, so Settings' shortcut list
+/// doesn't name them. Since BD-004 shares the menu, the list holds BD-004's Repository items and nothing else from it.
+#[test]
+fn the_repository_menus_items_are_not_in_the_shortcut_list() {
+    let names: Vec<&str> = e6_code::menu::shortcuts()
+        .iter()
+        .map(|row| row.name)
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Open settings",
+            "Add a repository folder",
+            "Go to a place: Overview, Pull requests, Code, Agents at work, Branches",
+            "Previous repository",
+            "Next repository",
+        ]
     );
 }
 
