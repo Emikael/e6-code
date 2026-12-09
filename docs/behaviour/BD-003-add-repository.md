@@ -1,9 +1,10 @@
 # BD-003: add a local repository, with first run
 
-Version 1. Spec: [Core flows](../SPEC.md#core-flows-release-1) 1 and [Platform](../SPEC.md#platform). Design:
-[direction A](../design/DIRECTION.md) §2 (Repository), §3 (dock items, repository colours), §4 (screen 5; "Phase 2
-build"), §5.2 (repository colours), §6 (Glass card, Dock, Dock · repository item, Dock · Add card, Button, Keycap,
-Repository glyph), §8 (accessibility) and §9 (copy). Feature: first run and adding a local repository.
+Version 2: a folder chooser that doesn't open. Spec: [Core flows](../SPEC.md#core-flows-release-1) 1 and
+[Platform](../SPEC.md#platform). Design: [direction A](../design/DIRECTION.md) §2 (Repository), §3 (dock items,
+repository colours), §4 (screen 5; "Phase 2 build"), §5.2 (repository colours), §6 (Glass card, Dock, Dock · repository
+item, Dock · Add card, Button, Keycap, Repository glyph), §8 (accessibility) and §9 (copy). Feature: first run and
+adding a local repository.
 
 ## Goal
 
@@ -20,7 +21,8 @@ Removing a repository, and missing folders, are BD-006, built after this slice.
   highlighted "Add a repository" card. There is no cloning and no choice of a team.
 - **Ways to add.** Each of these adds a folder:
   - **Choose folder…**, and "Add a repository" in the dock, open the macOS folder chooser. It takes one folder.
-    Cancelling changes nothing.
+    Cancelling changes nothing. If macOS doesn't open the chooser, the app keeps running, nothing is added, and a
+    message says that the folder chooser didn't open, with an action that opens it again.
   - ⌘O does the same, from anywhere in the app. It is a menu item in the File menu.
   - Dropping a folder from Finder on first run's drop zone. Drops are taken only on first run. Dropping several folders
     adds nothing, and a message asks for one.
@@ -129,7 +131,7 @@ Removing a repository, and missing folders, are BD-006, built after this slice.
     Settings and shows that repository.
   - With Settings open and no repository, Settings stays while the folder chooser from ⌘O or "Add a repository" is open,
     and cancelling leaves it there. Once a folder is chosen, Settings closes, and the offers and messages show as on
-    first run.
+    first run. When the chooser doesn't open, Settings closes in the same way and its message shows.
 
 ## Acceptance criteria
 
@@ -183,6 +185,11 @@ criterion, the pull request says how it was tried.
     window's size and place kept, and the meeting points above hold.
 18. Each new test was committed failing, before the code that makes it pass, as the clean-room rules require.
 19. `docs/provenance/BD-003.md` exists, with the implementer's part filled in.
+20. (test) When macOS doesn't open the folder chooser, the app keeps running, nothing is added, and the message shows,
+    also with Settings open. Its action opens the chooser again.
+21. (test, or live) The chooser is made to fail in the real call that opens it, and the app keeps running and shows the
+    message. If no test can do this, the provenance note writes out the manual check step by step, and the pull request
+    says how it was tried.
 
 ## Choices for the implementer to propose
 
