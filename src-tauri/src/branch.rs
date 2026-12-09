@@ -143,12 +143,13 @@ fn locate(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Option<(PathBuf, Pa
 }
 
 /// The files the branch and the remote are read from: the `.git` in the folder, which can name git data elsewhere,
-/// the checked-out branch, as files or in a reftable, and the repository's settings.
+/// the checked-out branch, as files or in a reftable (a linked worktree has its own), and the repository's settings.
 fn stamps(folder: &Path, git_dir: &Path, common_dir: &Path) -> Vec<Stamp> {
     [
         folder.join(".git"),
         git_dir.join("HEAD"),
         git_dir.join("config.worktree"),
+        git_dir.join("reftable").join("tables.list"),
         common_dir.join("config"),
         common_dir.join("reftable").join("tables.list"),
     ]
