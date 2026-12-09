@@ -110,8 +110,8 @@ const focusLost = () =>
  * repository's row, as the Repository menu opens another.
  *
  * BD-006: an item whose folder is gone or refused says so under its name, with an icon, or in the narrow dock in its
- * label and tooltip. A right-click asks the core for the item's menu. After each removal focus moves to the open
- * item, or to the Add control when none is left.
+ * label and tooltip. A right-click on an item, anywhere on the open card included, asks the core for the item's menu.
+ * After each removal focus moves to the open item, or to the Add control when none is left.
  */
 export function DockList({
   repositories,
@@ -282,12 +282,17 @@ export function DockList({
           );
           return (
             // The row and its places are side by side in the card, so a click on a place isn't one on the row, and the
-            // row's name is its own; their levels and places in their sets are written out (decision 0007).
+            // row's name is its own; their levels and places in their sets are written out (decision 0007). A
+            // right-click anywhere on the item, the open card's places included, asks for the item's menu (BD-006).
             <li
               key={repository.path}
               role="none"
               className={index === open ? "dock-card" : undefined}
               data-colour={index === open ? repository.colour : undefined}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                send("repository_menu", { index });
+              }}
             >
               <div
                 className="repository"
@@ -304,10 +309,6 @@ export function DockList({
                 aria-setsize={rowsInSet}
                 title={tooltipOf(repository, repositories, narrow)}
                 onClick={() => openAt(index)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  send("repository_menu", { index });
-                }}
                 {...rowProps(`repository:${index}`)}
               >
                 <span
