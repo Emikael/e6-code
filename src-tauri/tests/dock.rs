@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
 use e6_code::adding::{Busy, BusyStep, Flow, Prompt, Tools, View};
-use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window};
+use e6_code::dock::{Actions, Choice, Chosen, Confirmed, Dock, Shown, Window};
 use e6_code::folder::Places;
 use e6_code::git::{Search, TIME_LIMIT};
 use e6_code::menu::{MENUS, Place};
@@ -96,7 +96,9 @@ impl Screen {
     /// Answers the chooser that is open, as the user would.
     fn answer(&self, folder: Option<&Path>) {
         let chosen = self.chooser();
-        chosen(folder.map(Path::to_path_buf));
+        chosen(folder.map_or(Choice::Cancelled, |folder| {
+            Choice::Folder(folder.to_path_buf())
+        }));
     }
 
     fn last(&self) -> View {

@@ -40,8 +40,19 @@ pub const REPOSITORIES_EVENT: &str = "repositories";
 /// The event that sends the page to one of the open repository's places.
 pub const PLACE_EVENT: &str = "place";
 
-/// The folder chooser's answer: the folder the user chose, or `None` when they cancelled.
-pub type Chosen = Box<dyn FnOnce(Option<PathBuf>) + Send>;
+/// How the folder chooser ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Choice {
+    /// The user chose this folder.
+    Folder(PathBuf),
+    /// The user cancelled.
+    Cancelled,
+    /// macOS didn't open the chooser.
+    DidntOpen,
+}
+
+/// The folder chooser's answer.
+pub type Chosen = Box<dyn FnOnce(Choice) + Send>;
 
 /// The removal confirmation's answer: true for Remove. An answer dropped without being called counts as Cancel.
 pub type Confirmed = Box<dyn FnOnce(bool) + Send>;
@@ -462,11 +473,15 @@ impl Dock {
         if self.change(open) {
             let answer = Answer(Some(Arc::clone(self)));
             self.window
-                .choose_folder(Box::new(move |folder| answer.give(folder)));
+                .choose_folder(Box::new(move |choice| answer.give(choice)));
         }
     }
 
-    fn chosen(self: &Arc<Self>, folder: Option<PathBuf>) {
+    fn chosen(self: &Arc<Self>, choice: Choice) {
+        let folder = match choice {
+            Choice::Folder(folder) => Some(folder),
+            Choice::Cancelled | Choice::DidntOpen => None,
+        };
         let job = self.change(|flow| flow.chosen(folder));
         self.run(job);
     }
@@ -535,13 +550,13 @@ fn run_once(work: &Mutex<Option<impl FnOnce(&Arc<Dock>)>>, dock: &Arc<Dock>) {
     }
 }
 
-/// The folder chooser's answer for the dock. Dropped unanswered, as when the chooser couldn't open, it cancels.
+/// The folder chooser's answer for the dock. Dropped unanswered, it cancels.
 struct Answer(Option<Arc<Dock>>);
 
 impl Answer {
-    fn give(mut self, folder: Option<PathBuf>) {
+    fn give(mut self, choice: Choice) {
         if let Some(dock) = self.0.take() {
-            dock.chosen(folder);
+            dock.chosen(choice);
         }
     }
 }
@@ -549,7 +564,7 @@ impl Answer {
 impl Drop for Answer {
     fn drop(&mut self) {
         if let Some(dock) = self.0.take() {
-            dock.chosen(None);
+            dock.chosen(Choice::Cancelled);
         }
     }
 }
@@ -578,7 +593,11 @@ impl<R: Runtime> Window for MainWindow<R> {
             chooser = chooser.set_parent(&window);
         }
         chooser.pick_folder(move |folder| {
-            chosen(folder.and_then(|folder| folder.into_path().ok()));
+            chosen(
+                folder
+                    .and_then(|folder| folder.into_path().ok())
+                    .map_or(Choice::Cancelled, Choice::Folder),
+            );
         });
     }
 
