@@ -2,6 +2,7 @@
 
 Status: proposed, for the maintainer's approval. Task ENG-415, for
 [BD-004](../behaviour/BD-004-dock-and-places.md) version 1, on `main` at `e9f15dd` with the design in `docs/design/`.
+`main` at `7da2c2b`, with [BD-006](../behaviour/BD-006-remove-repository.md), is merged in; see "Beside BD-006".
 
 This slice adds no crate and no npm package. It uses React, plain CSS, Tauri's menu, the Phosphor icons BD-003 added,
 and the web view's view transitions, as the theme's crossfade does (0003).
@@ -54,6 +55,30 @@ record.
   where that leaves the Tab stop: Code's tab after ⌘3 from a tab, the row of the repository that opens after ⌃⌘↓ from
   a place in the dock. When Settings was opened with focus on the page itself, focus goes to the selected tab.
 
+## Beside BD-006
+
+BD-006 merged first, so this slice makes BD-004's meeting points with it hold (criterion 12):
+
+- **One Repository menu,** between Edit and Window: the five places, a separator, Previous Repository and Next
+  Repository, a separator, then BD-006's Show in Finder and Remove from E6 Code…. Each view the core shows sets both
+  slices' items under one check of its revision (`dock::bar_actions_at`), so a view older than the last one set
+  changes neither.
+- **⌃⌘↑ and ⌃⌘↓** open the neighbour through `Dock::apply` at once, as a removal does, and then check its folder on
+  another thread, off the dock's lock. Opening at once lets a second quick press go on from the first one's
+  neighbour, and retires a click whose folder check was still running, so that click doesn't open after the key. A
+  click still checks its folder first and opens after.
+- **Places skip `Dock::apply`:** it retires earlier clicks only when the open folder changes, so a change of place,
+  which changes no stored data, gains nothing from it and stays the window's `go_to` under the dock's lock.
+- **The right-click** is caught on each item's list entry, which for the open item is the whole card: its row and its
+  five places. Each asks the core for that item's menu.
+- **A missing folder** keeps the header as it is: the glyph, the name, the path and the tabs. In every place the panel
+  shows the dock item's icon and words, "Folder not found", instead of the placeholder, as plain text with no live
+  region of its own. The words and icons are BD-006's (0006), in one module the dock and the space share.
+- **A folder macOS refuses** shows "macOS denied access" in every place the same way. BD-004 names only a missing
+  folder; the dock item says either, so the space follows it. Open question 10.
+- **After a removal,** the space is keyed by the open folder, so the repository that opens next starts on Overview,
+  whichever place the removed one showed. With none left, first run shows. Both held at the merge; tests pin them.
+
 ## Open questions for the maintainer
 
 These are look or product choices that the experiments don't settle:
@@ -69,6 +94,8 @@ These are look or product choices that the experiments don't settle:
 8. **The minimum size:** 600 × 400 as now, or raised to keep the header on one row.
 9. **Where focus lands when the Repository menu closes Settings:** BD-004 doesn't say. Now it is the Tab stop of the
    group Settings was opened from, after the menu's change; the selected tab every time would be the other choice.
+10. **A refused folder in the places:** BD-004's meeting point names only a missing folder. Now every place says
+    "macOS denied access" too, as the dock item does; the placeholder would be the other choice.
 
 ## Sources
 
@@ -79,4 +106,6 @@ These are look or product choices that the experiments don't settle:
   and DIRECTION.md §8.
 - How Tauri 2.13.0, tauri-runtime-wry 2.13.0 and muda 0.22.1 build and update the menu: their published source in the
   caches, by file and line in the provenance note.
+- The meeting points: BD-004's "Built beside BD-006" and its criterion 12, BD-006's "Built beside BD-004", and
+  decision [0006](0006-remove-repository.md) for the missing and refused words and icons.
 - The experiments' records, in the pull request.
