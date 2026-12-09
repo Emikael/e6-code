@@ -1,6 +1,6 @@
 # 0004: Adding repositories
 
-Status: proposed, for the maintainer's approval. Task ENG-414, for
+Status: approved by the maintainer on 2026-12-05, and the changes of the later rounds on 2026-12-07. Task ENG-414, for
 [BD-003](../behaviour/BD-003-add-repository.md) version 1, released on `main` at `ce99a8e` with the design in
 `docs/design/`.
 
