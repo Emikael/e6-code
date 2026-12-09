@@ -16,6 +16,7 @@ import { App } from "./App.tsx";
 import {
   clearMocks,
   fakeCore,
+  type Listed,
   listed,
   settle,
   type View,
@@ -57,14 +58,24 @@ const PLACES = [
 ] as const;
 
 const dock = () => screen.getByRole("navigation", { name: "Dock" });
+const content = () => screen.getByRole("main");
 const tree = () => within(dock()).getByRole("tree", { name: "Repositories" });
 const dockItem = (name: string) =>
   within(tree()).getByRole("treeitem", { name });
+const title = () =>
+  within(content()).getByRole("heading", { level: 1 }).textContent;
 const tabList = () => screen.getByRole("tablist", { name: "Places" });
+const tab = (name: string) => within(tabList()).getByRole("tab", { name });
 const selected = () =>
   within(tabList())
     .getAllByRole("tab", { selected: true })
     .map((each) => each.textContent);
+const panel = () => screen.getByRole("tabpanel");
+const placeholderOf = (name: string) =>
+  `${name} will be here in a later build.`;
+
+const missing = (item: Listed): Listed => ({ ...item, folder: "missing" });
+const refused = (item: Listed): Listed => ({ ...item, folder: "refused" });
 
 const NOTES = listed("notes");
 const FACTORY = listed("factory-app", "copper", "/Volumes/Work/factory-app");
@@ -90,5 +101,60 @@ describe("the open card's right-click menu (criterion 12)", () => {
       })),
     );
     expect(selected()).toEqual(["Overview"]);
+  });
+});
+
+describe("the space of a repository whose folder is missing (criterion 12)", () => {
+  const GONE = view({ repositories: [NOTES, missing(FACTORY)], open: 1 });
+
+  /** Each place says `words`, with an icon, and announces nothing as it shows. */
+  function sayEach(words: string) {
+    const shown = panel();
+    expect(shown.textContent).toBe(words);
+    expect(shown.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+    expect(within(shown).queryAllByRole("status")).toEqual([]);
+    expect(within(shown).queryAllByRole("alert")).toEqual([]);
+  }
+
+  it("keeps the folder's path in the header, and every place says Folder not found: by its tab, in the dock and from the menu", async () => {
+    const core = await start(GONE);
+    expect(title()).toBe("factory-app");
+    expect(within(content()).getByTitle(FACTORY.path).textContent).toBe(
+      FACTORY.path,
+    );
+    sayEach("Folder not found");
+    for (const [name] of PLACES) {
+      fireEvent.click(tab(name));
+      expect(selected()).toEqual([name]);
+      sayEach("Folder not found");
+    }
+    for (const [name] of PLACES) {
+      fireEvent.click(dockItem(name));
+      expect(selected()).toEqual([name]);
+      sayEach("Folder not found");
+    }
+    for (const [name, place] of PLACES) {
+      await core.goTo(place);
+      expect(selected()).toEqual([name]);
+      sayEach("Folder not found");
+    }
+  });
+
+  it("shows the place's placeholder again once the folder is back, on the same place", async () => {
+    const core = await start(GONE);
+    fireEvent.click(tab("Code"));
+    await core.show({ ...GONE, revision: 2, repositories: [NOTES, FACTORY] });
+    expect(selected()).toEqual(["Code"]);
+    expect(panel().textContent).toBe(placeholderOf("Code"));
+  });
+
+  it("says that macOS denied access in every place for a folder that is there but refused", async () => {
+    await start(view({ repositories: [NOTES, refused(FACTORY)], open: 1 }));
+    for (const [name] of PLACES) {
+      fireEvent.click(tab(name));
+      sayEach("macOS denied access");
+    }
   });
 });
