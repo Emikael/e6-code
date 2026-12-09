@@ -97,6 +97,12 @@ function wordsOf(prompt: Prompt): Words {
         ],
         choices: cancelOr("Choose another folder", "choose_another_folder"),
       };
+    case "chooserDidntOpen":
+      return {
+        title: "The folder chooser didn't open",
+        lines: ["macOS didn't open it, so nothing was added."],
+        choices: cancelOr("Try again", "choose_another_folder"),
+      };
     case "notAFolder":
       return { title: "Drop a folder, not a file", lines: [], choices: OK };
     case "severalFolders":

@@ -480,7 +480,8 @@ impl Dock {
     fn chosen(self: &Arc<Self>, choice: Choice) {
         let folder = match choice {
             Choice::Folder(folder) => Some(folder),
-            Choice::Cancelled | Choice::DidntOpen => None,
+            Choice::Cancelled => None,
+            Choice::DidntOpen => return self.change(Flow::didnt_open),
         };
         let job = self.change(|flow| flow.chosen(folder));
         self.run(job);

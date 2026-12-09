@@ -46,6 +46,7 @@ export type Prompt =
   | { kind: "homeOrDiskTop"; name: string }
   | { kind: "already"; name: string }
   | { kind: "unreadable"; name: string }
+  | { kind: "chooserDidntOpen" }
   | { kind: "notAFolder" }
   | { kind: "severalFolders" }
   | { kind: "noGit" }
@@ -122,6 +123,7 @@ const PROMPT_FIELDS: Record<Prompt["kind"], readonly string[]> = {
   homeOrDiskTop: ["name"],
   already: ["name"],
   unreadable: ["name"],
+  chooserDidntOpen: [],
   notAFolder: [],
   severalFolders: [],
   noGit: [],
