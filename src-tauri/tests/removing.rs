@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, MutexGuard, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
 use e6_code::adding::{self, Flow, Removed, Tools, View};
@@ -17,8 +17,8 @@ use e6_code::dock::{Actions, Chosen, Confirmed, Dock, Shown, Window, actions};
 use e6_code::folder::{Places, Presence};
 use e6_code::git::{Git, Search, TIME_LIMIT};
 use e6_code::menu::{
-    Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, NEXT_REPOSITORY, Place, REMOVE_REPOSITORY,
-    SHOW_IN_FINDER,
+    Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, NEXT_REPOSITORY, PREVIOUS_REPOSITORY, Place,
+    REMOVE_REPOSITORY, SHOW_IN_FINDER,
 };
 use e6_code::repositories::{Colour, Repositories};
 
@@ -1036,5 +1036,44 @@ fn a_click_whose_check_ends_after_next_repository_does_not_open_its_item() {
         open_name(&dock).as_deref(),
         Some("design"),
         "the click from before ⌃⌘↓, whose check ended after it, opened its item"
+    );
+}
+
+#[test]
+fn previous_repository_checks_the_folder_it_opens_on_another_thread() {
+    let bench = Bench::new(
+        "removing-previous-checks",
+        &["notes", "factory-app", "design"],
+    );
+    std::fs::remove_dir(bench.folder("factory-app")).unwrap();
+    let (checked, checks) = mpsc::channel();
+    let dock = bench.checking(move |folders| {
+        let _ = checked.send((folders.clone(), std::thread::current().id()));
+        adding::check(folders)
+    });
+    dock.menu_item_chosen(PREVIOUS_REPOSITORY.id);
+    assert_eq!(open_name(&dock).as_deref(), Some("factory-app"));
+    let (folders, thread) = checks
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the folder that ⌃⌘↑ opened was never checked");
+    assert_eq!(folders, [bench.folder("factory-app")]);
+    assert_ne!(
+        thread,
+        std::thread::current().id(),
+        "the menu's thread waited on the disk"
+    );
+    let until = Instant::now() + Duration::from_secs(10);
+    while dock.current().view.repositories[1].folder != Presence::Missing && Instant::now() < until
+    {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(
+        dock.current()
+            .view
+            .repositories
+            .iter()
+            .map(|item| item.folder)
+            .collect::<Vec<_>>(),
+        [Presence::Found, Presence::Missing, Presence::Found]
     );
 }
