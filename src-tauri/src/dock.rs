@@ -15,11 +15,17 @@
 //! asks first, in a native alert, and removes only on Remove. The listed folders are checked at start and when the
 //! window gets focus, and an item's own folder as it or its menu opens, off the lock; a change shows only when a
 //! folder's state changed. Only the latest click on an item opens it, and only the latest right-click opens a menu.
+//!
+//! BD-007: each repository's branch and remote are read on a thread of its own, so a slow one holds up no other, and
+//! each is read once at a time. All are read in full at start and when the window gets focus; while it has focus, a
+//! round every `READ_EVERY` reads again those whose git data changed (decision 0008). A read that finds the folder
+//! there says so too, so the branch line returns at the next folder check or read, whichever comes first.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -111,6 +117,12 @@ pub struct Dock {
     tools: Box<dyn Fn() -> Tools + Send + Sync>,
     /// Checks whether each folder is there: `adding::check`, or a test's stand-in.
     check: Box<Check>,
+    /// Reads a repository's branch and remote: `adding::read`, or a test's stand-in.
+    read: Box<Read>,
+    /// Whether the window has focus. The rounds read only while it has.
+    focused: AtomicBool,
+    /// The dock itself, for the threads that read a repository.
+    me: Weak<Dock>,
 }
 
 /// A click or right-click on a dock item: its number among its kind, and the item's folder when it came.
@@ -129,7 +141,7 @@ pub type Read = dyn Fn(&Tools, &Path, &Seen) -> Reading + Send + Sync;
 /// How often the repositories are read while the window has focus. A change shows within 5 seconds (BD-007).
 pub const READ_EVERY: Duration = Duration::from_secs(2);
 
-/// What the repositories are read by: each round waits `wait` first.
+/// What the rounds of reading are timed by: each round waits on it first.
 pub trait Clock: Send + 'static {
     /// Returns once `period` has passed.
     fn wait(&self, period: Duration);
@@ -161,6 +173,12 @@ struct Revised {
     /// a check found for a folder is dropped when a later check of that folder was taken first.
     checks_begun: u64,
     checked_by: HashMap<PathBuf, u64>,
+    /// The listed repositories being read now. Each is read once at a time.
+    reading: HashSet<PathBuf>,
+    /// What each listed repository's last read saw of its git data, so that a round reads again only what changed.
+    seen: HashMap<PathBuf, Seen>,
+    /// What reading needs from the Mac, as found at the last full read, or at the first read.
+    read_tools: Option<Tools>,
 }
 
 impl Dock {
@@ -179,7 +197,18 @@ impl Dock {
         tools: impl Fn() -> Tools + Send + Sync + 'static,
         check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
     ) -> Arc<Dock> {
-        Arc::new(Dock {
+        Dock::reading(flow, window, tools, check, adding::read)
+    }
+
+    /// A dock whose folders are checked by `check`, and whose repositories are read by `read`.
+    pub fn reading(
+        flow: Flow,
+        window: impl Window,
+        tools: impl Fn() -> Tools + Send + Sync + 'static,
+        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
+        read: impl Fn(&Tools, &Path, &Seen) -> Reading + Send + Sync + 'static,
+    ) -> Arc<Dock> {
+        Arc::new_cyclic(|me| Dock {
             state: Mutex::new(Revised {
                 flow,
                 revision: 0,
@@ -189,32 +218,131 @@ impl Dock {
                 menu_asked: 0,
                 checks_begun: 0,
                 checked_by: HashMap::new(),
+                reading: HashSet::new(),
+                seen: HashMap::new(),
+                read_tools: None,
             }),
             window: Box::new(window),
             tools: Box::new(tools),
             check: Box::new(check),
+            read: Box::new(read),
+            focused: AtomicBool::new(true),
+            me: Weak::clone(me),
         })
     }
 
-    /// A dock whose folders are checked by `check`, and whose repositories are read by `read`.
-    pub fn reading(
-        flow: Flow,
-        window: impl Window,
-        tools: impl Fn() -> Tools + Send + Sync + 'static,
-        check: impl Fn(Vec<PathBuf>) -> Vec<(PathBuf, Presence)> + Send + Sync + 'static,
-        _read: impl Fn(&Tools, &Path, &Seen) -> Reading + Send + Sync + 'static,
-    ) -> Arc<Dock> {
-        Dock::checking(flow, window, tools, check)
+    /// Reads every listed repository in full, with what the Mac has now: at start, and when the window gets focus,
+    /// which notices what the rounds don't look at, such as the user's own git settings. It waits on the Mac, so the
+    /// window's events call it through `in_background`.
+    pub fn read_all(&self) {
+        let tools = (self.tools)();
+        let mut state = self.lock();
+        state.read_tools = Some(tools);
+        let folders = state.flow.folders();
+        self.start_reads(&mut state, folders, true);
     }
 
-    /// Reads every listed repository again.
-    pub fn read_all(&self) {}
-
     /// The window got focus, or lost it.
-    pub fn window_focused(&self, _focused: bool) {}
+    pub fn window_focused(&self, focused: bool) {
+        self.focused.store(focused, Ordering::SeqCst);
+    }
 
-    /// Reads the repositories every `READ_EVERY` on `clock`, while the window has focus.
-    pub fn keep_reading(&self, _clock: impl Clock) {}
+    /// Reads the repositories in rounds, on a thread of its own: each round waits `READ_EVERY` on `clock`, then, while
+    /// the window has focus, reads again each repository whose git data changed. The rounds end with the dock.
+    pub fn keep_reading(&self, clock: impl Clock) {
+        let me = Weak::clone(&self.me);
+        let started = std::thread::Builder::new()
+            .name("reading the repositories".to_owned())
+            .spawn(move || {
+                loop {
+                    clock.wait(READ_EVERY);
+                    let Some(dock) = me.upgrade() else {
+                        return;
+                    };
+                    if dock.focused.load(Ordering::SeqCst) {
+                        let mut state = dock.lock();
+                        let folders = state.flow.folders();
+                        dock.start_reads(&mut state, folders, false);
+                    }
+                }
+            });
+        if let Err(err) = started {
+            eprintln!("E6 Code could not keep reading the repositories: {err}");
+        }
+    }
+
+    /// Reads each of `folders` on a thread of its own, but those being read now. `afresh` reads each in full;
+    /// otherwise one whose git data looks as at its last read stays as it is. Each read takes a folder check's number,
+    /// so that what it finds of the folder gives way to a later check's.
+    fn start_reads(&self, state: &mut Revised, folders: Vec<PathBuf>, afresh: bool) {
+        let listed = state.flow.folders();
+        state.seen.retain(|folder, _| listed.contains(folder));
+        let Some(dock) = self.me.upgrade() else {
+            return;
+        };
+        for folder in folders {
+            if !state.reading.insert(folder.clone()) {
+                continue;
+            }
+            let seen = if afresh {
+                Seen::default()
+            } else {
+                state.seen.get(&folder).cloned().unwrap_or_default()
+            };
+            state.checks_begun += 1;
+            let number = state.checks_begun;
+            let dock = Arc::clone(&dock);
+            let read = folder.clone();
+            let started = std::thread::Builder::new()
+                .name("reading a repository".to_owned())
+                .spawn(move || dock.read_one(read, &seen, number));
+            if let Err(err) = started {
+                eprintln!(
+                    "E6 Code could not read {} on another thread: {err}",
+                    folder.display()
+                );
+                state.reading.remove(&folder);
+            }
+        }
+    }
+
+    /// Reads the repository in `folder`, off the lock, then shows what changed. A read that stops unexpectedly counts
+    /// as one git couldn't make.
+    fn read_one(&self, folder: PathBuf, seen: &Seen, number: u64) {
+        let tools = self.read_tools();
+        let reading = panic::catch_unwind(AssertUnwindSafe(|| (self.read)(&tools, &folder, seen)))
+            .unwrap_or(Reading::Read(None, Seen::default()));
+        let mut state = self.lock();
+        state.reading.remove(&folder);
+        if state.flow.index_of(&folder).is_none() {
+            state.seen.remove(&folder);
+            return;
+        }
+        let changed = match reading {
+            // Only a folder check says a folder is gone (BD-006).
+            Reading::Absent(_) => false,
+            Reading::Unchanged => {
+                Dock::take_found(&mut state, number, vec![(folder, Presence::Found)])
+            }
+            Reading::Read(info, seen) => {
+                state.seen.insert(folder.clone(), seen);
+                let read = state.flow.read(&folder, info);
+                Dock::take_found(&mut state, number, vec![(folder, Presence::Found)]) || read
+            }
+        };
+        if changed {
+            Dock::show(&*self.window, &mut state);
+        }
+    }
+
+    /// What reading needs from the Mac: as found at the last full read, else found now.
+    fn read_tools(&self) -> Tools {
+        if let Some(tools) = self.lock().read_tools.clone() {
+            return tools;
+        }
+        let tools = (self.tools)();
+        self.lock().read_tools.get_or_insert(tools).clone()
+    }
 
     /// The view the window shows now.
     pub fn current(&self) -> Shown {
@@ -305,6 +433,25 @@ impl Dock {
         };
         let found = (self.check)(folders);
         let mut state = self.lock();
+        let away: Vec<PathBuf> = state
+            .flow
+            .folders()
+            .into_iter()
+            .filter(|folder| state.flow.folder_presence(folder) != Presence::Found)
+            .collect();
+        if Dock::take_found(&mut state, number, found) {
+            Dock::show(&*self.window, &mut state);
+        }
+        let back = away
+            .into_iter()
+            .filter(|folder| state.flow.folder_presence(folder) == Presence::Found)
+            .collect();
+        self.start_reads(&mut state, back, false);
+    }
+
+    /// Takes what the check or read numbered `number` found of some folders, but for a folder that a later one was
+    /// taken for first. Whether any listed folder is found otherwise than before.
+    fn take_found(state: &mut Revised, number: u64, found: Vec<(PathBuf, Presence)>) -> bool {
         let listed = state.flow.folders();
         state.checked_by.retain(|folder, _| listed.contains(folder));
         let fresh: Vec<(PathBuf, Presence)> = found
@@ -320,9 +467,7 @@ impl Dock {
         for (folder, _) in &fresh {
             state.checked_by.insert(folder.clone(), number);
         }
-        if state.flow.checked(fresh) {
-            Dock::show(&*self.window, &mut state);
-        }
+        state.flow.checked(fresh)
     }
 
     /// Runs `work` on another thread, so the thread that asks, the window's, doesn't wait on a disk. When no thread
@@ -526,7 +671,16 @@ impl Dock {
             .spawn(move || {
                 let done = panic::catch_unwind(AssertUnwindSafe(|| job.run(&(dock.tools)())))
                     .unwrap_or_else(|_| job.stopped());
-                dock.change(|flow| flow.finish(done));
+                let mut state = dock.lock();
+                let listed = state.flow.folders();
+                Dock::apply(&*dock.window, &mut state, |flow| flow.finish(done));
+                let added = state
+                    .flow
+                    .folders()
+                    .into_iter()
+                    .filter(|folder| !listed.contains(folder))
+                    .collect();
+                dock.start_reads(&mut state, added, true);
             });
         if let Err(err) = started {
             eprintln!("E6 Code could not start checking the folder: {err}");
