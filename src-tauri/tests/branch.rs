@@ -508,6 +508,53 @@ fn a_read_with_what_was_seen_is_unchanged_until_the_branch_or_the_remote_changes
     );
 }
 
+/// A linked worktree keeps which branch it has checked out in its own git data, and in a reftable repository in its
+/// own reftable. A read notices it switch to a branch that already exists, which changes nothing the main worktree has.
+#[test]
+fn a_read_notices_a_linked_worktree_switch_branch() {
+    let mac = Mac::new("branch-worktree");
+    let git = mac.git();
+    let places = mac.places();
+    for format in ["files", "reftable"] {
+        let main = mac.folder(&format!("code/{format}"));
+        let format_option = format!("--ref-format={format}");
+        mac.run_git(&main, &["init", "--quiet", &format_option, "-b", "main"]);
+        mac.run_git(
+            &main,
+            &["commit", "--quiet", "--allow-empty", "-m", "First"],
+        );
+        mac.run_git(&main, &["branch", "existing"]);
+        let tree = mac.root().join(format!("code/{format}-tree"));
+        mac.run_git(
+            &main,
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "-b",
+                "tree",
+                tree.to_str().unwrap(),
+            ],
+        );
+
+        let Reading::Read(Some(info), seen) = read(&git, &places, &tree, &Seen::default()) else {
+            panic!("the {format} worktree wasn't read");
+        };
+        assert_eq!(info.branch, "tree", "{format}");
+        assert_eq!(
+            read(&git, &places, &tree, &seen),
+            Reading::Unchanged,
+            "{format}"
+        );
+
+        mac.run_git(&tree, &["switch", "--quiet", "existing"]);
+        match read(&git, &places, &tree, &seen) {
+            Reading::Read(Some(info), _) => assert_eq!(info.branch, "existing", "{format}"),
+            other => panic!("the {format} worktree's switch went unnoticed: {other:?}"),
+        }
+    }
+}
+
 /// Programs that only leave a mark: each adds its kind to the file `marks` when it runs.
 fn canaries(mac: &Mac) -> PathBuf {
     let root = mac.root();
