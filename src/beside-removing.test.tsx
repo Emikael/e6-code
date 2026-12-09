@@ -158,3 +158,38 @@ describe("the space of a repository whose folder is missing (criterion 12)", () 
     }
   });
 });
+
+describe("the space after a removal (criterion 12)", () => {
+  it("shows the space of the repository that opens next, on Overview, when the open one is removed from another place", async () => {
+    const before = view({ repositories: THREE, open: 1 });
+    const core = await start(before);
+    fireEvent.click(tab("Code"));
+    await core.show({
+      ...before,
+      revision: 2,
+      repositories: [NOTES, DESIGN],
+      open: 1,
+      removed: { serial: 1, name: "factory-app" },
+    });
+    expect(title()).toBe("design");
+    expect(selected()).toEqual(["Overview"]);
+    expect(panel().textContent).toBe(placeholderOf("Overview"));
+    expect(dockItem("Overview").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("shows first run when the only one is removed from another place", async () => {
+    const core = await start(view({ repositories: [NOTES], open: 0 }));
+    fireEvent.click(tab("Branches"));
+    await core.show(
+      view({ revision: 2, removed: { serial: 1, name: "notes" } }),
+    );
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Bring your first repository",
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("tabpanel")).toBeNull();
+  });
+});
