@@ -151,7 +151,6 @@ fn stamps(folder: &Path, git_dir: &Path, common_dir: &Path) -> Vec<Stamp> {
         git_dir.join("config.worktree"),
         git_dir.join("reftable").join("tables.list"),
         common_dir.join("config"),
-        common_dir.join("reftable").join("tables.list"),
     ]
     .iter()
     .map(|path| {
