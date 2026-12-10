@@ -37,9 +37,11 @@ home folder. Their records are in the pull request.
   folder's path; a user part that ran to the address's last `@` would show `2.git`, `acme/app` and
   `mirror.example/app`, a host taken from the path. So does an address whose password holds a `/` or a `:`, such as
   `https://e6user-ZQX:e6tok/SECRET@git.example.com/team/app.git` or
-  `e6user-ZQX:e6tok-SECRET@git.example.com:team/app.git`, which would show `git.example.com/team/app`. Git doesn't
-  connect there: a stand-in ssh was told to connect to `e6user:tok` for
+  `e6user-ZQX:e6tok-SECRET@git.example.com:team/app.git`, which would show `git.example.com/team/app`. In the forms
+  tried, git doesn't connect there either: a stand-in ssh was told to connect to `e6user:tok` for
   `ssh://e6user:tok/SECRET@host.example/team/app.git`, and to `e6user` for `e6user:tok@host.example:team/app.git`.
+  No `https://` address was tried, as git would go to the network; the read ends its host where it ends an
+  `ssh://` address's.
 - **A read already running** isn't started again: a read at focus, or at a folder check that finds the folder back,
   skips a repository whose read hasn't ended (`Dock::start_reads`). The next round reads it again if its git data
   changed meanwhile; a change only in the home folder's settings waits for the next focus.
