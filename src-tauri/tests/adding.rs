@@ -705,6 +705,31 @@ fn one_flow_at_a_time_and_cancelling_the_chooser_changes_nothing() {
     assert_eq!(bench.names(), ["notes"]);
 }
 
+/// BD-003 criterion 20: a late "didn't open", with no chooser open, changes nothing: no message, and an offer that
+/// shows stays with its number.
+#[test]
+fn a_late_didnt_open_with_no_chooser_open_changes_nothing() {
+    let mut bench = Bench::new("adding-late-didnt-open");
+    let notes = bench.folder("code/notes");
+    let before = serde_json::to_value(bench.flow.view()).unwrap();
+    bench.flow.didnt_open();
+    assert_eq!(
+        serde_json::to_value(bench.flow.view()).unwrap(),
+        before,
+        "no chooser was open, so nothing shows"
+    );
+
+    bench.choose(&notes);
+    assert!(matches!(bench.prompt(), Some(Prompt::OfferInit { .. })));
+    let before = serde_json::to_value(bench.flow.view()).unwrap();
+    bench.flow.didnt_open();
+    assert_eq!(
+        serde_json::to_value(bench.flow.view()).unwrap(),
+        before,
+        "the offer stays with its number"
+    );
+}
+
 /// The list is checked again when a job ends: a folder the list came to hold while its job ran isn't added twice, and
 /// the "already" message shows instead.
 #[test]

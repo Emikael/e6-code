@@ -121,6 +121,8 @@ pub enum Prompt {
     Already { name: String },
     /// macOS denied access: "Choose another folder" opens the chooser.
     Unreadable { name: String },
+    /// macOS didn't open the folder chooser: "Try again" opens it.
+    ChooserDidntOpen,
     /// A dropped file.
     NotAFolder,
     /// Several things were dropped.
@@ -439,6 +441,15 @@ impl Flow {
         }
         self.choosing = false;
         Some(self.start(folder?, Task::Add))
+    }
+
+    /// macOS didn't open the chooser: nothing is added, and the message says so.
+    pub fn didnt_open(&mut self) {
+        if !self.choosing {
+            return;
+        }
+        self.choosing = false;
+        self.show(Some((Prompt::ChooserDidntOpen, Next::Nothing)));
     }
 
     /// Things dropped on the window. They count only on first run, one folder at a time.

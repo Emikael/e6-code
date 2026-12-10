@@ -40,8 +40,19 @@ pub const REPOSITORIES_EVENT: &str = "repositories";
 /// The event that sends the page to one of the open repository's places.
 pub const PLACE_EVENT: &str = "place";
 
-/// The folder chooser's answer: the folder the user chose, or `None` when they cancelled.
-pub type Chosen = Box<dyn FnOnce(Option<PathBuf>) + Send>;
+/// How the folder chooser ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Choice {
+    /// The user chose this folder.
+    Folder(PathBuf),
+    /// The user cancelled.
+    Cancelled,
+    /// macOS didn't open the chooser.
+    DidntOpen,
+}
+
+/// The folder chooser's answer.
+pub type Chosen = Box<dyn FnOnce(Choice) + Send>;
 
 /// The removal confirmation's answer: true for Remove. An answer dropped without being called counts as Cancel.
 pub type Confirmed = Box<dyn FnOnce(bool) + Send>;
@@ -462,11 +473,16 @@ impl Dock {
         if self.change(open) {
             let answer = Answer(Some(Arc::clone(self)));
             self.window
-                .choose_folder(Box::new(move |folder| answer.give(folder)));
+                .choose_folder(Box::new(move |choice| answer.give(choice)));
         }
     }
 
-    fn chosen(self: &Arc<Self>, folder: Option<PathBuf>) {
+    fn chosen(self: &Arc<Self>, choice: Choice) {
+        let folder = match choice {
+            Choice::Folder(folder) => Some(folder),
+            Choice::Cancelled => None,
+            Choice::DidntOpen => return self.change(Flow::didnt_open),
+        };
         let job = self.change(|flow| flow.chosen(folder));
         self.run(job);
     }
@@ -535,13 +551,13 @@ fn run_once(work: &Mutex<Option<impl FnOnce(&Arc<Dock>)>>, dock: &Arc<Dock>) {
     }
 }
 
-/// The folder chooser's answer for the dock. Dropped unanswered, as when the chooser couldn't open, it cancels.
+/// The folder chooser's answer for the dock. Dropped unanswered, it cancels.
 struct Answer(Option<Arc<Dock>>);
 
 impl Answer {
-    fn give(mut self, folder: Option<PathBuf>) {
+    fn give(mut self, choice: Choice) {
         if let Some(dock) = self.0.take() {
-            dock.chosen(folder);
+            dock.chosen(choice);
         }
     }
 }
@@ -549,9 +565,40 @@ impl Answer {
 impl Drop for Answer {
     fn drop(&mut self) {
         if let Some(dock) = self.0.take() {
-            dock.chosen(None);
+            dock.chosen(Choice::Cancelled);
         }
     }
+}
+
+/// Opens the plugin's folder chooser, which answers through `answer` unless it was answered already.
+fn open_chooser<R: Runtime>(app: &AppHandle<R>, answer: Arc<Mutex<Option<Chosen>>>) {
+    let mut chooser = app.dialog().file();
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        chooser = chooser.set_parent(&window);
+    }
+    chooser.pick_folder(move |folder| {
+        if let Some(chosen) = take(&answer) {
+            chosen(
+                folder
+                    .and_then(|folder| folder.into_path().ok())
+                    .map_or(Choice::Cancelled, Choice::Folder),
+            );
+        }
+    });
+}
+
+/// The chooser's answer, unless it was given already.
+fn take(answer: &Mutex<Option<Chosen>>) -> Option<Chosen> {
+    answer.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
+/// What a panic says, when it says it in words.
+fn panic_message(panicked: &(dyn std::any::Any + Send)) -> &str {
+    panicked
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panicked.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
 }
 
 /// Keeps what is dropped on the main window, for `add_dropped`. Other windows' drops, and drags that aren't dropped,
@@ -573,13 +620,27 @@ pub struct MainWindow<R: Runtime = Wry>(pub AppHandle<R>);
 
 impl<R: Runtime> Window for MainWindow<R> {
     fn choose_folder(&self, chosen: Chosen) {
-        let mut chooser = self.0.dialog().file();
-        if let Some(window) = self.0.get_webview_window(MAIN_WINDOW) {
-            chooser = chooser.set_parent(&window);
-        }
-        chooser.pick_folder(move |folder| {
-            chosen(folder.and_then(|folder| folder.into_path().ok()));
+        // macOS has once returned no open panel, and rfd panics then (ENG-422). The plugin opens the chooser right
+        // away on the main thread and later from its loop on any other, so the chooser is asked for from the main
+        // thread, where that panic comes back through here instead of ending the app (decision 0004).
+        let app = self.0.clone();
+        let answer = Arc::new(Mutex::new(Some(chosen)));
+        let posted = self.0.run_on_main_thread(move || {
+            let opening = Arc::clone(&answer);
+            let opened = panic::catch_unwind(AssertUnwindSafe(|| open_chooser(&app, opening)));
+            if let Err(panicked) = opened {
+                eprintln!(
+                    "E6 Code: the folder chooser didn't open: {}",
+                    panic_message(&*panicked)
+                );
+                if let Some(chosen) = take(&answer) {
+                    chosen(Choice::DidntOpen);
+                }
+            }
         });
+        if let Err(err) = posted {
+            eprintln!("E6 Code could not open the folder chooser: {err}");
+        }
     }
 
     fn show(&self, shown: Shown) {
