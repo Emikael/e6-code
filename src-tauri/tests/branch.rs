@@ -555,6 +555,66 @@ fn a_read_notices_a_linked_worktree_switch_branch() {
     }
 }
 
+/// The `.git` in a repository's folder can be a file that names its git data elsewhere. A read notices it name other
+/// git data, which changes nothing in the git data it named before.
+#[test]
+fn a_read_notices_the_folders_git_file_name_other_git_data() {
+    let mac = Mac::new("branch-git-file");
+    let data = mac.folder("data");
+    let (one, two) = (data.join("one"), data.join("two"));
+    let docs = mac.folder("code/docs-site");
+    let other = mac.folder("code/other");
+    for (folder, branch, git_data) in [(&docs, "main", &one), (&other, "next", &two)] {
+        let separate = format!("--separate-git-dir={}", git_data.display());
+        mac.run_git(folder, &["init", "--quiet", "-b", branch, &separate]);
+    }
+    let git = mac.git();
+    let places = mac.places();
+
+    let Reading::Read(Some(info), seen) = read(&git, &places, &docs, &Seen::default()) else {
+        panic!("docs-site wasn't read");
+    };
+    assert_eq!(info.branch, "main");
+    assert_eq!(read(&git, &places, &docs, &seen), Reading::Unchanged);
+
+    std::fs::write(docs.join(".git"), format!("gitdir: {}\n", two.display())).unwrap();
+    match read(&git, &places, &docs, &seen) {
+        Reading::Read(Some(info), _) => assert_eq!(info.branch, "next"),
+        other => panic!("the .git file's new git data went unnoticed: {other:?}"),
+    }
+}
+
+/// With `extensions.worktreeConfig` set, a worktree can keep settings of its own in its git data, a remote's address
+/// among them. A read notices a remote set there, which changes nothing in the repository's shared settings.
+#[test]
+fn a_read_notices_a_remote_set_in_the_worktrees_own_settings() {
+    let mac = Mac::new("branch-worktree-config");
+    let docs = mac.repository("code/docs-site", "main");
+    mac.run_git(&docs, &["config", "extensions.worktreeConfig", "true"]);
+    let git = mac.git();
+    let places = mac.places();
+
+    let Reading::Read(Some(info), seen) = read(&git, &places, &docs, &Seen::default()) else {
+        panic!("docs-site wasn't read");
+    };
+    assert_eq!(info.remote, None);
+    assert_eq!(read(&git, &places, &docs, &seen), Reading::Unchanged);
+
+    let address = "https://github.com/acme/docs-site.git";
+    mac.run_git(
+        &docs,
+        &["config", "--worktree", "remote.origin.url", address],
+    );
+    assert!(docs.join(".git/config.worktree").is_file());
+    match read(&git, &places, &docs, &seen) {
+        Reading::Read(Some(info), _) => assert_eq!(
+            info.remote.map(|remote| remote.as_str().to_owned()),
+            Some("acme/docs-site".to_owned())
+        ),
+        other => panic!("the remote in the worktree's own settings went unnoticed: {other:?}"),
+    }
+}
+
 /// Programs that only leave a mark: each adds its kind to the file `marks` when it runs.
 fn canaries(mac: &Mac) -> PathBuf {
     let root = mac.root();
