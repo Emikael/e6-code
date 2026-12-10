@@ -30,8 +30,9 @@ const STEPS: Record<Busy["step"], string> = {
 };
 
 /**
- * An item's tooltip: its name, and its folder's path when another repository has the same name. In the narrow dock it
- * also says when the folder is gone or refused.
+ * An item's tooltip: its name, its folder's path when another repository has the same name, and its branch, whole
+ * where the line under the name gives way (BD-007). In the narrow dock it says when the folder is gone or refused, in
+ * the branch's place.
  */
 function tooltipOf(
   repository: Listed,
@@ -43,8 +44,26 @@ function tooltipOf(
   );
   const lines = shared ? [repository.name, repository.path] : [repository.name];
   const state = folderStateOf(repository);
-  if (narrow && state) lines.push(state.words);
+  if (state) {
+    if (narrow) lines.push(state.words);
+  } else if (repository.branch !== null) {
+    lines.push(repository.branch);
+  }
   return lines.join("\n");
+}
+
+/**
+ * An item's VoiceOver label: its name, then its branch, as design §8's "docs-site, on main" (BD-007). In the narrow
+ * dock a folder that is gone or refused says so in the branch's place; in the full dock its words describe the item.
+ */
+function labelOf(repository: Listed, narrow: boolean): string {
+  const state = folderStateOf(repository);
+  if (state) {
+    return narrow ? `${repository.name}, ${state.words}` : repository.name;
+  }
+  return repository.branch === null
+    ? repository.name
+    : `${repository.name}, on ${repository.branch}`;
 }
 
 /**
@@ -99,6 +118,10 @@ const focusLost = () =>
  * BD-006: an item whose folder is gone or refused says so under its name, with an icon, or in the narrow dock in its
  * label and tooltip. A right-click on an item, anywhere on the open card included, asks the core for the item's menu.
  * After each removal focus moves to the open item, or to the Add control when none is left.
+ *
+ * BD-007: every item, the open one too, shows its branch under its name, or the folder's words when it is gone or
+ * refused; with neither, its name stands alone. VoiceOver hears the branch after the name, and in the narrow dock the
+ * glyph's tooltip and label carry it.
  */
 export function DockList({
   repositories,
@@ -267,6 +290,17 @@ export function DockList({
           const name = (
             <span className="repository-name">{repository.name}</span>
           );
+          // The line under the name: the folder's words, else the branch. The label says either, so VoiceOver skips it.
+          const under = state ? (
+            <span className="repository-status" id={status} aria-hidden="true">
+              <state.Icon aria-hidden="true" size={12} />
+              {state.words}
+            </span>
+          ) : repository.branch !== null ? (
+            <span className="repository-branch" aria-hidden="true">
+              {repository.branch}
+            </span>
+          ) : null;
           return (
             // The row and its places are side by side in the card, so a click on a place isn't one on the row, and the
             // row's name is its own; their levels and places in their sets are written out (decision 0007). A
@@ -284,11 +318,7 @@ export function DockList({
               <div
                 className="repository"
                 role="treeitem"
-                aria-label={
-                  narrow
-                    ? [repository.name, state?.words].filter(Boolean).join(", ")
-                    : repository.name
-                }
+                aria-label={labelOf(repository, narrow)}
                 aria-describedby={!narrow && state ? status : undefined}
                 aria-selected={index === open}
                 aria-level={1}
@@ -306,17 +336,10 @@ export function DockList({
                   {letterOf(repository.name)}
                 </span>
                 {!narrow &&
-                  (state ? (
+                  (under ? (
                     <span className="repository-words">
                       {name}
-                      <span
-                        className="repository-status"
-                        id={status}
-                        aria-hidden="true"
-                      >
-                        <state.Icon aria-hidden="true" size={12} />
-                        {state.words}
-                      </span>
+                      {under}
                     </span>
                   ) : (
                     name

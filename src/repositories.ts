@@ -11,14 +11,18 @@ import type { SpaceCrossfade } from "./space-crossfade.ts";
 export type Presence = "found" | "missing" | "refused";
 
 /**
- * A repository in the dock: its folder, the folder's name, its colour's name in the shared set, and whether its folder
- * was there.
+ * A repository in the dock: its folder, the folder's name, its colour's name in the shared set, whether its folder
+ * was there, and its branch and remote as last read (BD-007). The branch is a short commit id for a detached checkout,
+ * and null while the folder is away or its git information can't be read. The remote is already reduced to what
+ * shows, "owner/name" or host and path, with no user name or token (decision 0008), and null when there is none.
  */
 export interface Listed {
   path: string;
   name: string;
   colour: string;
   folder: Presence;
+  branch: string | null;
+  remote: string | null;
 }
 
 /** The last repository removed, with its number, new for each removal in a run of the app (BD-006). */
@@ -160,6 +164,10 @@ function text(fields: Fields, key: string): string {
   return typeof value === "string" ? value : wrong(`${key} isn't text`);
 }
 
+function textOrNull(fields: Fields, key: string): string | null {
+  return fields[key] === null ? null : text(fields, key);
+}
+
 const PRESENCES: readonly string[] = [
   "found",
   "missing",
@@ -175,6 +183,8 @@ function readListed(value: unknown): Listed {
     name: text(value, "name"),
     colour: text(value, "colour"),
     folder: folder as Presence,
+    branch: textOrNull(value, "branch"),
+    remote: textOrNull(value, "remote"),
   };
 }
 

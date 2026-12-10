@@ -48,7 +48,7 @@ impl Places {
     }
 
     /// The folders a search for the repository of `folder` must not go up into.
-    fn ceilings(&self, folder: &Path) -> Vec<PathBuf> {
+    pub(crate) fn ceilings(&self, folder: &Path) -> Vec<PathBuf> {
         let mut ceilings: Vec<PathBuf> = self.home.iter().cloned().collect();
         ceilings.extend(mount_point(folder));
         ceilings.extend(self.disk_tops.iter().cloned());

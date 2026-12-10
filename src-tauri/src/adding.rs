@@ -6,7 +6,8 @@
 //! flow runs at a time: while a job runs, or the folder chooser is open, nothing else starts.
 //!
 //! The flow also keeps whether each listed folder is there, and removes repositories (BD-006): only while no folder is
-//! being added, the chooser is closed and no prompt shows, since those hold places in the list.
+//! being added, the chooser is closed and no prompt shows, since those hold places in the list. It keeps what was last
+//! read of each repository's branch and remote too (BD-007), which shows while its folder is there.
 
 use std::collections::HashMap;
 use std::io;
@@ -15,6 +16,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::branch::{self, Info, Reading, Remote, Seen};
 use crate::folder::{self, InitFailure, Kind, Places, Presence, Refusal};
 use crate::git::{self, Git, Search};
 use crate::repositories::{Added, Colour, NotSaved, Repositories, folder_name};
@@ -45,6 +47,18 @@ impl Tools {
     fn git(&self) -> Option<Git> {
         Git::find(&self.search, self.places.home().map(Path::to_path_buf))
             .map(|git| git.with_time_limit(self.time_limit))
+    }
+}
+
+/// Reads the branch and the remote of the repository in `folder`, with the git that `tools` find (BD-007). With no git
+/// on the Mac, a folder that is there has nothing to read.
+pub fn read(tools: &Tools, folder: &Path, seen: &Seen) -> Reading {
+    match tools.git() {
+        Some(git) => branch::read(&git, &tools.places, folder, seen),
+        None => match folder::presence(folder) {
+            Presence::Found => Reading::Read(None, Seen::default()),
+            absent => Reading::Absent(absent),
+        },
     }
 }
 
@@ -85,6 +99,11 @@ pub struct Item {
     pub colour: Colour,
     /// Whether its folder was there when last checked.
     pub folder: Presence,
+    /// The branch line (BD-007): the branch checked out, or the short commit id of a detached checkout. None while its
+    /// folder isn't there, or when git can't read the repository.
+    pub branch: Option<String>,
+    /// What the header's second line shows for the repository's remote, when it has one and its folder is there.
+    pub remote: Option<Remote>,
 }
 
 /// The folder being added.
@@ -289,6 +308,8 @@ pub struct Flow {
     prompt_serial: u64,
     /// The listed folders not there when last checked, and why. The others count as found.
     presence: HashMap<PathBuf, Presence>,
+    /// What was last read of each listed repository that git could read: kept while its folder isn't there.
+    git: HashMap<PathBuf, Info>,
     removed: Option<Removed>,
 }
 
@@ -302,6 +323,7 @@ impl Flow {
             prompt: None,
             prompt_serial: 0,
             presence: HashMap::new(),
+            git: HashMap::new(),
             removed: None,
         }
     }
@@ -312,11 +334,20 @@ impl Flow {
                 .repositories
                 .list()
                 .iter()
-                .map(|item| Item {
-                    path: item.path.to_string_lossy().into_owned(),
-                    name: item.name(),
-                    colour: item.colour,
-                    folder: self.folder_presence(&item.path),
+                .map(|item| {
+                    let folder = self.folder_presence(&item.path);
+                    let git = self
+                        .git
+                        .get(&item.path)
+                        .filter(|_| folder == Presence::Found);
+                    Item {
+                        path: item.path.to_string_lossy().into_owned(),
+                        name: item.name(),
+                        colour: item.colour,
+                        folder,
+                        branch: git.map(|git| git.branch.clone()),
+                        remote: git.and_then(|git| git.remote.clone()),
+                    }
                 })
                 .collect(),
             open: self.repositories.open(),
@@ -386,6 +417,18 @@ impl Flow {
         self.presence != before
     }
 
+    /// Takes what was read of the repository in `folder`: `None` when git couldn't read it. Left out when the folder
+    /// is no longer listed. Whether what it shows changed.
+    pub fn read(&mut self, folder: &Path, info: Option<Info>) -> bool {
+        if self.index_of(folder).is_none() {
+            return false;
+        }
+        match info {
+            Some(info) => self.git.insert(folder.to_path_buf(), info.clone()) != Some(info),
+            None => self.git.remove(folder).is_some(),
+        }
+    }
+
     /// The name of the repository of `folder`, when it can be removed now: the list holds it, and no folder is being
     /// added, the chooser is closed and no prompt shows.
     pub fn removable(&self, folder: &Path) -> Option<String> {
@@ -410,6 +453,7 @@ impl Flow {
             return Ok(false);
         }
         self.presence.remove(folder);
+        self.git.remove(folder);
         let serial = self.removed.as_ref().map_or(0, |removed| removed.serial) + 1;
         self.removed = Some(Removed { serial, name });
         Ok(true)

@@ -1,7 +1,7 @@
 //! Checks that git gets nothing from the app's own environment (BD-003, "Nothing from the folder runs"): a `GIT_DIR` or
 //! git settings that the app was started with don't reach git, and git always runs with no pager, no file system
-//! monitor and no hooks. The app's environment is changed at the start of the one test here, so it has a test binary of
-//! its own.
+//! monitor and no hooks, and with the settings in `SETTINGS`. The app's environment is changed at the start of the one
+//! test here, so it has a test binary of its own.
 
 mod common;
 
@@ -17,6 +17,17 @@ use e6_code::repositories::Repositories;
 
 /// What git is run with before what the app asks it, each time.
 const PROTECTIONS: &str = " --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null ";
+
+/// What git's environment holds each time: no lock that git can do without, no prompt, no trace written, and no
+/// object fetched for a partial clone.
+const SETTINGS: [&str; 6] = [
+    "GIT_OPTIONAL_LOCKS=0",
+    "GIT_TERMINAL_PROMPT=0",
+    "GIT_TRACE2=0",
+    "GIT_TRACE2_EVENT=0",
+    "GIT_TRACE2_PERF=0",
+    "GIT_NO_LAZY_FETCH=1",
+];
 
 /// Makes a repository with one commit at `top`, with a git that gets nothing from this test's environment.
 fn repository(git: &Git, home: &Path, top: &Path) {
@@ -152,21 +163,28 @@ fn git_gets_nothing_from_the_apps_environment_and_runs_with_no_pager_monitor_or_
     );
 
     let calls = std::fs::read_to_string(&calls).unwrap();
-    let mut runs = 0;
-    for line in calls.lines() {
-        if let Some(args) = line.strip_prefix("args:") {
-            runs += 1;
+    // Each run: the line with its arguments, then its environment, a line for each variable.
+    let runs: Vec<&str> = calls.split("args:").skip(1).collect();
+    for run in &runs {
+        let (args, environment) = run.split_once('\n').unwrap_or((run, ""));
+        assert!(
+            args.starts_with(PROTECTIONS),
+            "git ran without{PROTECTIONS}first:{args}"
+        );
+        for setting in SETTINGS {
             assert!(
-                args.starts_with(PROTECTIONS),
-                "git ran without{PROTECTIONS}first:{args}"
+                environment.lines().any(|line| line == setting),
+                "git ran without {setting}:{args}"
             );
         }
-        for (name, _) in &planted {
-            assert!(
-                !line.starts_with(&format!("{name}=")),
-                "git got the app's {line}"
-            );
+        for line in environment.lines() {
+            for (name, _) in &planted {
+                assert!(
+                    !line.starts_with(&format!("{name}=")),
+                    "git got the app's {line}"
+                );
+            }
         }
     }
-    assert!(runs >= 3, "git ran {runs} times:\n{calls}");
+    assert!(runs.len() >= 3, "git ran {} times:\n{calls}", runs.len());
 }

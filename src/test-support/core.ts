@@ -4,12 +4,17 @@ import { act } from "@testing-library/react";
 import { emit } from "@tauri-apps/api/event";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
-/** A repository in the dock, as the core sends it, with whether its folder was there when last checked (BD-006). */
+/**
+ * A repository in the dock, as the core sends it, with whether its folder was there when last checked (BD-006), and
+ * its branch and remote as last read, or null (BD-007).
+ */
 export interface Listed {
   path: string;
   name: string;
   colour: string;
   folder: "found" | "missing" | "refused";
+  branch: string | null;
+  remote: string | null;
 }
 
 /** What the core sends the page: the repositories, adding one, and the revision of this view. */
@@ -44,13 +49,16 @@ export function view(parts: Partial<View> = {}): View {
   };
 }
 
-/** A repository named after its folder, in the user's home folder unless `path` says otherwise. */
+/**
+ * A repository named after its folder, in the user's home folder unless `path` says otherwise, whose branch and remote
+ * the core hasn't read.
+ */
 export function listed(
   name: string,
   colour = "ocean",
   path = `/Users/someone/${name}`,
 ): Listed {
-  return { path, name, colour, folder: "found" };
+  return { path, name, colour, folder: "found", branch: null, remote: null };
 }
 
 /** A view as the core sends it, with every field. */
