@@ -255,9 +255,10 @@ fn remote(git: &Git, folder: &Path, ceilings: &[PathBuf]) -> Option<Remote> {
 
 /// The remote `address` shows as, or `None` when it shows as nothing, and the header shows the folder's path.
 ///
-/// What comes before the last `@` of a remote address, a user name, password or token, is never kept. Nor is an
-/// address that could hold one where it can't be told apart: with a query or a fragment, a port that isn't a number, a
-/// host with a `%`, or a remote helper's own address (`<transport>::<address>`).
+/// The user part, a user name, password or token before the host, is never kept. It ends at the last `@` of the part git
+/// takes the host from: a URL's up to the first `/` after `//`, or an scp-like address's up to its first `:`. Nor is an
+/// address that could hold one where it can't be told apart: with an `@` anywhere else, a query or a fragment, a port
+/// that isn't a number, a host with a `%`, or a remote helper's own address (`<transport>::<address>`).
 fn reduce(address: &str) -> Option<Remote> {
     if address.is_empty() || address.chars().any(char::is_control) {
         return None;
@@ -298,8 +299,8 @@ fn url(scheme: &str, rest: &str) -> Option<String> {
     if rest.contains(['?', '#']) {
         return None;
     }
-    let rest = rest.rsplit_once('@').map_or(rest, |(_, after)| after);
     let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let authority = without_user(authority);
     let (host, port) = match authority.strip_prefix('[') {
         Some(bracketed) => {
             let (inside, after) = bracketed.split_once(']')?;
@@ -325,20 +326,23 @@ fn is_scp_like(address: &str) -> bool {
         .is_some_and(|colon| !address[..colon].contains('/'))
 }
 
-/// `[<user>@]<host>:<path>` as it shows.
+/// `[<user>@]<host>:<path>` as it shows. The host ends at the first `:` outside the brackets of an IPv6 address.
 fn scp_like(address: &str) -> Option<String> {
     if address.contains(['?', '#']) {
         return None;
     }
-    let rest = address.rsplit_once('@').map_or(address, |(_, after)| after);
-    let (host, path) = match rest.strip_prefix('[') {
-        Some(bracketed) => {
-            let (inside, after) = bracketed.split_once(']')?;
-            (&rest[..inside.len() + 2], after.strip_prefix(':')?)
-        }
-        None => rest.split_once(':')?,
-    };
+    let mut bracketed = false;
+    let (colon, _) = address.char_indices().find(|&(_, c)| {
+        bracketed = (bracketed || c == '[') && c != ']';
+        c == ':' && !bracketed
+    })?;
+    let (host, path) = (without_user(&address[..colon]), &address[colon + 1..]);
     Some(host_and_path(&host_name(host)?, path))
+}
+
+/// `[<user>@]<host>`, an address's part before its path, without the user part.
+fn without_user(start: &str) -> &str {
+    start.rsplit_once('@').map_or(start, |(_, host)| host)
 }
 
 /// `host` in lower case, when it is a host's name or an IPv6 address in brackets.
@@ -530,10 +534,7 @@ mod tests {
             "https://e6user-ZQX:e6tok/SECRET@git.example.com/team/app.git",
             None,
         ),
-        (
-            "e6user-ZQX:e6tok-SECRET@git.example.com:team/app.git",
-            None,
-        ),
+        ("e6user-ZQX:e6tok-SECRET@git.example.com:team/app.git", None),
         // Addresses that show as nothing: they hold a credential where it can't be told apart, or are no address.
         ("", None),
         (
