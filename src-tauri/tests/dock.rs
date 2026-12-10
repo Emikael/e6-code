@@ -1115,6 +1115,32 @@ fn a_folder_that_is_back_shows_its_branch_at_the_next_check_or_read() {
     bench.screen.assert_in_order();
 }
 
+/// BD-007 criterion 11, with the installed git and the clock still: a folder missing since launch has never been read,
+/// so it has no branch to keep. Once it is back, BD-006's next folder check reads it, and its branch shows with no
+/// round of reading. At launch, a read of a missing folder changes nothing, so the test makes none.
+#[test]
+fn a_folder_missing_since_launch_shows_its_branch_at_the_check_that_finds_it_back() {
+    let bench = Bench::holding("dock-back-since-launch", &["docs-site"]);
+    bench.repository("docs-site", "main");
+    let (docs, away) = (bench.on_disk("docs-site"), bench.on_disk("docs-site-away"));
+    std::fs::rename(&docs, &away).unwrap();
+    let _clock = TestClock::start(&bench.dock);
+    bench.dock.check_folders();
+    let view = bench.dock.current().view;
+    assert_eq!(
+        (item(&view, "docs-site").folder, branch_of(&view, "docs-site")),
+        (Presence::Missing, None)
+    );
+
+    std::fs::rename(&away, &docs).unwrap();
+    bench.dock.check_folders();
+    bench.screen.wait_for(|view| {
+        item(view, "docs-site").folder == Presence::Found
+            && branch_of(view, "docs-site") == Some("main")
+    });
+    bench.screen.assert_in_order();
+}
+
 /// BD-007 criterion 1: a repository just added shows its branch, with no wait for the clock.
 #[test]
 fn a_repository_just_added_shows_its_branch() {
