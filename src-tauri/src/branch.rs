@@ -497,10 +497,6 @@ mod tests {
             Some("git.example.com/team/app"),
         ),
         (
-            "https://e6user-ZQX:e6tok/SECRET@git.example.com/team/app.git",
-            Some("git.example.com/team/app"),
-        ),
-        (
             "https://e6user-ZQX:e6tok:SECRET@git.example.com:8443/team/app.git",
             Some("git.example.com/team/app"),
         ),
@@ -521,12 +517,22 @@ mod tests {
             Some("git.example.com/team/app"),
         ),
         (
-            "e6user-ZQX:e6tok-SECRET@git.example.com:team/app.git",
-            Some("git.example.com/team/app"),
-        ),
-        (
             "e6user-ZQX@git.example.com:team/app.git",
             Some("git.example.com/team/app"),
+        ),
+        // The user part ends at the host: an `@` in the path is no user's, and shows nothing, as it can't be shown.
+        ("https://git.example.com/team/pkg@2.git", None),
+        ("https://git.example.com/@acme/app.git", None),
+        ("git@host.example:team/pkg@mirror.example:app.git", None),
+        // Git takes the host from before the first `/` of a URL, and from before the first `:` of an scp-like address,
+        // so a `/` or a `:` in a password makes what comes before it the host.
+        (
+            "https://e6user-ZQX:e6tok/SECRET@git.example.com/team/app.git",
+            None,
+        ),
+        (
+            "e6user-ZQX:e6tok-SECRET@git.example.com:team/app.git",
+            None,
         ),
         // Addresses that show as nothing: they hold a credential where it can't be told apart, or are no address.
         ("", None),
