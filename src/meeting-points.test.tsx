@@ -287,6 +287,26 @@ describe("adding the first repository while Settings is open", () => {
       screen.getByRole("group", { name: "notes isn't a git repository" }),
     ).toBeTruthy();
   });
+
+  it("closes Settings when the folder chooser doesn't open, and first run shows its message", async () => {
+    const core = await start(view());
+    openSettings();
+    await core.show(view({ revision: 2, choosing: true }));
+    await core.show(
+      view({
+        revision: 3,
+        prompt: { kind: "chooserDidntOpen" },
+        promptSerial: 1,
+      }),
+    );
+
+    expect(settingsShows()).toBe(false);
+    const shown = screen.getByRole("group", {
+      name: "The folder chooser didn't open",
+    });
+    fireEvent.click(within(shown).getByRole("button", { name: "Try again" }));
+    expect(core.commands()).toContain("choose_another_folder");
+  });
 });
 
 describe("where focus goes as Settings closes", () => {

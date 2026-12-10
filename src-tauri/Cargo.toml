@@ -35,3 +35,7 @@ harness = false
 [[test]]
 name = "native_alert"
 harness = false
+
+[[test]]
+name = "chooser"
+harness = false

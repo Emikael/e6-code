@@ -114,6 +114,43 @@ For review, the rest that BD-003 and the design leave open:
   `core.hooksPath=/dev/null` and nothing from the app's environment. `core.fsmonitor=false` is tested only by the
   arguments git gets: no git command the app runs reads the index, so a test can't see a monitor start. The test for a
   folder a disk is mounted at uses `/dev`, where macOS mounts its devices, not a mount made for the test.
+- **A folder chooser macOS doesn't open (added 2026-12-09, ENG-422, BD-003 version 2):**
+  - **The words:** title "The folder chooser didn't open", the line "macOS didn't open it, so nothing was added.", and
+    the buttons Cancel and Try again. Try again sends `choose_another_folder`, which closes the message and opens the
+    chooser. The prompt is `chooserDidntOpen`, with no fields.
+  - **A third outcome:** the chooser answers `Choice::Folder`, `Choice::Cancelled` or `Choice::DidntOpen`. "Didn't open"
+    clears the chooser and shows the message; Cancel still changes nothing.
+  - **Where it failed:** `+[NSOpenPanel openPanel]` returned nil. objc2-app-kit declares that method as never nil, so
+    the call panics (`NSOpenPanel.rs:127`). rfd makes that call while building the panel, synchronously, inside the
+    dialog plugin's task for the main thread. That task runs at once when the caller is already on the main thread,
+    and otherwise later from the app's loop, where tao catches the panic, stops the app and lets the panic go on: exit
+    code 101.
+  - **The guard:** `MainWindow::choose_folder` posts its own task to the main thread and, in it, asks the plugin for
+    the chooser inside `catch_unwind`. On the main thread the plugin runs its task at once, so the panic comes back
+    through that frame. The answer waits in a shared slot that the plugin's callback and the guard each take from, so a
+    panic can't answer "Cancel" first. Any panic while the chooser is built counts as "didn't open", and its words go
+    to the log. A chooser that opens answers as before. Neither caller's thread was traced: ⌘O comes from the menu's
+    event, and the page's commands are plain (blocking) Tauri commands. The post is what keeps the guard from
+    depending on the caller's thread.
+  - **What was tried, against the test that makes `openPanel` return nil (`src-tauri/tests/chooser.rs`):**
+    - Catching around the plugin call without posting: ⌘O on the main thread passed. Try again from another thread,
+      with the app's loop running, failed: the panic left the loop.
+    - Asking for a panel first, then asking rfd: both checks passed while `openPanel` was always nil. Both failed when
+      only every second ask was nil, because the check used the good answer and rfd got none.
+    - Building the panel ourselves with objc2: the nullable ask (as in the check above) works. Running the panel
+      ourselves would repeat rfd's panel setup, sheet and completion code. It needs the `NSOpenPanel` and
+      `NSSavePanel` features of objc2-app-kit but no new crate. It wasn't built.
+    - The posted catch: both checks passed. The test runs on Tauri's mock runtime, whose loop runs posted tasks like
+      wry's: at once on the main thread, otherwise in its loop on the main thread. The test has no window, so rfd
+      takes its fallback without a window and builds the panel right there; the app has a window, so rfd builds it
+      through `run_on_main`, which runs at once on the main thread. That branch, and the step through wry and tao,
+      come from their source, not a run; the provenance note has a manual check for them.
+  - **Limits:** the guard needs panics to unwind. Neither `Cargo.toml` (the workspace's, where profiles count, nor
+    `src-tauri`'s) sets `panic = "abort"`, there is no `.cargo/config.toml`, and nothing in `src-tauri/src` sets a
+    panic hook. A profile that set abort would make the guard useless, and the tests wouldn't show it, as Cargo builds
+    tests to unwind. A failure that isn't a Rust panic isn't caught: in the sandbox the tests run in, asking
+    AppKit for a real panel ended the test process with exit code 69, with no panic.
+  - **Dependencies:** none added. The nil panel exists only in the test.
 
 ## Sources
 

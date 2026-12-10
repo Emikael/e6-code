@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use common::{TempFolder, snapshot};
 use e6_code::adding::{self, Busy, BusyStep, Flow, Item, Prompt, Tools, View};
 use e6_code::branch::{self, Info, Reading, Remote};
-use e6_code::dock::{Actions, Chosen, Clock, Confirmed, Dock, Shown, Window};
+use e6_code::dock::{Actions, Choice, Chosen, Clock, Confirmed, Dock, Shown, Window};
 use e6_code::folder::{Places, Presence};
 use e6_code::git::{Git, Search, TIME_LIMIT};
 use e6_code::menu::{MENUS, Place};
@@ -103,7 +103,9 @@ impl Screen {
     /// Answers the chooser that is open, as the user would.
     fn answer(&self, folder: Option<&Path>) {
         let chosen = self.chooser();
-        chosen(folder.map(Path::to_path_buf));
+        chosen(folder.map_or(Choice::Cancelled, |folder| {
+            Choice::Folder(folder.to_path_buf())
+        }));
     }
 
     fn last(&self) -> View {
@@ -405,6 +407,43 @@ fn a_chooser_that_closes_without_an_answer_counts_as_cancelled() {
     bench.dock.add();
     assert_eq!(bench.screen.opened(), 2, "the chooser opens again");
     bench.screen.assert_in_order();
+}
+
+/// BD-003 criterion 20: when macOS doesn't open the folder chooser, nothing is added, the message shows, on first run
+/// and with repositories, and its action opens the chooser again.
+#[test]
+fn a_chooser_that_does_not_open_adds_nothing_and_its_message_opens_it_again() {
+    for (label, names) in [
+        ("dock-no-chooser-first-run", &[][..]),
+        ("dock-no-chooser", &["notes"][..]),
+    ] {
+        let bench = Bench::holding(label, names);
+        let before = bench.screen.opened();
+        bench.dock.add();
+        let chosen = bench.screen.chooser();
+        chosen(Choice::DidntOpen);
+        let view = bench.screen.last();
+        assert_eq!(
+            serde_json::to_value(&view.prompt).unwrap(),
+            serde_json::json!({ "kind": "chooserDidntOpen" }),
+            "{label}: the message shows"
+        );
+        assert!(!view.choosing, "{label}: the chooser counts as closed");
+        assert_eq!(
+            (view.repositories.len(), view.busy),
+            (names.len(), None),
+            "{label}: nothing is added"
+        );
+
+        // Its action closes the message and opens the chooser again.
+        bench.dock.choose_another();
+        assert_eq!(bench.screen.opened(), before + 2, "{label}: it opens again");
+        let view = bench.screen.last();
+        assert!(view.choosing && view.prompt.is_none(), "{label}: {view:?}");
+        bench.screen.answer(None);
+        assert_eq!(bench.screen.last().repositories.len(), names.len());
+        bench.screen.assert_in_order();
+    }
 }
 
 #[test]

@@ -623,6 +623,16 @@ const PROMPTS: [
       ["Choose another folder", "choose_another_folder"],
     ],
   ],
+  [
+    "chooserDidntOpen",
+    {},
+    "The folder chooser didn't open",
+    [/macOS didn't open it, so nothing was added/i],
+    [
+      ["Cancel", "leave_offer"],
+      ["Try again", "choose_another_folder"],
+    ],
+  ],
   ["notAFolder", {}, "Drop a folder, not a file", [], [["OK", "leave_offer"]]],
   [
     "severalFolders",
