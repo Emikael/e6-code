@@ -132,7 +132,9 @@ impl Git {
             // The git settings can name a trace file, which git writes to on every run; these turn tracing off.
             .env("GIT_TRACE2", "0")
             .env("GIT_TRACE2_EVENT", "0")
-            .env("GIT_TRACE2_PERF", "0");
+            .env("GIT_TRACE2_PERF", "0")
+            // A partial clone would otherwise fetch an object it lacks from its remote, over the network.
+            .env("GIT_NO_LAZY_FETCH", "1");
         if let Some(home) = &self.home {
             command.env("HOME", home);
         }
