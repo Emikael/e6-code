@@ -981,6 +981,30 @@ fn the_repositories_are_read_within_five_seconds_only_while_the_window_has_focus
         .wait_for(|view| branch_of(view, "second") == Some("next"));
 }
 
+/// BD-007 criterion 1, with the installed git and no rounds: when the window gets focus, each repository is read in
+/// full, so a change its git data doesn't show, here a rule added to the user's own git settings, shows too.
+#[test]
+fn a_read_at_focus_shows_a_change_in_the_users_own_git_settings() {
+    let bench = Bench::holding("dock-focus-settings", &["docs-site"]);
+    bench.repository("docs-site", "main");
+    bench.git(
+        "docs-site",
+        &["remote", "add", "origin", "gh:acme/docs-site"],
+    );
+    bench.dock.read_all();
+    bench
+        .screen
+        .wait_for(|view| remote_of(view, "docs-site") == Some("gh/acme/docs-site"));
+
+    let settings = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n";
+    std::fs::write(bench.mac.path().join("home/.gitconfig"), settings).unwrap();
+    bench.dock.read_all();
+    bench
+        .screen
+        .wait_for(|view| remote_of(view, "docs-site") == Some("acme/docs-site"));
+    bench.screen.assert_in_order();
+}
+
 /// BD-007 criterion 7: while one repository's read hangs and another's fails, a click still opens a repository, the
 /// others show their branches and follow a change, and the one that hangs is never read twice at once.
 #[test]
@@ -1128,7 +1152,10 @@ fn a_folder_missing_since_launch_shows_its_branch_at_the_check_that_finds_it_bac
     bench.dock.check_folders();
     let view = bench.dock.current().view;
     assert_eq!(
-        (item(&view, "docs-site").folder, branch_of(&view, "docs-site")),
+        (
+            item(&view, "docs-site").folder,
+            branch_of(&view, "docs-site")
+        ),
         (Presence::Missing, None)
     );
 
