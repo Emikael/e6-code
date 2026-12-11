@@ -656,6 +656,17 @@ describe("the Rust standard library's entry (criterion 4)", () => {
     );
   });
 
+  it('reads "A/B" in the copyright file as A OR B, and takes both texts', () => {
+    project.toolchainDocs["COPYRIGHT-library.html"] =
+      "<html><body>\n<p><b>License:</b> MIT/Apache-2.0</p>\n</body></html>\n";
+    const docs = project.toolchainDocs;
+    expect(sectionOf(generate(), STD).body).toBe(
+      ["COPYRIGHT-library.html", "licenses/Apache-2.0.txt", "licenses/MIT.txt"]
+        .map((path) => `--- ${path} ---\n${docs[path]}`)
+        .join(""),
+    );
+  });
+
   it("names the toolchain's version and where its source can be found", () => {
     expect(headerOf(generate(), STD)).toEqual([
       STD,
