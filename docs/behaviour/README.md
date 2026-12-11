@@ -17,3 +17,4 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | [BD-005](BD-005-settings.md) | Settings: Appearance and Keyboard shortcuts | 1 | released |
 | [BD-006](BD-006-remove-repository.md) | Remove a repository, and missing folders | 1 | released |
 | [BD-007](BD-007-branch-and-remote.md) | The branch line and the remote | 1 | released |
+| [BD-008](BD-008-third-party-notices.md) | Third-party notices: the licence notices of everything the app ships | 1 | released |
