@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -9,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { findBundleProblems } from "./bundle-check.ts";
+import { findBundleProblems, findNoticesProblems } from "./bundle-check.ts";
 
 // BD-002, criterion 3: the built bundle's icon file is byte for byte the art's tauri-icons/icon.icns, and the bundle
 // holds no font file. These tests build small stand-ins for the bundle in a temporary folder.
@@ -126,6 +127,56 @@ describe("the bundle check", () => {
         icon: ART_ICON,
       }),
     ).toThrow();
+  });
+});
+
+describe("the notices in the built app (BD-008, criterion 7)", () => {
+  const NOTICES = new URL(
+    "../src-tauri/THIRD-PARTY-NOTICES.txt",
+    import.meta.url,
+  );
+  const repository = readFileSync(NOTICES);
+  const inApp = () => join(app, "Contents/Resources/THIRD-PARTY-NOTICES.txt");
+
+  it("finds nothing wrong when the app's notices file is the repository's, byte for byte", () => {
+    goodBundle();
+    put(inApp(), repository);
+    expect(findNoticesProblems({ app, notices: NOTICES })).toEqual([]);
+  });
+
+  it("finds an app whose notices file differs from the repository's, even by one byte at the end", () => {
+    goodBundle();
+    put(inApp(), Buffer.concat([repository, Buffer.from("\n")]));
+    expect(findNoticesProblems({ app, notices: NOTICES })).toEqual([
+      "Contents/Resources/THIRD-PARTY-NOTICES.txt isn't byte for byte the repository's src-tauri/THIRD-PARTY-NOTICES.txt",
+    ]);
+  });
+
+  it("finds an app with no notices file", () => {
+    goodBundle();
+    expect(findNoticesProblems({ app, notices: NOTICES })).toEqual([
+      "Contents/Resources/THIRD-PARTY-NOTICES.txt, the notices file, isn't in the bundle",
+    ]);
+  });
+
+  it("is part of the bundle check command, which fails on an app whose notices file differs", () => {
+    const check = (): { status: number | null; stderr: string } =>
+      spawnSync(
+        process.execPath,
+        [join(import.meta.dirname, "check-bundle.ts"), app, dist],
+        { encoding: "utf8" },
+      );
+    goodBundle();
+    put(inApp(), repository);
+    const good = check();
+    expect(good.status, good.stderr).toBe(0);
+
+    put(inApp(), Buffer.from("E6 Code includes nothing.\n"));
+    const changed = check();
+    expect(changed.status).toBe(1);
+    expect(changed.stderr).toContain(
+      "Contents/Resources/THIRD-PARTY-NOTICES.txt isn't byte for byte the repository's src-tauri/THIRD-PARTY-NOTICES.txt",
+    );
   });
 });
 

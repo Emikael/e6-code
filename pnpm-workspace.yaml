@@ -1,0 +1,4 @@
+# BD-008, "Offline": when node_modules is out of date, a `pnpm` script
+# stops with an error instead of installing from the registry. Run
+# `pnpm install` yourself. pnpm reads this setting here, not from .npmrc.
+verifyDepsBeforeRun: error
