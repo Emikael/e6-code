@@ -33,6 +33,17 @@ const FIRST_LINES =
   "Parts with the same licence text are named together above one copy of it.\n";
 const FIX = "Run `pnpm notices` to write it again.";
 const DECISION = "docs/decisions/0009-third-party-notices.md";
+/**
+ * The licences of the standard library's parts whose texts the pinned toolchain doesn't ship, as decision 0009 accepts
+ * them. The entry goes without these texts; any other licence without a text stops the command.
+ */
+const STD_WITHOUT_TEXT = [
+  "BSL-1.0",
+  "LGPL-2.1-or-later",
+  "MPL-2.0",
+  "Unlicense",
+  "Zlib",
+];
 
 /** Licence files, in any case and with any suffix. */
 const LICENCE_FILE = /licen[cs]e|^(copying|unlicense)/i;
@@ -356,7 +367,7 @@ function standardLibrary(root: string): Entry {
   }
   const html = readFileSync(join(docs, copyright));
   // The licences of the library's parts, from the file's "License:" lines. The toolchain ships most of their texts in
-  // licenses/; the file itself holds the rest. Some lines write "A/B" for A OR B.
+  // licenses/. Some lines write "A/B" for A OR B.
   const ids = new Set<string>();
   for (const [, expression = ""] of html
     .toString("utf8")
@@ -365,9 +376,20 @@ function standardLibrary(root: string): Entry {
       if (id !== "" && !["OR", "AND", "WITH"].includes(id)) ids.add(id);
     }
   }
+  const hasText = (id: string) =>
+    existsSync(join(docs, "licenses", `${id}.txt`));
+  const unlisted = [...ids]
+    .filter((id) => !hasText(id) && !STD_WITHOUT_TEXT.includes(id))
+    .sort();
+  if (unlisted.length > 0) {
+    throw new NoticesError(
+      `The toolchain ${channel} ships no text in share/doc/rust/licenses/ for ${unlisted.join(", ")}, which ` +
+        `${copyright} names. ${DECISION} accepts only these without a text: ${STD_WITHOUT_TEXT.join(", ")}.`,
+    );
+  }
   const licences = [...ids]
+    .filter(hasText)
     .map((id) => `licenses/${id}.txt`)
-    .filter((path) => existsSync(join(docs, path)))
     .sort()
     .map((path) => ({ label: path, bytes: readFileSync(join(docs, path)) }));
   return {
