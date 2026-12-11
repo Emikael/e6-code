@@ -622,3 +622,48 @@ describe("a shipped crate with no licence file (criterion 3)", () => {
     expect(() => readFileSync(noticesPath())).toThrow();
   });
 });
+
+describe("the Rust standard library's entry (criterion 4)", () => {
+  const STD = "Rust standard library 1.100.1, Rust toolchain";
+
+  it("holds the library's copyright file and the licence texts it names, from the pinned toolchain", () => {
+    const text = generate();
+    const docs = project.toolchainDocs;
+    const { body } = sectionOf(text, STD);
+    expect(body).toBe(
+      [
+        "COPYRIGHT-library.html",
+        "licenses/Apache-2.0.txt",
+        "licenses/LLVM-exception.txt",
+        "licenses/MIT.txt",
+      ]
+        .map((path) => `--- ${path} ---\n${docs[path]}`)
+        .join(""),
+    );
+  });
+
+  it("names the toolchain's version and where its source can be found", () => {
+    expect(headerOf(generate(), STD)).toEqual([
+      STD,
+      "  Licence: for each part, as COPYRIGHT-library.html below gives it",
+      "  Source: https://github.com/rust-lang/rust/tree/1.100.1",
+    ]);
+  });
+
+  it("stops when rustc isn't the toolchain rust-toolchain.toml pins", () => {
+    project.rustcVersion = "rustc 1.99.0 (89abcdef0 2026-08-01)";
+    const result = run();
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("1.100.1");
+    expect(result.stderr).toContain("rustc 1.99.0");
+    expect(() => readFileSync(noticesPath())).toThrow();
+  });
+
+  it("stops when the toolchain has no copyright file for the library", () => {
+    delete project.toolchainDocs["COPYRIGHT-library.html"];
+    const result = run();
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("COPYRIGHT-library.html");
+    expect(() => readFileSync(noticesPath())).toThrow();
+  });
+});
