@@ -206,6 +206,10 @@ function writeProject(root: string, project: Project) {
 
   const tree: string[] = [];
   for (const crate of project.crates) {
+    put(
+      join(crateFolder(crate), "Cargo.toml"),
+      `[package]\nname = "${crate.name}"\n`,
+    );
     putFiles(crateFolder(crate), crate.files);
     if (crate.shipped === false) continue;
     tree.push(
@@ -215,7 +219,9 @@ function writeProject(root: string, project: Project) {
     );
   }
   // cargo tree marks a crate it has already listed with (*).
-  const repeated = project.crates.find((crate) => !crate.own);
+  const repeated = project.crates.find(
+    (crate) => !crate.own && crate.shipped !== false,
+  );
   if (repeated) tree.push(`${repeated.name} v${repeated.version} (*)`);
   put(join(answers, "tree.txt"), `${tree.join("\n")}\n`);
   put(
