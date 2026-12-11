@@ -1,4 +1,4 @@
-// Checks a built app bundle against BD-002, criterion 3. Used by scripts/check-bundle.ts.
+// Checks a built app bundle against BD-002, criterion 3, and BD-008, criterion 7. Used by scripts/check-bundle.ts.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative } from "node:path";
@@ -65,4 +65,27 @@ export function findBundleProblems({ app, dist, icon }: BundleParts): string[] {
     problems.push(`font file in the page the bundle embeds: ${file}`);
   }
   return problems;
+}
+
+/** Where the app holds the notices file, which tauri.conf.json's bundle resources copy from src-tauri. */
+const NOTICES_IN_APP = "Contents/Resources/THIRD-PARTY-NOTICES.txt";
+
+/** The problems with the app's notices file, which must be the repository's byte for byte (BD-008), or none. */
+export function findNoticesProblems({
+  app,
+  notices,
+}: {
+  app: string;
+  /** The repository's src-tauri/THIRD-PARTY-NOTICES.txt. */
+  notices: string | URL;
+}): string[] {
+  const inApp = join(app, NOTICES_IN_APP);
+  if (!existsSync(inApp)) {
+    return [`${NOTICES_IN_APP}, the notices file, isn't in the bundle`];
+  }
+  return readFileSync(inApp).equals(readFileSync(notices))
+    ? []
+    : [
+        `${NOTICES_IN_APP} isn't byte for byte the repository's src-tauri/THIRD-PARTY-NOTICES.txt`,
+      ];
 }
