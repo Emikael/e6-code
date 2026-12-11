@@ -721,3 +721,114 @@ describe("the same file every time (criterion 5)", () => {
     for (const call of cargo) expect(call.split(" ")).toContain("--frozen");
   });
 });
+
+describe("the check (criterion 6)", () => {
+  const FIX = "pnpm notices";
+
+  /** Writes the file, changes the project or the file, then runs the check. */
+  function checkAfter(change: () => void) {
+    generate();
+    change();
+    const before = readFileSync(noticesPath());
+    const result = run("--check");
+    expect(readFileSync(noticesPath())).toEqual(before);
+    return result;
+  }
+
+  function editFile(from: string, to: string) {
+    const text = readFileSync(noticesPath(), "utf8");
+    expect(text).toContain(from);
+    writeFileSync(noticesPath(), text.replace(from, to));
+  }
+
+  it("passes when the file is what the command writes", () => {
+    const result = checkAfter(() => {});
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it("fails, naming the crate and the command, when a shipped crate is added", () => {
+    const result = checkAfter(() => {
+      project.crates.push({
+        name: "delta",
+        version: "1.0.0",
+        license: "MIT",
+        files: { LICENSE: "Copyright Delta\n" },
+      });
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("delta 1.0.0");
+    expect(result.stderr).toContain(FIX);
+  });
+
+  it("fails, naming the package and the command, when a production npm package is added", () => {
+    const result = checkAfter(() => {
+      project.prod.push({
+        name: "newpkg",
+        version: "0.1.0",
+        license: "ISC",
+        files: { LICENSE: "ISC sample\n" },
+      });
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("newpkg 0.1.0");
+    expect(result.stderr).toContain(FIX);
+  });
+
+  it("fails, naming the crate and the command, when a shipped crate is removed", () => {
+    const result = checkAfter(() => {
+      project.crates = project.crates.filter((c) => c.name !== "gamma");
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("gamma 0.3.0");
+    expect(result.stderr).toContain(FIX);
+  });
+
+  it("fails, naming the crate, both versions and the command, when a version changes", () => {
+    const result = checkAfter(() => {
+      const beta = project.crates.find((c) => c.name === "beta");
+      if (beta) beta.version = "2.1.0";
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/beta\b.*2\.0\.0.*2\.1\.0/);
+    expect(result.stderr).toContain(FIX);
+  });
+
+  it("fails, naming the package and the command, when a licence text is edited by hand", () => {
+    const result = checkAfter(() => {
+      editFile("MPL sample text", "MPL sample texts");
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("gamma 0.3.0");
+    expect(result.stderr).toContain(FIX);
+  });
+
+  it("fails, naming the package and the command, when an entry's own lines are edited by hand", () => {
+    const result = checkAfter(() => {
+      editFile(
+        "  Source: https://github.com/example/alpha\n",
+        "  Source: https://example.org/alpha\n",
+      );
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("alpha 1.0.0");
+    expect(result.stderr).toContain(FIX);
+  });
+
+  it("fails, naming the command, when the first lines are edited by hand", () => {
+    const result = checkAfter(() => {
+      editFile("E6 Code includes", "E6 Code bundles");
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(FIX);
+  });
+
+  it("fails, naming the command, when the file is missing", () => {
+    generate();
+    rmSync(noticesPath());
+    const result = run("--check");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("THIRD-PARTY-NOTICES.txt");
+    expect(result.stderr).toContain(FIX);
+    expect(() => readFileSync(noticesPath())).toThrow();
+  });
+});
