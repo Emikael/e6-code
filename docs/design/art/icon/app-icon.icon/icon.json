@@ -128,10 +128,30 @@
               "value": "automatic"
             },
             {
-              "appearance": "dark",
+              "appearance": "tinted",
               "value": {
-                "solid": "display-p3:0.05561,0.05870,0.07316,1.00000"
+                "solid": "extended-gray:1.00000,1.00000"
               }
+            }
+          ]
+        },
+        {
+          "blend-mode": "normal",
+          "glass": false,
+          "hidden": false,
+          "image-name": "rim.svg",
+          "name": "Rim",
+          "opacity": 1,
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
+          "fill-specializations": [
+            {
+              "value": "automatic"
             },
             {
               "appearance": "tinted",
