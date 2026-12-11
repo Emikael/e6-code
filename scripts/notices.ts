@@ -356,12 +356,12 @@ function standardLibrary(root: string): Entry {
   }
   const html = readFileSync(join(docs, copyright));
   // The licences of the library's parts, from the file's "License:" lines. The toolchain ships most of their texts in
-  // licenses/; the file itself holds the rest.
+  // licenses/; the file itself holds the rest. Some lines write "A/B" for A OR B.
   const ids = new Set<string>();
   for (const [, expression = ""] of html
     .toString("utf8")
     .matchAll(/<b>License:<\/b>([^<]*)<\/p>/g)) {
-    for (const id of expression.split(/[\s()]+/)) {
+    for (const id of expression.split(/[\s()/]+/)) {
       if (id !== "" && !["OR", "AND", "WITH"].includes(id)) ids.add(id);
     }
   }
