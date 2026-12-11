@@ -1,0 +1,413 @@
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+// BD-008: the notices file. These tests run scripts/notices.ts on a made-up project in a temporary folder. Stand-ins for
+// cargo, rustc and pnpm, first on PATH, print the project's saved answers and record how they were called.
+const script = join(import.meta.dirname, "notices.ts");
+
+const RULE = "=".repeat(80);
+const ENTRY = /^(.+) (\S+), (Rust crate|npm package|Rust toolchain)$/;
+
+interface Crate {
+  name: string;
+  version: string;
+  license: string | null;
+  repository?: string;
+  authors?: string[];
+  /** Files in the crate's folder, by name. */
+  files?: Record<string, string>;
+  /** One of E6 Code's own crates, a workspace member. */
+  own?: boolean;
+  /** False for a crate cargo metadata knows but cargo tree doesn't list, such as a build-only crate. */
+  shipped?: boolean;
+}
+
+interface NpmPackage {
+  name: string;
+  version: string;
+  license: string;
+  /** Fields of its package.json besides name, version and license. */
+  manifest?: Record<string, unknown>;
+  files?: Record<string, string>;
+}
+
+interface Project {
+  crates: Crate[];
+  prod: NpmPackage[];
+  dev: NpmPackage[];
+  channel: string;
+  rustcVersion: string;
+  /** Files under the toolchain's share/doc/rust folder, by path. */
+  toolchainDocs: Record<string, string>;
+}
+
+const APACHE = "Apache License\nVersion 2.0, January 2004\n\nSample terms.\n";
+
+function sampleProject(): Project {
+  return {
+    channel: "1.100.1",
+    rustcVersion: "rustc 1.100.1 (0123abcd4 2026-11-01)",
+    crates: [
+      { name: "e6-code", version: "0.1.0", license: null, own: true },
+      {
+        name: "alpha",
+        version: "1.0.0",
+        license: "MIT OR Apache-2.0",
+        repository: "https://github.com/example/alpha",
+        authors: ["Alpha Author <alpha@example.org>"],
+        files: {
+          "LICENSE-APACHE": APACHE,
+          "LICENSE-MIT": "Copyright (c) Alpha's authors\n\nMIT sample.\n",
+          "README.md": "Alpha's readme\n",
+        },
+      },
+      {
+        name: "beta",
+        version: "2.0.0",
+        license: "MIT",
+        files: {
+          "LICENSE.txt": "Copyright Beta\n",
+          NOTICE: "Beta's notice\n",
+          COPYING: "Beta's copying terms\n",
+          ".license_template": "// Copyright {year}\n",
+        },
+      },
+      {
+        name: "gamma",
+        version: "0.3.0",
+        license: "MPL-2.0",
+        repository: "https://example.org/gamma.git",
+        files: { LICENSE: "MPL sample text" },
+      },
+      {
+        name: "nofile",
+        version: "1.0.0",
+        license: "Zlib OR Apache-2.0 OR MIT",
+        repository: "https://github.com/example/nofile",
+        authors: ["Ann Author <ann@example.org>", "Bo Author"],
+      },
+      {
+        name: "bsdonly",
+        version: "0.1.0",
+        license: "BSD-3-Clause",
+        repository: "https://github.com/example/bsdonly",
+        authors: [],
+      },
+      {
+        name: "buildonly",
+        version: "1.0.0",
+        license: "MIT",
+        files: { LICENSE: "Copyright Build-only\n" },
+        shipped: false,
+      },
+    ],
+    prod: [
+      {
+        name: "@scope/ui",
+        version: "1.2.3",
+        license: "MIT",
+        manifest: { repository: "scope/ui" },
+        files: { LICENSE: "Copyright UI's authors\n" },
+      },
+      {
+        name: "api",
+        version: "2.0.0",
+        license: "Apache-2.0 OR MIT",
+        manifest: {
+          repository: {
+            type: "git",
+            url: "git+https://github.com/example/api.git",
+          },
+        },
+        files: {
+          "LICENSE-APACHE-2.0": APACHE,
+          "LICENSE-MIT": "Copyright API\n",
+        },
+      },
+    ],
+    dev: [
+      {
+        name: "data-pack",
+        version: "1.0.0",
+        license: "CC-BY-4.0",
+        files: { LICENSE: "Attribution 4.0 International sample\n" },
+      },
+      {
+        name: "rolldown",
+        version: "1.3.4",
+        license: "MIT",
+        manifest: {
+          repository: {
+            type: "git",
+            url: "git+https://github.com/rolldown/rolldown.git",
+            directory: "packages/rolldown",
+          },
+        },
+        files: {
+          LICENSE: "Copyright Rolldown's authors\n",
+          "THIRD-PARTY-LICENSE": "Rollup's licence\n",
+        },
+      },
+      {
+        name: "devtool",
+        version: "3.0.0",
+        license: "MIT",
+        files: { LICENSE: "Copyright Devtool\n" },
+      },
+    ],
+    toolchainDocs: {
+      "COPYRIGHT-library.html":
+        "<html><body>\n<p><b>License:</b> MIT OR Apache-2.0</p>\n" +
+        "<p><b>License:</b> Apache-2.0 WITH LLVM-exception</p>\n</body></html>\n",
+      "licenses/MIT.txt": "MIT, as the toolchain ships it\n",
+      "licenses/Apache-2.0.txt": APACHE,
+      "licenses/LLVM-exception.txt": "LLVM exceptions\n",
+      "licenses/GPL-2.0-only.txt": "GPL, which the library doesn't use\n",
+    },
+  };
+}
+
+function put(path: string, content: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, content);
+}
+
+function putFiles(folder: string, files: Record<string, string> = {}) {
+  for (const [name, content] of Object.entries(files)) {
+    put(join(folder, name), content);
+  }
+}
+
+/** Writes the project, its saved tool answers and the stand-ins under root. */
+function writeProject(root: string, project: Project) {
+  put(
+    join(root, "rust-toolchain.toml"),
+    `[toolchain]\nchannel = "${project.channel}"\nprofile = "minimal"\n`,
+  );
+  const answers = join(root, "answers");
+  const crateId = (crate: Crate) =>
+    crate.own
+      ? `path+file://${root}/src-tauri#${crate.name}@${crate.version}`
+      : `registry+https://github.com/rust-lang/crates.io-index#${crate.name}@${crate.version}`;
+  const crateFolder = (crate: Crate) =>
+    crate.own
+      ? join(root, "src-tauri")
+      : join(root, "registry", `${crate.name}-${crate.version}`);
+
+  const tree: string[] = [];
+  for (const crate of project.crates) {
+    putFiles(crateFolder(crate), crate.files);
+    if (crate.shipped === false) continue;
+    tree.push(
+      crate.own
+        ? `${crate.name} v${crate.version} (${crateFolder(crate)})`
+        : `${crate.name} v${crate.version}`,
+    );
+  }
+  // cargo tree marks a crate it has already listed with (*).
+  const repeated = project.crates.find((crate) => !crate.own);
+  if (repeated) tree.push(`${repeated.name} v${repeated.version} (*)`);
+  put(join(answers, "tree.txt"), `${tree.join("\n")}\n`);
+  put(
+    join(answers, "metadata.json"),
+    JSON.stringify({
+      packages: project.crates.map((crate) => ({
+        id: crateId(crate),
+        name: crate.name,
+        version: crate.version,
+        license: crate.license,
+        license_file: null,
+        repository: crate.repository ?? null,
+        authors: crate.authors ?? [],
+        manifest_path: join(crateFolder(crate), "Cargo.toml"),
+        publish: crate.own ? [] : null,
+        source: crate.own
+          ? null
+          : "registry+https://github.com/rust-lang/crates.io-index",
+      })),
+      workspace_members: project.crates.filter((c) => c.own).map(crateId),
+      workspace_root: root,
+    }),
+  );
+
+  for (const [scope, packages] of [
+    ["prod", project.prod],
+    ["dev", project.dev],
+  ] as const) {
+    const report: Record<string, object[]> = {};
+    for (const pkg of packages) {
+      const folder = join(root, "node_modules", ".pnpm", pkg.name, pkg.version);
+      put(
+        join(folder, "package.json"),
+        JSON.stringify({
+          name: pkg.name,
+          version: pkg.version,
+          license: pkg.license,
+          ...pkg.manifest,
+        }),
+      );
+      putFiles(folder, pkg.files);
+      (report[pkg.license] ??= []).push({
+        name: pkg.name,
+        versions: [pkg.version],
+        paths: [folder],
+        license: pkg.license,
+      });
+    }
+    put(join(answers, `${scope}.json`), JSON.stringify(report));
+  }
+
+  const sysroot = join(root, "toolchain");
+  putFiles(join(sysroot, "share", "doc", "rust"), project.toolchainDocs);
+  put(join(answers, "rustc-version.txt"), `${project.rustcVersion}\n`);
+  put(join(answers, "sysroot.txt"), `${sysroot}\n`);
+
+  const bin = join(root, "bin");
+  const standIn = (name: string, cases: string[]) => {
+    put(
+      join(bin, name),
+      [
+        "#!/bin/sh",
+        `printf '%s\\n' "${name} $*" >> '${answers}/calls.txt'`,
+        'case "$*" in',
+        ...cases,
+        '  *) echo "unexpected call: $*" >&2; exit 2 ;;',
+        "esac",
+        "",
+      ].join("\n"),
+    );
+    chmodSync(join(bin, name), 0o755);
+  };
+  standIn("cargo", [
+    `  tree*) cat '${answers}/tree.txt' ;;`,
+    `  metadata*) cat '${answers}/metadata.json' ;;`,
+  ]);
+  standIn("rustc", [
+    `  --version) cat '${answers}/rustc-version.txt' ;;`,
+    `  "--print sysroot") cat '${answers}/sysroot.txt' ;;`,
+  ]);
+  standIn("pnpm", [
+    `  "licenses list --json --prod") cat '${answers}/prod.json' ;;`,
+    `  "licenses list --json --dev") cat '${answers}/dev.json' ;;`,
+  ]);
+}
+
+let root: string;
+let project: Project;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "e6-notices-"));
+  project = sampleProject();
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+const noticesPath = () => join(root, "src-tauri", "THIRD-PARTY-NOTICES.txt");
+
+/** Writes the project, then runs the notices command on it. */
+function run(...args: string[]) {
+  writeProject(root, project);
+  const result = spawnSync(
+    process.execPath,
+    [script, "--root", root, ...args],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${join(root, "bin")}${delimiter}${process.env.PATH ?? ""}`,
+      },
+    },
+  );
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+}
+
+/** Runs the command to write the notices file and returns its text. */
+function generate(): string {
+  const result = run();
+  expect(result.status, result.stderr).toBe(0);
+  return readFileSync(noticesPath(), "utf8");
+}
+
+/** Each entry's first line, such as "alpha 1.0.0, Rust crate", in the order the file gives them. */
+function entries(text: string): string[] {
+  return text
+    .split(`\n${RULE}\n`)
+    .slice(1)
+    .flatMap((section) =>
+      section
+        .slice(0, section.indexOf("\n\n"))
+        .split("\n")
+        .filter((line) => ENTRY.test(line)),
+    );
+}
+
+describe("which packages the notices name (criterion 1)", () => {
+  it("has one entry for each shipped crate, production npm package, CC-BY-4.0 package, the page's build tool and the Rust standard library", () => {
+    expect(entries(generate()).sort()).toEqual(
+      [
+        "@scope/ui 1.2.3, npm package",
+        "alpha 1.0.0, Rust crate",
+        "api 2.0.0, npm package",
+        "beta 2.0.0, Rust crate",
+        "bsdonly 0.1.0, Rust crate",
+        "data-pack 1.0.0, npm package",
+        "gamma 0.3.0, Rust crate",
+        "nofile 1.0.0, Rust crate",
+        "rolldown 1.3.4, npm package",
+        "Rust standard library 1.100.1, Rust toolchain",
+      ].sort(),
+    );
+  });
+
+  it("leaves out E6 Code's own crates, crates cargo tree doesn't list and other dev-only packages", () => {
+    const text = generate();
+    expect(text).not.toContain("e6-code 0.1.0");
+    expect(text).not.toContain("buildonly");
+    expect(text).not.toContain("Copyright Build-only");
+    expect(text).not.toContain("devtool");
+  });
+
+  it("asks cargo for the app's normal, non-macro dependencies, for the Apple-silicon macOS build with the bundle's features", () => {
+    generate();
+    const calls = readFileSync(join(root, "answers", "calls.txt"), "utf8");
+    const tree = calls
+      .split("\n")
+      .find((call) => call.startsWith("cargo tree"));
+    expect(tree).toBeDefined();
+    const args = tree!.split(" ");
+    expect(args).toEqual(
+      expect.arrayContaining([
+        "-p",
+        "e6-code",
+        "--target",
+        "aarch64-apple-darwin",
+        "--features",
+        "tauri/custom-protocol",
+        "-e",
+        "normal,no-proc-macro",
+      ]),
+    );
+  });
+
+  it("starts with the line that says E6 Code includes third-party software, each part under its own licence", () => {
+    expect(generate().split("\n")[0]).toBe(
+      "E6 Code includes the third-party software below. Each part keeps its own licence, whose text follows its name.",
+    );
+  });
+});
