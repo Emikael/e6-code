@@ -76,9 +76,9 @@ function sampleProject(): Project {
         version: "2.0.0",
         license: "MIT",
         files: {
-          "LICENSE.txt": "Copyright Beta\n",
+          "LICENSE.txt": "Copyright Beta\n\n\n",
           NOTICE: "Beta's notice\n",
-          COPYING: "Beta's copying terms\n",
+          COPYING: "  Beta's copying terms\r\nÅngström ©\r\n",
           ".license_template": "// Copyright {year}\n",
         },
       },
@@ -357,6 +357,27 @@ function entries(text: string): string[] {
     );
 }
 
+/** The section that names the entry: its header lines, and the licence texts below them. */
+function sectionOf(text: string, entry: string) {
+  const section = text
+    .split(`\n${RULE}\n`)
+    .slice(1)
+    .find((part) =>
+      part.slice(0, part.indexOf("\n\n")).split("\n").includes(entry),
+    );
+  if (section === undefined) throw new Error(`no entry "${entry}"`);
+  const end = section.indexOf("\n\n");
+  return { header: section.slice(0, end + 1), body: section.slice(end + 2) };
+}
+
+/** The header lines of one package in its section: its first line and the indented lines under it. */
+function headerOf(text: string, entry: string): string[] {
+  const lines = sectionOf(text, entry).header.split("\n");
+  const start = lines.indexOf(entry);
+  const end = lines.findIndex((line, i) => i > start && !line.startsWith("  "));
+  return lines.slice(start, end);
+}
+
 describe("which packages the notices name (criterion 1)", () => {
   it("has one entry for each shipped crate, production npm package, CC-BY-4.0 package, the page's build tool and the Rust standard library", () => {
     expect(entries(generate()).sort()).toEqual(
@@ -409,5 +430,116 @@ describe("which packages the notices name (criterion 1)", () => {
     expect(generate().split("\n")[0]).toBe(
       "E6 Code includes the third-party software below. Each part keeps its own licence, whose text follows its name.",
     );
+  });
+});
+
+describe("each entry's licence texts and source (criterion 2)", () => {
+  // Each package's licence and NOTICE files, by name, as the made-up project ships them.
+  const shipped: Record<string, string[]> = {
+    "alpha 1.0.0, Rust crate": ["LICENSE-APACHE", "LICENSE-MIT"],
+    "beta 2.0.0, Rust crate": ["COPYING", "LICENSE.txt", "NOTICE"],
+    "gamma 0.3.0, Rust crate": ["LICENSE"],
+    "@scope/ui 1.2.3, npm package": ["LICENSE"],
+    "api 2.0.0, npm package": ["LICENSE-APACHE-2.0", "LICENSE-MIT"],
+    "data-pack 1.0.0, npm package": ["LICENSE"],
+    "rolldown 1.3.4, npm package": ["LICENSE", "THIRD-PARTY-LICENSE"],
+  };
+
+  function filesOf(entry: string): Record<string, string> {
+    const match = ENTRY.exec(entry);
+    const all = [...project.crates, ...project.prod, ...project.dev];
+    const pkg = all.find(
+      (p) => p.name === match?.[1] && p.version === match[2],
+    );
+    return pkg?.files ?? {};
+  }
+
+  it("holds every licence and NOTICE file each package ships, byte for byte, under the file's name", () => {
+    const text = generate();
+    for (const [entry, names] of Object.entries(shipped)) {
+      const { body } = sectionOf(text, entry);
+      const files = filesOf(entry);
+      for (const name of names) {
+        expect(body, `${entry}: ${name}`).toContain(
+          `--- ${name} ---\n${files[name]}`,
+        );
+      }
+    }
+  });
+
+  it("keeps every byte: line endings, letters beyond ASCII, leading spaces and blank lines at the end", () => {
+    generate();
+    const bytes = readFileSync(noticesPath());
+    expect(
+      bytes.includes(Buffer.from("  Beta's copying terms\r\nÅngström ©\r\n")),
+    ).toBe(true);
+    expect(bytes.includes(Buffer.from("Copyright Beta\n\n\n"))).toBe(true);
+  });
+
+  it("leaves out files that aren't licence or NOTICE files, and hidden files", () => {
+    const text = generate();
+    expect(text).not.toContain("Alpha's readme");
+    expect(text).not.toContain("README.md");
+    expect(text).not.toContain("Copyright {year}");
+    expect(text).not.toContain(".license_template");
+  });
+
+  it("says each package's licence as its manifest declares it", () => {
+    const text = generate();
+    expect(headerOf(text, "alpha 1.0.0, Rust crate")).toContain(
+      "  Licence: MIT OR Apache-2.0",
+    );
+    expect(headerOf(text, "api 2.0.0, npm package")).toContain(
+      "  Licence: Apache-2.0 OR MIT",
+    );
+    expect(headerOf(text, "data-pack 1.0.0, npm package")).toContain(
+      "  Licence: CC-BY-4.0",
+    );
+  });
+
+  it("names where the source can be found: the repository the manifest names, else the registry page", () => {
+    const text = generate();
+    const source = (entry: string) =>
+      headerOf(text, entry).find((line) => line.startsWith("  Source: "));
+    expect(source("alpha 1.0.0, Rust crate")).toBe(
+      "  Source: https://github.com/example/alpha",
+    );
+    expect(source("beta 2.0.0, Rust crate")).toBe(
+      "  Source: https://crates.io/crates/beta/2.0.0",
+    );
+    expect(source("@scope/ui 1.2.3, npm package")).toBe(
+      "  Source: https://github.com/scope/ui",
+    );
+    expect(source("api 2.0.0, npm package")).toBe(
+      "  Source: https://github.com/example/api.git",
+    );
+    expect(source("data-pack 1.0.0, npm package")).toBe(
+      "  Source: https://www.npmjs.com/package/data-pack/v/1.0.0",
+    );
+  });
+
+  it("names where an MPL-2.0 package's source code can be obtained, as that licence asks", () => {
+    const text = generate();
+    expect(headerOf(text, "gamma 0.3.0, Rust crate")).toContain(
+      "  Source code of this version, as MPL-2.0 asks: https://crates.io/crates/gamma/0.3.0",
+    );
+    expect(headerOf(text, "alpha 1.0.0, Rust crate").join("\n")).not.toContain(
+      "MPL-2.0",
+    );
+  });
+
+  it("prints identical licence files once, with every package that uses them named above them", () => {
+    const alpha = project.crates.find((c) => c.name === "alpha");
+    project.crates.push({
+      name: "twin",
+      version: "0.9.0",
+      license: "MIT OR Apache-2.0",
+      files: { ...alpha?.files },
+    });
+    const text = generate();
+    expect(sectionOf(text, "twin 0.9.0, Rust crate")).toEqual(
+      sectionOf(text, "alpha 1.0.0, Rust crate"),
+    );
+    expect(text.split("Copyright (c) Alpha's authors").length - 1).toBe(1);
   });
 });
