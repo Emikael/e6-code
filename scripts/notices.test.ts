@@ -667,6 +667,40 @@ describe("the Rust standard library's entry (criterion 4)", () => {
     );
   });
 
+  it("leaves out the texts decision 0009 accepts the toolchain lacks: BSL-1.0, LGPL-2.1-or-later, MPL-2.0, Unlicense and Zlib", () => {
+    project.toolchainDocs["COPYRIGHT-library.html"] =
+      "<html><body>\n" +
+      [
+        "Apache-2.0 OR BSL-1.0",
+        "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+        "MPL-2.0",
+        "Unlicense OR MIT",
+        "Zlib",
+      ]
+        .map((licence) => `<p><b>License:</b> ${licence}</p>\n`)
+        .join("") +
+      "</body></html>\n";
+    const docs = project.toolchainDocs;
+    expect(sectionOf(generate(), STD).body).toBe(
+      ["COPYRIGHT-library.html", "licenses/Apache-2.0.txt", "licenses/MIT.txt"]
+        .map((path) => `--- ${path} ---\n${docs[path]}`)
+        .join(""),
+    );
+  });
+
+  it("stops, naming the licence and decision 0009, when the toolchain has no text for a licence 0009 doesn't list", () => {
+    project.toolchainDocs["COPYRIGHT-library.html"] =
+      "<html><body>\n<p><b>License:</b> MIT OR Apache-2.0</p>\n" +
+      "<p><b>License:</b> EPL-2.0</p>\n</body></html>\n";
+    const result = run();
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("EPL-2.0");
+    expect(result.stderr).toContain(
+      "docs/decisions/0009-third-party-notices.md",
+    );
+    expect(() => readFileSync(noticesPath())).toThrow();
+  });
+
   it("names the toolchain's version and where its source can be found", () => {
     expect(headerOf(generate(), STD)).toEqual([
       STD,
