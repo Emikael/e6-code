@@ -543,3 +543,82 @@ describe("each entry's licence texts and source (criterion 2)", () => {
     expect(text.split("Copyright (c) Alpha's authors").length - 1).toBe(1);
   });
 });
+
+describe("a shipped crate with no licence file (criterion 3)", () => {
+  // The standard texts come from the spdx-license-list copy that E6 Code's lockfile pins.
+  const spdx = join(
+    import.meta.dirname,
+    "..",
+    "node_modules",
+    "spdx-license-list",
+  );
+  const spdxVersion = (
+    JSON.parse(readFileSync(join(spdx, "package.json"), "utf8")) as {
+      version: string;
+    }
+  ).version;
+  const standard = (id: string) => {
+    const { licenseText } = JSON.parse(
+      readFileSync(join(spdx, "licenses", `${id}.json`), "utf8"),
+    ) as { licenseText: string };
+    return `--- ${id}, the standard text from spdx-license-list ${spdxVersion} ---\n${licenseText}${licenseText.endsWith("\n") ? "" : "\n"}`;
+  };
+
+  it("holds the standard text of the licence E6 Code takes it under, and no other text or copyright line", () => {
+    const text = generate();
+    expect(sectionOf(text, "nofile 1.0.0, Rust crate").body).toBe(
+      standard("MIT"),
+    );
+    expect(sectionOf(text, "bsdonly 0.1.0, Rust crate").body).toBe(
+      standard("BSD-3-Clause"),
+    );
+  });
+
+  it("says the crate carries no licence file, and names the licence it takes, the side it took for A OR B", () => {
+    const text = generate();
+    expect(headerOf(text, "nofile 1.0.0, Rust crate")).toContain(
+      '  The crate carries no licence file. E6 Code takes it under MIT, one side of "Zlib OR Apache-2.0 OR MIT".',
+    );
+    expect(headerOf(text, "bsdonly 0.1.0, Rust crate")).toContain(
+      "  The crate carries no licence file. E6 Code takes it under BSD-3-Clause.",
+    );
+  });
+
+  it("names the authors its manifest lists as the holders, or says it lists none", () => {
+    const text = generate();
+    expect(headerOf(text, "nofile 1.0.0, Rust crate")).toContain(
+      "  Holders, the authors its manifest lists: Ann Author <ann@example.org>; Bo Author",
+    );
+    expect(headerOf(text, "bsdonly 0.1.0, Rust crate")).toContain(
+      "  Holders: its manifest lists no authors.",
+    );
+  });
+
+  it("only says so for crates with no licence file", () => {
+    const text = generate();
+    for (const entry of ["alpha 1.0.0, Rust crate", "beta 2.0.0, Rust crate"]) {
+      expect(headerOf(text, entry).join("\n")).not.toMatch(
+        /no licence file|Holders/,
+      );
+    }
+  });
+
+  it.each([
+    ["Apache-2.0 OR BSD-3-Clause", "a side MIT isn't one of"],
+    ["MIT/Apache-2.0", "an expression that isn't SPDX"],
+    ["MIT AND Zlib", "AND"],
+    ["Apache-2.0 WITH LLVM-exception", "an exception"],
+  ])("stops, naming the crate, when it can't take %s (%s)", (license) => {
+    project.crates.push({
+      name: "oddone",
+      version: "1.0.0",
+      license,
+      repository: "https://github.com/example/oddone",
+    });
+    const result = run();
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("oddone 1.0.0");
+    expect(result.stderr).toContain(license);
+    expect(() => readFileSync(noticesPath())).toThrow();
+  });
+});
