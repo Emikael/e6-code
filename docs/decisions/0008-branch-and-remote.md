@@ -1,8 +1,9 @@
 # 0008: The branch line and the remote
 
-Status: proposed, for the maintainer's approval. Task ENG-419, for [BD-007](../behaviour/BD-007-branch-and-remote.md)
-version 1, on `main` at `1c65f43`, with [BD-004](../behaviour/BD-004-dock-and-places.md) and
-[BD-006](../behaviour/BD-006-remove-repository.md) merged.
+Status: approved by the maintainer on 2026-12-10, with all five open questions as built, and the notes added in
+round 2 on the same day. Task ENG-419, for [BD-007](../behaviour/BD-007-branch-and-remote.md) version 1, on `main` at
+`1c65f43`, with [BD-004](../behaviour/BD-004-dock-and-places.md) and [BD-006](../behaviour/BD-006-remove-repository.md)
+merged.
 
 This slice adds no crate and no npm package. It asks the git already on the Mac, as decision
 [0004](0004-repositories.md) does, and uses plain CSS.
