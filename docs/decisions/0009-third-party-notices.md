@@ -41,8 +41,7 @@ This slice adds one dev-only npm package, spdx-license-list, for the standard li
 
 1. **miniz_oxide 0.8.9 and adler2 2.0.1,** listed by cargo but not by the linker: keep their entries.
 2. **Vite:** rolldown's entry only; no entry for Vite or for the native binding.
-3. **The standard library's texts:** as is. BSL-1.0, which the question missed, appears only in "Apache-2.0 OR
-   BSL-1.0", beside a text the toolchain ships; round 2 lists it with the others.
+3. **The standard library's texts:** as is; round 2 adds BSL-1.0, which the question missed, to the list.
 4. **The target:** Apple-silicon macOS only.
 5. **Added in round 2:** a `pnpm` script with `node_modules` out of date stops with an error instead of installing.
 
