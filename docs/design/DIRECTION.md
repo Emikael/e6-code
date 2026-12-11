@@ -4,6 +4,8 @@ Status: draft 4 by Designer, 2026-12-03 (ENG-403), edited for release on 2026-12
 - The maintainer picked direction A on 2026-12-01.
 - Draft 4 follows the maintainer's feature decisions of 2026-12-02 and adds the phase 2 build scope and a Settings
   screen. Every decision this file relies on is written out here in plain words.
+- Amended 2026-12-07: the first-run hero's title and subtitle may sit on its glow without a panel (§1, screen 5, §6
+  Window, §8, §12).
 
 It goes with:
 - `directions/a/`: the high-fidelity set, 1440×900. Start with `index.html`.
@@ -59,7 +61,9 @@ gate · 12 Not verified
 6. **Glass, but readable.** Panels are layered glass over soft colour glows.
    - Text inside a panel sits on glass at least 66% opaque.
    - Text outside panels (the space header, the dock) uses only the primary and secondary text roles, or sits on a
-     solid status badge (§6). On the glows these roles measure at least 4.93:1 in both themes.
+     solid status badge (§6). In the headers these roles measure at least 4.93:1 on the glows in both themes.
+   - The first-run hero's title and subtitle sit on its Iris glow without a panel, the one exception to the Window
+     rule (§6). Each keeps at least 4.5:1 against the glow at its worst point (§8).
 7. **The keyboard reaches everything.** ⌘K jumps to any repository, PR, file, agent or command.
 
 ## 2. Objects and states
@@ -322,7 +326,8 @@ The same screen ships in the phase 2 build and in release 1.
 - **Dock:** no repositories, so no jump field and no pinned lists; a highlighted "Add a repository" card ("A git
   repository on this Mac. Your repositories show here."); the footer.
 - **Hero:** the Loop at 132 px with an Iris glow, "Bring your first repository", and "Agents work in your own folders.
-  Nothing is pushed without you."
+  Nothing is pushed without you." The title and subtitle sit on the glow without a panel, the one exception to the
+  Window rule (§6, §8).
 - **Add a local folder** (the only card): drop zone ("Drop a folder here · Any git repository on this Mac"), Choose
   folder… (⌘O), and "Not a git repository yet? E6 Code offers to set one up."
 - **After adding:** release 1 goes to "Who works for you?" (5b); the phase 2 build opens the repository's space.
@@ -626,7 +631,7 @@ Sizes are in CSS pixels at 1x.
 
 | Component | Anatomy | Sizes | Variants and states | Colours and notes |
 |---|---|---|---|---|
-| **Window** | Overlay title bar with macOS controls at (20, 20); background gradient; colour glows | 1440×900 design; minimum per BD-001 | dark, light | Glows never sit under text without a panel |
+| **Window** | Overlay title bar with macOS controls at (20, 20); background gradient; colour glows | 1440×900 design; minimum per BD-001 | dark, light | Glows never sit under text without a panel, except the first-run hero's title and subtitle (each at least 4.5:1 over the glow at its worst point, §8) |
 | **Glass card** | Panel gradient, border, top highlight, shadow, blur | radius 18; padding 18×20 (16 compact) | default; **hero** (Iris gradient, Iris border at 25%, Iris shadow); **attention** (attention-soft fill, amber border) | One hero per screen at most |
 | **Dock** | Jump field and pinned lists (once a repository exists); "Repositories" eyebrow; repository items; open space; "Add a repository"; footer | width 264; padding 56 top, 14 sides; gap 10 | first run: the Add card instead of the list | Lives on the window background, not in a panel |
 | Dock · jump field | magnifier, "Jump to anything", ⌘K keycap | height 36, radius 11 | focus: Iris ring | Glass |
@@ -710,8 +715,13 @@ Sizes are in CSS pixels at 1x.
 - **Contrast targets:** 4.5:1 text and 3:1 non-text and focus, in both themes (§5.2, §5.3).
 - **Glass:**
   - Text inside panels sits on glass at least 66% opaque.
-  - Text outside panels uses the primary or secondary roles only, or a solid status badge (measured: at least 4.93:1
-    on the glows).
+  - Text outside panels uses the primary or secondary roles only, or a solid status badge (measured in the headers: at
+    least 4.93:1 on the glows).
+  - **First-run hero.** Its title (primary role) and subtitle (secondary role) sit on its glow without a panel, the
+    one exception to the Window rule (§6). Each keeps at least 4.5:1 against the glow at its worst point.
+    Measured on the built screen at 1x, in windows 600, 1000 and 1440 px wide: title 8.2:1 dark and 9.3:1 light;
+    subtitle 5.7:1 dark and 4.73:1 light. The light subtitle is close to the floor: re-measure after any change to
+    the glow or the subtitle's colour.
   - Under Reduce Transparency the panels become solid surfaces and the glows switch off.
 - **Targets:** at least 24×24 px (WCAG 2.5.8); controls are 26–32 px. A dock item is one target of at least 236×48;
   badges are never targets.
@@ -788,6 +798,8 @@ Sizes are in CSS pixels at 1x.
   only.
 - **Contrast on glass:**
   - Measured from the renders for text outside panels (headers), lowest 4.93:1.
+  - The first-run hero's title and subtitle on its glow were measured on the built screen at three window widths
+    (§8), lowest 4.73:1. Other widths and the scrolled view were not measured.
   - Text inside panels was not sampled; it relies on the 66% panel opacity and the palette roles.
   - Status badges are solid; their ratios come from the palette values.
 - **Repository tiles on glass:** the tile edge ratios in §5.2 are against solid surfaces. On a glass panel over a glow
