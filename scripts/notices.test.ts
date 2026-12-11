@@ -304,32 +304,38 @@ function writeProject(root: string, project: Project) {
 
 let root: string;
 let project: Project;
+const madeRoots: string[] = [];
+
+function newRoot(): string {
+  const made = mkdtempSync(join(tmpdir(), "e6-notices-"));
+  madeRoots.push(made);
+  return made;
+}
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "e6-notices-"));
+  root = newRoot();
   project = sampleProject();
 });
 
 afterEach(() => {
-  rmSync(root, { recursive: true, force: true });
+  for (const made of madeRoots.splice(0)) {
+    rmSync(made, { recursive: true, force: true });
+  }
 });
 
-const noticesPath = () => join(root, "src-tauri", "THIRD-PARTY-NOTICES.txt");
+const noticesPath = (at = root) =>
+  join(at, "src-tauri", "THIRD-PARTY-NOTICES.txt");
 
-/** Writes the project, then runs the notices command on it. */
-function run(...args: string[]) {
-  writeProject(root, project);
-  const result = spawnSync(
-    process.execPath,
-    [script, "--root", root, ...args],
-    {
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${join(root, "bin")}${delimiter}${process.env.PATH ?? ""}`,
-      },
+/** Writes the project under a root, then runs the notices command on it. */
+function runAt(at: string, args: string[]) {
+  writeProject(at, project);
+  const result = spawnSync(process.execPath, [script, "--root", at, ...args], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${join(at, "bin")}${delimiter}${process.env.PATH ?? ""}`,
     },
-  );
+  });
   return {
     status: result.status,
     stdout: result.stdout,
@@ -337,11 +343,13 @@ function run(...args: string[]) {
   };
 }
 
+const run = (...args: string[]) => runAt(root, args);
+
 /** Runs the command to write the notices file and returns its text. */
-function generate(): string {
-  const result = run();
+function generate(at = root): string {
+  const result = runAt(at, []);
   expect(result.status, result.stderr).toBe(0);
-  return readFileSync(noticesPath(), "utf8");
+  return readFileSync(noticesPath(at), "utf8");
 }
 
 /** Each entry's first line, such as "alpha 1.0.0, Rust crate", in the order the file gives them. */
@@ -665,5 +673,51 @@ describe("the Rust standard library's entry (criterion 4)", () => {
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("COPYRIGHT-library.html");
     expect(() => readFileSync(noticesPath())).toThrow();
+  });
+});
+
+describe("the same file every time (criterion 5)", () => {
+  it("writes the same bytes when run twice", () => {
+    const first = generate();
+    expect(generate()).toBe(first);
+  });
+
+  it("writes the same bytes from another folder, whatever order the tools list the packages in", () => {
+    const first = generate();
+    project.crates.reverse();
+    project.prod.reverse();
+    project.dev.reverse();
+    expect(generate(newRoot())).toBe(first);
+  });
+
+  it("holds no path of the machine it ran on", () => {
+    const text = generate();
+    expect(text).not.toContain(root);
+    expect(text).not.toContain(tmpdir());
+  });
+
+  it("gives the entries in a fixed order: crates, the Rust toolchain, then npm packages, each by name", () => {
+    expect(entries(generate())).toEqual([
+      "alpha 1.0.0, Rust crate",
+      "beta 2.0.0, Rust crate",
+      "bsdonly 0.1.0, Rust crate",
+      "gamma 0.3.0, Rust crate",
+      "nofile 1.0.0, Rust crate",
+      "Rust standard library 1.100.1, Rust toolchain",
+      "@scope/ui 1.2.3, npm package",
+      "api 2.0.0, npm package",
+      "data-pack 1.0.0, npm package",
+      "rolldown 1.3.4, npm package",
+    ]);
+  });
+
+  it("asks cargo to stay offline and to keep the lockfile as it is", () => {
+    generate();
+    const calls = readFileSync(join(root, "answers", "calls.txt"), "utf8")
+      .trimEnd()
+      .split("\n");
+    const cargo = calls.filter((call) => call.startsWith("cargo "));
+    expect(cargo.length).toBeGreaterThan(0);
+    for (const call of cargo) expect(call.split(" ")).toContain("--frozen");
   });
 });
