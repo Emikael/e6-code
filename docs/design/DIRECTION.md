@@ -424,7 +424,7 @@ with empty places, and Settings. What is not built is left out, never shown disa
 ## 5. Visual system
 
 ### 5.1 Art (decided: E6 keeps its own art)
-- **Files:** `art/`, factory export 1, 69 files. Each has a SHA-256 in `art/SHA256SUMS`; `art/README.md` lists them.
+- **Files:** `art/`, factory export 1, 70 files. Each has a SHA-256 in `art/SHA256SUMS`; `art/README.md` lists them.
 - **Approval:** approved by the maintainer on 2026-12-01 and spot-checked by Security. It holds:
   - the Loop mark (idle pose) and the in-app tile
   - the app icon: an Icon Composer project, the Tauri icon set, `.icns`, and a 1024 px source for `tauri icon`
@@ -433,7 +433,7 @@ with empty places, and Settings. What is not built is left out, never shown disa
   - the Visor art: 8 shapes, 4 accessories, 8 resting faces, the 5 moods of §2, and the small variants, with 7
     presets and 8 automatic hues
 - **The Loop's colours:** body and pupil in the factory ink `#18191f`, a paper tile, a white sclera and an Iris iris.
-  On dark backgrounds: a paper body and a `#0e0f13` socket.
+  On dark backgrounds (maintainer, 2026-12-10): a paper body, and the same eye inside an ink `#18191f` rim.
 - **E6 Iris** is one colour, `#655ce4`. Its other roles are in §5.2.
 - **Still to write:** the Visor spec (seed and choice rules) and new Loop poses (look, blink, surprise), designed
   fresh.
