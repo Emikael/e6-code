@@ -50,6 +50,8 @@ const ABC = ["alpha", "beta", "gamma"];
 const THREE = (open: number, revision = 1) =>
   view({ repositories: ABC.map((name) => listed(name)), open, revision });
 
+type Core = ReturnType<typeof fakeCore>;
+
 async function start(first: View = TWO) {
   const core = fakeCore(first);
   render(<App theme={testTheme()} />);
@@ -221,6 +223,80 @@ describe("the focus ring as the Repository menu moves focus along the tabs (deci
       stays().focus();
       await core.goTo("code");
       expect(document.activeElement).toBe(stays());
+      expect(ringed()).toEqual([]);
+    },
+  );
+});
+
+// Settings takes focus as it opens; the menu that closes it then returns focus where 0007 says, and WebKit draws no
+// ring there. Each case is opened from one place with ⌘, then closed by the menu.
+describe("the focus ring as the Repository menu closes Settings (decision 0007)", () => {
+  /** ⌘, and the menu item tell the page with this event (src-tauri/src/menu.rs). */
+  const openSettingsWithKeys = () =>
+    act(() => {
+      window.dispatchEvent(new Event("e6-open-settings"));
+    });
+  const settingsChip = () => screen.getByRole("button", { name: "Settings" });
+  const settingsShows = () =>
+    screen.queryByRole("heading", { level: 1, name: "Settings" }) !== null;
+  const toCode = (core: Core) => core.goTo("code");
+  const toApi = (core: Core) =>
+    core.show(view({ ...TWO, revision: 2, open: 1 }));
+
+  it.each([
+    ["a tab", "⌘3", () => tab("Overview").focus(), toCode, () => tab("Code")],
+    [
+      "a place in the dock",
+      "⌃⌘↓",
+      () => dockItem("Pull requests").focus(),
+      toApi,
+      () => dockItem("api"),
+    ],
+    ["the place that shows", "⌘3", () => panel().focus(), toCode, panel],
+    [
+      "the page itself",
+      "⌘3",
+      () => (document.activeElement as HTMLElement | null)?.blur(),
+      toCode,
+      () => tab("Code"),
+    ],
+  ] as const)(
+    "shows where focus returns, opened from %s and closed with %s",
+    async (_from, _keys, focusOpener, menu, returnsTo) => {
+      const core = await start();
+      focusOpener();
+      openSettingsWithKeys();
+      expect(settingsShows()).toBe(true);
+      await menu(core);
+      expect(settingsShows()).toBe(false);
+      ringIsOn(returnsTo());
+    },
+  );
+
+  it("shows on the settings chip, opened with a click on it and closed with ⌘3", async () => {
+    const core = await start();
+    fireEvent.click(settingsChip());
+    expect(settingsShows()).toBe(true);
+    await core.goTo("code");
+    expect(settingsShows()).toBe(false);
+    ringIsOn(settingsChip());
+  });
+
+  it.each([
+    ["Esc", () => press("Escape")],
+    [
+      "the back button",
+      () => fireEvent.click(screen.getByRole("button", { name: "web" })),
+    ],
+  ])(
+    "doesn't show where focus returns as %s closes it",
+    async (_how, close) => {
+      await start();
+      tab("Overview").focus();
+      openSettingsWithKeys();
+      close();
+      expect(settingsShows()).toBe(false);
+      expect(document.activeElement).toBe(tab("Overview"));
       expect(ringed()).toEqual([]);
     },
   );
