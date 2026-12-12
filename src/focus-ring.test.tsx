@@ -270,6 +270,14 @@ describe("the focus ring as the Repository menu closes Settings (decision 0007)"
   const toCode = (core: Core) => core.goTo("code");
   const toApi = (core: Core) =>
     core.show(view({ ...TWO, revision: 2, open: 1 }));
+  /** The app shell, which takes focus on a click on a blank part of the page. */
+  function shell(): HTMLElement {
+    const found = document.querySelector<HTMLElement>(".shell");
+    if (!found) throw new Error("the app shell isn't in the page");
+    return found;
+  }
+  const back = () =>
+    fireEvent.click(screen.getByRole("button", { name: "web" }));
 
   it.each([
     ["a tab", "⌘3", () => tab("Overview").focus(), toCode, () => tab("Code")],
@@ -312,10 +320,7 @@ describe("the focus ring as the Repository menu closes Settings (decision 0007)"
 
   it.each([
     ["Esc", () => press("Escape")],
-    [
-      "the back button",
-      () => fireEvent.click(screen.getByRole("button", { name: "web" })),
-    ],
+    ["the back button", back],
   ])(
     "doesn't show where focus returns as %s closes it",
     async (_how, close) => {
@@ -329,16 +334,32 @@ describe("the focus ring as the Repository menu closes Settings (decision 0007)"
     },
   );
 
+  // From the page itself focus goes on to the selected tab, which Esc and the back button don't mark either.
+  it.each([
+    ["Esc", () => press("Escape")],
+    ["the back button", back],
+  ])(
+    "doesn't show on the selected tab as %s closes it, opened with focus on the shell",
+    async (_how, close) => {
+      await start();
+      shell().focus();
+      openSettingsWithKeys();
+      expect(settingsShows()).toBe(true);
+      close();
+      expect(settingsShows()).toBe(false);
+      expect(document.activeElement).toBe(tab("Overview"));
+      expect(ringed()).toEqual([]);
+    },
+  );
+
   // In first run there is no tab for focus to go on to, so it stays on the shell, the page itself, which isn't marked.
   it("doesn't go on the shell as a folder chosen after ⌘O closes Settings in first run, opened and left with focus there", async () => {
     const core = await start(view());
-    const shell = document.querySelector<HTMLElement>(".shell");
-    if (!shell) throw new Error("the app shell isn't in the page");
-    shell.focus();
+    shell().focus();
     openSettingsWithKeys();
     // A click on a blank part of Settings gives focus to the shell.
-    shell.focus();
-    expect(document.activeElement).toBe(shell);
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
     // ⌘O: the folder chooser opens, which keeps Settings, and the folder chosen is then added.
     await core.show(view({ revision: 2, choosing: true }));
     expect(settingsShows()).toBe(true);
@@ -346,7 +367,7 @@ describe("the focus ring as the Repository menu closes Settings (decision 0007)"
       view({ revision: 3, busy: { name: "notes", step: "adding" } }),
     );
     expect(settingsShows()).toBe(false);
-    expect(document.activeElement).toBe(shell);
+    expect(document.activeElement).toBe(shell());
     expect(ringed()).toEqual([]);
   });
 });
