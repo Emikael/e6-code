@@ -56,7 +56,8 @@ record.
   a place in the dock. When Settings was opened with focus on the page itself (its body, or the shell after a click on
   a blank part), focus goes to the selected tab.
   When a dialog closes Settings, focus goes there once the dialog goes, unless what had focus as it showed is still in
-  the page; with no repository left, it goes to the content's first control, first run's Choose folder… (ENG-425).
+  the page and isn't the page itself; with no repository left, it goes to the content's first control, first run's
+  Choose folder… (ENG-425).
 
 ## Beside BD-006
 
