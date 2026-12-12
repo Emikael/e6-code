@@ -382,6 +382,18 @@ describe("where focus goes as Settings closes", () => {
     expect(settingsShows()).toBe(false);
     expect(document.activeElement).toBe(chip);
   });
+
+  it("returns to where Settings was opened from when the core shows another repository open, with focus on the shell", async () => {
+    const core = await start(TWO_OPEN);
+    const chip = openFromChip();
+    // A click on a blank part of Settings gives focus to the shell.
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(chip);
+  });
 });
 
 // ENG-425: a folder is being added, Settings opens, and the core's offer closes Settings as its dialog shows. Leaving
