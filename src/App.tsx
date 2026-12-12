@@ -274,14 +274,13 @@ export function App({
   }, []);
 
   // Focus returns once Settings has gone and what it stood in for is drawn again, before it is shown. With nowhere to
-  // return to, it goes to the selected tab, so that it doesn't fall to the page itself.
+  // return to, or only the page itself (the shell included), it goes to the selected tab.
   useLayoutEffect(() => {
     const find = returnTo.current;
     if (settingsOpen || find === null) return;
     returnTo.current = null;
     find(contentColumn.current)?.focus();
-    const active = document.activeElement;
-    if (active === null || active === document.body) {
+    if (onPageItself(document.activeElement)) {
       selectedTab(contentColumn.current)?.focus();
     }
   });
