@@ -137,6 +137,14 @@ describe("the focus ring as ⌃⌘↑ or ⌃⌘↓ moves focus in the dock's tre
     ringIsOn(dockItem("gamma"));
   });
 
+  it("shows on the row of the repository ⌃⌘↑ goes back to after ⌃⌘↓, the one open before both", async () => {
+    const core = await start(THREE(1));
+    clickRow("beta");
+    await core.show(THREE(2, 2));
+    await core.show(THREE(1, 3));
+    ringIsOn(dockItem("beta"));
+  });
+
   it.each([
     ["on the row that has it", () => dockItem("api")],
     ["on the place that shows", panel],
