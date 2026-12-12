@@ -328,6 +328,27 @@ describe("the focus ring as the Repository menu closes Settings (decision 0007)"
       expect(ringed()).toEqual([]);
     },
   );
+
+  // In first run there is no tab for focus to go on to, so it stays on the shell, the page itself, which isn't marked.
+  it("doesn't go on the shell as a folder chosen after ⌘O closes Settings in first run, opened and left with focus there", async () => {
+    const core = await start(view());
+    const shell = document.querySelector<HTMLElement>(".shell");
+    if (!shell) throw new Error("the app shell isn't in the page");
+    shell.focus();
+    openSettingsWithKeys();
+    // A click on a blank part of Settings gives focus to the shell.
+    shell.focus();
+    expect(document.activeElement).toBe(shell);
+    // ⌘O: the folder chooser opens, which keeps Settings, and the folder chosen is then added.
+    await core.show(view({ revision: 2, choosing: true }));
+    expect(settingsShows()).toBe(true);
+    await core.show(
+      view({ revision: 3, busy: { name: "notes", step: "adding" } }),
+    );
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(shell);
+    expect(ringed()).toEqual([]);
+  });
 });
 
 describe("the mark (focus-ring.ts)", () => {
