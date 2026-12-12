@@ -450,7 +450,6 @@ export function App({
           over="window"
           focusAfter={(before) => {
             const find = afterDialog.current;
-            afterDialog.current = null;
             const content = contentColumn.current;
             const inPage =
               before instanceof HTMLElement && before.isConnected
