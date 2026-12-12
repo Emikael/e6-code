@@ -65,6 +65,10 @@ const tree = () =>
 const dockItem = (name: string) =>
   within(tree()).getByRole("treeitem", { name });
 const panel = () => screen.getByRole("tabpanel");
+const tab = (name: string) =>
+  within(screen.getByRole("tablist", { name: "Places" })).getByRole("tab", {
+    name,
+  });
 const press = (key: string) =>
   fireEvent.keyDown(document.activeElement ?? document.body, { key });
 
@@ -189,4 +193,35 @@ describe("the focus ring as ⌃⌘↑ or ⌃⌘↓ moves focus in the dock's tre
     expect(document.activeElement).toBe(dockItem("web"));
     expect(ringed()).toEqual([]);
   });
+});
+
+describe("the focus ring as the Repository menu moves focus along the tabs (decision 0007)", () => {
+  it("shows on Code's tab as ⌘3 moves focus there from Overview's tab", async () => {
+    const core = await start();
+    tab("Overview").focus();
+    await core.goTo("code");
+    ringIsOn(tab("Code"));
+  });
+
+  it("shows on Overview's tab as ⌃⌘↓ opens another repository with focus on Code's tab", async () => {
+    const core = await start();
+    fireEvent.click(tab("Code"));
+    tab("Code").focus();
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    ringIsOn(tab("Overview"));
+  });
+
+  it.each([
+    ["a place in the dock", () => dockItem("Overview")],
+    ["the place that shows", panel],
+  ])(
+    "doesn't show as ⌘3 leaves focus where it is, on %s",
+    async (_where, stays) => {
+      const core = await start();
+      stays().focus();
+      await core.goTo("code");
+      expect(document.activeElement).toBe(stays());
+      expect(ringed()).toEqual([]);
+    },
+  );
 });
