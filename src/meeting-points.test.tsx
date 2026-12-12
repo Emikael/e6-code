@@ -67,6 +67,13 @@ function openItem(): HTMLElement {
   return open;
 }
 
+/** The app shell, which takes focus on a click on a blank part of the page. */
+function shell(): HTMLElement {
+  const found = document.querySelector<HTMLElement>(".shell");
+  if (!found) throw new Error("the app shell isn't in the page");
+  return found;
+}
+
 function backButton(): HTMLElement {
   const back = document.querySelector<HTMLElement>(".back-button");
   if (!back) throw new Error("Settings has no back button");
@@ -449,6 +456,16 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     const core = await startAdding();
     (document.activeElement as HTMLElement | null)?.blur();
     expect(document.activeElement).toBe(document.body);
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("goes to the selected tab when Settings was opened with focus on the shell, as after a click on a blank part", async () => {
+    const core = await startAdding();
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
     openFromMenu();
     await offerThenLeave(core);
 
