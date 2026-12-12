@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 
+import { focusWithRing } from "./focus-ring.ts";
 import { folderStateOf } from "./folder-state.ts";
 import { letterOf } from "./letter.ts";
 import { type Place, PLACES } from "./places.ts";
@@ -173,9 +174,14 @@ export function DockList({
   const empty = repositories.length === 0;
   const wasEmpty = useRef(empty);
 
-  /** Focuses the row Tab enters the list at. */
-  const focusTabStop = () =>
-    list.current?.querySelector<HTMLElement>(`${ROWS}[tabindex="0"]`)?.focus();
+  /** Focuses the row Tab enters the list at, with the focus ring when `ring` is set. */
+  const focusTabStop = (ring = false) => {
+    const row = list.current?.querySelector<HTMLElement>(
+      `${ROWS}[tabindex="0"]`,
+    );
+    if (ring) focusWithRing(row);
+    else row?.focus();
+  };
 
   useEffect(() => {
     if (wasEmpty.current && !empty && focusLost()) focusTabStop();
@@ -184,8 +190,14 @@ export function DockList({
 
   // Focus stays on the row Tab enters the list at, before the change is drawn: a focused row that no longer is it, as
   // when the core opens another repository, hands focus to it, and so does a focused place that goes as the window
-  // narrows or another repository opens.
+  // narrows or another repository opens. When focus moves as another repository opens, as ⌃⌘↑ and ⌃⌘↓ open one, the
+  // row shows the focus ring (focus-ring.ts). A removal's move doesn't (BD-006).
+  const openPath = open === null ? null : (repositories[open]?.path ?? null);
+  const drawn = useRef({ openPath, removal });
   useLayoutEffect(() => {
+    const before = drawn.current;
+    drawn.current = { openPath, removal };
+    const byMenu = before.openPath !== openPath && before.removal === removal;
     const focused = document.activeElement;
     const row = focusedRow.current;
     if (
@@ -194,9 +206,9 @@ export function DockList({
       focused.matches(ROWS) &&
       list.current?.contains(focused)
     ) {
-      focusTabStop();
+      focusTabStop(byMenu);
     } else if (row !== null && !row.isConnected && focusLost()) {
-      focusTabStop();
+      focusTabStop(byMenu);
     }
   });
 
