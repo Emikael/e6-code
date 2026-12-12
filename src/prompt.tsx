@@ -162,21 +162,21 @@ function leaveOnEscape(event: KeyboardEvent) {
  * An offer or message (BD-003). On first run it shows in the first run screen, as a group; with repositories present
  * it shows as a dialog over the window, and the app keeps the dock and the content out of reach meanwhile. Focus moves
  * to the primary button, the last one, each time the prompt's number changes, and goes back to where it was when the
- * prompt goes. When that element has left the page, as Settings has when the prompt closed it, focus goes where
- * `elsewhere` finds.
+ * prompt goes, if that element is still in the page. Given `focusAfter`, focus goes where that finds instead, as when
+ * the prompt closed Settings.
  */
 export function PromptView({
   prompt,
   serial,
   over,
-  elsewhere,
+  focusAfter,
 }: {
   prompt: Prompt;
   /** The prompt's number, from the core's view. */
   serial: number;
   over: "firstRun" | "window";
-  /** Where focus goes when the prompt goes and the element that had focus before it is no longer in the page. */
-  elsewhere?: () => HTMLElement | null;
+  /** Where focus goes when the prompt goes, from the element that had focus as it showed. */
+  focusAfter?: (before: Element | null) => HTMLElement | null;
 }) {
   const words = wordsOf(prompt);
   const titleId = useId();
@@ -184,17 +184,19 @@ export function PromptView({
   const primary = useRef<HTMLButtonElement>(null);
   const [focusedBefore] = useState(() => document.activeElement);
   // The one given as the prompt showed: it reads where to go only once the prompt goes.
-  const [goElsewhere] = useState(() => elsewhere);
+  const [findAfter] = useState(() => focusAfter);
 
   useEffect(
     () => () => {
-      if (focusedBefore instanceof HTMLElement && focusedBefore.isConnected) {
+      if (findAfter) findAfter(focusedBefore)?.focus();
+      else if (
+        focusedBefore instanceof HTMLElement &&
+        focusedBefore.isConnected
+      ) {
         focusedBefore.focus();
-      } else {
-        goElsewhere?.()?.focus();
       }
     },
-    [focusedBefore, goElsewhere],
+    [focusedBefore, findAfter],
   );
   // The core gives a prompt a new number each time it shows one, the same words again included, and keeps the number
   // in the views it sends while the prompt stays. So a message that comes again takes focus again, and focus the user

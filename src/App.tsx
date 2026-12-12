@@ -218,7 +218,9 @@ export function App({
   const openedFrom = useRef<ReturnPoint | null>(null);
   /** Where focus returns once Settings has gone, set as it closes. */
   const returnTo = useRef<ReturnPoint | null>(null);
-  /** Where focus returns once the dialog that closed Settings goes, if what had focus then has gone with Settings. */
+  /**
+   * Where focus returns once the dialog that closed Settings goes, if what had focus then is gone or the page itself.
+   */
   const afterDialog = useRef<ReturnPoint | null>(null);
   const contentColumn = useRef<HTMLElement>(null);
   const firstRunShows = firstRun && !settingsOpen;
@@ -446,11 +448,19 @@ export function App({
           prompt={dialog}
           serial={shown.promptSerial}
           over="window"
-          elsewhere={() => {
+          focusAfter={(before) => {
             const find = afterDialog.current;
             afterDialog.current = null;
             const content = contentColumn.current;
-            // Settings opened with focus on the page itself returns to it, which is no place to land.
+            const inPage =
+              before instanceof HTMLElement && before.isConnected
+                ? before
+                : null;
+            // After a dialog that closed Settings, the page itself (a click on a blank part of Settings) is no place
+            // to land; neither is it when Settings was opened with focus on it.
+            if (inPage !== null && (find === null || !onPageItself(inPage))) {
+              return inPage;
+            }
             const found = find?.(content) ?? null;
             if (!onPageItself(found)) return found;
             return selectedTab(content) ?? firstControl(content);
