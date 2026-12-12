@@ -282,6 +282,12 @@ export function App({
     }
   });
 
+  // The place a dialog returns to goes with it, whether focus went there or back to what had it as the dialog showed.
+  // The dialog's own cleanup has run by now, as React runs an unmount's cleanups before the effects that follow.
+  useEffect(() => {
+    if (dialog === null) afterDialog.current = null;
+  }, [dialog]);
+
   // Settings closes when what the content shows changes, but not by a removal, and whenever a dialog shows, the
   // first view's included.
   const content = contentOf(shown);
