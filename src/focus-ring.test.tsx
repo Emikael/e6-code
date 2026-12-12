@@ -15,7 +15,7 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
 import { focusWithRing } from "./focus-ring.ts";
@@ -311,6 +311,97 @@ describe("the focus ring as the Repository menu closes Settings (decision 0007)"
       expect(settingsShows()).toBe(false);
       expect(document.activeElement).toBe(tab("Overview"));
       expect(ringed()).toEqual([]);
+    },
+  );
+});
+
+describe("the mark (focus-ring.ts)", () => {
+  // A pointer press takes off a mark a test leaves, so that the next test starts without one.
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fireEvent.pointerDown(document.body);
+  });
+
+  /** Watches the listeners put on the document and taken off it from now on, and returns the type of each one still on. */
+  function listenersOnDocument() {
+    type Options = boolean | EventListenerOptions | undefined;
+    const capture = (options: Options) =>
+      typeof options === "boolean" ? options : (options?.capture ?? false);
+    const on: [string, EventListenerOrEventListenerObject | null, boolean][] =
+      [];
+    const find = (
+      type: string,
+      listener: EventListenerOrEventListenerObject | null,
+      options: Options,
+    ) =>
+      on.findIndex(
+        (entry) =>
+          entry[0] === type &&
+          entry[1] === listener &&
+          entry[2] === capture(options),
+      );
+    const add = document.addEventListener.bind(document);
+    const remove = document.removeEventListener.bind(document);
+    vi.spyOn(document, "addEventListener").mockImplementation(
+      (type, listener, options) => {
+        if (find(type, listener, options) < 0)
+          on.push([type, listener, capture(options)]);
+        add(type, listener, options);
+      },
+    );
+    vi.spyOn(document, "removeEventListener").mockImplementation(
+      (type, listener, options) => {
+        const at = find(type, listener, options);
+        if (at >= 0) on.splice(at, 1);
+        remove(type, listener, options);
+      },
+    );
+    return () => on.map(([type]) => type).sort();
+  }
+
+  it("doesn't go on the page itself", () => {
+    expect(document.activeElement).toBe(document.body);
+    focusWithRing(document.body);
+    expect(ringed()).toEqual([]);
+  });
+
+  it.each([
+    ["an element with no tab index", <p>text</p>],
+    [
+      "a disabled button",
+      <button type="button" disabled>
+        off
+      </button>,
+    ],
+  ])("doesn't go on %s, which can't take focus", (_what, element) => {
+    const { container } = render(element);
+    const target = container.firstElementChild;
+    if (!(target instanceof HTMLElement)) throw new Error("nothing is drawn");
+    focusWithRing(target);
+    expect(document.activeElement).toBe(document.body);
+    expect(ringed()).toEqual([]);
+  });
+
+  it.each<[string, (other: HTMLElement) => void]>([
+    ["a pointer press", (other) => fireEvent.pointerDown(other)],
+    ["focus moving on", (other) => other.focus()],
+  ])(
+    "takes both its listeners off the document as it goes with %s",
+    (_how, go) => {
+      render(
+        <>
+          <button type="button">one</button>
+          <button type="button">two</button>
+        </>,
+      );
+      const [one, two] = screen.getAllByRole("button");
+      if (!one || !two) throw new Error("the buttons aren't drawn");
+      const listeners = listenersOnDocument();
+      focusWithRing(one);
+      expect(listeners()).toEqual(["focusin", "pointerdown"]);
+      go(two);
+      expect(ringed()).toEqual([]);
+      expect(listeners()).toEqual([]);
     },
   );
 });
