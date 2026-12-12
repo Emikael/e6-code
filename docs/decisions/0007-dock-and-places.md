@@ -53,7 +53,11 @@ record.
   anew. Focus returns, once the space is drawn again, to the Tab stop of the group it was opened from: the selected
   tab, the place that shows, or the dock's Tab stop. When the Repository menu acts while Settings is open, focus goes
   where that leaves the Tab stop: Code's tab after ⌘3 from a tab, the row of the repository that opens after ⌃⌘↓ from
-  a place in the dock. When Settings was opened with focus on the page itself, focus goes to the selected tab.
+  a place in the dock. When Settings was opened with focus on the page itself (its body, or the shell after a click on
+  a blank part), focus goes to the selected tab.
+  When a dialog closes Settings, focus goes there once the dialog goes, unless what had focus as it showed is still in
+  the page and isn't the page itself; with no repository left, it goes to the content's first control, first run's
+  Choose folder… (ENG-425).
 
 ## Beside BD-006
 
