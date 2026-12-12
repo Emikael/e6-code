@@ -9,9 +9,17 @@ import {
   within,
 } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
-import { App } from "./App.tsx";
+import { App, FULL_DOCK_FROM } from "./App.tsx";
 import {
   clearMocks,
   fakeCore,
@@ -68,6 +76,15 @@ const firstRunShows = () =>
 
 // jsdom's window is 1024 px wide, under FULL_DOCK_FROM, so the dock is narrow and names each item by its label.
 const dock = () => screen.getByRole("navigation", { name: "Dock" });
+
+/** Sets the window's width as WebKit reports it, and tells the page it changed. */
+function setWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  });
+  window.dispatchEvent(new Event("resize"));
+}
 /** The open repository's row in the dock's tree, marked selected at its first level (BD-004). */
 function openItem(): HTMLElement {
   const open = within(dock())
@@ -523,6 +540,44 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
 
     expect(document.activeElement).toBe(selectedTab());
   });
+
+  // ENG-428: only a move the menu makes shows the focus ring (decision 0007); the return after a dialog isn't one.
+  it.each([
+    [
+      "a tab",
+      () => screen.getByRole("tab", { name: "Code" }).focus(),
+      selectedTab,
+    ],
+    [
+      "a place in the dock",
+      () =>
+        within(dock()).getByRole("treeitem", { name: "Pull requests" }).focus(),
+      () =>
+        within(dock())
+          .getAllByRole("treeitem")
+          .find((row) => row.tabIndex === 0),
+    ],
+    ["the shell", () => shell().focus(), selectedTab],
+    [
+      "the page's body",
+      () => (document.activeElement as HTMLElement | null)?.blur(),
+      selectedTab,
+    ],
+  ] as const)(
+    "shows no focus ring where it returns, Settings opened from %s",
+    async (_from, focusOpener, returnsTo) => {
+      // The dock shows the open repository's places only from FULL_DOCK_FROM wide.
+      setWidth(FULL_DOCK_FROM);
+      onTestFinished(() => setWidth(1024));
+      const core = await startAdding();
+      focusOpener();
+      openFromMenu();
+      await offerThenLeave(core);
+
+      expect(document.activeElement).toBe(returnsTo());
+      expect(document.querySelector("[data-focus-ring]")).toBeNull();
+    },
+  );
 
   it("returns where Settings was opened from, not to the shell, after a click on a blank part of Settings", async () => {
     const core = await startAdding();
