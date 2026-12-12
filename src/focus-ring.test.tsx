@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+// BD-004 criterion 8 and decision 0007: the menu's keys reach the core, not the page, so WebKit draws no focus ring
+// where focus moves after one of them. Where the page moves focus as the Repository menu acts, it marks the element
+// that takes focus, and the style sheet draws the focus ring there (ENG-428). jsdom doesn't draw `:focus-visible` as
+// WebKit does, so these tests check the mark: where it goes, that it goes with the next pointer press or the next move
+// of focus, and that the ring's style covers it.
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { App } from "./App.tsx";
+import {
+  clearMocks,
+  fakeCore,
+  listed,
+  settle,
+  type View,
+  view,
+} from "./test-support/core.ts";
+import { clearMarks, testTheme } from "./test-support/theme.ts";
+
+function setWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  });
+  window.dispatchEvent(new Event("resize"));
+}
+
+beforeEach(() => {
+  setWidth(1440);
+});
+
+afterEach(() => {
+  cleanup();
+  clearMocks();
+  clearMarks();
+});
+
+const WEB = listed("web");
+const API = listed("api", "copper", "/Volumes/Work/api");
+const TWO = view({ repositories: [WEB, API], open: 0 });
+const ABC = ["alpha", "beta", "gamma"];
+const THREE = (open: number, revision = 1) =>
+  view({ repositories: ABC.map((name) => listed(name)), open, revision });
+
+async function start(first: View = TWO) {
+  const core = fakeCore(first);
+  render(<App theme={testTheme()} />);
+  await settle();
+  return core;
+}
+
+const tree = () =>
+  within(screen.getByRole("navigation", { name: "Dock" })).getByRole("tree", {
+    name: "Repositories",
+  });
+/** A row of the dock's tree, a repository's or a place's, by the name VoiceOver reads. */
+const dockItem = (name: string) =>
+  within(tree()).getByRole("treeitem", { name });
+const panel = () => screen.getByRole("tabpanel");
+const press = (key: string) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key });
+
+/** The elements marked for the focus ring. */
+const ringed = () => Array.from(document.querySelectorAll("[data-focus-ring]"));
+
+/** Checks that `element` has focus and is the one element with the ring. */
+function ringIsOn(element: Element) {
+  expect(document.activeElement).toBe(element);
+  expect(ringed()).toEqual([element]);
+}
+
+/** Clicks a row of the dock's tree as WebKit does: the press focuses the row, as it can take focus, then it clicks. */
+function clickRow(name: string) {
+  const row = dockItem(name);
+  fireEvent.pointerDown(row);
+  fireEvent.mouseDown(row);
+  act(() => {
+    row.focus();
+  });
+  fireEvent.pointerUp(row);
+  fireEvent.mouseUp(row);
+  fireEvent.click(row);
+}
+
+describe("the focus ring as ⌃⌘↑ or ⌃⌘↓ moves focus in the dock's tree (decision 0007)", () => {
+  it.each([
+    ["⌃⌘↓", "gamma"],
+    ["⌃⌘↑", "alpha"],
+  ] as const)(
+    "shows on the row of the repository that opens as %s acts, after a click on the open one's row",
+    async (_keys, opens) => {
+      const core = await start(THREE(1));
+      clickRow("beta");
+      await core.show(THREE(ABC.indexOf(opens), 2));
+      ringIsOn(dockItem(opens));
+    },
+  );
+
+  it("shows on the row of the repository that opens, from a repository's row the user moved to", async () => {
+    const core = await start(THREE(1));
+    dockItem("alpha").focus();
+    await core.show(THREE(2, 2));
+    ringIsOn(dockItem("gamma"));
+  });
+
+  it("shows on the row of the repository that opens, from a place clicked in the card that goes", async () => {
+    const core = await start();
+    clickRow("Code");
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    ringIsOn(dockItem("api"));
+  });
+
+  it("shows on one row only: the next command moves it with focus", async () => {
+    const core = await start(THREE(0));
+    clickRow("alpha");
+    await core.show(THREE(1, 2));
+    await core.show(THREE(2, 3));
+    ringIsOn(dockItem("gamma"));
+  });
+
+  it.each([
+    ["on the row that has it", () => dockItem("api")],
+    ["on the place that shows", panel],
+  ])("goes with the next pointer press, %s", async (_where, target) => {
+    const core = await start();
+    clickRow("web");
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(ringed()).toHaveLength(1);
+    fireEvent.pointerDown(target());
+    expect(ringed()).toEqual([]);
+  });
+
+  it("goes as focus moves on, as ↓ moves it to the next row", async () => {
+    const core = await start();
+    clickRow("web");
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(ringed()).toHaveLength(1);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(dockItem("Overview"));
+    expect(ringed()).toEqual([]);
+  });
+
+  it("stays while the window loses focus and gets it back", async () => {
+    const core = await start();
+    clickRow("web");
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    const row = dockItem("api");
+    fireEvent.focusOut(row);
+    fireEvent.focusIn(row);
+    ringIsOn(row);
+  });
+
+  it("doesn't show on the row of a repository the user opens with a click", async () => {
+    const core = await start();
+    clickRow("api");
+    await core.show(view({ ...TWO, revision: 2, open: 1 }));
+    expect(document.activeElement).toBe(dockItem("api"));
+    expect(ringed()).toEqual([]);
+  });
+
+  it("doesn't show as a focused place goes when the window narrows", async () => {
+    await start();
+    clickRow("Code");
+    act(() => setWidth(1119));
+    expect(document.activeElement).toBe(dockItem("web"));
+    expect(ringed()).toEqual([]);
+  });
+
+  // A removal is BD-006's: its focus move is left as it is.
+  it("doesn't show as a removal moves focus to the open repository's row", async () => {
+    const core = await start(view({ repositories: [WEB, API], open: 1 }));
+    clickRow("api");
+    await core.show(
+      view({
+        repositories: [WEB],
+        open: 0,
+        revision: 2,
+        removed: { serial: 1, name: "api" },
+      }),
+    );
+    expect(document.activeElement).toBe(dockItem("web"));
+    expect(ringed()).toEqual([]);
+  });
+});
