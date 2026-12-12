@@ -17,6 +17,7 @@ import loopOnLight from "../assets/loop/loop-mark.svg";
 import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
 import { FirstRun } from "./first-run.tsx";
+import { focusWithRing } from "./focus-ring.ts";
 import { FIRST_PLACE, listenForPlaces, type Place } from "./places.ts";
 import { PromptView } from "./prompt.tsx";
 import { type Shown, useRepositories } from "./repositories.ts";
@@ -206,8 +207,8 @@ export function App({
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Where focus returns as Settings closes, set while it is open. */
   const openedFrom = useRef<ReturnPoint | null>(null);
-  /** Where focus returns once Settings has gone, set as it closes. */
-  const returnTo = useRef<ReturnPoint | null>(null);
+  /** Where focus returns once Settings has gone, and whether it shows the focus ring there; set as it closes. */
+  const returnTo = useRef<{ find: ReturnPoint; ring: boolean } | null>(null);
   const contentColumn = useRef<HTMLElement>(null);
   const firstRunShows = firstRun && !settingsOpen;
   const space =
@@ -241,7 +242,7 @@ export function App({
   /**
    * Closes Settings. With Esc and the back button focus returns to where Settings was opened from. A dock item the user
    * opened keeps focus. When the core's view or the Repository menu closes it, focus returns only if it was in
-   * Settings, which goes.
+   * Settings, which goes, and shows the focus ring there, since the menu's keys don't reach the page (focus-ring.ts).
    */
   const closeSettings = useCallback((focus: FocusOnClose) => {
     const opener = openedFrom.current;
@@ -254,19 +255,24 @@ export function App({
     setSettingsOpen(false);
     const back =
       focus === "return" || (focus === "fromSettings" && wasInSettings);
-    if (back && opener !== null) returnTo.current = opener;
+    if (back && opener !== null) {
+      returnTo.current = { find: opener, ring: focus === "fromSettings" };
+    }
   }, []);
 
   // Focus returns once Settings has gone and what it stood in for is drawn again, before it is shown. With nowhere to
   // return to, it goes to the selected tab, so that it doesn't fall to the page itself.
   useLayoutEffect(() => {
-    const find = returnTo.current;
-    if (settingsOpen || find === null) return;
+    const to = returnTo.current;
+    if (settingsOpen || to === null) return;
     returnTo.current = null;
-    find(contentColumn.current)?.focus();
+    const focus = to.ring
+      ? focusWithRing
+      : (element: HTMLElement | null) => element?.focus();
+    focus(to.find(contentColumn.current));
     const active = document.activeElement;
     if (active === null || active === document.body) {
-      selectedTab(contentColumn.current)?.focus();
+      focus(selectedTab(contentColumn.current));
     }
   });
 
