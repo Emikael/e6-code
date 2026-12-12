@@ -193,7 +193,7 @@ describe("the focus ring as ⌃⌘↑ or ⌃⌘↓ moves focus in the dock's tre
     expect(ringed()).toEqual([]);
   });
 
-  // A removal is BD-006's: its focus move is left as it is.
+  // A removal is BD-006's: its focus move is left as it is, whether the row with focus goes or stays.
   it("doesn't show as a removal moves focus to the open repository's row", async () => {
     const core = await start(view({ repositories: [WEB, API], open: 1 }));
     clickRow("api");
@@ -206,6 +206,21 @@ describe("the focus ring as ⌃⌘↑ or ⌃⌘↓ moves focus in the dock's tre
       }),
     );
     expect(document.activeElement).toBe(dockItem("web"));
+    expect(ringed()).toEqual([]);
+  });
+
+  it("doesn't show as removing the open repository moves focus from a row the user moved to", async () => {
+    const core = await start(THREE(2));
+    dockItem("alpha").focus();
+    await core.show(
+      view({
+        repositories: ["alpha", "beta"].map((name) => listed(name)),
+        open: 1,
+        revision: 2,
+        removed: { serial: 1, name: "gamma" },
+      }),
+    );
+    expect(document.activeElement).toBe(dockItem("beta"));
     expect(ringed()).toEqual([]);
   });
 });
