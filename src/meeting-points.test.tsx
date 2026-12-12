@@ -440,6 +440,25 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     expect(document.activeElement).toBe(selectedTab());
   });
 
+  it("returns to the element that had focus when it is still in the page", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 5 });
+
+    expect(document.activeElement).toBe(themeChip);
+  });
+
   it("lands on first run's Choose folder… when no repository is left", async () => {
     const core = await startAdding();
     screen.getByRole("tab", { name: "Code" }).focus();
