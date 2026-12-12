@@ -8,7 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
 import {
@@ -366,6 +366,21 @@ describe("where focus goes as Settings closes", () => {
 // the dialog returns focus where Settings' closing sends it (decision 0007), not to the page's body.
 describe("where focus goes after a dialog that showed as Settings closed", () => {
   const ADDING = { ...TWO_OPEN, busy: { name: "notes", step: "adding" } };
+
+  // WebKit gives no focus to an element in an inert part of the page, as the dock and the content are while a dialog
+  // shows (HTML's inert attribute). jsdom does, so these tests make focus() follow WebKit.
+  const focus = HTMLElement.prototype.focus;
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest("[inert]") === null) focus.call(this, options);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   /** Adds a folder from the dock's Add card, up to the step where it is being added. */
   async function startAdding() {
