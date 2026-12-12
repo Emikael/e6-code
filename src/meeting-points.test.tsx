@@ -362,6 +362,97 @@ describe("where focus goes as Settings closes", () => {
   });
 });
 
+// ENG-425: a folder is being added, Settings opens, and the core's offer closes Settings as its dialog shows. Leaving
+// the dialog returns focus where Settings' closing sends it (decision 0007), not to the page's body.
+describe("where focus goes after a dialog that showed as Settings closed", () => {
+  const ADDING = { ...TWO_OPEN, busy: { name: "notes", step: "adding" } };
+
+  /** Adds a folder from the dock's Add card, up to the step where it is being added. */
+  async function startAdding() {
+    const core = await start(TWO_OPEN);
+    fireEvent.click(
+      within(dock()).getByRole("button", { name: "Add a repository" }),
+    );
+    await core.show({ ...TWO_OPEN, revision: 2, choosing: true });
+    await core.show({ ...ADDING, revision: 3 } as View);
+    return core;
+  }
+
+  /** The offer arrives and closes Settings; the user leaves it with Esc, and the core shows what it leaves. */
+  async function offerThenLeave(
+    core: Awaited<ReturnType<typeof start>>,
+    after: View = { ...TWO_OPEN, revision: 5 },
+  ) {
+    expect(document.activeElement?.closest(".settings")).not.toBeNull();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await settle();
+    expect(core.commands()).toContain("leave_offer");
+    await core.show(after);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+
+  const selectedTab = () => screen.getByRole("tab", { selected: true });
+
+  it("returns to the selected tab when Settings was opened from a tab", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("returns to the place that shows when Settings was opened from it", async () => {
+    const core = await startAdding();
+    screen.getByRole("tabpanel").focus();
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(screen.getByRole("tabpanel"));
+  });
+
+  it("returns to the dock's Tab stop when Settings was opened from the dock's tree", async () => {
+    const core = await startAdding();
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    openFromMenu();
+    await offerThenLeave(core);
+
+    const stop = within(dock())
+      .getAllByRole("treeitem")
+      .find((row) => row.tabIndex === 0);
+    expect(document.activeElement).toBe(stop);
+  });
+
+  it("goes to the selected tab when Settings was opened with focus on the page itself", async () => {
+    const core = await startAdding();
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("lands on first run's Choose folder… when no repository is left", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    await offerThenLeave(core, view({ revision: 5 }));
+
+    expect(firstRunShows()).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Choose folder…" }),
+    );
+  });
+});
+
 describe("Settings and a dialog", () => {
   it("doesn't open from the menu or ⌘, while a dialog shows, and the dialog stays", async () => {
     await start({
