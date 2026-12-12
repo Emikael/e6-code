@@ -22,8 +22,9 @@ function moveOn(event: FocusEvent) {
 }
 
 /**
- * Focuses `element` and marks it for the ring, until the next pointer press or until focus moves on. The page itself
- * never takes the mark, nor does an element that couldn't take focus.
+ * Focuses `element` and marks it for the ring, until the next pointer press or until focus moves on. The body never
+ * takes the mark, nor does an element that couldn't take focus. The shell, the rest of the page itself, would take it
+ * here: the one caller that can focus it, Settings closing in `App.tsx`, doesn't pass it in.
  */
 export function focusWithRing(element: HTMLElement | null | undefined) {
   if (!element) return;
