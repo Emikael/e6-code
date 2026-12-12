@@ -260,9 +260,7 @@ export function App({
     openedFrom.current = null;
     const active = document.activeElement;
     const wasInSettings =
-      active === null ||
-      active === document.body ||
-      active.closest(".settings") !== null;
+      onPageItself(active) || active?.closest(".settings") != null;
     setSettingsOpen(false);
     if (focus === "afterDialog") {
       afterDialog.current = opener;
