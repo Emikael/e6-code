@@ -477,6 +477,21 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     expect(document.activeElement).toBe(selectedTab());
   });
 
+  it("goes to the selected tab, not the content's first control, when that tab isn't the first", async () => {
+    const core = await startAdding();
+    const code = screen.getByRole("tab", { name: "Code" });
+    fireEvent.click(code);
+    expect(code.getAttribute("aria-selected")).toBe("true");
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { name: "Code" }),
+    );
+  });
+
   it("goes to the selected tab when Settings was opened with focus on the shell, as after a click on a blank part", async () => {
     const core = await startAdding();
     shell().focus();
