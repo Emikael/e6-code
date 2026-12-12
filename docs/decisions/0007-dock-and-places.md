@@ -54,6 +54,13 @@ record.
   tab, the place that shows, or the dock's Tab stop. When the Repository menu acts while Settings is open, focus goes
   where that leaves the Tab stop: Code's tab after ⌘3 from a tab, the row of the repository that opens after ⌃⌘↓ from
   a place in the dock. When Settings was opened with focus on the page itself, focus goes to the selected tab.
+- **The focus ring as the menu moves focus (added 2026-12-11, ENG-428, for the maintainer to approve):** the menu's
+  keys don't reach the page, so after a click WebKit's `:focus-visible` doesn't match where the two bullets above
+  move focus. Each of those moves marks the element it focuses with `data-focus-ring`, and the one rule that draws
+  the ring covers `:focus-visible` and a marked element that has focus. The page can't tell the menu's change of
+  view from the core's, so a move the core's view makes the same way, as when a dropped folder opens, is marked too.
+  The mark goes at the next pointer press or as focus moves on. Esc, the back button and a removal's move (BD-006)
+  aren't marked.
 
 ## Beside BD-006
 
