@@ -118,6 +118,10 @@ const firstControl = (content: HTMLElement | null) =>
     'button:not([disabled]), a[href], input, select, textarea, [tabindex="0"]',
   ) ?? null;
 
+/** Whether focus is on the page itself: nowhere, the body, or the shell, which takes it on a click on a blank part. */
+const onPageItself = (element: Element | null) =>
+  element === null || element === document.body || element.matches(".shell");
+
 /** Where focus goes as Settings closes: see `closeSettings`. */
 type FocusOnClose = "return" | "stay" | "fromSettings" | "afterDialog";
 
@@ -451,7 +455,7 @@ export function App({
             const content = contentColumn.current;
             // Settings opened with focus on the page itself returns to it, which is no place to land.
             const found = find?.(content) ?? null;
-            if (found !== null && found !== document.body) return found;
+            if (!onPageItself(found)) return found;
             return selectedTab(content) ?? firstControl(content);
           }}
         />
