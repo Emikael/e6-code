@@ -12,9 +12,13 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { App } from "./App.tsx";
+import { focusWithRing } from "./focus-ring.ts";
 import {
   clearMocks,
   fakeCore,
@@ -23,6 +27,7 @@ import {
   type View,
   view,
 } from "./test-support/core.ts";
+import { declarations } from "./test-support/css.ts";
 import { clearMarks, testTheme } from "./test-support/theme.ts";
 
 function setWidth(width: number) {
@@ -300,4 +305,82 @@ describe("the focus ring as the Repository menu closes Settings (decision 0007)"
       expect(ringed()).toEqual([]);
     },
   );
+});
+
+describe("the focus ring's style (§5)", () => {
+  const sheet = declarations(
+    readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "styles.css"),
+      "utf8",
+    ),
+  );
+  /** Whether a declaration draws the ring: an outline other than none, or the ring's offset. */
+  const drawsRing = ({
+    property,
+    value,
+  }: {
+    property: string;
+    value: string;
+  }) =>
+    (property === "outline" && value !== "none") ||
+    property === "outline-offset";
+  /** The selectors of each rule that draws the ring, one list per rule. */
+  const ringRules = () => [
+    ...new Set(
+      sheet
+        .filter(drawsRing)
+        .map((declaration) => declaration.blocks.join(" ")),
+    ),
+  ];
+
+  it("is one rule, for :focus-visible and for the mark, so the two can't drift", () => {
+    expect(ringRules().map((rule) => rule.split(", "))).toEqual([
+      [":focus-visible", "[data-focus-ring]:focus"],
+    ]);
+  });
+
+  // jsdom matches `:focus-visible` on any element with focus, so only the mark's half of the rule is checked here.
+  it("covers the element the page marks while it has focus, and no other", () => {
+    const mark = ringRules()
+      .flatMap((rule) => rule.split(", "))
+      .filter((selector) => selector !== ":focus-visible");
+    expect(mark).toHaveLength(1);
+    const covered = (element: Element) => element.matches(mark.join(", "));
+    render(
+      <>
+        <button type="button">one</button>
+        <button type="button">two</button>
+      </>,
+    );
+    const [one, two] = screen.getAllByRole("button");
+    if (!one || !two) throw new Error("the buttons aren't drawn");
+    focusWithRing(one);
+    expect([covered(one), covered(two)]).toEqual([true, false]);
+    two.focus();
+    expect([covered(one), covered(two)]).toEqual([false, false]);
+    focusWithRing(two);
+    fireEvent.pointerDown(document.body);
+    expect([covered(one), covered(two)]).toEqual([false, false]);
+  });
+
+  // The shell, Settings, an offer and the inline prompt take focus only to keep it in the page. Their `outline: none`
+  // weighs as much as the mark's selector, so it must come after the ring's rule to keep them without a ring.
+  it("leaves no ring on the parts that take focus only to keep it in the page, marked or not", () => {
+    const ring = sheet.findIndex(drawsRing);
+    const none = sheet.flatMap(({ property, value, blocks }, at) =>
+      property === "outline" && value === "none"
+        ? blocks
+            .join(" ")
+            .split(", ")
+            .map((selector) => ({ selector, at }))
+        : [],
+    );
+    expect(none.map(({ selector }) => selector)).toEqual([
+      ".dialog:focus",
+      ".inline-prompt:focus",
+      ".shell:focus",
+      ".settings:focus",
+    ]);
+    for (const { at } of none) expect(at).toBeGreaterThan(ring);
+  });
 });
