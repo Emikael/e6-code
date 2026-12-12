@@ -8,6 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
@@ -28,10 +29,19 @@ afterEach(() => {
   clearMarks();
 });
 
+/** Renders the app as src/main.tsx mounts it, in StrictMode. */
+function renderApp() {
+  render(
+    <StrictMode>
+      <App theme={testTheme()} />
+    </StrictMode>,
+  );
+}
+
 /** Starts the app on what the core shows first, and waits until the page shows it. */
 async function start(first: View) {
   const core = fakeCore(first);
-  render(<App theme={testTheme()} />);
+  renderApp();
   await settle();
   return core;
 }
@@ -620,7 +630,7 @@ describe("Settings and a dialog", () => {
         answer = settled;
       }),
     );
-    render(<App theme={testTheme()} />);
+    renderApp();
     openFromMenu();
     expect(settingsShows()).toBe(true);
 
