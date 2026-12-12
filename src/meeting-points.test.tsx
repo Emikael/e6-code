@@ -336,6 +336,21 @@ describe("where focus goes as Settings closes", () => {
     expect(document.activeElement).toBe(chip);
   });
 
+  it("goes to the selected tab on Esc when Settings was opened with focus on the shell, as after a click on a blank part", async () => {
+    await start(TWO_OPEN);
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    openFromMenu();
+    const inSettings = document.activeElement as HTMLElement;
+    expect(inSettings.closest(".settings")).not.toBeNull();
+    fireEvent.keyDown(inSettings, { key: "Escape" });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { selected: true }),
+    );
+  });
+
   it("stays on the dock item the user opened", async () => {
     await start(TWO_OPEN);
     openFromChip();
