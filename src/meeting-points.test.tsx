@@ -597,6 +597,38 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     expect(document.activeElement).toBe(selectedTab());
   });
 
+  /** A dialog shows with Settings closed; the user leaves it with Esc. */
+  async function plainDialogThenLeave(core: Awaited<ReturnType<typeof start>>) {
+    await core.show({
+      ...TWO_OPEN,
+      revision: 2,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 3 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+
+  it("returns to the page's body after a dialog that showed with Settings closed and focus there", async () => {
+    const core = await start(TWO_OPEN);
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    await plainDialogThenLeave(core);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("returns to the shell after a dialog that showed with Settings closed and focus there", async () => {
+    const core = await start(TWO_OPEN);
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    await plainDialogThenLeave(core);
+
+    expect(document.activeElement).toBe(shell());
+  });
+
   it("lands on first run's Choose folder… when no repository is left", async () => {
     const core = await startAdding();
     screen.getByRole("tab", { name: "Code" }).focus();
