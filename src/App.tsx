@@ -113,8 +113,18 @@ function returnPoint(opener: Element | null): ReturnPoint {
   return () => opener;
 }
 
+/** The first control of the content column, where focus goes when the page has nothing better, as first run's button. */
+const firstControl = (content: HTMLElement | null) =>
+  content?.querySelector<HTMLElement>(
+    'button:not([disabled]), a[href], input, select, textarea, [tabindex="0"]',
+  ) ?? null;
+
+/** Whether focus is on the page itself: nowhere, the body, or the shell, which takes it on a click on a blank part. */
+const onPageItself = (element: Element | null) =>
+  element === null || element === document.body || element.matches(".shell");
+
 /** Where focus goes as Settings closes: see `closeSettings`. */
-type FocusOnClose = "return" | "stay" | "fromSettings";
+type FocusOnClose = "return" | "stay" | "fromSettings" | "afterDialog";
 
 /**
  * What the content column shows from the core's view, for Settings to close when it changes: the open repository, a
@@ -209,6 +219,10 @@ export function App({
   const openedFrom = useRef<ReturnPoint | null>(null);
   /** Where focus returns once Settings has gone, and whether it shows the focus ring there; set as it closes. */
   const returnTo = useRef<{ find: ReturnPoint; ring: boolean } | null>(null);
+  /**
+   * Where focus returns once the dialog that closed Settings goes, if what had focus then is gone or the page itself.
+   */
+  const afterDialog = useRef<ReturnPoint | null>(null);
   const contentColumn = useRef<HTMLElement>(null);
   const firstRunShows = firstRun && !settingsOpen;
   const space =
@@ -243,16 +257,19 @@ export function App({
    * Closes Settings. With Esc and the back button focus returns to where Settings was opened from. A dock item the user
    * opened keeps focus. When the core's view or the Repository menu closes it, focus returns only if it was in
    * Settings, which goes, and shows the focus ring there, since the menu's keys don't reach the page (focus-ring.ts).
+   * When a dialog closes it, the dialog takes focus, and focus returns once the dialog goes.
    */
   const closeSettings = useCallback((focus: FocusOnClose) => {
     const opener = openedFrom.current;
     openedFrom.current = null;
     const active = document.activeElement;
     const wasInSettings =
-      active === null ||
-      active === document.body ||
-      active.closest(".settings") !== null;
+      onPageItself(active) || active?.closest(".settings") != null;
     setSettingsOpen(false);
+    if (focus === "afterDialog") {
+      afterDialog.current = opener;
+      return;
+    }
     const back =
       focus === "return" || (focus === "fromSettings" && wasInSettings);
     if (back && opener !== null) {
@@ -261,20 +278,27 @@ export function App({
   }, []);
 
   // Focus returns once Settings has gone and what it stood in for is drawn again, before it is shown. With nowhere to
-  // return to, it goes to the selected tab, so that it doesn't fall to the page itself.
+  // return to, or only the page itself (the shell included), it goes to the selected tab.
   useLayoutEffect(() => {
     const to = returnTo.current;
     if (settingsOpen || to === null) return;
     returnTo.current = null;
-    const focus = to.ring
-      ? focusWithRing
-      : (element: HTMLElement | null) => element?.focus();
+    // The page itself, the shell included, never takes the ring's mark: it isn't a control the menu moved focus to.
+    const focus = (element: HTMLElement | null) => {
+      if (to.ring && !onPageItself(element)) focusWithRing(element);
+      else element?.focus();
+    };
     focus(to.find(contentColumn.current));
-    const active = document.activeElement;
-    if (active === null || active === document.body) {
+    if (onPageItself(document.activeElement)) {
       focus(selectedTab(contentColumn.current));
     }
   });
+
+  // The place a dialog returns to goes with it, whether focus went there or back to what had it as the dialog showed.
+  // The dialog's own cleanup has run by now, as React runs an unmount's cleanups before the effects that follow.
+  useEffect(() => {
+    if (dialog === null) afterDialog.current = null;
+  }, [dialog]);
 
   // Settings closes when what the content shows changes, but not by a removal, and whenever a dialog shows, the
   // first view's included.
@@ -289,7 +313,7 @@ export function App({
       before.content !== content &&
       before.removal === removal;
     if (settingsOpen && (changed || dialog !== null)) {
-      closeSettings("fromSettings");
+      closeSettings(dialog !== null ? "afterDialog" : "fromSettings");
     }
   }, [content, removal, dialog, settingsOpen, closeSettings]);
   const removalNews = useRemovalNews(shown);
@@ -429,7 +453,27 @@ export function App({
         )}
       </div>
       {shown && dialog && (
-        <PromptView prompt={dialog} serial={shown.promptSerial} over="window" />
+        <PromptView
+          prompt={dialog}
+          serial={shown.promptSerial}
+          over="window"
+          focusAfter={(before) => {
+            const find = afterDialog.current;
+            const content = contentColumn.current;
+            const inPage =
+              before instanceof HTMLElement && before.isConnected
+                ? before
+                : null;
+            // After a dialog that closed Settings, the page itself (a click on a blank part of Settings) is no place
+            // to land; neither is it when Settings was opened with focus on it.
+            if (inPage !== null && (find === null || !onPageItself(inPage))) {
+              return inPage;
+            }
+            const found = find?.(content) ?? null;
+            if (!onPageItself(found)) return found;
+            return selectedTab(content) ?? firstControl(content);
+          }}
+        />
       )}
       <div
         className="drag-strip drag-strip-top"

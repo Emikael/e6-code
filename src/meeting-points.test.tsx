@@ -8,7 +8,8 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App.tsx";
 import {
@@ -28,10 +29,19 @@ afterEach(() => {
   clearMarks();
 });
 
+/** Renders the app as src/main.tsx mounts it, in StrictMode. */
+function renderApp() {
+  render(
+    <StrictMode>
+      <App theme={testTheme()} />
+    </StrictMode>,
+  );
+}
+
 /** Starts the app on what the core shows first, and waits until the page shows it. */
 async function start(first: View) {
   const core = fakeCore(first);
-  render(<App theme={testTheme()} />);
+  renderApp();
   await settle();
   return core;
 }
@@ -65,6 +75,13 @@ function openItem(): HTMLElement {
     .find((row) => row.getAttribute("aria-level") === "1");
   if (!open) throw new Error("no repository is open in the dock");
   return open;
+}
+
+/** The app shell, which takes focus on a click on a blank part of the page. */
+function shell(): HTMLElement {
+  const found = document.querySelector<HTMLElement>(".shell");
+  if (!found) throw new Error("the app shell isn't in the page");
+  return found;
 }
 
 function backButton(): HTMLElement {
@@ -329,6 +346,21 @@ describe("where focus goes as Settings closes", () => {
     expect(document.activeElement).toBe(chip);
   });
 
+  it("goes to the selected tab on Esc when Settings was opened with focus on the shell, as after a click on a blank part", async () => {
+    await start(TWO_OPEN);
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    openFromMenu();
+    const inSettings = document.activeElement as HTMLElement;
+    expect(inSettings.closest(".settings")).not.toBeNull();
+    fireEvent.keyDown(inSettings, { key: "Escape" });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { selected: true }),
+    );
+  });
+
   it("stays on the dock item the user opened", async () => {
     await start(TWO_OPEN);
     openFromChip();
@@ -360,6 +392,254 @@ describe("where focus goes as Settings closes", () => {
     expect(settingsShows()).toBe(false);
     expect(document.activeElement).toBe(chip);
   });
+
+  it("returns to where Settings was opened from when the core shows another repository open, with focus on the shell", async () => {
+    const core = await start(TWO_OPEN);
+    const chip = openFromChip();
+    // A click on a blank part of Settings gives focus to the shell.
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    await core.show({ ...TWO_OPEN, revision: 2, open: 1 });
+
+    expect(settingsShows()).toBe(false);
+    expect(document.activeElement).toBe(chip);
+  });
+});
+
+// ENG-425: a folder is being added, Settings opens, and the core's offer closes Settings as its dialog shows. Leaving
+// the dialog returns focus where Settings' closing sends it (decision 0007), not to the page's body.
+describe("where focus goes after a dialog that showed as Settings closed", () => {
+  const ADDING = { ...TWO_OPEN, busy: { name: "notes", step: "adding" } };
+
+  // WebKit gives no focus to an element in an inert part of the page, as the dock and the content are while a dialog
+  // shows (HTML's inert attribute). jsdom does, so these tests make focus() follow WebKit.
+  const focus = HTMLElement.prototype.focus;
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "focus").mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest("[inert]") === null) focus.call(this, options);
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Adds a folder from the dock's Add card, up to the step where it is being added. */
+  async function startAdding() {
+    const core = await start(TWO_OPEN);
+    fireEvent.click(
+      within(dock()).getByRole("button", { name: "Add a repository" }),
+    );
+    await core.show({ ...TWO_OPEN, revision: 2, choosing: true });
+    await core.show({ ...ADDING, revision: 3 } as View);
+    return core;
+  }
+
+  /** The offer arrives and closes Settings; the user leaves it with Esc, and the core shows what it leaves. */
+  async function offerThenLeave(
+    core: Awaited<ReturnType<typeof start>>,
+    after: View = { ...TWO_OPEN, revision: 5 },
+  ) {
+    expect(document.activeElement?.closest(".settings")).not.toBeNull();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await settle();
+    expect(core.commands()).toContain("leave_offer");
+    await core.show(after);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+
+  const selectedTab = () => screen.getByRole("tab", { selected: true });
+
+  it("returns to the selected tab when Settings was opened from a tab", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("returns to the place that shows when Settings was opened from it", async () => {
+    const core = await startAdding();
+    screen.getByRole("tabpanel").focus();
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(screen.getByRole("tabpanel"));
+  });
+
+  it("returns to the dock's Tab stop when Settings was opened from the dock's tree", async () => {
+    const core = await startAdding();
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    openFromMenu();
+    await offerThenLeave(core);
+
+    const stop = within(dock())
+      .getAllByRole("treeitem")
+      .find((row) => row.tabIndex === 0);
+    expect(document.activeElement).toBe(stop);
+  });
+
+  it("goes to the selected tab when Settings was opened with focus on the page itself", async () => {
+    const core = await startAdding();
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("goes to the selected tab, not the content's first control, when that tab isn't the first", async () => {
+    const core = await startAdding();
+    const code = screen.getByRole("tab", { name: "Code" });
+    fireEvent.click(code);
+    expect(code.getAttribute("aria-selected")).toBe("true");
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { name: "Code" }),
+    );
+  });
+
+  it("goes to the selected tab when Settings was opened with focus on the shell, as after a click on a blank part", async () => {
+    const core = await startAdding();
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    openFromMenu();
+    await offerThenLeave(core);
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("returns where Settings was opened from, not to the shell, after a click on a blank part of Settings", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 5 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  it("returns to the element that had focus when it is still in the page", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 5 });
+
+    expect(document.activeElement).toBe(themeChip);
+  });
+
+  it("forgets where Settings was opened from once that dialog goes, though focus returned to an element in the page", async () => {
+    const core = await startAdding();
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    openFromMenu();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 5 });
+    expect(document.activeElement).toBe(themeChip);
+
+    // A second dialog shows with focus on a dock row, and the view after it no longer has that row.
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 6,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 2,
+    });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show(
+      view({ repositories: [listed("web")], open: 0, revision: 7 }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
+  /** A dialog shows with Settings closed; the user leaves it with Esc. */
+  async function plainDialogThenLeave(core: Awaited<ReturnType<typeof start>>) {
+    await core.show({
+      ...TWO_OPEN,
+      revision: 2,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(document.activeElement?.closest('[role="dialog"]')).not.toBeNull();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 3 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+
+  it("returns to the page's body after a dialog that showed with Settings closed and focus there", async () => {
+    const core = await start(TWO_OPEN);
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.activeElement).toBe(document.body);
+    await plainDialogThenLeave(core);
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("returns to the shell after a dialog that showed with Settings closed and focus there", async () => {
+    const core = await start(TWO_OPEN);
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    await plainDialogThenLeave(core);
+
+    expect(document.activeElement).toBe(shell());
+  });
+
+  it("lands on first run's Choose folder… when no repository is left", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    await offerThenLeave(core, view({ revision: 5 }));
+
+    expect(firstRunShows()).toBe(true);
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Choose folder…" }),
+    );
+  });
 });
 
 describe("Settings and a dialog", () => {
@@ -382,7 +662,7 @@ describe("Settings and a dialog", () => {
         answer = settled;
       }),
     );
-    render(<App theme={testTheme()} />);
+    renderApp();
     openFromMenu();
     expect(settingsShows()).toBe(true);
 
