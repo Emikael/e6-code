@@ -474,6 +474,40 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     expect(document.activeElement).toBe(themeChip);
   });
 
+  it("forgets where Settings was opened from once that dialog goes, though focus returned to an element in the page", async () => {
+    const core = await startAdding();
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    openFromMenu();
+    const themeChip = screen.getByRole("button", { name: /^Theme: / });
+    themeChip.focus();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 5 });
+    expect(document.activeElement).toBe(themeChip);
+
+    // A second dialog shows with focus on a dock row, and the view after it no longer has that row.
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    await core.show({
+      ...TWO_OPEN,
+      revision: 6,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 2,
+    });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show(
+      view({ repositories: [listed("web")], open: 0, revision: 7 }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
   it("lands on first run's Choose folder… when no repository is left", async () => {
     const core = await startAdding();
     screen.getByRole("tab", { name: "Code" }).focus();
