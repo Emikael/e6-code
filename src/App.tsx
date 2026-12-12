@@ -112,8 +112,14 @@ function returnPoint(opener: Element | null): ReturnPoint {
   return () => opener;
 }
 
+/** The first control of the content column, where focus goes when the page has nothing better, as first run's button. */
+const firstControl = (content: HTMLElement | null) =>
+  content?.querySelector<HTMLElement>(
+    'button:not([disabled]), a[href], input, select, textarea, [tabindex="0"]',
+  ) ?? null;
+
 /** Where focus goes as Settings closes: see `closeSettings`. */
-type FocusOnClose = "return" | "stay" | "fromSettings";
+type FocusOnClose = "return" | "stay" | "fromSettings" | "afterDialog";
 
 /**
  * What the content column shows from the core's view, for Settings to close when it changes: the open repository, a
@@ -208,6 +214,8 @@ export function App({
   const openedFrom = useRef<ReturnPoint | null>(null);
   /** Where focus returns once Settings has gone, set as it closes. */
   const returnTo = useRef<ReturnPoint | null>(null);
+  /** Where focus returns once the dialog that closed Settings goes, if what had focus then has gone with Settings. */
+  const afterDialog = useRef<ReturnPoint | null>(null);
   const contentColumn = useRef<HTMLElement>(null);
   const firstRunShows = firstRun && !settingsOpen;
   const space =
@@ -241,7 +249,7 @@ export function App({
   /**
    * Closes Settings. With Esc and the back button focus returns to where Settings was opened from. A dock item the user
    * opened keeps focus. When the core's view or the Repository menu closes it, focus returns only if it was in
-   * Settings, which goes.
+   * Settings, which goes. When a dialog closes it, the dialog takes focus, and focus returns once the dialog goes.
    */
   const closeSettings = useCallback((focus: FocusOnClose) => {
     const opener = openedFrom.current;
@@ -252,6 +260,10 @@ export function App({
       active === document.body ||
       active.closest(".settings") !== null;
     setSettingsOpen(false);
+    if (focus === "afterDialog") {
+      afterDialog.current = opener;
+      return;
+    }
     const back =
       focus === "return" || (focus === "fromSettings" && wasInSettings);
     if (back && opener !== null) returnTo.current = opener;
@@ -283,7 +295,7 @@ export function App({
       before.content !== content &&
       before.removal === removal;
     if (settingsOpen && (changed || dialog !== null)) {
-      closeSettings("fromSettings");
+      closeSettings(dialog !== null ? "afterDialog" : "fromSettings");
     }
   }, [content, removal, dialog, settingsOpen, closeSettings]);
   const removalNews = useRemovalNews(shown);
@@ -423,7 +435,20 @@ export function App({
         )}
       </div>
       {shown && dialog && (
-        <PromptView prompt={dialog} serial={shown.promptSerial} over="window" />
+        <PromptView
+          prompt={dialog}
+          serial={shown.promptSerial}
+          over="window"
+          elsewhere={() => {
+            const find = afterDialog.current;
+            afterDialog.current = null;
+            const content = contentColumn.current;
+            // Settings opened with focus on the page itself returns to it, which is no place to land.
+            const found = find?.(content) ?? null;
+            if (found !== null && found !== document.body) return found;
+            return selectedTab(content) ?? firstControl(content);
+          }}
+        />
       )}
       <div
         className="drag-strip drag-strip-top"
