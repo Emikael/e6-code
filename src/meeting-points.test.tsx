@@ -514,6 +514,26 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     expect(document.activeElement).toBe(selectedTab());
   });
 
+  it("returns where Settings was opened from, not to the shell, after a click on a blank part of Settings", async () => {
+    const core = await startAdding();
+    screen.getByRole("tab", { name: "Code" }).focus();
+    openFromMenu();
+    shell().focus();
+    expect(document.activeElement).toBe(shell());
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: { kind: "offerInit", name: "notes" },
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 5 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    expect(document.activeElement).toBe(selectedTab());
+  });
+
   it("returns to the element that had focus when it is still in the page", async () => {
     const core = await startAdding();
     screen.getByRole("tab", { name: "Code" }).focus();
