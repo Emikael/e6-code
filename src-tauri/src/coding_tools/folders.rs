@@ -160,7 +160,7 @@ mod tests {
             reader: &reader,
         };
         let cleaned = searched.cleaned(&judge);
-        assert_eq!(cleaned.folders(), [safe.clone()]);
+        assert_eq!(cleaned.folders(), std::slice::from_ref(&safe));
         assert_eq!(cleaned.to_path(), safe.as_os_str());
 
         // Judged again each time, without a new list.
