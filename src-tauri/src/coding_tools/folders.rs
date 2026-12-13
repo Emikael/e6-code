@@ -19,8 +19,26 @@ impl Searched {
     /// The folders of `list`, a `PATH`-style list, without the entries that are empty or not full paths, that can't be
     /// followed, or that lie inside one of `skipped`: an added repository, a worktree, or a folder of E6 Code's own.
     pub fn new(list: &OsStr, skipped: &[PathBuf], reader: &dyn Reader) -> Searched {
-        let _ = (list, skipped, reader);
-        todo!()
+        let skipped: Vec<PathBuf> = skipped
+            .iter()
+            .flat_map(|folder| [Some(folder.clone()), reader.real(folder).ok()])
+            .flatten()
+            .collect();
+        let is_skipped = |path: &Path| skipped.iter().any(|folder| inside(path, folder));
+        let mut folders: Vec<PathBuf> = Vec::new();
+        for entry in std::env::split_paths(list) {
+            if !entry.is_absolute() || is_skipped(&entry) {
+                continue;
+            }
+            let Ok(real) = reader.real(&entry) else {
+                continue;
+            };
+            if is_skipped(&real) || folders.contains(&real) {
+                continue;
+            }
+            folders.push(real);
+        }
+        Searched(folders)
     }
 
     pub fn folders(&self) -> &[PathBuf] {
@@ -29,8 +47,13 @@ impl Searched {
 
     /// The searched folders that no other user can change, judged now.
     pub fn cleaned(&self, judge: &Judge) -> Cleaned {
-        let _ = judge;
-        todo!()
+        Cleaned(
+            self.0
+                .iter()
+                .filter(|folder| judge.judge(folder).is_ok())
+                .cloned()
+                .collect(),
+        )
     }
 }
 
@@ -41,7 +64,14 @@ impl Cleaned {
 
     /// The list as a `PATH` value.
     pub fn to_path(&self) -> OsString {
-        todo!()
+        let mut path = OsString::new();
+        for (index, folder) in self.0.iter().enumerate() {
+            if index > 0 {
+                path.push(":");
+            }
+            path.push(folder);
+        }
+        path
     }
 }
 
@@ -85,7 +115,11 @@ mod tests {
             path(&tools),
         ];
         let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
-        let searched = Searched::new(&list(&entries), &[repo.clone(), own.clone()], &Below::new(top.path()));
+        let searched = Searched::new(
+            &list(&entries),
+            &[repo.clone(), own.clone()],
+            &Below::new(top.path()),
+        );
         assert_eq!(searched.folders(), [bin, tools]);
     }
 
@@ -113,7 +147,10 @@ mod tests {
         let entries = [&shared, &under, &safe].map(|folder| folder.to_str().unwrap().to_owned());
         let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
         let searched = Searched::new(&list(&entries), &[], &reader);
-        assert_eq!(searched.folders(), [shared.clone(), under.clone(), safe.clone()]);
+        assert_eq!(
+            searched.folders(),
+            [shared.clone(), under.clone(), safe.clone()]
+        );
         let users = Users::read();
         // SAFETY: getuid can't fail.
         let user = unsafe { libc::getuid() };
