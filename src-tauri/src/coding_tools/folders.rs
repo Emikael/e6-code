@@ -17,15 +17,26 @@ pub struct Cleaned(Vec<PathBuf>);
 
 impl Searched {
     /// The folders of `list`, a `PATH`-style list, without the entries that are empty or not full paths, that can't be
-    /// followed, that lie inside one of `skipped` (an added repository, a worktree, or a folder of E6 Code's own), or
-    /// whose path holds a colon, as the `PATH` that a tool gets would split it into two folders.
+    /// followed, that lie inside one of `skipped` (an added repository, a worktree, or a folder of E6 Code's own) by
+    /// path or by device and file number, or whose path holds a colon, as the `PATH` that a tool gets would split it
+    /// into two folders.
     pub fn new(list: &OsStr, skipped: &[PathBuf], reader: &dyn Reader) -> Searched {
         let skipped: Vec<PathBuf> = skipped
             .iter()
             .flat_map(|folder| [Some(folder.clone()), reader.real(folder).ok()])
             .flatten()
             .collect();
-        let is_skipped = |path: &Path| skipped.iter().any(|folder| inside(path, folder));
+        let same: Vec<(u64, u64)> = skipped
+            .iter()
+            .filter_map(|folder| identity(folder))
+            .collect();
+        let is_skipped = |path: &Path| {
+            skipped.iter().any(|folder| inside(path, folder))
+                || path
+                    .ancestors()
+                    .filter_map(identity)
+                    .any(|found| same.contains(&found))
+        };
         let mut folders: Vec<PathBuf> = Vec::new();
         for entry in std::env::split_paths(list) {
             if !entry.is_absolute() || is_skipped(&entry) {
@@ -74,6 +85,14 @@ impl Cleaned {
         }
         path
     }
+}
+
+/// The device and file number of the folder at `path`, which name it whatever path leads there: macOS shows the data
+/// volume at `/System/Volumes/Data` too, without a link.
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.dev(), meta.ino()))
 }
 
 fn holds_colon(path: &Path) -> bool {
