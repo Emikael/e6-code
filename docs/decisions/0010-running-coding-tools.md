@@ -419,7 +419,10 @@ facts they rest on carry the labels above.
 
 - **One request.** An answer never covers a turn or a session.
 - **Claude Code.** E6's prompt tool answers `allow` (with `updatedInput` only for a question's answers, D8) or `deny`
-  for the one call. It never returns a rule or a mode change.
+  for the one call. It never returns a rule or a mode change. A permission request can carry `suggestions`, ready-made
+  rules that would stop later prompts; E6 never echoes one back in `updatedPermissions`, so the wider permission is
+  always no ([user input](https://code.claude.com/docs/en/agent-sdk/user-input)). **Docs.** That the prompt tool's
+  request carries them as the SDK callback does is **Inferred**.
 - **Codex.** E6 answers `accept`, `decline` or `cancel` only:
   - never `acceptForSession` or `acceptWithExecpolicyAmendment`
     ([app-server, approvals](https://learn.chatgpt.com/docs/app-server)), **Docs**;
@@ -480,12 +483,12 @@ facts they rest on carry the labels above.
   them. The page says "most" read-only commands ask for paths outside the folder without naming the rest; which pass
   is a **Real run**, and the guarantees state the reads that remain possible.
 - **Codex.** Its web search is a hosted tool: no approval request is documented for it, and neither hooks nor the
-  network proxy see it ([hooks](https://learn.chatgpt.com/docs/hooks),
-  [config reference](https://learn.chatgpt.com/docs/config-file/config-reference)). **Docs.** E6 can't make it ask,
-  so it turns it off: `-c web_search="disabled"` before `app-server`
-  ([config basics](https://learn.chatgpt.com/docs/config-file/config-basic)). This is "never", not "asks first"; the
-  maintainer may want to confirm it. Whether `-c` reaches app-server is question 2. Opening a page is an action of
-  the same search tool (`openPage`, [app-server](https://learn.chatgpt.com/docs/app-server)), so it goes off too, and
+  network proxy see it ([hooks](https://learn.chatgpt.com/docs/hooks), [config
+  reference](https://learn.chatgpt.com/docs/config-file/config-reference)). **Docs.** E6 can't make it ask, so it turns
+  it off: `-c web_search="disabled"` before `app-server` ([config
+  basics](https://learn.chatgpt.com/docs/config-file/config-basic)). This is "never", not "asks first" (question 9); the
+  maintainer may want to confirm it. Whether `-c` reaches app-server is question 2. Opening a page is an action of the
+  same search tool (`openPage`, [app-server](https://learn.chatgpt.com/docs/app-server)), so it goes off too, and
   Codex's commands have no network (D5).
 - **Check, maintainer's QA.** Ask Claude Code to fetch a page on a preapproved documentation domain and to search: a
   card must come first for each. Ask Codex to search: no `webSearch` item appears.
@@ -639,6 +642,9 @@ Whether either real tool starts processes outside its group is a **Real run** (q
    `domain:` rule changes the sandbox's host lists, and which read-only commands pass outside the folder (D7); whether
    a Claude session stopped before its first turn can be resumed, and which event marks a turn Claude starts by itself
    (D9); and D6's and D7's checks.
+9. **Codex web search is off, not asking (D7).** Ruling D7 says a web search asks first. E6 can't make Codex's hosted
+   search ask, so it turns it off with `-c web_search="disabled"`. Accept "never" for Codex in this release, or name
+   another way.
 
 ## Sources
 
