@@ -192,6 +192,19 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_that_this_user_cant_run_is_passed_over_for_a_later_one_this_user_can_run() {
+        let top = Folder::new("find-access");
+        let [first, second, third] = ["first", "second", "third"].map(|name| top.folder(name));
+        // Only others, or only the group and others, may run these two.
+        program(&first.join("claude"), "#!/bin/sh\n", 0o601);
+        program(&second.join("claude"), "#!/bin/sh\n", 0o645);
+        let runnable = program(&third.join("claude"), "#!/bin/sh\n", 0o755);
+        let reader = Below::new(top.path());
+        let list = searched(&[&first, &second, &third], &reader);
+        assert_eq!(find(Tool::ClaudeCode, &list, &reader), Some(runnable));
+    }
+
+    #[test]
     fn gemini_is_found_by_the_antigravity_program_alone_or_the_gemini_cli_alone() {
         let top = Folder::new("gemini");
         let [one, two] = ["one", "two"].map(|name| top.folder(name));
