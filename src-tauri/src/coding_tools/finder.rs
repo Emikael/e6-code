@@ -88,33 +88,49 @@ fn first_line(path: &Path) -> Option<String> {
     Some(String::from_utf8_lossy(line).into_owned())
 }
 
-/// The program that `env` runs, given the words after `env` on the first line. `-S` splits its text into more words;
-/// `-P` and a `PATH=` setting name folders of their own to search, which E6 Code doesn't judge, so they give no
-/// interpreter.
+/// The program that `env` runs, given the words after `env` on the first line. Only the forms whose meaning is plain
+/// are read, and anything else gives no interpreter: `-i`, `-`, `-u NAME`, a `NAME=value` setting of a variable other
+/// than `PATH`, and `-S` text without quotes, backslashes or `$`, which is split into more words. Other options, such as
+/// `-P` and `-C`, could name folders that E6 Code doesn't judge.
 fn env_program<'a>(words: impl Iterator<Item = &'a str>) -> Result<String, Blocked> {
     let mut words = words.peekable();
     while let Some(word) = words.next() {
-        if word.starts_with("-P") || word.starts_with("PATH=") {
-            return Err(Blocked::NoInterpreter);
-        }
-        if word == "-u" {
-            words.next();
+        if word == "-i" || word == "-" {
             continue;
         }
-        if let Some(text) = word.strip_prefix("-S").filter(|text| !text.is_empty()) {
-            return env_program(
-                text.split_whitespace()
-                    .chain(words)
-                    .collect::<Vec<_>>()
-                    .into_iter(),
-            );
+        if word == "-u" {
+            words.next().ok_or(Blocked::NoInterpreter)?;
+            continue;
         }
-        if word.starts_with('-') || word.contains('=') {
+        if let Some(text) = word.strip_prefix("-S") {
+            let rest: Vec<&str> = words.collect();
+            let plain = |word: &&str| !word.contains(['\'', '"', '\\', '$']);
+            if !plain(&text) || !rest.iter().all(plain) {
+                return Err(Blocked::NoInterpreter);
+            }
+            return env_program(text.split_whitespace().chain(rest));
+        }
+        if word.starts_with('-') {
+            return Err(Blocked::NoInterpreter);
+        }
+        if let Some((name, _)) = word.split_once('=') {
+            if name == "PATH" || !is_name(name) {
+                return Err(Blocked::NoInterpreter);
+            }
             continue;
         }
         return Ok(word.to_owned());
     }
     Err(Blocked::NoInterpreter)
+}
+
+/// Whether `name` is a variable name: a letter or `_`, then letters, digits or `_`.
+fn is_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|rest| rest.is_ascii_alphanumeric() || rest == '_')
 }
 
 #[cfg(test)]
