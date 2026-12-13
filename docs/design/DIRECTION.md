@@ -390,9 +390,16 @@ The same screen ships in the phase 2 build and in release 1.
   - adding: the dock item appears at once with a short progress line
 
 ### Screen 5b · Who works for you? (`5b-choose-agents.png`, release 1, ships in phase 3)
-Shown once, after the first repository is added.
-- **Top:** the repository glyph with "factory-app is added", the title "Who works for you?", and "Start with a team or
-  with one agent. You can add, change or remove agents at any time."
+Shown after the first repository is added. Until the user chooses, it also shows at each start; once they choose,
+it never shows again (phase 3 build, States).
+- **Top:** the repository glyph and a chip with the repository's name, then the title "Who works for you?" and
+  "Start with a team or with one agent. You can add, change or remove agents at any time." The chip says what just
+  happened or what opens next:
+  - right after a repository is added, the first one or another added while 5b waits: "factory-app is added"
+    (`check`, ok), as drawn
+  - at a later start, and after the user switches repository (the dock, ⌃⌘↑ or ⌃⌘↓, or **Open it** when ⌘O picks
+    one already added): "factory-app opens after you choose" (neutral, no icon)
+  - the glyph and the name are always those of the repository that is open; its space shows after the choice
 - **Start with a developer team** (Ready-made, selected): five agents, one role each, each with its coding tool:
   Builder (builds features), Reviewer (reviews pull requests), Fixer (fixes bugs), Ops (dependencies and CI), Scout
   (explores and plans). "Rename, remove or change any of them now or later." The members and their tools are a
@@ -785,13 +792,13 @@ head, accessory and resting face always go together; together they are its chara
     model keeps the look, and so does a restart.
   - Removing an agent frees its look for the next new agent, as removing a repository frees its colour. The removed
     agent's past tasks and pull requests keep its saved look and name, so a new agent can share a look with a
-    removed one.
+    removed one; the name next to it tells them apart (decided by the Manager, 2026-12-13).
 - **The ready-made team** (screen 5b) does not go through the picking rule. Its looks are fixed: Builder 1, Reviewer
   2, Fixer 3, Ops 4, Scout 5. Each row shows its look before it is created. One agent alone is Builder, look 1.
   Removing a member later (Settings › Agents, §4) frees its look for the next new agent; the others keep theirs.
   Agents added later go through the picking rule.
-- **The drawings** (5b, dispatch and code) show every resting agent with the neutral face. The table above is the
-  rule.
+- **The drawings:** 5b shows each member with its look's resting face. The dispatch and code drawings show every
+  resting agent with the neutral face; the table above is the rule.
 - **Presets:** the 7 presets of `colours.json` are for the user's own pick when they change a look, on the agent page
   (decided, not designed yet). The rule above uses only the 8 automatic hues. An agent with a preset colour holds
   none of them.
@@ -827,8 +834,7 @@ head, accessory and resting face always go together; together they are its chara
   - The ready-made team gets looks 1–5. One agent alone gets look 1.
   - An agent added after the team gets look 6.
   - Remove Reviewer from the team, then add an agent: it gets look 2.
-  - Leave Builder out in step 5b: Reviewer still gets look 2, Fixer 3, Ops 4 and Scout 5. The next new agent gets
-    look 1.
+  - Remove Builder from the team, then add an agent: it gets look 1.
   - Create 16 agents, remove tile in hue-250, shield in hue-130 and shield in hue-50, then add an agent: it gets
     look 1 (tile, antenna, neutral, hue-250).
   - Agents 9 to 16 get, in order: arch in hue-250, bubble in hue-325, shield in hue-50, hex in hue-130, circle in
