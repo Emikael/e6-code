@@ -2,14 +2,29 @@
 //! tool's own sign-in (BD-009, "Settings, Coding tools" and "Sign in").
 
 use std::ffi::OsStr;
-use std::io;
+use std::io::{self, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use super::{Runs, Tool};
 
 /// The page that **Get** opens for `tool`, from the table of BD-009. Gemini's is the Antigravity page.
-pub fn page(_tool: Tool) -> &'static str {
-    todo!()
+pub fn page(tool: Tool) -> &'static str {
+    match tool {
+        Tool::ClaudeCode => "https://code.claude.com/docs/en/setup",
+        Tool::Codex => "https://learn.chatgpt.com/docs/codex/cli",
+        Tool::Gemini => "https://antigravity.google/docs/getting-started/?tab=cli",
+        Tool::Grok => "https://docs.grok.com/build/overview",
+        Tool::OpenCode => "https://opencode.ai/docs/",
+    }
+}
+
+/// The tool's own sign-in command after the program, from its command-line docs.
+fn sign_in_words(tool: Runs) -> &'static [&'static str] {
+    match tool {
+        Runs::ClaudeCode => &["auth", "login"],
+        Runs::Codex => &["login"],
+    }
 }
 
 /// The folder of E6 Code's own that holds the files that open a Terminal window for **Sign in**. Only the user can
@@ -25,14 +40,86 @@ impl SignInFiles {
 
     /// Writes a new file that, opened in Terminal, starts `program` with `tool`'s own sign-in in the home folder, with
     /// `path` as its folder list. Gives where it is.
-    pub fn write(&self, _tool: Runs, _program: &Path, _path: &OsStr) -> io::Result<PathBuf> {
-        todo!()
+    pub fn write(&self, tool: Runs, program: &Path, path: &OsStr) -> io::Result<PathBuf> {
+        self.own_folder()?;
+        let file = self.folder.join(format!("{}.{EXTENSION}", random_name()));
+        let mut text = Vec::new();
+        // The file removes itself first; `cd` alone goes to the home folder of the window's shell.
+        text.extend_from_slice(b"#!/bin/sh\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
+        quoted(&mut text, path);
+        text.extend_from_slice(b"\nexport PATH\nexec ");
+        quoted(&mut text, program.as_os_str());
+        for word in sign_in_words(tool) {
+            text.push(b' ');
+            text.extend_from_slice(word.as_bytes());
+        }
+        text.push(b'\n');
+        let mut out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o700)
+            .open(&file)?;
+        out.write_all(&text)?;
+        Ok(file)
     }
 
     /// Removes every file that **Sign in** left.
     pub fn sweep(&self) {
-        todo!()
+        let Ok(entries) = std::fs::read_dir(&self.folder) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == EXTENSION)
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
     }
+
+    /// Makes the folder for the user alone, or checks that it is: a folder, not a link, that the user owns and no one
+    /// else may read, write or enter.
+    fn own_folder(&self) -> io::Result<()> {
+        match std::fs::DirBuilder::new().mode(0o700).create(&self.folder) {
+            Err(err) if err.kind() != io::ErrorKind::AlreadyExists => return Err(err),
+            _ => {}
+        }
+        let meta = std::fs::symlink_metadata(&self.folder)?;
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        if !meta.is_dir() || meta.uid() != user || meta.mode() & 0o077 != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the sign-in folder isn't the user's alone",
+            ));
+        }
+        Ok(())
+    }
+}
+
+const EXTENSION: &str = "command";
+
+/// 32 hex digits from the system's random source, so that no one can guess the file's name.
+fn random_name() -> String {
+    let mut bytes = [0u8; 16];
+    // SAFETY: the buffer is valid for its length.
+    unsafe { libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len()) };
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// `text` in single quotes for `sh`, with each single quote inside closed, escaped and opened again.
+fn quoted(out: &mut Vec<u8>, text: &OsStr) {
+    out.push(b'\'');
+    for &byte in text.as_encoded_bytes() {
+        if byte == b'\'' {
+            out.extend_from_slice(b"'\\''");
+        } else {
+            out.push(byte);
+        }
+    }
+    out.push(b'\'');
 }
 
 #[cfg(test)]
