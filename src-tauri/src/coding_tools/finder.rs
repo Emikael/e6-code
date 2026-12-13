@@ -26,12 +26,16 @@ pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<Path
     })
 }
 
-/// The real path of `path` when it is a file that can be run.
+/// The real path of `path` when it is a file that this user can run, as access(2) tells it.
 fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::ffi::OsStrExt;
     let real = reader.real(path).ok()?;
-    let meta = std::fs::metadata(&real).ok()?;
-    (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(real)
+    if !std::fs::metadata(&real).ok()?.is_file() {
+        return None;
+    }
+    let text = std::ffi::CString::new(real.as_os_str().as_bytes()).ok()?;
+    // SAFETY: the path ends in a NUL and outlives the call.
+    (unsafe { libc::access(text.as_ptr(), libc::X_OK) } == 0).then_some(real)
 }
 
 /// Judges `program` and, when it is a script, its interpreter. Gives the interpreter that a script finds through the
