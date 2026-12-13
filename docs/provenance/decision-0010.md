@@ -79,6 +79,24 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
     <https://learn.chatgpt.com/docs/hooks.md> (project hooks), <https://learn.chatgpt.com/docs/app-server.md>
     (approval decisions, `initialize`).
   - Round 2, downloaded but not opened: <https://learn.chatgpt.com/docs/customization/overview.md>.
+  - Round 2, docs read per finding (pages named by their path under `code.claude.com/docs/en/` or
+    `learn.chatgpt.com/docs/`):
+
+    | Finding | Rules | Pages and sections |
+    |---|---|---|
+    | a. Approval channel | S1, R6 | Claude `mcp` (server `env`), `env-vars` (`MCP_TOOL_TIMEOUT`, idle limit), `cli-reference` (`--mcp-config`) |
+    | b. Shell commands outside the folder | S3, S5 | Claude `sandboxing`, `sandbox-reference` (outside the sandbox, new hosts), `settings-reference` (`sandbox.*`), `permissions` (trust, working directories) |
+    | c. Repository content | S5 | Claude `permissions` ("What runs before you trust a folder"), `settings-reference` (`env`, `apiKeyHelper`), `settings` (reload), `memory` (CLAUDE.md, AGENTS.md, imports), `agent-sdk/claude-code-features`, `cli-reference`; Codex `config-file/config-basic`, `config-file/config-reference` (`trust_level`), `hooks`, `agent-configuration/agents-md`, `build-skills` |
+    | d. Environment | S6 | Claude `settings-reference` (`env`), `mcp` |
+    | e. Limits and signals | S8 | none; E6's own choices, with R3's experiments |
+    | f. Planted-marker checks | S7 | Claude `agent-sdk/typescript` (`init` fields); Codex `build-skills` |
+    | g. Session files and stderr | S10, S11 | Claude `agent-sdk/sessions`; Codex `app-server` |
+    | h. Hooks | S5, question 1 | Claude `hooks` (disable, managed hooks), `settings-reference` (`disableAllHooks`) |
+    | i. Shared git folder | S4 | Claude `sandbox-reference` (the `.git` warning), `settings-reference` (`denyWrite`, `permissions.deny`); Codex `agent-approvals-security` (protected paths) |
+    | j. Sign-in checks | S13 | Claude `cli-reference`; Codex `developer-commands` |
+    | k. Codex session approvals | S2 | Codex `app-server` (approval decisions) |
+    | l. Unknown events | S9 | Claude `headless`; Codex `app-server` |
+    | m. Versions | S12 | Claude `agent-sdk/typescript`, `cli-reference`, `settings-reference`; Codex `app-server` (`initialize`) |
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
