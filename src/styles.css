@@ -167,8 +167,10 @@ button {
   font-family: inherit;
 }
 
-/* §5 Focus: a 2 px ring in iris-text, 2 px out from the control. */
-:focus-visible {
+/* §5 Focus: a 2 px ring in iris-text, 2 px out from the control. This is the one rule that draws it. The mark is on
+   the element the page moves focus to after a menu command, whose keys don't reach the page (focus-ring.ts). */
+:focus-visible,
+[data-focus-ring]:focus {
   outline: 2px solid var(--e6-iris-text);
   outline-offset: 2px;
 }
@@ -945,14 +947,6 @@ button {
   border-color: var(--e6-iris);
   box-shadow: 0 0 0 1px var(--e6-iris);
   color: var(--e6-text-primary);
-}
-
-.chip:focus-visible,
-.back-button:focus-visible,
-.section-entry:focus-visible,
-.theme-menu-item:focus-visible {
-  outline: 2px solid var(--e6-iris-text);
-  outline-offset: 2px;
 }
 
 /* §6 Popover: the theme menu is solid, never glass. It opens above the chip. */

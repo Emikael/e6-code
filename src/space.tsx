@@ -1,5 +1,6 @@
 import { type KeyboardEvent, useId, useLayoutEffect, useRef } from "react";
 
+import { focusWithRing } from "./focus-ring.ts";
 import { folderStateOf } from "./folder-state.ts";
 import { letterOf } from "./letter.ts";
 import { type Place, PLACES } from "./places.ts";
@@ -51,7 +52,8 @@ export function Space({
   const second = repository.remote ?? repository.path;
   const [head, tail] = splitPath(second);
 
-  // Focus on a tab that is no longer the Tab stop moves to the one that is, before the change is drawn.
+  // Focus on a tab that is no longer the Tab stop moves to the one that is, before the change is drawn. Only the menu
+  // and the core change the place under a focused tab, so that tab shows the focus ring (focus-ring.ts).
   useLayoutEffect(() => {
     const focused = document.activeElement;
     if (
@@ -59,7 +61,9 @@ export function Space({
       focused.tabIndex !== 0 &&
       tabList.current?.contains(focused)
     ) {
-      tabList.current.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+      focusWithRing(
+        tabList.current.querySelector<HTMLElement>('[tabindex="0"]'),
+      );
     }
   });
 

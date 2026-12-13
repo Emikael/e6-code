@@ -216,7 +216,7 @@ fn the_page_gets_each_place_by_name() {
 /// BD-006: the Repository menu's Show in Finder and Remove from E6 Code… have no shortcut, so Settings' shortcut list
 /// doesn't name them. Since BD-004 shares the menu, the list holds BD-004's Repository items and nothing else from it.
 #[test]
-fn the_repository_menus_items_are_not_in_the_shortcut_list() {
+fn the_shortcut_list_holds_the_repository_items_with_keys_and_none_without() {
     let names: Vec<&str> = e6_code::menu::shortcuts()
         .iter()
         .map(|row| row.name)
