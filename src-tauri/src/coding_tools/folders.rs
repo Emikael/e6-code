@@ -17,7 +17,8 @@ pub struct Cleaned(Vec<PathBuf>);
 
 impl Searched {
     /// The folders of `list`, a `PATH`-style list, without the entries that are empty or not full paths, that can't be
-    /// followed, or that lie inside one of `skipped`: an added repository, a worktree, or a folder of E6 Code's own.
+    /// followed, that lie inside one of `skipped` (an added repository, a worktree, or a folder of E6 Code's own), or
+    /// whose path holds a colon, as the `PATH` that a tool gets would split it into two folders.
     pub fn new(list: &OsStr, skipped: &[PathBuf], reader: &dyn Reader) -> Searched {
         let skipped: Vec<PathBuf> = skipped
             .iter()
@@ -33,7 +34,7 @@ impl Searched {
             let Ok(real) = reader.real(&entry) else {
                 continue;
             };
-            if is_skipped(&real) || folders.contains(&real) {
+            if is_skipped(&real) || holds_colon(&real) || folders.contains(&real) {
                 continue;
             }
             folders.push(real);
@@ -73,6 +74,10 @@ impl Cleaned {
         }
         path
     }
+}
+
+fn holds_colon(path: &Path) -> bool {
+    path.as_os_str().as_encoded_bytes().contains(&b':')
 }
 
 /// Whether `path` is `folder` or lies inside it, part by part.
