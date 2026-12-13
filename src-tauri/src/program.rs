@@ -5,11 +5,35 @@
 //! it SIGUSR1 at its default action and no blocked signal.
 
 use std::ffi::OsStr;
+use std::io;
+use std::os::unix::process::CommandExt;
 use std::process::Command;
+use std::ptr;
 
 /// A command that runs `program` with SIGUSR1 at its default action and no signal blocked.
 pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
-    Command::new(program)
+    let mut command = Command::new(program);
+    // SAFETY: `reset_signals` runs in the new process between fork and exec, where only async-signal-safe calls may
+    // be made. It makes three, all on Apple's list of them in sigaction(2), and allocates nothing.
+    unsafe { command.pre_exec(reset_signals) };
+    command
+}
+
+/// In a new process, before it runs its program: SIGUSR1 back to its default action, and no signal blocked.
+fn reset_signals() -> io::Result<()> {
+    // SAFETY: SIG_DFL is a valid action for SIGUSR1.
+    if unsafe { libc::signal(libc::SIGUSR1, libc::SIG_DFL) } == libc::SIG_ERR {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: an all-zero sigset_t is a valid value. sigemptyset writes only to `none`, and sigprocmask reads it; it
+    // lives until both return. After fork the process has one thread, so its mask is that thread's.
+    let mut none: libc::sigset_t = unsafe { std::mem::zeroed() };
+    if unsafe { libc::sigemptyset(&mut none) } == -1
+        || unsafe { libc::sigprocmask(libc::SIG_SETMASK, &none, ptr::null_mut()) } == -1
+    {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -29,7 +53,8 @@ mod tests {
 
     #[test]
     fn a_program_ends_by_sigusr1_while_the_app_ignores_it() {
-        // As the copy of the app that runs does (`one_copy`).
+        // As the copy of the app that runs does (`one_copy`). It stays ignored in this test process, so tests running
+        // at the same time can't put it back in the middle of this one.
         // SAFETY: SIG_IGN is a valid action for SIGUSR1, and ignoring a signal runs no code in this process.
         assert_ne!(
             unsafe { libc::signal(libc::SIGUSR1, libc::SIG_IGN) },
