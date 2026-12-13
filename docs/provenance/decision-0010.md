@@ -45,6 +45,8 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
 - **Round 7 addition:** the Manager's message of 2026-12-13 passing on Security's finding on `7b3a0ef` (D10 treated an
   untracked leftover as gone after recovery). It contains no code. No page was read for it; the run lock's `flock`
   behaviour is labelled **Inferred** and left to question 4.
+- **Round 7b task message:** the Manager's review of `4227cda` (two must, one should), restating Security's finding.
+  It contains no code. No page was read for it.
 - **Repository files read for round 5,** from `origin/main`: `docs/behaviour/BD-012-worktree-per-task.md` (the "File
   filters" section, for D9 c) and `docs/design/DIRECTION.md` §4 ("The file filter question", for D9 c).
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page

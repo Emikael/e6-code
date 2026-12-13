@@ -142,8 +142,7 @@ confirm.
     may be read, not of what may not. **Docs.** The page says `includePlatformDefaults` "improves tool compatibility";
     that the tools a task uses would still break under it is **Inferred**, so E6 doesn't use it in this release, and
     question 8 asks for the run that settles it. Whether Codex's sandbox lets a command connect to a Unix socket is a
-    **Real run** (question 8). Ruling D10 closes this gap for the processes it tracks: the two tools are never up at
-    the same time.
+    **Real run** (question 8). Ruling D10 closes this gap: the two tools are never up at the same time.
   - **Check, maintainer's QA (D10).** While a run of one tool is up, including a leftover process after E6 is killed
     and started again, starting a run of the other tool in any task waits, and its step names the tool and the task.
     It starts once the first run's processes are gone. The read and socket check is in question 10, as the QA proof
@@ -731,36 +730,42 @@ the ruling wins. The facts they rest on carry the labels above.
 - **Three states.** Each run E6 has recorded is **up**, **clear** or **unknown**. Only clear lets a run of the other
   tool start; up and unknown both hold it back. E6 never moves a run to clear on missing evidence: what it can't
   check stays unknown, never gone.
-- **Run lock (proposed).** When E6 starts a run, it creates a lock file in the run's own `e6` folder (S1), takes an
-  exclusive `flock` on it, and passes that open file to the tool as an inherited descriptor, closing its own copy.
-  Every process the tool starts inherits it, in or out of the group, unless it closes it. The lock stays held while
-  any copy is open, so it can be tested after E6 itself was killed and started again. **Inferred** from the
-  `flock` lock belonging to the open file, not the process; question 4 must show it with both real tools.
-- **Clear.** A run is clear when all three hold: no live process in its recorded group; a non-blocking `flock` on
-  its lock file succeeds; and the record and lock file are E6's own (owner, mode `0600`, no link, device and inode as
-  recorded). A record from an earlier boot of the Mac is clear, since a restart ends every process, but only when
-  E6 can read the current boot time and it is later than the one recorded with the run; a group id from an earlier
-  boot is never checked, since it can be reused.
+- **Run lock (proposed, not established).** When E6 starts a run, it creates a lock file in the run's own `e6` folder
+  (S1), takes an exclusive `flock` on it, and passes that open file to the tool as an inherited descriptor, closing its
+  own copy. Every process the tool starts inherits it, in or out of the group, unless it closes it. The lock stays held
+  while any copy is open, so it can be tested after E6 itself was killed and started again. The docs read for this
+  record don't cover it, so no mechanism is established: the lock's behaviour is **Inferred** from the `flock` lock
+  belonging to the open file, not the process, and question 4 must show it with both real tools.
+- **Clear.** A run is clear when all three hold: no live process in its recorded group; a non-blocking `flock` on its
+  lock file succeeds; and the record and lock file are E6's own (owner, mode `0600`, no link, device and inode as
+  recorded). A record from an earlier boot session of the Mac is clear, since a restart ends every process, but only
+  when E6 can read the current boot session's id and it differs from the one recorded with the run. E6 compares boot
+  session ids, never clock times; a group id from an earlier boot session is never checked, since it can be reused.
+  Where macOS reports a boot session id is **Inferred** and checked in question 4.
 - **Up.** A live process in the recorded group, or a lock still held, means up, including after a stop (question 4).
-- **Unknown.** Anything else: the lock file is missing, changed or unreadable, a check returns an error, or the
-  boot time can't be read. Unknown counts as up.
+- **Unknown.** Anything else: the lock file is missing, changed or unreadable, a check returns an error, or the boot
+  session id can't be read. Unknown counts as up.
 - **One place.** One part of the core decides whether a run may start, and every way of starting or continuing a run
   goes through it. It reads the three states above, at start-up and before every admission.
-- **After a crash or a restart.** E6 records each run's process group, lock file, tool, task and the Mac's boot time
-  when it starts the run, and writes the record before the tool starts. At start-up it checks every record it finds; a
-  run that isn't clear keeps holding the other tool back. The record and the lock file are removed only when the run is
-  clear.
-- **What E6 still can't see.** A process that leaves the group (E7) and also closes the inherited lock file is not
-  seen, and its run can read as clear while it lives. Whether either real tool starts such a process is question 4's
-  real run; if one does, D10 stands on that gap until question 10's design change, and the record says so for that
-  tool version.
-- **The wait.** A run that can't start waits. Its step names the other tool and the task, says whether that run is
-  up or unknown, and, when E6 could read them, lists the recorded process ids and names. Names are shown as plain
-  text: never as markup or a link, control characters shown escaped, cut to a fixed length, and never put into a
-  command. The step offers two ways to clear the wait, and E6 checks again after each:
+- **After a crash or a restart.** E6 records each run's process group, lock file, tool, task and the Mac's boot session
+  id when it starts the run, and writes the record before the tool's first process starts. At start-up it checks every
+  record it finds; a run that isn't clear keeps holding the other tool back. The record and the lock file are removed
+  only when the run is clear.
+- **What the checks reach.** That the recorded group and the run lock together catch every process a real tool starts is
+  **Inferred**; question 4's real run checks it for each pinned version. A process can leave the group by `setsid`, a
+  double fork or reparenting (E7). If a real tool's process leaves the group and also drops the run lock, D10 needs a
+  mechanism that keeps the process tied to its run, recorded before the first process starts and compared by boot
+  session. If no mechanism passes question 4, it is a decision for the maintainer, and until then a run of that tool
+  version never reads clear: its end leaves it unknown, and the other tool's runs wait until the Mac's boot session
+  changes.
+- **The wait.** A run that can't start waits. Its step names the other tool and the task, says whether that run is up or
+  unknown, and, when E6 could read them, lists the recorded process ids and names. A name comes from code the repository
+  ran, so, like stderr (S11), it is shown as plain text only: never as HTML, Markdown or a link, control characters
+  shown escaped, cut to a fixed length, and never put into a command. The step offers two ways to clear the wait, and E6
+  checks again after each:
   - End the listed processes, for example in Activity Monitor. If the run then reads clear, the wait ends; if it is
     still up or unknown, the step stays.
-  - Restart the Mac. The boot time check then makes every older record clear.
+  - Restart the Mac. The boot session check then makes every older record clear.
 
   No button, setting or agent text marks a run clear without the checks above (proposed; question 4 asks the
   maintainer to confirm).
@@ -783,9 +788,8 @@ the ruling wins. The facts they rest on carry the labels above.
   temporary folder but its own, and that neither tool reaches E6's folders there, are question 8's real runs.
 - **Answers.** Each request is refused by a rule above, or it waits for the user. No request is allowed without the
   user, on a timer, or for a whole turn or session (D3, D4, D8).
-- **One tool at a time.** A Claude Code run and a Codex run are never up at the same time, as far as D10 can check: a
-  run whose state is unknown holds the other tool back, and only a process that leaves the run's group and closes the
-  run lock isn't seen (D10). The two tools' runs wait for each other across all tasks: a Codex run waiting up to 24
+- **One tool at a time.** A Claude Code run and a Codex run are never up at the same time (D10). A run whose state E6
+  can't establish counts as up. The two tools' runs wait for each other across all tasks: a Codex run waiting up to 24
   hours on a card (D3) holds back every Claude Code run, and the other way round.
 - **Network.** Claude Code asks before a web fetch or search and before a command reaches a new host (D7, S3); if QA
   shows the `domain:*` ask rule widens the sandbox's hosts, D7's per-domain rules take its place. A Codex run starts
@@ -906,15 +910,17 @@ the stdout pipe open, so it would also have kept an inherited descriptor such as
 4. **What a real stop leaves behind, and D10's clearance.** Evidence needed, recorded per pinned tool version:
    - A real run of each tool that starts a dev server, then a stop: whether anything outlives R3, whether any
      process leaves the run's group, and whether each survivor still holds the run lock (D10). A survivor that
-     left the group and closed the lock is D10's open gap for that tool.
-   - The run lock with a stand-in (the fake tool of E1 to E8): a grandchild that calls `setsid` and keeps the
-     inherited lock reads up after the stop and after E6 is killed and started again; it reads clear only after the
-     grandchild ends. A grandchild that closes every descriptor shows the gap: it reads clear while alive.
-   - The unknown state with a stand-in: kill E6 during a run, then remove the lock file, or make it unreadable,
-     before E6 starts again. A run of the other tool waits; its step says unknown, names the tool and the task, and
-     shows a recorded process name containing markup, a link and a newline as plain escaped text. The wait ends only
-     when the processes end and the checks read clear, or after a Mac restart, checked by the boot time; no other
-     action clears it.
+     left the group and closed the lock means that tool needs D10's mechanism ("What the checks reach").
+   - Stand-ins (the fake tool of E1 to E8), each run as one tool's run while a run of the other tool is asked for:
+     a grandchild that calls `setsid` (E7), and one that forks twice and calls `setsid`. Each keeps the other run
+     waiting, after the stop and after E6 is killed and started again, until the stand-in's processes are gone. A
+     variant that also closes every inherited descriptor shows whether the run lock is enough: if that run reads
+     clear while the process lives, no mechanism has passed (D10, "What the checks reach").
+   - The unknown state with a stand-in: kill E6 while the stand-in's run is up, then start E6 again. A run of the
+     other tool waits; its step names the tool and the task and says unknown or up, and the run starts only once
+     the stand-in is gone. Repeat with the lock file removed or made unreadable while E6 is down: the run waits until
+     a Mac restart, checked by boot session id. A recorded process name with markup, a link and a newline shows as
+     plain escaped text. No other action clears the wait.
    - The maintainer's call: confirm that no override marks a run clear (D10, "The wait"). An override would let a
      user break the one-tool rule on a guess.
 5. **Worktrees and Codex's protected `.git`:** in a worktree, `.git` is a pointer file and Codex keeps the resolved
