@@ -15,6 +15,7 @@ CSS, rendered to PNG, with no scripts or network loads.
 | 5b · Who works for you? | `5b-choose-agents.png` | Release 1, after the first folder: start with a ready-made developer team or with one agent; the coding tools found on this Mac |
 | 6 · Overview, light | `6-overview-light.png` | Screen 0 in the light theme |
 | 7 · Settings | `7-settings.png` | Phase 2 build: Appearance (System, Light, Dark) and the keyboard shortcuts list. The dock shows the phase 2 state: branches instead of badges, places without counts |
+| 8 · Task list | `8-task-list.png` | Phase 3, while rows open nothing yet: Agents at work lists the repository's tasks, the Queued ones in dispatch order, then the Stopped ones. A Queued row has Stop, and its tooltip names the task. A long title ends in an ellipsis. The dock is phase 2's, and the header has no badges yet |
 | Components | `components-dark.png`, `components-light.png` | The component inventory (`DIRECTION.md` §6), with the dock items' four statuses, the narrow-window corner badges and the approval card |
 
 ## Decided
