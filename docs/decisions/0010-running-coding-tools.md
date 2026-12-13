@@ -2,7 +2,9 @@
 
 Status: proposed, awaiting the maintainer's approval. Task ENG-436, for [SPEC.md](../SPEC.md) flows 2, 3 and 7, on
 `main` at `faeff3a`. Round 2 adds [safety rules](#safety-rules) S1 to S13, which amend the choices R1 to R9 by ID;
-where a rule and a choice differ, the rule wins.
+where a rule and a choice differ, the rule wins. Round 4 adds the [maintainer's rulings of
+2026-12-13](#the-maintainers-rulings-of-2026-12-13) D1 to D9, which change rules and choices by ID and win over them,
+and [what a run guarantees](#what-a-run-guarantees-in-this-release).
 
 This record decides how E6 Code starts, reads, steers and stops the two coding tools it runs: Claude Code (`claude`)
 and the Codex CLI (`codex`). It adds no code and no dependency. Gemini, Grok and OpenCode are out of scope: phase 3
@@ -70,7 +72,8 @@ confirm.
   key as `.mcp.json` is **Inferred**. Claude waits up to about 28 hours per call (`MCP_TOOL_TIMEOUT`), with a
   30-minute idle limit for a stdio server that sends no progress ([env-vars](https://code.claude.com/docs/en/env-vars)).
   **Docs.** The run's own shell commands run as the same user and inherit Claude's environment (**Inferred**).
-- **Where.** For each run the core makes a folder of mode `0700` named `e6/<run id>` in the user's private temp
+- **Where.** For each Claude Code run (Codex's requests come on its own pipe, R6, so a Codex run has no such
+  folder) the core makes a folder of mode `0700` named `e6/<run id>` in the user's private temp
   folder, the one macOS gives each user (`confstr(_CS_DARWIN_USER_TEMP_DIR)`, read from the system, not from
   `TMPDIR`), never in the repository, a worktree or a shared temp folder such as `/tmp`. The run id is 12 hex
   characters from the system's random source. In the folder the core listens on a Unix socket of mode `0600` named
@@ -82,7 +85,9 @@ confirm.
   environment of the user's other processes), to a second `0600` file there, and passes that file's path with
   `--mcp-config`, never inline, where the argument list would show it. The server reads the secret file, connects and
   sends the secret first; the core then deletes the file. The core closes a connection with a wrong secret, a second
-  connection for the same run, and any connection after the run has ended.
+  connection for the same run, and any connection after the run has ended. The server connects to the core before it
+  answers Claude's start-up handshake, and Claude waits for its MCP servers before the first turn (v2.1.221,
+  [headless](https://code.claude.com/docs/en/headless)), so the run's one connection is made before any command runs.
 - **A dropped connection** ends the run's approvals: no reconnect is accepted, pending requests answer deny, and E6
   stops the run, saying the approval channel closed.
 - **Sandboxed commands can't reach the socket.** `sandbox.network.allowAllUnixSockets` stays `false` (its default)
@@ -92,18 +97,28 @@ confirm.
   starts, and no page read says Claude passes descriptors on.
 - **Requests.** For each approval the core issues a one-time request id. It accepts an answer only if that id is
   pending, belongs to a live run, and hasn't expired; then the id is spent.
-- **Expiry.** The core's own, 10 minutes proposed: under the 30-minute idle limit, so the server sends no progress.
-  Claude's per-call wait is not E6's expiry. An expiry, a Stop, the run's end or any mismatch answers deny, with a
-  message saying why. For Codex, whose requests come on the app-server's own pipe (R6), the same expiry answers
-  `decline`.
-- **The run's own commands.** The Bash sandbox (S3) denies reads of the run's folder, and E6's `--settings` adds a
-  `permissions.deny` rule for `Read` on it, since the sandbox doesn't cover the file tools. The limit: another program
+- **Expiry.** Replaced by D3: a request waits until the user answers, up to the run's 24-hour limit. A Stop, the
+  run's end or any mismatch answers deny, with a message saying why. For Codex, whose requests come on the
+  app-server's own pipe (R6), the same cases answer `decline`.
+- **The run's own commands.** The per-user temp folder is one that sandboxed commands may write to by default
+  ([settings reference, `sandbox.filesystem`](https://code.claude.com/docs/en/settings-reference)). **Docs.** So the
+  Bash sandbox (S3) denies both reads of and writes to the `e6` folder that holds every run's folder, and E6's
+  `--settings` adds `permissions.deny` rules for `Read`, `Edit` and `Write` on it, since the sandbox doesn't cover the
+  file tools. Both name the path with links resolved (`/private/var/folders/…`, not `/var/folders/…`): the sandbox
+  lists as `/path`, the permission rules as `//path/**`
+  ([settings reference](https://code.claude.com/docs/en/settings-reference),
+  [permissions](https://code.claude.com/docs/en/permissions)). **Docs.** Renaming the `e6` folder itself is a change
+  to the temp folder above it, which stays writable; whether the sandbox refuses that is a **Real run**. It can't
+  redirect the channel: the one connection is made before any command runs (above). The limit: another program
   running as the same user, outside the sandbox, can still read a `0600` file. E6 doesn't defend against software
   already running as the user.
 - **The server's environment.** It reads only the socket path and the secret file's path, and trusts nothing else it
   inherits (S6).
 - **Check, maintainer's QA.** In a planted-marker run (S7), a sandboxed command that lists processes with their
   environment (`ps -E`) finds no secret, and its attempts to read the run's folder and to connect to the socket fail.
+  A sandboxed command that writes a file in the run's folder, renames the folder or a file in it, or deletes one is
+  refused, and so are `Read`, `Edit` and `Write` calls on it. The check records whether renaming the `e6` folder is
+  refused.
 
 ### S2: Codex approvals, one request at a time (amends R6)
 
@@ -130,8 +145,9 @@ docs come to say so, the maintainer can revisit.
   - `sandbox.allowUnsandboxedCommands: false`, so Claude can't rerun a command outside it; from `--settings` it
     overrides a project's `true`. A command matching a `sandbox.excludedCommands` entry still runs outside, and a
     project could add one, which S5 keeps out;
-  - `sandbox.filesystem.denyWrite` with the git folder of S4 and the files of S5;
-  - `sandbox.filesystem.denyRead` with the run's folder of S1.
+  - `sandbox.filesystem.denyWrite` with the git folder of S4, the files of S5 and the `e6` folder of S1, which holds
+    the run's folder;
+  - `sandbox.filesystem.denyRead` with the same `e6` folder.
 - **Network.** In Manual mode, a sandboxed command that tries to reach a host not on the allowed list asks first
   ([sandbox reference, new hosts by permission mode](https://code.claude.com/docs/en/sandbox-reference)). **Docs.**
   That the question reaches E6's prompt tool (R6) in a `-p` run is a **Real run**.
@@ -244,10 +260,22 @@ docs come to say so, the maintainer can revisit.
 - Each run, and each tool start in S13, begins with an empty environment plus `HOME`, `USER`, `LOGNAME`, `TMPDIR`,
   `LANG`, `SHELL` as below, a cleaned `PATH`, and the two variables R7 sets (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`,
   `ENABLE_CLAUDEAI_MCP_SERVERS=false`).
+- **Changeable by someone else.** One rule, used here and in the coding-tools description. A file or folder counts as
+  changeable by someone else when any of these holds:
+  - it is world-writable;
+  - it is group-writable and the group has a member other than the user or root, by resolved membership: E6 asks the
+    system's membership check (`mbr_check_membership`) for each local account, not the group's listed members, since
+    macOS adds members, such as each account whose primary group it is, that `dscl` doesn't list;
+  - it has an ACL entry that allows anyone other than the user to write to it, add or delete entries in it, or change
+    its permissions or owner;
+  - it is owned by anyone but the user or root.
+
+  Anything E6 can't tell counts as changeable: an ACL it can't read, a group whose members it can't resolve, or a
+  machine whose accounts come from a directory service E6 can't list.
 - A cleaned `PATH` keeps absolute entries only: no empty or `.` entry, no entry inside the repository or a worktree,
-  no repeats, and no entry another user can change: the folder and each folder above it must be owned by the user or
-  by root, and writable by no one else. A tool started through `env node` finds its interpreter on this list, so the
-  test covers the interpreter too. The tool's own file and its folders pass the same test, or the run is refused.
+  no repeats, and no entry where the folder or any folder above it is changeable by someone else. A tool started
+  through `env node` finds its interpreter on this list, so the test covers the interpreter too. The tool's own file
+  and its folders pass the same test, or the run is refused.
 - `SHELL` passes when it names a `bash` or `zsh` listed in `/etc/shells` that passes the same test; otherwise it is
   left out. Claude's Bash tool uses `SHELL` when it names `bash` or `zsh`, and otherwise the first `zsh`, then `bash`,
   on `PATH` ([env-vars, `CLAUDE_CODE_SHELL`](https://code.claude.com/docs/en/env-vars)). **Docs.** That the Bash tool
