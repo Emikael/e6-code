@@ -5,6 +5,7 @@ pub mod account;
 pub mod changeable;
 pub mod finder;
 pub mod folders;
+pub mod login_shell;
 pub mod mac;
 pub mod start;
 #[cfg(test)]
