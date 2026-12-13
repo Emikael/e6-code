@@ -253,7 +253,7 @@ impl Looks {
             )
         };
         let cleaned = searched.cleaned(judge);
-        Some(may_start(&program, &cleaned, judge).map(|_| (program, cleaned)))
+        Some(may_start(&program, &cleaned, judge).map(|judged| (judged.program, cleaned)))
     }
 }
 

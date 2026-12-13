@@ -38,15 +38,30 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
     (unsafe { libc::access(text.as_ptr(), libc::X_OK) } == 0).then_some(real)
 }
 
-/// Judges `program` and, when it is a script, its interpreter. Gives the interpreter that a script finds through the
-/// cleaned list, judged too, when there is one.
-pub fn may_start(
-    program: &Path,
-    cleaned: &Cleaned,
-    judge: &Judge,
-) -> Result<Option<PathBuf>, Blocked> {
+/// A program that may start, as judged right now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Judged {
+    /// The program's real path, which is what E6 Code starts, so that a link can't be changed between the judgement
+    /// and the start.
+    pub program: PathBuf,
+    /// The interpreter that a script finds through the cleaned list, judged too, when there is one.
+    pub interpreter: Option<PathBuf>,
+}
+
+/// Judges `program` and, when it is a script, its interpreter.
+pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
     let real = judge.judge(program).map_err(Blocked::Changeable)?;
-    let Some(line) = first_line(&real) else {
+    let interpreter = interpreter(&real, cleaned, judge)?;
+    Ok(Judged {
+        program: real,
+        interpreter,
+    })
+}
+
+/// Judges the interpreter of the script at `real`, when it is one. The kernel or `env` starts the interpreter by the
+/// path that the script names, so a link there is judged where it leads, as BD-009 asks.
+fn interpreter(real: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Option<PathBuf>, Blocked> {
+    let Some(line) = first_line(real) else {
         return Ok(None);
     };
     let mut words = line.split_whitespace();
@@ -176,7 +191,7 @@ mod tests {
             reader: &reader,
         };
         let cleaned = searched(folders, &reader).cleaned(&judge);
-        may_start(path, &cleaned, &judge)
+        may_start(path, &cleaned, &judge).map(|judged| judged.interpreter)
     }
 
     #[test]

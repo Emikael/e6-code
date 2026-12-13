@@ -74,9 +74,9 @@ pub fn version(
     judge: &Judge,
     start: &Start,
 ) -> Result<Option<String>, Blocked> {
-    let cleaned = judged(program, searched, judge)?;
+    let (program, cleaned) = judged(program, searched, judge)?;
     let ended = run(
-        program,
+        &program,
         tool.version_question(),
         &cleaned,
         start,
@@ -96,9 +96,9 @@ pub fn signed_in(
     judge: &Judge,
     start: &Start,
 ) -> Result<SignedIn, Blocked> {
-    let cleaned = judged(program, searched, judge)?;
+    let (program, cleaned) = judged(program, searched, judge)?;
     Ok(
-        match run(program, tool.check(), &cleaned, start, Keep::Nothing) {
+        match run(&program, tool.check(), &cleaned, start, Keep::Nothing) {
             Ended::Exited(0, _) => SignedIn::Yes,
             Ended::Exited(1, _) => SignedIn::No,
             _ => SignedIn::CantTell,
@@ -152,11 +152,16 @@ impl Runs {
     }
 }
 
-/// Judges the program and the folders of the list again, right before a start, and gives the cleaned list.
-fn judged(program: &Path, searched: &Searched, judge: &Judge) -> Result<Cleaned, Blocked> {
+/// Judges the program and the folders of the list again, right before a start, and gives the program's real path to
+/// start and the cleaned list.
+fn judged(
+    program: &Path,
+    searched: &Searched,
+    judge: &Judge,
+) -> Result<(PathBuf, Cleaned), Blocked> {
     let cleaned = searched.cleaned(judge);
-    may_start(program, &cleaned, judge)?;
-    Ok(cleaned)
+    let judged = may_start(program, &cleaned, judge)?;
+    Ok((judged.program, cleaned))
 }
 
 /// The most of a version answer that E6 Code reads.
