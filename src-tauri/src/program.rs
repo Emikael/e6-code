@@ -12,6 +12,10 @@ use std::ptr;
 
 /// A command that runs `program` with SIGUSR1 at its default action and no signal blocked.
 pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one place that makes a `Command`"
+    )]
     let mut command = Command::new(program);
     // SAFETY: `reset_signals` runs in the new process between fork and exec, where only async-signal-safe calls may
     // be made. It makes three, all on Apple's list of them in sigaction(2), and allocates nothing.

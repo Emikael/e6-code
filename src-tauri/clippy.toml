@@ -1,0 +1,13 @@
+# The core starts every program with `program::command`, which gives it SIGUSR1 at its default action and no blocked
+# signal. These are the other ways to start one. `pnpm check:lint` allows them in test code.
+disallowed-methods = [
+    { path = "std::process::Command::new", reason = "start programs with `program::command`", replacement = "crate::program::command" },
+    { path = "libc::fork", reason = "start programs with `program::command`" },
+    { path = "libc::execv", reason = "start programs with `program::command`" },
+    { path = "libc::execve", reason = "start programs with `program::command`" },
+    { path = "libc::execvp", reason = "start programs with `program::command`" },
+    { path = "libc::posix_spawn", reason = "start programs with `program::command`" },
+    { path = "libc::posix_spawnp", reason = "start programs with `program::command`" },
+    { path = "libc::system", reason = "start programs with `program::command`" },
+    { path = "libc::popen", reason = "start programs with `program::command`" },
+]
