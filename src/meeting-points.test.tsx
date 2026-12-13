@@ -506,6 +506,41 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     expect(document.activeElement).toBe(stop);
   });
 
+  it("keeps where Settings was opened from while the dialog still shows and the core shows another view", async () => {
+    const core = await startAdding();
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    openFromMenu();
+    expect(document.activeElement?.closest(".settings")).not.toBeNull();
+    const offer = { kind: "offerInit", name: "notes" } as const;
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: offer,
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    const dialog = screen.getByRole("dialog");
+
+    // The same offer, in a new view from the core: the page draws again while the dialog stays.
+    await core.show({
+      ...TWO_OPEN,
+      revision: 5,
+      prompt: { ...offer },
+      promptSerial: 1,
+    });
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 6 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const stop = within(dock())
+      .getAllByRole("treeitem")
+      .find((row) => row.tabIndex === 0);
+    expect(document.activeElement).toBe(stop);
+  });
+
   it("goes to the selected tab when Settings was opened with focus on the page itself", async () => {
     const core = await startAdding();
     (document.activeElement as HTMLElement | null)?.blur();
