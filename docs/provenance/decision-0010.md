@@ -36,6 +36,9 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   20) and Security's pre-push findings on the same head (items 21 to 23). It contains no code. It asks for writes
   outside the task's folder to be refused, Codex's sandbox to be pinned on the protocol and checked before the first
   turn, Codex runs kept from Claude Code runs' `e6` folder, a file filter check before each turn, and wording fixes.
+- **Round 6 task message:** the Manager's message of 2026-12-13 with three maintainer's rulings (Claude Code and
+  Codex runs never up together, a stricter rules-folder check, a question on going back to an earlier turn) and the
+  review findings on `48a2f63` (items 1 to 15). It contains no code.
 - **Repository files read for round 5,** from `origin/main`: `docs/behaviour/BD-012-worktree-per-task.md` (the "File
   filters" section, for D9 c) and `docs/design/DIRECTION.md` §4 ("The file filter question", for D9 c).
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
@@ -134,13 +137,21 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
     `web_search`, `projects` trust), <https://learn.chatgpt.com/docs/config-file/config-basic.md>. Newly read:
     <https://learn.chatgpt.com/docs/agent-configuration/rules.md> (rule decisions, where rules load from). Claude Code
     pages: none read or searched; round 5 cites the earlier rounds' reading of `permissions` and `settings-reference`.
+  - Round 6, nothing downloaded; read again in the saved copies: Codex `app-server` ("Sandbox read access", "Revert
+    thread history", `thread/fork`, the `config/read` example for apps), `agent-configuration/rules` (where rules load
+    from), `config-file/config-reference` (`web_search` and its default, `default_permissions`,
+    `permissions.<name>.network.enabled`, `apps._default.enabled`, `approval_policy.granular.rules`, and in the
+    `requirements.toml` section `auto_review.ignore_rules`), `agent-approvals-security` ("Traffic outside the command
+    network proxy"), `config-file/environment-variables` (`CODEX_HOME`); Claude Code `agent-sdk/sessions` (fork),
+    `agent-sdk/typescript` (`resumeSessionAt`, `resumeDropsTurn`, `forkSession`), `agent-sdk/file-checkpointing`
+    (`replay-user-messages`), `cli-reference` (`--fork-session`).
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
 - **Tools run on this Mac:** `curl` (the pages above, all rounds), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
   the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as the host
   in the experiments, and for text replacements in the record), `python3` without `-I` and `sed -i` (round 5, text
-  replacements in the record, this note and the PR text), `zsh` and `perl` (the fake tool), `sw_vers` and
+  replacements in the record, this note and the PR text; round 6 used `python3 -I` and `sed -i` the same way), `zsh` and `perl` (the fake tool), `sw_vers` and
   `git`. Neither `claude` nor `codex` was run, in any form. The experiments ran in a scratch folder outside the
   repository, with a fake tool that prints lines shaped like the documented events; decision 0010 describes each one.
   The scripts aren't committed.
