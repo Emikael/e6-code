@@ -881,7 +881,7 @@ mod permissions {
     use super::MAIN_WINDOW;
 
     /// The commands the page sends, as `commands` registers them.
-    const COMMANDS: [&str; 12] = [
+    const COMMANDS: [&str; 16] = [
         "title_bar_double_click",
         "repositories",
         "add_repository",
@@ -894,6 +894,10 @@ mod permissions {
         "repository_menu",
         "choose_theme",
         "shortcuts",
+        "coding_tools",
+        "check_tools_again",
+        "get_tool",
+        "sign_in_tool",
     ];
 
     /// The app with the build's permissions. It answers every command it is let through to.
