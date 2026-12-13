@@ -19,15 +19,101 @@ pub enum Blocked {
 /// The first program of `tool` in the searched folders that can be run, after links are followed. In each folder, the
 /// tool's first program name comes first.
 pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<PathBuf> {
-    let _ = (tool, searched, reader);
-    todo!()
+    searched.folders().iter().find_map(|folder| {
+        tool.programs()
+            .iter()
+            .find_map(|name| runnable(&folder.join(name), reader))
+    })
+}
+
+/// The real path of `path` when it is a file that can be run.
+fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let real = reader.real(path).ok()?;
+    let meta = std::fs::metadata(&real).ok()?;
+    (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(real)
 }
 
 /// Judges `program` and, when it is a script, its interpreter. Gives the interpreter that a script finds through the
 /// cleaned list, judged too, when there is one.
-pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Option<PathBuf>, Blocked> {
-    let _ = (program, cleaned, judge);
-    todo!()
+pub fn may_start(
+    program: &Path,
+    cleaned: &Cleaned,
+    judge: &Judge,
+) -> Result<Option<PathBuf>, Blocked> {
+    let real = judge.judge(program).map_err(Blocked::Changeable)?;
+    let Some(line) = first_line(&real) else {
+        return Ok(None);
+    };
+    let mut words = line.split_whitespace();
+    let interpreter = Path::new(words.next().ok_or(Blocked::NoInterpreter)?);
+    if !interpreter.is_absolute() {
+        return Err(Blocked::NoInterpreter);
+    }
+    judge.judge(interpreter).map_err(Blocked::Changeable)?;
+    if interpreter.file_name().is_none_or(|name| name != "env") {
+        return Ok(None);
+    }
+    let name = env_program(words)?;
+    if name.contains('/') {
+        let path = Path::new(&name);
+        if !path.is_absolute() {
+            return Err(Blocked::NoInterpreter);
+        }
+        judge.judge(path).map_err(Blocked::Changeable)?;
+        return Ok(None);
+    }
+    let found = cleaned
+        .folders()
+        .iter()
+        .find_map(|folder| runnable(&folder.join(&name), judge.reader))
+        .ok_or(Blocked::NoInterpreter)?;
+    judge.judge(&found).map_err(Blocked::Changeable).map(Some)
+}
+
+/// The most of a script's first line that E6 Code reads.
+const LINE_CAP: usize = 512;
+
+/// The text after `#!` on the first line of `path`, when the file is a script.
+fn first_line(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut head = Vec::with_capacity(LINE_CAP);
+    std::fs::File::open(path)
+        .ok()?
+        .take(LINE_CAP as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    let rest = head.strip_prefix(b"#!")?;
+    let line = rest.split(|byte| *byte == b'\n').next().unwrap_or(rest);
+    Some(String::from_utf8_lossy(line).into_owned())
+}
+
+/// The program that `env` runs, given the words after `env` on the first line. `-S` splits its text into more words;
+/// `-P` names its own folders to search, which E6 Code can't judge, so it gives no interpreter.
+fn env_program<'a>(words: impl Iterator<Item = &'a str>) -> Result<String, Blocked> {
+    let mut words = words.peekable();
+    while let Some(word) = words.next() {
+        if word == "-P" || word.starts_with("-P") {
+            return Err(Blocked::NoInterpreter);
+        }
+        if word == "-u" {
+            words.next();
+            continue;
+        }
+        if let Some(text) = word.strip_prefix("-S").filter(|text| !text.is_empty()) {
+            return env_program(
+                text.split_whitespace()
+                    .chain(words)
+                    .collect::<Vec<_>>()
+                    .into_iter(),
+            );
+        }
+        if word.starts_with('-') || word.contains('=') {
+            continue;
+        }
+        return Ok(word.to_owned());
+    }
+    Err(Blocked::NoInterpreter)
 }
 
 #[cfg(test)]
@@ -174,7 +260,11 @@ mod tests {
         let tool = program(&bin.join("codex"), "#!/usr/bin/env e6-test-node\n", 0o755);
         assert_eq!(judged(&top, &[&shared, &safe, &bin], &tool), Ok(Some(node)));
 
-        let flags = program(&bin.join("claude"), "#!/usr/bin/env -S e6-test-node --flag\n", 0o755);
+        let flags = program(
+            &bin.join("claude"),
+            "#!/usr/bin/env -S e6-test-node --flag\n",
+            0o755,
+        );
         assert_eq!(
             judged(&top, &[&shared, &safe, &bin], &flags),
             Ok(Some(safe.join("e6-test-node")))
@@ -202,6 +292,9 @@ mod tests {
             }))
         );
         let relative = program(&bin.join("claude"), "#!node\n", 0o755);
-        assert_eq!(judged(&top, &[&bin], &relative), Err(Blocked::NoInterpreter));
+        assert_eq!(
+            judged(&top, &[&bin], &relative),
+            Err(Blocked::NoInterpreter)
+        );
     }
 }
