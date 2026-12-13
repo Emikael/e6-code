@@ -156,14 +156,13 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
-- **Tools run on this Mac:** `curl` (the pages above, all rounds), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
-  the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as the host
-  in the experiments, and for text replacements in the record), `python3` without `-I` and `sed -i` (round 5, text
-  replacements in the record, this note and the PR text; round 6 used `python3 -I` and `sed -i` the same way, round 7
-  `python3 -I`), `zsh` and `perl` (the fake tool), `sw_vers` and
-  `git`. Neither `claude` nor `codex` was run, in any form. The experiments ran in a scratch folder outside the
-  repository, with a fake tool that prints lines shaped like the documented events; decision 0010 describes each one.
-  The scripts aren't committed.
+- **Tools run on this Mac:** `curl` (the pages above, all rounds), `grep`, `sed`, `awk` and `cut` on the downloaded
+  copies and the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as
+  the host in the experiments, and for text replacements in the record), `python3` without `-I` and `sed -i` (round 5,
+  text replacements in the record, this note and the PR text; round 6 used `python3 -I` and `sed -i` the same way, round
+  7 `python3 -I`), `zsh` and `perl` (the fake tool), `sw_vers` and `git`. Neither `claude` nor `codex` was run, in any
+  form. The experiments ran in a scratch folder outside the repository, with a fake tool that prints lines shaped like
+  the documented events; decision 0010 describes each one. The scripts aren't committed.
 - **Published library source read:** none.
 - **Own build output inspected:** none.
 - **Manual run:** none.

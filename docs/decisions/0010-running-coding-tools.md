@@ -142,7 +142,8 @@ confirm.
     may be read, not of what may not. **Docs.** The page says `includePlatformDefaults` "improves tool compatibility";
     that the tools a task uses would still break under it is **Inferred**, so E6 doesn't use it in this release, and
     question 8 asks for the run that settles it. Whether Codex's sandbox lets a command connect to a Unix socket is a
-    **Real run** (question 8). Ruling D10 closes this gap: the two tools are never up at the same time.
+    **Real run** (question 8). Ruling D10 closes this gap for the processes it tracks: the two tools are never up at
+    the same time.
   - **Check, maintainer's QA (D10).** While a run of one tool is up, including a leftover process after E6 is killed
     and started again, starting a run of the other tool in any task waits, and its step names the tool and the task.
     It starts once the first run's processes are gone. The read and socket check is in question 10, as the QA proof
@@ -210,11 +211,11 @@ is always answered no.
 - **What follows.** Every git command that writes to the git folder fails inside a run of either tool: `commit`, and
   also `add`, `stash`, `checkout` and the rest, since the index lives there. E6 does all git writes, not the runs
   (proposed answer to question 5).
-- **Codex: no command outside its sandbox, so no network** (ruling D5). A request to run a command outside Codex's
-  sandbox is refused every time, so nothing a Codex run does can reach the shared git folder past R4's read-only
-  protection. The same refusal means Codex's commands get no network: its sandbox keeps the network off, and E6 never
-  turns it on. Web search, apps, plugins, hooks and the user's MCP servers are off as far as D5's check reads them
-  back (question 2).
+- **Codex: no command outside its sandbox, so its commands get no network** (ruling D5). A request to run a command
+  outside Codex's sandbox is refused every time, so nothing a Codex run does can reach the shared git folder past R4's
+  read-only protection. The same refusal means Codex's commands get no network: its sandbox keeps the network off, and
+  E6 never turns it on. Web search, apps, plugins, hooks and the user's MCP servers are off as far as D5's check reads
+  them back (question 2).
 
 ### S5: Repository files need consent (amends R7)
 
@@ -727,8 +728,9 @@ the ruling wins. The facts they rest on carry the labels above.
 - **The rule.** In this release E6 never has a Claude Code run and a Codex run up at the same time. It holds across
   all tasks and repositories, for a new run, for a run that continues a session (D9 b and e), and for a turn a tool
   starts on its own (D9 d). No setting, page request or agent text lifts it.
-- **Up.** A run is up while any process it started is alive, including one that outlives a stop (question 4). When
-  the core can't tell whether such a process is alive, the run counts as up.
+- **Up.** A run is up while any process in its recorded group is alive, including one that outlives a stop (question
+  4). When the core can't tell whether such a process is alive, the run counts as up. A process that left the group
+  isn't tracked (below).
 - **One place.** One part of the core decides whether a run may start, and every way of starting or continuing a run
   goes through it.
 - **After a crash or a restart.** E6 records each run's process group, with the tool and the task, when it starts the
@@ -759,7 +761,8 @@ the ruling wins. The facts they rest on carry the labels above.
   temporary folder but its own, and that neither tool reaches E6's folders there, are question 8's real runs.
 - **Answers.** Each request is refused by a rule above, or it waits for the user. No request is allowed without the
   user, on a timer, or for a whole turn or session (D3, D4, D8).
-- **One tool at a time.** A Claude Code run and a Codex run are never up at the same time (D10). The two tools' runs
+- **One tool at a time.** A Claude Code run and a Codex run are never up at the same time, as far as D10 tracks
+  their processes: a process that leaves a run's group isn't seen (D10). The two tools' runs
   wait for each other across all tasks: a Codex run waiting up to 24 hours on a card (D3) holds back every Claude
   Code run, and the other way round.
 - **Network.** Claude Code asks before a web fetch or search and before a command reaches a new host (D7, S3); if QA
@@ -877,7 +880,8 @@ Whether either real tool starts processes outside its group is a **Real run** (q
 3. **Codex app-server is labelled experimental.** Accept the risk that it changes, with E6 pinning a tested version
    range? A real run would show where app-server reports its version.
 4. **What a real stop leaves behind:** a run of each tool that starts a dev server, then a stop, to see whether
-   anything outlives R3.
+   anything outlives R3, and whether any process leaves the run's group; the answer decides whether D10's gap for
+   such processes needs closing.
 5. **Worktrees and Codex's protected `.git`:** in a worktree, `.git` is a pointer file and Codex keeps the resolved
    git folder read-only, so (**Inferred**) the tool can't commit there; S4 does the same for Claude. Proposed answer:
    E6 commits, not the runs.
