@@ -55,8 +55,9 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
-- **Tools run on this Mac:** `curl` (the pages above), `grep` and `sed` on the downloaded copies, `python3 -I` (to take
-  the text out of one HTML page, and as the host in the experiments), `zsh` and `perl` (the fake tool), `sw_vers` and
+- **Tools run on this Mac:** `curl` (the pages above), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
+  the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as the host
+  in the experiments, and for text replacements in the record), `zsh` and `perl` (the fake tool), `sw_vers` and
   `git`. Neither `claude` nor `codex` was run, in any form. The experiments ran in a scratch folder outside the
   repository, with a fake tool that prints lines shaped like the documented events; decision 0010 describes each one.
   The scripts aren't committed.
