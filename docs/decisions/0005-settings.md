@@ -79,8 +79,11 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
   accepted this as a known limit on 2026-12-07. ENG-426 read back from AppKit, in a test program with the app's menu
   bar, now five menus with Repository: with Dark set on the app, on the bar or on each menu before launch, and on the
   app, alone or with them, after launch, every menu of the bar reported the bar's appearance, which was light there.
-  The same menu off the bar reported Dark. A version that sets it as a menu opens builds but wasn't run, as nothing
-  there opens a menu. No change ships. This build shows no alerts of macOS's own. The menu bar strip wasn't checked by
+  The same menu off the bar reported Dark. On 2026-12-13 QA tried two ways live, in a debug build with macOS in Dark
+  and the app in Light: setting the app's appearance on each menu of the bar as it opens, and setting the chosen theme
+  on each when the theme changes. With either, as with neither, none of the five menus followed the app's theme; with
+  the theme that matches macOS chosen, they matched. Neither way ships, so no change ships. This build shows no alerts
+  of macOS's own. The menu bar strip wasn't checked by
   eye.
 - **A reload of the page** (the app has no menu item for one) runs the start's marks again, so until the next
   change the page shows the theme as it was at the start. The shell's transparency mark has the same limit.
