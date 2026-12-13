@@ -1,27 +1,101 @@
-//! The coding tools in the running app: kept for the page's commands, looked for at start and on focus, and told to
-//! the main window each time a row changes. Every look, **Get** and **Sign in** runs off the thread that asks.
+//! The coding tools in the running app: kept for the page's commands, looked for at start, on focus and as Settings
+//! opens, and told to the main window each time a row changes. Looks and **Sign in** run off the thread that asks.
 
-use tauri::{AppHandle, Runtime};
+use std::sync::Arc;
+
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use super::actions::SignInFiles;
-use super::service::Mac;
+use super::look::Reason;
+use super::service::{CodingTools, Mac};
+use super::view::RowView;
+use super::{Runs, Tool};
+use crate::MAIN_WINDOW;
 
 /// The event that carries the five rows to the main window.
 pub const ROWS_EVENT: &str = "coding-tools";
 
 /// Keeps the coding tools for the page's commands and starts the look of the app's start on another thread.
-pub fn start<R: Runtime>(_app: &AppHandle<R>, _mac: Box<dyn Mac>, _files: SignInFiles) {
-    todo!()
+pub fn start<R: Runtime>(app: &AppHandle<R>, mac: Box<dyn Mac>, files: SignInFiles) {
+    let handle = app.clone();
+    let tools = Arc::new(CodingTools::new(mac, files, move |rows| {
+        if let Err(err) = handle.emit_to(MAIN_WINDOW, ROWS_EVENT, rows) {
+            eprintln!("E6 Code could not show the coding tools: {err}");
+        }
+    }));
+    app.manage(Arc::clone(&tools));
+    in_background(&tools, |tools| tools.look(Reason::AppStart));
 }
 
 /// The main window got focus: looks again on another thread, unless one runs or the last one was too recent.
-pub fn window_focused<R: Runtime>(_app: &AppHandle<R>) {
-    todo!()
+pub fn window_focused<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(tools) = app.try_state::<Arc<CodingTools>>() {
+        in_background(&tools, |tools| tools.look(Reason::Focus));
+    }
 }
 
 /// The app quits: removes what **Sign in** left.
-pub fn quit<R: Runtime>(_app: &AppHandle<R>) {
-    todo!()
+pub fn quit<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(tools) = app.try_state::<Arc<CodingTools>>() {
+        tools.quit();
+    }
+}
+
+/// Settings opens: gives the rows as they are, and looks again on another thread.
+#[tauri::command]
+pub fn coding_tools(tools: State<'_, Arc<CodingTools>>) -> Vec<RowView> {
+    let rows = tools.rows();
+    in_background(&tools, |tools| tools.look(Reason::SettingsOpened));
+    rows
+}
+
+/// **Check again**.
+#[tauri::command]
+pub fn check_tools_again(tools: State<'_, Arc<CodingTools>>) {
+    in_background(&tools, |tools| tools.look(Reason::CheckAgain));
+}
+
+/// **Get**: opens the tool's own page.
+#[tauri::command]
+pub fn get_tool(tools: State<'_, Arc<CodingTools>>, tool: Tool) {
+    tools.get(tool);
+}
+
+/// **Sign in**, which judges the program on the disk first.
+#[tauri::command]
+pub fn sign_in_tool(tools: State<'_, Arc<CodingTools>>, tool: Runs) {
+    in_background(&tools, move |tools| tools.sign_in(tool));
+}
+
+/// Runs `work` on another thread. When no thread can start, `work` runs here.
+fn in_background<T>(
+    tools: &Arc<CodingTools>,
+    work: impl FnOnce(&CodingTools) -> T + Send + 'static,
+) {
+    let moved = Arc::clone(tools);
+    let work = std::sync::Mutex::new(Some(work));
+    let work = Arc::new(work);
+    let unstarted = Arc::clone(&work);
+    let started = std::thread::Builder::new()
+        .name("looking for the coding tools".to_owned())
+        .spawn(move || run_once(&work, &moved));
+    if let Err(err) = started {
+        eprintln!("E6 Code could not look for the coding tools on another thread: {err}");
+        run_once(&unstarted, tools);
+    }
+}
+
+fn run_once<W: FnOnce(&CodingTools) -> T, T>(
+    work: &std::sync::Mutex<Option<W>>,
+    tools: &CodingTools,
+) {
+    let taken = work
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take();
+    if let Some(work) = taken {
+        work(tools);
+    }
 }
 
 #[cfg(test)]

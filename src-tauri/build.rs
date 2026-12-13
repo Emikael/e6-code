@@ -13,6 +13,10 @@ const COMMANDS: &[&str] = &[
     "repository_menu",
     "choose_theme",
     "shortcuts",
+    "coding_tools",
+    "check_tools_again",
+    "get_tool",
+    "sign_in_tool",
 ];
 
 fn main() {

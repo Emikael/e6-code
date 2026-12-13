@@ -17,6 +17,10 @@
     "allow-open-repository",
     "allow-repository-menu",
     "allow-choose-theme",
-    "allow-shortcuts"
+    "allow-shortcuts",
+    "allow-coding-tools",
+    "allow-check-tools-again",
+    "allow-get-tool",
+    "allow-sign-in-tool"
   ]
 }
