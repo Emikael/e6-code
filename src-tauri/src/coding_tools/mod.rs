@@ -42,8 +42,19 @@ impl Tool {
         }
     }
 
-    /// Whether E6 Code starts this tool in this phase: only Claude Code and Codex.
-    pub fn runs_in_this_phase(self) -> bool {
-        matches!(self, Tool::ClaudeCode | Tool::Codex)
+    /// The tool as one that E6 Code starts, when it does in this phase: only Claude Code and Codex.
+    pub fn runs(self) -> Option<Runs> {
+        match self {
+            Tool::ClaudeCode => Some(Runs::ClaudeCode),
+            Tool::Codex => Some(Runs::Codex),
+            Tool::Gemini | Tool::Grok | Tool::OpenCode => None,
+        }
     }
+}
+
+/// The tools that E6 Code starts in this phase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Runs {
+    ClaudeCode,
+    Codex,
 }

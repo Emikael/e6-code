@@ -5,6 +5,8 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
+use super::changeable::Judge;
+use super::folders::Searched;
 use super::start::{Ended, Keep, Start, run};
 
 /// The folders that the install pages name, or that the installers they name use, searched when the shell gives no
@@ -18,13 +20,13 @@ pub const FALLBACK: [&str; 4] = [
 
 /// The folder list that `shell` sets up when it starts as a login shell, or none when it gives no answer within the
 /// limit. Only the list is taken from what the shell prints.
-pub fn ask(shell: &Path, start: &Start) -> Option<OsString> {
+pub fn ask(shell: &Path, start: &Start, judge: &Judge) -> Option<OsString> {
     let mark = mark();
     let script = format!("printf '%s%s%s' '{mark}' \"$PATH\" '{mark}'");
     let answer = match run(
         shell,
         &["-i", "-l", "-c", &script],
-        OsStr::new(BASE_PATH),
+        &Searched::new(OsStr::new(BASE_PATH), &[], judge.reader).cleaned(judge),
         start,
         Keep::Answer(ANSWER_CAP),
     ) {
@@ -68,16 +70,19 @@ pub fn fallback(home: &Path) -> OsString {
 }
 
 /// The folder list that a look searches: the shell's, else the fallback.
-pub fn search_list(shell: &Path, start: &Start) -> OsString {
-    ask(shell, start).unwrap_or_else(|| fallback(&start.basics.home))
+pub fn search_list(shell: &Path, start: &Start, judge: &Judge) -> OsString {
+    ask(shell, start, judge).unwrap_or_else(|| fallback(&start.basics.home))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{ask, fallback, search_list};
+    use crate::coding_tools::changeable::Judge;
+    use crate::coding_tools::mac::Users;
     use crate::coding_tools::start::{Basics, Start};
-    use crate::coding_tools::testing::Folder;
+    use crate::coding_tools::testing::{Below, Folder};
     use std::collections::BTreeSet;
+    use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
@@ -119,12 +124,30 @@ mod tests {
             path
         }
 
-        fn start(&self, limit: Duration) -> Start<'_> {
-            Start {
+        fn judged<T>(&self, limit: Duration, asking: impl FnOnce(&Start, &Judge) -> T) -> T {
+            let reader = Below::new(self.top.path());
+            let users = Users::read();
+            // SAFETY: getuid can't fail.
+            let user = unsafe { libc::getuid() };
+            let judge = Judge {
+                user,
+                accounts: &users,
+                reader: &reader,
+            };
+            let start = Start {
                 basics: &self.basics,
                 folder: &self.empty,
                 limit,
-            }
+            };
+            asking(&start, &judge)
+        }
+
+        fn ask(&self, shell: &Path, limit: Duration) -> Option<OsString> {
+            self.judged(limit, |start, judge| ask(shell, start, judge))
+        }
+
+        fn search_list(&self, shell: &Path, limit: Duration) -> OsString {
+            self.judged(limit, |start, judge| search_list(shell, start, judge))
         }
 
         fn recorded(&self, name: &str) -> Option<String> {
@@ -142,7 +165,7 @@ mod tests {
              SECRET=abc; export SECRET\nPATH=/x/a:/x/b; export PATH\n\
              /bin/sh -c \"$4\"\necho 'Bye from start-up files'",
         );
-        assert_eq!(ask(&shell, &bench.start(LIMIT)), Some("/x/a:/x/b".into()));
+        assert_eq!(bench.ask(&shell, LIMIT), Some("/x/a:/x/b".into()));
     }
 
     #[test]
@@ -153,7 +176,7 @@ mod tests {
              if read line; then echo input > \"$R/stdin\"; else echo none > \"$R/stdin\"; fi\n\
              /bin/sh -c \"$4\"",
         );
-        assert!(ask(&shell, &bench.start(LIMIT)).is_some());
+        assert!(bench.ask(&shell, LIMIT).is_some());
         assert_eq!(bench.recorded("args").unwrap(), "-i -l -c\n");
         let env = bench.recorded("env").unwrap();
         let names: BTreeSet<&str> = env
@@ -181,8 +204,8 @@ mod tests {
     fn start_up_files_cant_guess_the_marks_around_the_answer() {
         let bench = Bench::new("shell-marks");
         let shell = bench.shell("echo \"$4\" >> \"$R/asked\"\n/bin/sh -c \"$4\"");
-        ask(&shell, &bench.start(LIMIT)).unwrap();
-        ask(&shell, &bench.start(LIMIT)).unwrap();
+        bench.ask(&shell, LIMIT).unwrap();
+        bench.ask(&shell, LIMIT).unwrap();
         let asked = bench.recorded("asked").unwrap();
         let lines: Vec<&str> = asked.lines().collect();
         assert_eq!(lines.len(), 2);
@@ -193,7 +216,7 @@ mod tests {
     fn a_shell_that_ends_with_an_error_after_answering_still_counts() {
         let bench = Bench::new("shell-error");
         let shell = bench.shell("PATH=/x/c; export PATH\n/bin/sh -c \"$4\"\nexit 7");
-        assert_eq!(ask(&shell, &bench.start(LIMIT)), Some("/x/c".into()));
+        assert_eq!(bench.ask(&shell, LIMIT), Some("/x/c".into()));
     }
 
     #[test]
@@ -201,12 +224,12 @@ mod tests {
         let bench = Bench::new("shell-silent");
         for body in ["echo /x/a:/x/b", "exit 1", ""] {
             let shell = bench.shell(body);
-            assert_eq!(ask(&shell, &bench.start(LIMIT)), None, "{body}");
+            assert_eq!(bench.ask(&shell, LIMIT), None, "{body}");
         }
         let missing = bench.top.path().join("no-shell");
-        assert_eq!(ask(&missing, &bench.start(LIMIT)), None);
+        assert_eq!(bench.ask(&missing, LIMIT), None);
         assert_eq!(
-            search_list(&missing, &bench.start(LIMIT)),
+            bench.search_list(&missing, LIMIT),
             fallback(&bench.basics.home)
         );
     }
@@ -217,7 +240,7 @@ mod tests {
         let shell = bench
             .shell("/bin/sleep 30 &\necho $! > \"$R/child\"\n/bin/sleep 30\n/bin/sh -c \"$4\"");
         let began = Instant::now();
-        assert_eq!(ask(&shell, &bench.start(Duration::from_millis(500))), None);
+        assert_eq!(bench.ask(&shell, Duration::from_millis(500)), None);
         assert!(began.elapsed() < Duration::from_secs(4));
         let pid: libc::pid_t = bench.recorded("child").unwrap().trim().parse().unwrap();
         let until = Instant::now() + Duration::from_secs(3);

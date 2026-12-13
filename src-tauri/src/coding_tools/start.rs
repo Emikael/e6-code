@@ -9,17 +9,11 @@ use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use super::account::Account;
+use super::Runs;
+use super::account::{Account, login_shell};
 use super::changeable::Judge;
 use super::finder::{Blocked, may_start};
 use super::folders::{Cleaned, Searched};
-
-/// The tools that E6 Code starts in this phase.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Runs {
-    ClaudeCode,
-    Codex,
-}
 
 /// The basic variables that a started tool gets, besides the cleaned folder list.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,8 +26,9 @@ pub struct Basics {
 }
 
 impl Basics {
-    /// The basic variables for `account`.
-    pub fn of(account: &Account, tmpdir: PathBuf, lang: OsString) -> Basics {
+    /// The basic variables for `account`. Its shell counts only when `etc_shells` lists it.
+    pub fn of(account: &Account, etc_shells: &str, tmpdir: PathBuf, lang: OsString) -> Basics {
+        let _ = (login_shell, etc_shells);
         Basics {
             home: account.home.clone(),
             user: account.name.clone(),
@@ -84,7 +79,7 @@ pub fn version(
     let ended = run(
         program,
         tool.version_question(),
-        cleaned.to_path().as_os_str(),
+        &cleaned,
         start,
         Keep::Answer(ANSWER_CAP),
     );
@@ -104,13 +99,7 @@ pub fn signed_in(
 ) -> Result<SignedIn, Blocked> {
     let cleaned = judged(program, searched, judge)?;
     Ok(
-        match run(
-            program,
-            tool.check(),
-            cleaned.to_path().as_os_str(),
-            start,
-            Keep::Nothing,
-        ) {
+        match run(program, tool.check(), &cleaned, start, Keep::Nothing) {
             Ended::Exited(0, _) => SignedIn::Yes,
             Ended::Exited(1, _) => SignedIn::No,
             _ => SignedIn::CantTell,
@@ -119,7 +108,8 @@ pub fn signed_in(
 }
 
 impl Runs {
-    /// The tool's documented version question (decision 0011).
+    /// The tool's version question. Claude Code's reference documents it; Codex's pages don't, so QA confirms it
+    /// (decision 0011).
     fn version_question(self) -> &'static [&'static str] {
         &["--version"]
     }
@@ -160,12 +150,12 @@ pub(super) enum Ended {
     NotStarted,
 }
 
-/// Starts `program` with `arguments` and the folder list `path`, cleanly, and ends its whole process group once it ends
-/// or the limit passes.
+/// Starts `program` with `arguments` and the cleaned folder list, cleanly, and ends its whole process group once it
+/// ends or the limit passes.
 pub(super) fn run(
     program: &Path,
     arguments: &[&str],
-    path: &OsStr,
+    cleaned: &Cleaned,
     start: &Start,
     keep: Keep,
 ) -> Ended {
@@ -174,7 +164,7 @@ pub(super) fn run(
         .args(arguments)
         .env_clear()
         .envs(start.basics.variables())
-        .env("PATH", path)
+        .env("PATH", cleaned.to_path())
         .current_dir(start.folder)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -291,7 +281,8 @@ fn shaped(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Basics, Runs, SignedIn, Start, signed_in, version, version_number};
+    use super::{Basics, SignedIn, Start, signed_in, version, version_number};
+    use crate::coding_tools::Runs;
     use crate::coding_tools::account::Account;
     use crate::coding_tools::changeable::{Judge, Why};
     use crate::coding_tools::finder::Blocked;
@@ -401,7 +392,12 @@ mod tests {
             shell: "/bin/bash".into(),
         };
         assert_eq!(
-            Basics::of(&account, "/var/folders/x/T".into(), "pl_PL.UTF-8".into()),
+            Basics::of(
+                &account,
+                "/bin/zsh\n/bin/bash\n",
+                "/var/folders/x/T".into(),
+                "pl_PL.UTF-8".into()
+            ),
             Basics {
                 home: "/Users/ana".into(),
                 user: "ana".into(),
