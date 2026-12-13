@@ -12,6 +12,7 @@ pub mod git;
 pub mod menu;
 pub mod navigation;
 pub mod one_copy;
+mod program;
 pub mod repositories;
 pub mod screen;
 pub mod session;
