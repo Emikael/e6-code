@@ -1,10 +1,22 @@
 {
   "identifier": "main-window",
-  "description": "Lets the main window's drag strips start moving the window, and the page hear the core's events and drops from Finder, and nothing else.",
+  "description": "Lets the main window's drag strips start moving the window, the page hear the core's events and drops from Finder, and the page send the app's own commands, and nothing else.",
   "windows": ["main"],
   "permissions": [
     "core:window:allow-start-dragging",
     "core:event:allow-listen",
-    "core:event:allow-unlisten"
+    "core:event:allow-unlisten",
+    "allow-title-bar-double-click",
+    "allow-repositories",
+    "allow-add-repository",
+    "allow-choose-another-folder",
+    "allow-add-dropped",
+    "allow-accept-offer",
+    "allow-leave-offer",
+    "allow-open-added",
+    "allow-open-repository",
+    "allow-repository-menu",
+    "allow-choose-theme",
+    "allow-shortcuts"
   ]
 }
