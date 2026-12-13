@@ -16,6 +16,12 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   settings, and five later-slice questions; experiments with a fake tool only, kept out of the commit; this note in
   BD-008's form with every documentation URL and its date and the check results left empty; no run of `claude` or
   `codex` in any form; no reading of either tool's source; Gemini, Grok and OpenCode out of scope; and no push.
+- **Round 2 task message:** the Manager's message of 2026-12-13 with the review findings for ENG-436 (items a to m)
+  and the maintainer's notes of the same day. It contains no code. It asks for safety rules on the approval channel,
+  shell commands outside the folder, repository content loaded without consent, the environment, limits and signals,
+  planted-marker checks, session files and startup errors, hooks, the shared git folder, sign-in checks, Codex session
+  approvals, unknown events and versions; that only Claude Code and Codex are started; and that the limits on E6's own
+  commands point to ENG-444.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
@@ -52,10 +58,31 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
     <https://learn.chatgpt.com/docs/models.md>, <https://learn.chatgpt.com/docs/extend/mcp.md>,
     <https://learn.chatgpt.com/docs/codex/cli.md>; and the index <https://developers.openai.com/codex/llms.txt>,
     which points to the pages on learn.chatgpt.com, where the Codex docs are served.
+  - Round 2, Claude Code, newly read: <https://code.claude.com/docs/en/settings-reference.md> (the `env`,
+    `apiKeyHelper`, `permissions.deny` and `sandbox.*` entries, and the scope table),
+    <https://code.claude.com/docs/en/sandbox-reference.md> (what runs outside the sandbox, and the `.git` warning),
+    <https://code.claude.com/docs/en/memory.md> (how CLAUDE.md files and `@path` imports load).
+  - Round 2, Claude Code, read again for the findings: <https://code.claude.com/docs/en/permissions.md> ("What runs
+    before you trust a folder", settings precedence, working directories), <https://code.claude.com/docs/en/settings.md>
+    (scopes, precedence, reload), <https://code.claude.com/docs/en/sandboxing.md>,
+    <https://code.claude.com/docs/en/hooks.md> (managed hooks and `disableAllHooks`),
+    <https://code.claude.com/docs/en/cli-reference.md> (`--restricted`, `--setting-sources`, `--settings`,
+    `--strict-mcp-config`, `--tools`), <https://code.claude.com/docs/en/mcp.md> (a server's `env`),
+    <https://code.claude.com/docs/en/env-vars.md> (`MCP_TOOL_TIMEOUT`),
+    <https://code.claude.com/docs/en/agent-sdk/claude-code-features.md> (what each source loads),
+    <https://code.claude.com/docs/en/agent-sdk/sessions.md> (where sessions live),
+    <https://code.claude.com/docs/en/agent-sdk/typescript.md> (the `init` event's fields).
+  - Round 2, Codex, newly read: <https://learn.chatgpt.com/docs/agent-configuration/agents-md.md>,
+    <https://learn.chatgpt.com/docs/build-skills.md> (where skills load from).
+  - Round 2, Codex, read again: <https://learn.chatgpt.com/docs/config-file/config-basic.md> (project config and
+    trust), <https://learn.chatgpt.com/docs/config-file/config-reference.md> (searched for `trust_level`),
+    <https://learn.chatgpt.com/docs/hooks.md> (project hooks), <https://learn.chatgpt.com/docs/app-server.md>
+    (approval decisions, `initialize`).
+  - Round 2, downloaded but not opened: <https://learn.chatgpt.com/docs/customization/overview.md>.
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
-- **Tools run on this Mac:** `curl` (the pages above), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
+- **Tools run on this Mac:** `curl` (the pages above, both rounds), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
   the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as the host
   in the experiments, and for text replacements in the record), `zsh` and `perl` (the fake tool), `sw_vers` and
   `git`. Neither `claude` nor `codex` was run, in any form. The experiments ran in a scratch folder outside the
