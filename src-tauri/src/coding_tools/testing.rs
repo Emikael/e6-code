@@ -1,5 +1,6 @@
 //! What the tests of this module share: temporary folders, and a reader that judges only from a test's own folder down.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -40,18 +41,29 @@ impl Drop for Folder {
 /// `/private/tmp` or `/private/var/folders`, which the tests don't control.
 pub struct Below {
     top: PathBuf,
+    pretended: HashMap<PathBuf, Facts>,
 }
 
 impl Below {
     pub fn new(top: &Path) -> Below {
         Below {
             top: top.to_owned(),
+            pretended: HashMap::new(),
         }
+    }
+
+    /// From now on, reads `facts` for the file or folder at `path`, for an owner, group or access list that a test
+    /// can't give a real file.
+    pub fn pretend(&mut self, path: &Path, facts: Facts) {
+        self.pretended.insert(path.to_owned(), facts);
     }
 }
 
 impl Reader for Below {
     fn facts(&self, path: &Path) -> io::Result<Facts> {
+        if let Some(facts) = self.pretended.get(path) {
+            return Ok(facts.clone());
+        }
         if self.top.starts_with(path) && self.top != path {
             return Ok(Facts {
                 owner: 0,

@@ -260,9 +260,9 @@ impl Looks {
 #[cfg(test)]
 mod tests {
     use super::{Finding, Looks, Reason, Row, Setup, State, look};
-    use crate::coding_tools::changeable::{Judge, Why};
+    use crate::coding_tools::changeable::{Accounts, Acl, Changeable, Facts, Judge, Why};
     use crate::coding_tools::finder::Blocked;
-    use crate::coding_tools::mac::Users;
+    use crate::coding_tools::mac::{Directory, Users};
     use crate::coding_tools::start::{Answer, Basics, SignedIn};
     use crate::coding_tools::testing::{Below, Folder};
     use crate::coding_tools::{Runs, Tool};
@@ -279,7 +279,7 @@ mod tests {
         record: PathBuf,
         empty: PathBuf,
         basics: Basics,
-        users: Users,
+        users: Box<dyn Accounts + Sync>,
         reader: Below,
         shell: PathBuf,
         fallback: OsString,
@@ -310,7 +310,7 @@ mod tests {
                 record,
                 empty,
                 basics,
-                users: Users::this_mac(),
+                users: Box::new(Users::this_mac()),
                 reader,
                 fallback,
                 skipped: Vec::new(),
@@ -373,7 +373,7 @@ mod tests {
                 skipped: &self.skipped,
                 // SAFETY: getuid can't fail.
                 user: unsafe { libc::getuid() },
-                accounts: &self.users,
+                accounts: &*self.users,
                 reader: &self.reader,
                 basics: &self.basics,
                 folder: &self.empty,
@@ -420,7 +420,7 @@ mod tests {
             using(&Judge {
                 // SAFETY: getuid can't fail.
                 user: unsafe { libc::getuid() },
-                accounts: &self.users,
+                accounts: &*self.users,
                 reader: &self.reader,
             })
         }
@@ -669,6 +669,169 @@ mod tests {
         let cleaned = std::env::join_paths([&safe, &bin]).unwrap();
         let line = format!("node {}", cleaned.to_string_lossy());
         assert_eq!(bench.runs(), [line.clone(), line]);
+    }
+
+    /// One other account, 502, belonging to the groups that `answers` names with the answer given there.
+    struct Club {
+        answers: Vec<(u32, Option<bool>)>,
+    }
+
+    const OTHER: u32 = 502;
+
+    impl Directory for Club {
+        fn accounts(&self) -> Option<Vec<u32>> {
+            // SAFETY: getuid can't fail.
+            Some(vec![unsafe { libc::getuid() }, OTHER])
+        }
+
+        fn is_member(&self, account: u32, group: u32) -> Option<bool> {
+            assert_eq!(account, OTHER);
+            self.answers
+                .iter()
+                .find(|(of, _)| *of == group)
+                .map_or(Some(false), |(_, answer)| *answer)
+        }
+    }
+
+    /// Facts of a file or folder that the user owns, with `group` and `mode`.
+    fn mine(group: u32, mode: u32) -> Facts {
+        Facts {
+            // SAFETY: getuid can't fail.
+            owner: unsafe { libc::getuid() },
+            group,
+            mode,
+            acl: Acl::None,
+        }
+    }
+
+    fn changeable(program: PathBuf, path: &Path, why: Why) -> Finding {
+        Finding::Found {
+            program,
+            state: State::Changeable(Changeable {
+                path: path.to_owned(),
+                why,
+            }),
+        }
+    }
+
+    /// The main group of the web server's account, `_www`, which the group's own member list leaves out. Uses the
+    /// reentrant calls, as other tests list accounts at the same time.
+    fn main_group_of_www() -> u32 {
+        let name = std::ffi::CString::new("_www").unwrap();
+        let mut buffer = vec![0 as libc::c_char; 16384];
+        // SAFETY: the records and the buffer outlive the calls, and each found pointer points into the buffer.
+        unsafe {
+            let mut account: libc::passwd = std::mem::zeroed();
+            let mut found = std::ptr::null_mut();
+            libc::getpwnam_r(
+                name.as_ptr(),
+                &mut account,
+                buffer.as_mut_ptr(),
+                buffer.len(),
+                &mut found,
+            );
+            assert!(!found.is_null(), "this Mac has no _www account");
+            let gid = account.pw_gid;
+            let mut group: libc::group = std::mem::zeroed();
+            let mut found = std::ptr::null_mut();
+            libc::getgrgid_r(
+                gid,
+                &mut group,
+                buffer.as_mut_ptr(),
+                buffer.len(),
+                &mut found,
+            );
+            assert!(!found.is_null(), "_www's main group doesn't exist");
+            let mut member = group.gr_mem;
+            // macOS packs the member list into the buffer without aligning it.
+            while !member.read_unaligned().is_null() {
+                assert_ne!(
+                    std::ffi::CStr::from_ptr(member.read_unaligned()),
+                    name.as_c_str(),
+                    "_www is listed in its own group"
+                );
+                member = member.add(1);
+            }
+            gid
+        }
+    }
+
+    #[test]
+    fn a_folder_writable_by_a_group_that_another_account_has_only_as_its_main_group_is_found_with_the_reason()
+     {
+        let mut bench = Bench::new("look-main-group");
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        let bin = bench.bin.clone();
+        bench.reader.pretend(&bin, mine(main_group_of_www(), 0o775));
+        let rows = bench.rows();
+        assert_eq!(rows[0], changeable(claude, &bin, Why::Group));
+        assert_eq!(bench.runs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_access_list_entry_for_another_account_on_an_otherwise_safe_folder_is_found_with_the_reason()
+     {
+        let bench = Bench::new("look-access-list");
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        let added = std::process::Command::new("/bin/chmod")
+            .args(["+a", "_www allow add_file"])
+            .arg(&bench.bin)
+            .status()
+            .unwrap();
+        assert!(added.success());
+        let rows = bench.rows();
+        assert_eq!(rows[0], changeable(claude, &bench.bin, Why::AccessList));
+        assert_eq!(bench.runs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_interpreter_in_a_safe_folder_that_a_group_with_another_member_can_change_is_found_with_the_reason()
+     {
+        const SHARED: u32 = 4242;
+        let mut bench = Bench::new("look-interpreter-group");
+        bench.users = Box::new(Users::of(Club {
+            answers: vec![(SHARED, Some(true))],
+        }));
+        let safe = bench.top.folder("safe");
+        let node = safe.join("e6-test-node");
+        bench.write(&node, "echo \"node $*\" >> \"$R/runs\"\necho 0.1.0");
+        let codex = bench.bin.join("codex");
+        std::fs::write(&codex, "#!/usr/bin/env e6-test-node\n").unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let bin = bench.bin.clone();
+        bench.shell_lists(&[&safe, &bin]);
+        bench.reader.pretend(&node, mine(SHARED, 0o775));
+        let rows = bench.rows();
+        assert_eq!(rows[1], changeable(codex, &node, Why::Group));
+        assert_eq!(bench.runs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_group_whose_members_macos_cant_tell_is_found_with_the_reason() {
+        const UNANSWERED: u32 = 4343;
+        let mut bench = Bench::new("look-cant-tell");
+        bench.users = Box::new(Users::of(Club {
+            answers: vec![(UNANSWERED, None)],
+        }));
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        let bin = bench.bin.clone();
+        bench.reader.pretend(&bin, mine(UNANSWERED, 0o775));
+        let rows = bench.rows();
+        assert_eq!(rows[0], changeable(claude, &bin, Why::CantTell));
+        assert_eq!(bench.runs(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_program_another_account_owns_is_found_with_the_reason() {
+        let mut bench = Bench::new("look-owner");
+        bench.users = Box::new(Users::of(Club { answers: vec![] }));
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        let mut facts = mine(0, 0o755);
+        facts.owner = OTHER;
+        bench.reader.pretend(&claude, facts);
+        let rows = bench.rows();
+        assert_eq!(rows[0], changeable(claude.clone(), &claude, Why::Owner));
+        assert_eq!(bench.runs(), Vec::<String>::new());
     }
 
     #[test]
