@@ -9,6 +9,7 @@ pub mod folders;
 pub mod login_shell;
 pub mod look;
 pub mod mac;
+pub mod service;
 pub mod start;
 #[cfg(test)]
 mod testing;
