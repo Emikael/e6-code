@@ -1,7 +1,8 @@
 # BD-012: a worktree per task
 
-Version 2 (2026-12-13): the first pull request, the worktree, is final. The second, the setup script, isn't final. It
-waits for ENG-444 and ENG-445. A repository's own git filters need a yes. Spec:
+Version 2.1 (2026-12-13): the first pull request, the worktree, is final. The second, the setup script, isn't final. It
+waits for ENG-444 and ENG-445. A repository's own git filters need a yes. This version also says what the yes covers,
+checks it again before later git commands, and refuses a home folder path with a space. Spec:
 [Core flows](../SPEC.md#core-flows-release-1) 2, feature TASK-3 (worktree per task, with the repository's setup script).
 Design: [direction A](../design/DIRECTION.md) §2 (run states), §4 (screen 4 and "Phase 3 build": the setup script and
 the Worktree states) and §8 (accessibility). Feature: giving a task its own folder.
@@ -36,7 +37,7 @@ The first pull request adds no screen and no menu item. Tests prove it.
   folder's current commit when no branch is checked out. Until BD-011 adds tasks, tests name the task.
 - E6 Code makes a new branch with that name at the base's commit, and a new folder for it that no other task has.
 - Worktrees live in a folder of E6 Code's own in the home folder: **E6CodeWorktrees**, and **E6CodeWorktrees-dev** for
-  development builds. Only the user can open it.
+  development builds. Only the user can open it. Its full path never holds a space.
 - E6 Code names every folder inside it. A branch name is never used as a folder name unchanged, and no name that E6 Code
   makes holds a space.
 - The folder holds the committed files of that commit. Changes that aren't committed, untracked files and ignored files
@@ -50,6 +51,7 @@ The first pull request adds no screen and no menu item. Tests prove it.
   - a repository folder or a base that is gone
   - files of the base that aren't on this Mac, as in a partial clone
   - a worktrees folder that E6 Code didn't make, or a link where it expects its own folder
+  - a home folder whose path holds a space, because the worktrees folder's path would hold it too
 
 ### File filters
 
@@ -64,7 +66,14 @@ A file filter is a program that git runs on files while it writes them
 - The dispatch form asks the user. Until that form exists, such a repository gets no worktree.
 - The window can record a yes only after ENG-444 has merged, because a yes lets a program from the repository run.
 - The first pull request gives the window no way to record a yes. Tests record it directly.
-- The yes covers those commands only. A new or changed command asks again. Removing the repository forgets the yes.
+- The yes covers the text of those commands. A new or changed text asks again. Removing the repository forgets the yes.
+- The yes doesn't cover the files that a command runs. A command can name a file in the repository. That file can change
+  with the base, and the yes still holds.
+- E6 Code checks the repository's filters again before each git command that it runs in a worktree. With a command that
+  has no yes, the git command doesn't run, and the caller gets "needs your yes" with each such filter's name and
+  command. The worktree, its branch and its files stay as they are. After a yes, the caller can run the command again.
+- The first pull request builds this check, so that a later slice can ask for it before a git command in a worktree.
+- Cleaning up a half-made worktree runs no filter.
 
 ### Results and Stop
 
@@ -72,7 +81,8 @@ A file filter is a program that git runs on files while it writes them
 |---|---|---|
 | Ready | the worktree and its branch | the agent starts |
 | Can't make the worktree | nothing new | Retry: makes it again |
-| Needs your yes | nothing new | agree in the dispatch form, once it asks, and it is made |
+| Needs your yes, before the worktree is made | nothing new | agree in the dispatch form, once it asks, and it is made |
+| Needs your yes, in a worktree that exists | the worktree as it was | agree where BD-013 asks, then the command can run |
 | Stopped while making | nothing new | none here |
 
 - Stop ends git and what it started. Quitting E6 Code does the same.
@@ -140,7 +150,8 @@ A caller sees the two steps "Make the worktree" and "Run the setup script", and 
   user wrote can change anything that the user can.
 - **Nothing runs that the user didn't ask for.** E6 Code never takes a setup script from a file in a repository. Making
   a worktree runs no git hook ([githooks](https://git-scm.com/docs/githooks)) and no file watcher that git settings
-  name. A filter that the repository defines runs only after a yes. The git program is never one from a repository.
+  name. When E6 Code makes a worktree or runs git in one, a filter that the repository defines runs only with a yes for
+  its command as it is then. The git program is never one from a repository.
 - **Nothing of the user's is lost.** E6 Code never moves or resets a branch, and never deletes a branch or folder that
   could hold work.
 - **Nothing left running.** When a script or a git command ends, is stopped, or E6 Code quits, every process in its
@@ -161,6 +172,8 @@ A caller sees the two steps "Make the worktree" and "Run the setup script", and 
   branches, for the base. Whether a new branch name is free and allowed.
 - **BD-013:** a way to start, with the repository, the branch name, the base and whether to run the script. The two
   steps, their live output and the result. Retry, Start without it and Stop. The worktree's folder.
+- **BD-013** also runs git in worktrees. It asks for the filter check before each such command, and it says what the
+  task shows and how the user answers.
 - **BD-018:** the worktree's folder, and whether it is still there.
 
 BD-013 shows the output as plain text: a control code in it opens no link and writes nothing to the clipboard, and
@@ -205,8 +218,8 @@ under "Two pull requests" says which pull request has which criteria.
 2. (test) Afterwards the repository folder's files, checked-out branch, staged changes and unstaged changes are as
    before.
 3. (test) A name that exists, a name that git doesn't allow, a repository with no commit, a missing folder, a missing
-   base, missing files of the base, a worktrees folder that E6 Code didn't make and a link in its place are each refused
-   with their reason, and nothing changes.
+   base, missing files of the base, a home folder path with a space, a worktrees folder that E6 Code didn't make and a
+   link in its place are each refused with their reason, and nothing changes.
 4. (test) A failure or a Stop while the worktree is made leaves no new folder and no new branch. After a Stop or a quit,
    every process in the group that E6 Code started has ended.
 5. (test) Two worktrees made at the same time in one repository both succeed.
@@ -223,7 +236,7 @@ under "Two pull requests" says which pull request has which criteria.
 13. (test) After the script ends, after Stop and after quitting, every process in the script's process group has ended,
     also a normal background one. Stop keeps the worktree and its branch.
 14. (test) After a forced quit while a worktree is made, a new start for the same task and branch name succeeds. A start
-    for another task with that name is refused.
+    for another task with that name is refused. The cleanup runs no filter.
 15. (test) A setup script is kept between runs and forgotten when its repository is removed. Only the user can read the
     stored data. Data from the version before upgrades, and a copy is kept.
 16. (test) **Remove from E6 Code…** is off while a worktree is made or a script runs in that repository.
@@ -237,7 +250,9 @@ under "Two pull requests" says which pull request has which criteria.
 23. (test) A filter that the repository defines and that would leave a mark leaves none without a yes, and the caller
     gets its name and command. With a yes the worktree is made. A changed command asks again. A filter from the user's
     own settings runs without a question. The test records the yes directly. In the first pull request, nothing that
-    the window sends records one.
+    the window sends records one. After a filter command changes, the check on a worktree that exists gives "needs your
+    yes" and runs nothing. The slice that first runs a git command in such a worktree adds a test that the command then
+    leaves no mark.
 24. (test) Only the user can open the worktrees folder. A branch name with slashes or a leading dot gives a folder
     inside it, named by E6 Code, with no space in any name that E6 Code made.
 25. (test) Removing a repository leaves its worktrees and branches and forgets the filter consent. Data from the version

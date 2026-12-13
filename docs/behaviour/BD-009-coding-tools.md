@@ -1,7 +1,8 @@
 # BD-009: coding tools on this Mac
 
-Version 3, final (2026-12-13). Only Claude Code and Codex are ever started. A link's own folder isn't judged. Either
-Google program counts as Gemini, and a program with the same name counts. Spec:
+Version 3.1, final (2026-12-13). Only Claude Code and Codex are ever started. A link's own folder isn't judged. Either
+Google program counts as Gemini, and a program with the same name counts. Version 3.1 makes the rule about other users
+stricter. Spec:
 [Core flows](../SPEC.md#core-flows-release-1) 7, feature AGT-2 (coding tools signed in with the user's accounts).
 Design: [direction A](../design/DIRECTION.md) §4 ("Phase 3 build": "Settings › Coding tools" and the Coding tools
 states, and screen 5b), §6 (Tool chip, Settings · section list) and §8 (accessibility). Feature: which coding tools are
@@ -51,8 +52,23 @@ program is there. **Get** opens the Antigravity page, because Google stopped ser
 - Each look settles one program for each tool: its full location after links are followed. The version, the sign-in
   check, **Sign in** and a later run all use that program.
 - A different program with the same name counts as found. This slice accepts that.
-- E6 Code doesn't run a program that another user of this Mac can change, either the file or the folder that holds it.
-  Both are judged after links are followed. Nothing else is judged, so the folder that holds a link doesn't count.
+
+### Programs that another user can change
+
+- E6 Code doesn't run a program that another user of this Mac can change. It judges the program's file and every folder
+  from `/` down to it. It judges them after links are followed, so the folder that holds a link doesn't count.
+- A program can be a script that names the program that runs it, its interpreter. When the script names it by full path,
+  E6 Code judges the interpreter in the same way.
+- Another user is any account except the user's own, the administrator account of macOS (root) and the accounts that
+  macOS makes for itself. A right to write that a group has counts only when another user belongs to the group.
+- The **cleaned folder list** is the only folder list that E6 Code hands on. It has no skipped entry and no folder that
+  another user can change, judged from `/` down. E6 Code still searches such a folder, so a tool there is found and
+  reads "Found" with the reason.
+- A script can find its interpreter through the folder list. When the cleaned folder list has no interpreter for it, the
+  tool shows no version and its check can't start.
+- E6 Code judges again right before each start: the version question, the check, **Sign in** and a later run. It judges
+  the folders in its list again too, without asking the shell again. A program that fails then isn't started, and its
+  row reads "Found" with the reason.
 
 ### Version and signed in
 
@@ -109,8 +125,10 @@ These are for Claude Code and Codex only.
   new permission for it.
 - The command is fixed for each tool and starts the program that the look settled. No text from a page, a repository or
   a tool's answer goes into it.
-- A file that E6 Code makes to open the window is for the user alone, and its name can't be guessed. It holds nothing
-  from E6 Code's environment. E6 Code removes it at the next look, or when the app starts or quits.
+- The sign-in command gets the cleaned folder list, not the list that the Terminal window's shell has by then.
+- A file that E6 Code makes to open the window is for the user alone, and its name can't be guessed. Apart from the
+  cleaned folder list, it holds nothing from E6 Code's environment. E6 Code removes it at the next look, or when the app
+  starts or quits.
 - E6 Code doesn't watch the window or read from it. The next look shows the result.
 - E6 Code never asks for, sees or keeps a password, key or token.
 
@@ -128,6 +146,8 @@ These are for Claude Code and Codex only.
 - **Only the folder list from the shell.** No key, token, proxy setting or other variable. The list isn't logged.
 - **Nothing from a repository runs.** A look runs no program that lies in an added repository or a worktree, or that is
   found only relative to the current folder.
+- **Limit of the judgement.** E6 Code judges what "Programs that another user can change" names. It doesn't judge what a
+  tool itself loads or starts later.
 - **Nothing left running.** When a look ends, every process in the process groups that E6 Code started has ended. A
   process that deliberately detaches itself can outlive the look.
 - **Network.** A look makes no network request of E6 Code's own. A tool's check and the shell's start-up files may.
@@ -151,6 +171,8 @@ BD-010 (agents and screen 5b), BD-011 (dispatch) and BD-013 (running a tool) get
 - **Get** and **Sign in** work from any screen, as they do in Settings.
 - A screen can open Settings at one tool's row. Dispatch's "Set up" needs this.
 - The program that a run starts is the one the answers are about.
+- A run gets the cleaned folder list. It is judged right before it starts, as under "Programs that another user can
+  change". A run that fails then doesn't start, and BD-013 shows the reason.
 
 It doesn't get these:
 
@@ -201,7 +223,8 @@ QA records another ending, criterion 3 changes. Tell the Manager.
 12. (test) **Get** opens the tool's page from the table and does nothing else. For Gemini that is the Antigravity page.
 13. (test) **Sign in** runs the tool's own sign-in with the settled program, also when its location holds spaces or
     quotes. The file made for it is for the user alone and is gone after the next look. E6 Code asks for no password,
-    key or token.
+    key or token. The sign-in gets the cleaned folder list, also when the Terminal window's shell has a folder that
+    others can change in its own list.
 14. (test) Settings can be opened at one tool's row, which is then in view and has keyboard focus.
 15. (test) Settings holds the three sections in order, and BD-005's test is changed to match.
 16. (test) The rows and buttons work from the keyboard and have the spoken names described above.
@@ -216,8 +239,14 @@ QA records another ending, criterion 3 changes. Tell the Manager.
 22. (test) With a shell whose start-up files print text, are slow or never end, the look still finishes. After 5 seconds
     the shell is ended. Skipped entries are never searched, and no other variable reaches a tool or a log.
 23. (test) A program that another user can change reads "Found" with that reason, is never run, and later slices get
-    that E6 Code can't run it. A link in a folder that others can change, to a file and folder that they can't, is used
-    as usual. A link to a file that others can change, or into a folder that they can change, is never run.
+    that E6 Code can't run it. The same holds for a program in a safe folder under a folder that others can change. A
+    link in a folder that others can change is used as usual when they can't change the file or any folder above it. A
+    link to a file that others can change, or to a place under a folder that they can change, is never run. A folder
+    that others can change holds a planted interpreter early in the list. A script that finds its interpreter through
+    the list never runs the planted one, and no tool gets that folder in its list. A script that names, by full path, an
+    interpreter that others can change reads "Found" with the reason. A program that becomes changeable after a look
+    isn't started by the next **Sign in**. A group's right to write counts when another user belongs to the group, and
+    doesn't count otherwise.
 24. (test) A "Signed out" row says that keys set in a Terminal aren't used.
 25. (live) With a stand-in tool that reads signed out, **Sign in** opens a Terminal window that runs it, and macOS asks
     for no permission.
@@ -228,10 +257,11 @@ QA records another ending, criterion 3 changes. Tell the Manager.
 
 ## Choices for the implementer to propose
 
-Propose these in `docs/decisions/0010-coding-tools.md`, with a short reason each. The maintainer approves them in
-review.
+Propose these in a decision record in `docs/decisions/`, under the next free number, with a short reason for each. The
+maintainer approves them in review.
 
 - How a tool's program is found, and how the folder list is read from the shell.
+- How E6 Code tells that another user can change a file or a folder.
 - How a tool is run, which basic variables it gets, and how it is ended.
 - How the Terminal window is opened for **Sign in**.
 - Where the version sits in a row, how the section lays out, and the words of the reason and the line.
