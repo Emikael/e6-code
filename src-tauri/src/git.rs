@@ -13,6 +13,8 @@ use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+use crate::program;
+
 /// The only `PATH` git gets: the system's own folders.
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
@@ -47,7 +49,7 @@ impl Search {
 
 /// The developer tools that `xcode-select` has selected, if any.
 fn developer_dir() -> Option<PathBuf> {
-    let mut command = Command::new("/usr/bin/xcode-select");
+    let mut command = program::command("/usr/bin/xcode-select");
     command.arg("--print-path").env_clear();
     let output = output_within(&mut command, TIME_LIMIT).ok()?;
     if !output.status.success() {
@@ -113,7 +115,7 @@ impl Git {
         ceilings: &[PathBuf],
         args: &[impl AsRef<OsStr>],
     ) -> io::Result<Output> {
-        let mut command = Command::new(&self.program);
+        let mut command = program::command(&self.program);
         command
             .args([
                 "--no-pager",
