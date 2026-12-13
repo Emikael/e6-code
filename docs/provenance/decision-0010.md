@@ -125,8 +125,10 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
     `thread/shellCommand`, `webSearch` items), `sandboxing` and `agent-approvals-security` (`on-request`,
     `approvals_reviewer`, web search), `config-file/config-basic` (`web_search`), `hooks` (hosted tools).
   - Round 5, Codex, downloaded again at 17:32Z and read: <https://learn.chatgpt.com/docs/app-server.md>
-    (`turn/start` and its `sandboxPolicy`, `turn/steer`, `config/read`), <https://learn.chatgpt.com/docs/sandboxing.md>,
-    <https://learn.chatgpt.com/docs/agent-approvals-security.md> (the temporary folders `workspace-write` opens),
+    (`turn/start` and its `sandboxPolicy`, restricted read access, `turn/steer`, `config/read`),
+    <https://learn.chatgpt.com/docs/sandboxing.md>,
+    <https://learn.chatgpt.com/docs/agent-approvals-security.md> (the temporary folders `workspace-write` opens; the
+    sandboxing page says nothing on them),
     <https://learn.chatgpt.com/docs/config-file/config-reference.md> (`approvals_reviewer`,
     `sandbox_workspace_write.writable_roots`, `network_access`, `exclude_tmpdir_env_var`, `exclude_slash_tmp`,
     `web_search`, `projects` trust), <https://learn.chatgpt.com/docs/config-file/config-basic.md>. Newly read:
@@ -137,7 +139,8 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
 - **Package registry:** none.
 - **Tools run on this Mac:** `curl` (the pages above, all rounds), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
   the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as the host
-  in the experiments, and for text replacements in the record), `zsh` and `perl` (the fake tool), `sw_vers` and
+  in the experiments, and for text replacements in the record), `python3` without `-I` and `sed -i` (round 5, text
+  replacements in the record, this note and the PR text), `zsh` and `perl` (the fake tool), `sw_vers` and
   `git`. Neither `claude` nor `codex` was run, in any form. The experiments ran in a scratch folder outside the
   repository, with a fake tool that prints lines shaped like the documented events; decision 0010 describes each one.
   The scripts aren't committed.
