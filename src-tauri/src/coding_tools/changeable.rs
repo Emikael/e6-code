@@ -57,8 +57,85 @@ pub enum Why {
 
 /// Why another user can change the file or folder these facts are about, or `None` when only the user and root can.
 pub fn why(facts: &Facts, user: u32, accounts: &dyn Accounts) -> Option<Why> {
-    let _ = (facts, user, accounts);
-    todo!()
+    if facts.owner != user && facts.owner != ROOT {
+        return Some(Why::Owner);
+    }
+    if facts.mode & 0o002 != 0 {
+        return Some(Why::Everyone);
+    }
+    if facts.mode & 0o020 != 0 {
+        match accounts.has_other_member(facts.group, user) {
+            Some(false) => {}
+            Some(true) => return Some(Why::Group),
+            None => return Some(Why::CantTell),
+        }
+    }
+    match &facts.acl {
+        Acl::None => None,
+        Acl::Unreadable => Some(Why::CantTell),
+        Acl::Text(text) => access_list(text, user, accounts),
+    }
+}
+
+/// The rights in an access list that let someone change a file or a folder: write to it or add to it, remove it or
+/// remove entries from it, and change its permissions or its owner. In a folder, `write` adds a file and `append` a
+/// folder.
+const CHANGES: [&str; 6] = [
+    "write",
+    "append",
+    "delete",
+    "delete_child",
+    "writesecurity",
+    "chown",
+];
+
+/// Why an access list in `acl_to_text(3)`'s form lets another user change its file, or `None` when it doesn't. The text
+/// starts with `!#acl 1`, then one entry a line: `tag:uuid:name:id:allow|deny[,flags]:rights`.
+fn access_list(text: &str, user: u32, accounts: &dyn Accounts) -> Option<Why> {
+    let mut lines = text.lines();
+    if lines.next() != Some("!#acl 1") {
+        return Some(Why::CantTell);
+    }
+    lines
+        .filter(|line| !line.is_empty())
+        .find_map(|line| entry(line, user, accounts))
+}
+
+fn entry(line: &str, user: u32, accounts: &dyn Accounts) -> Option<Why> {
+    // A name may hold colons, so the fields after it are read from the end.
+    let fields: Vec<&str> = line.split(':').collect();
+    let [tag, .., id, kind, rights] = fields[..] else {
+        return Some(Why::CantTell);
+    };
+    if fields.len() < 6 {
+        return Some(Why::CantTell);
+    }
+    let Ok(id) = id.parse::<u32>() else {
+        return Some(Why::CantTell);
+    };
+    let mut kind = kind.split(',');
+    let allows = match kind.next() {
+        Some("allow") => true,
+        Some("deny") => false,
+        _ => return Some(Why::CantTell),
+    };
+    // An entry only for what is made inside a folder doesn't apply to the folder itself.
+    let inherited_only = kind.any(|flag| flag == "only_inherit");
+    let changes = rights.split(',').any(|right| CHANGES.contains(&right));
+    let who = match tag {
+        "user" if id == user || id == ROOT => Some(false),
+        "user" => Some(true),
+        "group" => accounts.has_other_member(id, user),
+        _ => return Some(Why::CantTell),
+    };
+    if !allows || inherited_only || !changes {
+        return None;
+    }
+    match who {
+        Some(true) => Some(Why::AccessList),
+        Some(false) => None,
+        None => Some(Why::CantTell),
+    }
 }
 
 /// Reads the facts of files and folders, and follows links.
@@ -89,8 +166,26 @@ impl Judge<'_> {
     /// the real path when no other user can change any of them, and the first one that another user can change
     /// otherwise. A path that can't be followed or read counts as changeable.
     pub fn judge(&self, path: &Path) -> Result<PathBuf, Changeable> {
-        let _ = (path, Component::RootDir);
-        todo!()
+        let cant_tell = |path: &Path| Changeable {
+            path: path.to_owned(),
+            why: Why::CantTell,
+        };
+        let real = match self.reader.real(path) {
+            Ok(real) if real.is_absolute() => real,
+            _ => return Err(cant_tell(path)),
+        };
+        let mut above = PathBuf::new();
+        for part in real.components() {
+            if !matches!(part, Component::RootDir | Component::Normal(_)) {
+                return Err(cant_tell(path));
+            }
+            above.push(part);
+            let facts = self.reader.facts(&above).map_err(|_| cant_tell(&above))?;
+            if let Some(why) = why(&facts, self.user, self.accounts) {
+                return Err(Changeable { path: above, why });
+            }
+        }
+        Ok(real)
     }
 }
 
@@ -194,7 +289,8 @@ mod tests {
             "writesecurity",
             "chown",
         ] {
-            let line = format!("user:00000000-0000-0000-0000-000000000000:sam:502:allow:read,{right}");
+            let line =
+                format!("user:00000000-0000-0000-0000-000000000000:sam:502:allow:read,{right}");
             assert_eq!(
                 judged(&with_acl(&[&line])),
                 Some(Why::AccessList),
@@ -234,11 +330,7 @@ mod tests {
             "owner:00000000-0000-0000-0000-000000000000:sam:502:allow:write",
             "user:00000000-0000-0000-0000-000000000000:sam:502:maybe:write",
         ] {
-            assert_eq!(
-                judged(&with_acl(&[line])),
-                Some(Why::CantTell),
-                "{line}"
-            );
+            assert_eq!(judged(&with_acl(&[line])), Some(Why::CantTell), "{line}");
         }
         let no_header = Facts {
             acl: Acl::Text("user:x:sam:502:allow:write\n".to_owned()),
