@@ -32,6 +32,12 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   run's folder to be denied, one rule for a folder changeable by someone else, and a line for each ruling: file
   changes in the task's folder, the agent's role, waiting for answers, one answer per request, Codex's sandbox and
   network, Codex's reads, web fetch and search, the question tool, and messages during a task.
+- **Round 5 task message:** the Manager's message of 2026-12-13 with the review findings on `3ebc62b` (items 1 to
+  20) and Security's pre-push findings on the same head (items 21 to 23). It contains no code. It asks for writes
+  outside the task's folder to be refused, Codex's sandbox to be pinned on the protocol and checked before the first
+  turn, Codex runs kept from Claude Code runs' `e6` folder, a file filter check before each turn, and wording fixes.
+- **Repository files read for round 5,** from `origin/main`: `docs/behaviour/BD-012-worktree-per-task.md` (the "File
+  filters" section, for D9 c) and `docs/design/DIRECTION.md` §4 ("The file filter question", for D9 c).
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
@@ -118,6 +124,14 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
     (`AskUserQuestion` in a tools list); Codex `app-server` (approvals, `tool/requestUserInput`, permission requests,
     `thread/shellCommand`, `webSearch` items), `sandboxing` and `agent-approvals-security` (`on-request`,
     `approvals_reviewer`, web search), `config-file/config-basic` (`web_search`), `hooks` (hosted tools).
+  - Round 5, Codex, downloaded again at 17:32Z and read: <https://learn.chatgpt.com/docs/app-server.md>
+    (`turn/start` and its `sandboxPolicy`, `turn/steer`, `config/read`), <https://learn.chatgpt.com/docs/sandboxing.md>,
+    <https://learn.chatgpt.com/docs/agent-approvals-security.md> (the temporary folders `workspace-write` opens),
+    <https://learn.chatgpt.com/docs/config-file/config-reference.md> (`approvals_reviewer`,
+    `sandbox_workspace_write.writable_roots`, `network_access`, `exclude_tmpdir_env_var`, `exclude_slash_tmp`,
+    `web_search`, `projects` trust), <https://learn.chatgpt.com/docs/config-file/config-basic.md>. Newly read:
+    <https://learn.chatgpt.com/docs/agent-configuration/rules.md> (rule decisions, where rules load from). Claude Code
+    pages: none read or searched; round 5 cites the earlier rounds' reading of `permissions` and `settings-reference`.
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
