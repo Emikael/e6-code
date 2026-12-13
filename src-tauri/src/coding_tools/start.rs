@@ -1,14 +1,18 @@
 //! Starts Claude Code or Codex to ask its version or whether it is signed in (BD-009, "Version and signed in" and "A
 //! clean start").
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::io::{self, Read};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::process::Stdio;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use super::account::Account;
 use super::changeable::Judge;
-use super::finder::Blocked;
-use super::folders::Searched;
+use super::finder::{Blocked, may_start};
+use super::folders::{Cleaned, Searched};
 
 /// The tools that E6 Code starts in this phase.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,8 +34,24 @@ pub struct Basics {
 impl Basics {
     /// The basic variables for `account`.
     pub fn of(account: &Account, tmpdir: PathBuf, lang: OsString) -> Basics {
-        let _ = (account, tmpdir, lang);
-        todo!()
+        Basics {
+            home: account.home.clone(),
+            user: account.name.clone(),
+            tmpdir,
+            lang,
+            shell: account.shell.clone(),
+        }
+    }
+
+    fn variables(&self) -> [(&'static str, &OsStr); 6] {
+        [
+            ("HOME", self.home.as_os_str()),
+            ("USER", &self.user),
+            ("LOGNAME", &self.user),
+            ("TMPDIR", self.tmpdir.as_os_str()),
+            ("LANG", &self.lang),
+            ("SHELL", self.shell.as_os_str()),
+        ]
     }
 }
 
@@ -60,8 +80,18 @@ pub fn version(
     judge: &Judge,
     start: &Start,
 ) -> Result<Option<String>, Blocked> {
-    let _ = (tool, program, searched, judge, start);
-    todo!()
+    let cleaned = judged(program, searched, judge)?;
+    let ended = run(
+        program,
+        tool.version_question(),
+        &cleaned,
+        start,
+        Keep::Answer,
+    );
+    Ok(match ended {
+        Ended::Exited(0, answer) => version_number(&answer),
+        _ => None,
+    })
 }
 
 /// Whether the tool is signed in, from how its documented check ended. Judges as `version` does.
@@ -72,15 +102,174 @@ pub fn signed_in(
     judge: &Judge,
     start: &Start,
 ) -> Result<SignedIn, Blocked> {
-    let _ = (tool, program, searched, judge, start);
-    todo!()
+    let cleaned = judged(program, searched, judge)?;
+    Ok(
+        match run(program, tool.check(), &cleaned, start, Keep::Nothing) {
+            Ended::Exited(0, _) => SignedIn::Yes,
+            Ended::Exited(1, _) => SignedIn::No,
+            _ => SignedIn::CantTell,
+        },
+    )
+}
+
+impl Runs {
+    /// The tool's documented version question (decision 0011).
+    fn version_question(self) -> &'static [&'static str] {
+        &["--version"]
+    }
+
+    /// The tool's documented sign-in check (BD-009, the table of tools).
+    fn check(self) -> &'static [&'static str] {
+        match self {
+            Runs::ClaudeCode => &["auth", "status"],
+            Runs::Codex => &["login", "status"],
+        }
+    }
+}
+
+/// Judges the program and the folders of the list again, right before a start, and gives the cleaned list.
+fn judged(program: &Path, searched: &Searched, judge: &Judge) -> Result<Cleaned, Blocked> {
+    let cleaned = searched.cleaned(judge);
+    may_start(program, &cleaned, judge)?;
+    Ok(cleaned)
+}
+
+/// The most of a version answer that E6 Code reads.
+const ANSWER_CAP: u64 = 4096;
+
+/// How often E6 Code looks whether a started tool has ended.
+const POLL: Duration = Duration::from_millis(20);
+
+/// Whether a start keeps what the tool prints.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Keep {
+    Answer,
+    Nothing,
+}
+
+/// How a started tool ended, with the start of what it printed when that was kept.
+enum Ended {
+    Exited(i32, Vec<u8>),
+    Other,
+    NotStarted,
+}
+
+/// Starts `program` with `arguments`, cleanly, and ends its whole process group once it ends or the limit passes.
+fn run(program: &Path, arguments: &[&str], cleaned: &Cleaned, start: &Start, keep: Keep) -> Ended {
+    let mut command = crate::program::command(program);
+    command
+        .args(arguments)
+        .env_clear()
+        .envs(start.basics.variables())
+        .env("PATH", cleaned.to_path())
+        .current_dir(start.folder)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .stdout(match keep {
+            Keep::Answer => Stdio::piped(),
+            Keep::Nothing => Stdio::null(),
+        });
+    // SAFETY: `new_session` runs between fork and exec and makes one async-signal-safe call (setsid is on Apple's list
+    // in sigaction(2)); it allocates nothing.
+    unsafe { command.pre_exec(new_session) };
+    let Ok(mut child) = command.spawn() else {
+        return Ended::NotStarted;
+    };
+    let answer = child.stdout.take().map(|out| {
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut answer = Vec::new();
+            let _ = out.take(ANSWER_CAP).read_to_end(&mut answer);
+            let _ = sender.send(answer);
+        });
+        receiver
+    });
+    let Ok(pid) = libc::pid_t::try_from(child.id()) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Ended::NotStarted;
+    };
+    let deadline = Instant::now() + start.limit;
+    let in_time = loop {
+        if ended_unreaped(pid) {
+            break true;
+        }
+        if Instant::now() >= deadline {
+            break false;
+        }
+        std::thread::sleep(POLL);
+    };
+    // The tool is the leader of its own group, and isn't reaped yet, so the group can't be another one's.
+    // SAFETY: killpg only sends a signal.
+    unsafe { libc::killpg(pid, libc::SIGKILL) };
+    let status = child.wait();
+    let answer = answer
+        .and_then(|receiver| receiver.recv_timeout(Duration::from_millis(500)).ok())
+        .unwrap_or_default();
+    match status.ok().and_then(|status| status.code()) {
+        Some(code) if in_time => Ended::Exited(code, answer),
+        _ => Ended::Other,
+    }
+}
+
+/// In a new process, before it runs its program: a session of its own, so that it has no terminal and its group can be
+/// ended as one.
+fn new_session() -> io::Result<()> {
+    // SAFETY: setsid has no arguments and changes only this process.
+    if unsafe { libc::setsid() } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Whether the process `pid` has ended, without reaping it. An error counts as ended.
+fn ended_unreaped(pid: libc::pid_t) -> bool {
+    // SAFETY: an all-zero siginfo_t is a valid value to be written over.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let Ok(id) = libc::id_t::try_from(pid) else {
+        return true;
+    };
+    // SAFETY: waitid writes only to `info`, which lives until it returns. WNOWAIT leaves the process to be reaped.
+    let status = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            id,
+            &mut info,
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        )
+    };
+    status == -1 || info.si_pid == pid
 }
 
 /// The version number on the first line of a tool's answer: two to four dot-separated numbers, with an optional short
 /// suffix, at most 32 characters.
 pub fn version_number(answer: &[u8]) -> Option<String> {
-    let _ = answer;
-    todo!()
+    let line = answer.split(|byte| *byte == b'\n').next()?;
+    String::from_utf8_lossy(line)
+        .split_whitespace()
+        .find_map(|word| {
+            let word = word.strip_prefix('v').unwrap_or(word);
+            shaped(word).then(|| word.to_owned())
+        })
+}
+
+/// Whether `word` is two to four dot-separated numbers, with an optional suffix after `-`, at most 32 characters.
+fn shaped(word: &str) -> bool {
+    let (numbers, suffix) = word
+        .split_once('-')
+        .map_or((word, None), |(n, s)| (n, Some(s)));
+    let parts: Vec<&str> = numbers.split('.').collect();
+    word.len() <= 32
+        && (2..=4).contains(&parts.len())
+        && parts.iter().all(|part| {
+            (1..=9).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
+        })
+        && suffix.is_none_or(|suffix| {
+            (1..=16).contains(&suffix.len())
+                && suffix
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.')
+        })
 }
 
 #[cfg(test)]
