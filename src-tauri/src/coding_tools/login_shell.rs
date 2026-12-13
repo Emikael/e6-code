@@ -6,7 +6,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use super::changeable::Judge;
-use super::folders::Searched;
+use super::finder::may_start;
+use super::folders::{Cleaned, Searched};
 use super::start::{Ended, Keep, Start, run};
 
 /// The folders that the install pages name, or that the installers they name use, searched when the shell gives no
@@ -21,6 +22,9 @@ pub const FALLBACK: [&str; 4] = [
 /// The folder list that `shell` sets up when it starts as a login shell, or none when it gives no answer within the
 /// limit. Only the list is taken from what the shell prints.
 pub fn ask(shell: &Path, start: &Start, judge: &Judge) -> Option<OsString> {
+    if may_start(shell, &Cleaned::default(), judge).is_err() {
+        return None;
+    }
     let mark = mark();
     let script = format!("printf '%s%s%s' '{mark}' \"$PATH\" '{mark}'");
     let answer = match run(

@@ -6,7 +6,7 @@ use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use super::Runs;
@@ -28,13 +28,12 @@ pub struct Basics {
 impl Basics {
     /// The basic variables for `account`. Its shell counts only when `etc_shells` lists it.
     pub fn of(account: &Account, etc_shells: &str, tmpdir: PathBuf, lang: OsString) -> Basics {
-        let _ = (login_shell, etc_shells);
         Basics {
             home: account.home.clone(),
             user: account.name.clone(),
             tmpdir,
             lang,
-            shell: account.shell.clone(),
+            shell: login_shell(&account.shell, etc_shells),
         }
     }
 
@@ -122,8 +121,19 @@ pub fn ask(
     judge: &Judge,
     start: &Start,
 ) -> Result<Answer, Blocked> {
-    let _ = (tool, program, searched, judge, start);
-    todo!()
+    let deadline = Instant::now() + start.limit;
+    let version = version(tool, program, searched, judge, start)?;
+    let left = deadline.saturating_duration_since(Instant::now());
+    let signed_in = if left.is_zero() {
+        SignedIn::CantTell
+    } else {
+        let start = Start {
+            limit: left,
+            ..*start
+        };
+        signed_in(tool, program, searched, judge, &start)?
+    };
+    Ok(Answer { version, signed_in })
 }
 
 impl Runs {
@@ -151,6 +161,9 @@ fn judged(program: &Path, searched: &Searched, judge: &Judge) -> Result<Cleaned,
 
 /// The most of a version answer that E6 Code reads.
 const ANSWER_CAP: u64 = 4096;
+
+/// How long E6 Code waits, after a tool ends, for the rest of what it printed.
+const DRAIN: Duration = Duration::from_millis(200);
 
 /// How often E6 Code looks whether a started tool has ended.
 const POLL: Duration = Duration::from_millis(20);
@@ -201,12 +214,22 @@ pub(super) fn run(
         Keep::Answer(cap) => cap,
         Keep::Nothing => 0,
     };
-    let answer = child.stdout.take().map(|out| {
+    // What has arrived so far, read as it comes: a process outside the group can keep the output open after the tool
+    // ends.
+    let answer = Arc::new(Mutex::new(Vec::new()));
+    let read_all = child.stdout.take().map(|out| {
         let (sender, receiver) = mpsc::channel();
+        let answer = Arc::clone(&answer);
         std::thread::spawn(move || {
-            let mut answer = Vec::new();
-            let _ = out.take(cap).read_to_end(&mut answer);
-            let _ = sender.send(answer);
+            let mut out = out.take(cap);
+            let mut chunk = [0_u8; 1024];
+            while let Ok(count @ 1..) = out.read(&mut chunk) {
+                answer
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .extend_from_slice(&chunk[..count]);
+            }
+            let _ = sender.send(());
         });
         receiver
     });
@@ -229,9 +252,10 @@ pub(super) fn run(
     // SAFETY: killpg only sends a signal.
     unsafe { libc::killpg(pid, libc::SIGKILL) };
     let status = child.wait();
-    let answer = answer
-        .and_then(|receiver| receiver.recv_timeout(Duration::from_millis(500)).ok())
-        .unwrap_or_default();
+    if let Some(receiver) = read_all {
+        let _ = receiver.recv_timeout(DRAIN);
+    }
+    let answer = std::mem::take(&mut *answer.lock().unwrap_or_else(PoisonError::into_inner));
     match status.ok().and_then(|status| status.code()) {
         Some(code) if in_time => Ended::Exited(code, answer),
         _ => Ended::Other,

@@ -89,11 +89,12 @@ fn first_line(path: &Path) -> Option<String> {
 }
 
 /// The program that `env` runs, given the words after `env` on the first line. `-S` splits its text into more words;
-/// `-P` names its own folders to search, which E6 Code can't judge, so it gives no interpreter.
+/// `-P` and a `PATH=` setting name folders of their own to search, which E6 Code doesn't judge, so they give no
+/// interpreter.
 fn env_program<'a>(words: impl Iterator<Item = &'a str>) -> Result<String, Blocked> {
     let mut words = words.peekable();
     while let Some(word) = words.next() {
-        if word == "-P" || word.starts_with("-P") {
+        if word.starts_with("-P") || word.starts_with("PATH=") {
             return Err(Blocked::NoInterpreter);
         }
         if word == "-u" {
