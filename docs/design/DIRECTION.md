@@ -102,17 +102,23 @@ always asks.
   fails").
 - Each state has a glyph **and** a word, so it never depends on colour.
 
-| Run state | Means | Avatar mood |
-|---|---|---|
-| Queued | Waits for a free place under the parallel limit (1–10, 4 to start), or for a busy folder | resting |
-| Setting up | Making the worktree, running the setup script | running |
-| Running | The agent is working on a turn | running |
-| Waiting for you | The agent asks a question or an approval (network, a risky command, an MCP server) | asking |
-| Failed | The run stopped with an error | blocked |
-| Stopped | The user stopped it; the changes so far stay | resting |
-| Finished | The last turn ended | finished |
+| Run state | Means | Avatar mood | Glyph (proposal) |
+|---|---|---|---|
+| Queued | Waits for a free place under the parallel limit (1–10, 4 to start), or for a busy folder | resting | `hourglass`, text-secondary |
+| Setting up | Making the worktree, running the setup script | running | `wrench`, text-secondary |
+| Running | The agent is working on a turn | running | `circle-notch`, turning, iris-text |
+| Waiting for you | The agent asks a question or an approval (network, a risky command, an MCP server) | asking | ◆, attention-fg |
+| Failed | The run stopped with an error | blocked | `x-circle`, danger-fg |
+| Stopped | The user stopped it; the changes so far stay | resting | `stop` (a square), text-secondary |
+| Finished | The last turn ended | finished | `check-circle`, success-fg |
 
 The parallel limit counts tasks that are Setting up, Running or Waiting for you.
+
+**Glyphs** (a proposal, 2026-12-13): Phosphor, regular, 14 px, before the word; the word takes the glyph's colour.
+Running, Failed and Finished reuse screen 2's Running chip and step glyphs (§6), and Waiting for you takes the ◆ of
+Needs you. Queued's `hourglass` and Stopped's `stop` are new and drawn in `8-task-list`; Setting up's `wrench` is new
+and not drawn. Running's glyph turns only while the state lasts, and is still under Reduce Motion (§7). Stopped's
+square is not the Stop button's `stop-circle`.
 
 | PR state | Means |
 |---|---|
@@ -319,9 +325,15 @@ The dispatch bar rises into a form over the dimmed space. Esc closes it and keep
 - **What:** multi-line text. @ mentions a file; Attach adds a file or screenshot.
 - **Agent:** one card per agent, with its load ("Free", "1 task running", "Waiting for you"). Below: the agent's coding
   tool and model, with "Change for this task".
+  - **The load line** is on the agent cards only. "Waiting for you" when one of the agent's tasks waits for you.
+    Otherwise the number of its tasks that are Setting up or Running, in every repository: "1 task running", "2 tasks
+    running"; at zero, "Free". Queued, Failed, Stopped and Finished tasks don't count. VoiceOver reads the card as
+    "Builder, 2 tasks running".
 - **Where it runs** (asked every time; neither option is preselected):
-  - A new worktree, tagged Recommended, with the reason ("Builder already runs a task here. A worktree keeps the two
-    apart, on its own branch.")
+  - A new worktree, tagged Recommended, with the reason. When the chosen agent has a task in this repository that is
+    Setting up, Running or Waiting for you: "Builder already runs a task here. A worktree keeps the two apart, on its
+    own branch." Otherwise, or with no agent chosen: "A worktree keeps the task apart from the folder, on its own
+    branch."
   - The repository folder, with its current branch and uncommitted files
 - **Branch:** new branch name, editable, "from" base branch.
 - **Option:** run the setup script first (on).
@@ -473,7 +485,10 @@ with empty places, and Settings. What is not built is left out, never shown disa
   - Title: "Remove factory-app from E6 Code?"
   - Text: "The folder stays on your Mac, with its files and git history. You can add it again at any time."
   - Buttons: Remove, Cancel. Cancel is the default (Return and Esc).
+  - From phase 3 the text ends with a third sentence: "Its tasks are removed from E6 Code." (Removing takes the
+    tasks, and the alert says so: decided by the maintainer, 2026-12-13.)
 - **After Remove:**
+  - From phase 3, the repository's tasks and its dispatch draft are removed too. Their branches and worktrees stay.
   - The dock item goes, and its colour is free for the next repository added.
   - If it was the open repository, the next item in the dock opens (or the one above, if it was last). Focus moves
     to that item.
@@ -485,8 +500,10 @@ with empty places, and Settings. What is not built is left out, never shown disa
   - folder moved or deleted since it was added: Show in Finder is off, with "Folder not found"; Remove still works
   - removing fails (E6 Code can't save its list): an alert "factory-app couldn't be removed. Try again." with OK;
     the item stays
-- **Release 1 adds** (not designed yet): removing while an agent works in the repository, and what happens to the
-  worktrees and branches E6 made there.
+  - from phase 3, a task of the repository is Setting up, Running or Waiting for you: Remove from E6 Code… is off
+    in both menus, with "Stop factory-app's tasks first"
+- **Later** (not designed yet): deleting the worktrees and branches E6 made for the repository's tasks; it comes
+  with Branches.
 
 ### Phase 3 build
 Written 2026-12-13, inside the phase 3 scope the maintainer approved that day. The rules marked "decided" are the
@@ -530,8 +547,8 @@ finish. Several tasks run at once, with a queue. Code, diffs and pull requests c
   drawing's "now or later" promised edits on 5b itself, which phase 3 doesn't build.
 
 **Parts with no drawing** (proposals):
-- **Where a space opens:** on Agents at work while Overview is a placeholder. A click on a dock item still goes to
-  the most urgent item first (§3).
+- **Where a space opens:** on Agents at work while Overview is a placeholder (decided by the maintainer,
+  2026-12-13). A click on a dock item still goes to the most urgent item first (§3).
 - **Task list** (the Agents at work place):
   - One row per task in this repository; an agent with two tasks has two rows. Each row shows the agent's Visor in
     its mood, the task title (the first line of What), the agent's name, the run state's glyph and word, the live
@@ -542,6 +559,27 @@ finish. Several tasks run at once, with a queue. Code, diffs and pull requests c
   - A row opens the task (screen 2). A row waiting for you has Answer. No progress bar: nothing measures progress
     yet.
   - Empty: "No tasks yet", with the dispatch bar highlighted.
+  - The row's parts are in §6, "List row · task", and drawn in `8-task-list`. It draws phase 3's first slice: rows
+    open nothing and have no live step yet, tasks are only Queued or Stopped, and the dock and header have no
+    badges yet.
+- **Stop on a Queued row.** A dispatched task is Queued, with Stop on its row (decided by the maintainer,
+  2026-12-13). The details below are decided by the Designer and hold while rows open nothing.
+  - A small default button at the row's right end: `stop-circle` (14 px) and "Stop". It is not red: a list can
+    hold many, and an area has one filled button.
+  - Its tooltip and its VoiceOver name carry the full title in curly quotes: Stop “Add a CSV download to the audit
+    log page”. This names the scope, so there is no confirmation, as with Stop on screen 2.
+  - Stop makes the task Stopped at once. The row moves to the Stopped rows and has no Stop. A Stopped task can't
+    start again. VoiceOver announces "Stopped: Add a CSV download to the audit log page".
+  - Keyboard (a proposal; the implementer chooses the path): with a Queued row selected in the list, ⌘. stops it,
+    as on screen 2. The selection stays on that task in its new place, so a second ⌘. stops nothing.
+  - Once a row opens its task, Stop is in the task's header (screen 2), and rows have no Stop.
+- **Dispatch, phase 3 words** (decided by the Designer):
+  - Dispatch, and Dispatch and write another: VoiceOver announces "Queued for Builder: Add a CSV download to the
+    audit log page", once, politely.
+  - The task can't be saved: an alert "The task couldn't be saved. Try again." with OK. The form stays as it was,
+    and focus goes back to where it was.
+  - A branch name that a Queued task holds: a line under the Branch row, "A queued task will use this name", built
+    like the line for a name that exists (below). The primary button stays off.
 - **Pinned Needs you item:** ◆, "Needs you" and the total across repositories, at the top of the dock. The total
   hides at zero. The item opens a list in the content area: every question, approval and failed task, oldest first.
   Each row has the repository glyph and the agent's Visor.
@@ -681,6 +719,11 @@ adds others when needed. The layout and the states below are proposals.
     agent yet", with Add an agent, which opens Settings › Agents; the primary button stays off
   - What is empty: the primary button stays off
   - the new branch's name exists: "A branch with this name exists", and the primary button stays off
+  - a typed name that a Queued task holds: "A queued task will use this name", and the primary button stays off.
+    Both lines sit under the Branch row: `warning` (14 px, attention-fg) and the words in 12.5 text-secondary. They
+    show as soon as the typed name matches. VoiceOver reads the line as the field's description. When both apply,
+    the line says the branch exists.
+  - the task can't be saved: "The task couldn't be saved. Try again." (above)
   - the repository folder is chosen: the task works on the folder's current branch, as the folder option says
     ("Works on main"). The Branch row shows that branch and can't be changed; the setup option is hidden.
   - Set up on an agent's card that is off (its tool signed out, not found or can't run) opens Settings › Coding tools
@@ -1024,7 +1067,8 @@ surface and raised, and checked like a background. The lowest pair in each group
 
 ## 6. Component inventory
 
-Every component is drawn on `directions/a/components-dark.png` and `components-light.png`, and in use on the screens.
+Every component is drawn on `directions/a/components-dark.png` and `components-light.png`, and in use on the screens,
+except where its row names another drawing.
 Sizes are in CSS pixels at 1x.
 
 | Component | Anatomy | Sizes | Variants and states | Colours and notes |
@@ -1051,6 +1095,7 @@ Sizes are in CSS pixels at 1x.
 | **E6 eye** | the Loop's eye alone | 12–16 | — | Marks E6's suggestions and the E6 review |
 | **List row · pull request** | rank, author avatar 24, title 13/600 + number (mono), reason line 12, checks chip | padding 11×4; 1 px divider | hover fill; selected fill | The reason line is required |
 | **List row · agent at work** | avatar 42 in its mood, task, live step, 6 px progress bar in the agent's colour | padding 12, radius 14, fill + border | asking: attention row with Answer | — |
+| **List row · task** (phase 3) | Visor 36 in the state's mood; title 13.5/650 on one line, cut with an ellipsis; agent name 12/600 in its colour, "·", the place (`git-branch` 12 and the branch in mono 11.5, or `folder` 12 and "Repository folder"); the run state's glyph 14 and word 12.5/600 (§2); Stop on a Queued row | height 62, padding 0 14, radius 12; 1 px dividers; inside a glass card | hover fill; selected (fill 10%, 1.5 px Iris ring); Queued: Stop (small default, `stop-circle` 14) with the title in its tooltip | Drawn on `8-task-list` (dark), not on the components sheet. This is the first slice's row: the live step and Answer (§4) come later, and once rows open their task, Stop leaves the row |
 | **List row · file** | checkbox 15, name (mono 11.5), notes chip in the reviewer's colour, size | height ≈ 30, radius 9 | viewed, selected | — |
 | **List row · step** | result glyph 17 (ok, failed, running), text, duration (mono 11) | padding 8×0, divider | running: 650 weight, spinner in the agent's colour | Agent commands are steps |
 | **List row · history** | avatar 22, message 12.5/600, PR · time | padding 7×0, divider | — | — |
@@ -1106,6 +1151,9 @@ Sizes are in CSS pixels at 1x.
   - The diff reads line numbers and "added" or "removed"; an inline note reads as a comment on its line.
   - A theme tile reads "System, follows macOS, now dark, selected".
   - Removing a repository announces "factory-app removed from E6 Code" (phase 2, §4).
+  - A task row reads "title, agent, state, place": "Retry failed exports with backoff, Fixer, Queued, Repository
+    folder". Its Stop reads Stop “Retry failed exports with backoff”.
+  - Dispatching announces "Queued for Builder: <title>", and Stop on a row "Stopped: <title>", each politely once.
 - **Colour is never alone:** states, checks, diff lines and agent changes all have a glyph, sign, bar or word. Status
   badges carry ◆, ✕ CI, or an icon with a number. Agent dots in the file tree also have a text label in the legend and
   the file's details. A repository's glyph carries its first letter, and its name sits beside it (in a
@@ -1187,7 +1235,10 @@ Sizes are in CSS pixels at 1x.
 - Pull requests: a task's PR shows the agent with the Loop badge and "via E6 Code app"; on a PR you opened, Approve
   is off with its reason and Merge leads.
 - Check keyboard-only paths for adding a folder, settings, dispatch, review and steer.
-- Check that Go back and Stop name their scope before they act.
+- Check that Go back and Stop name their scope before they act. A Queued row's Stop names it in its tooltip and
+  its VoiceOver name.
+- Task list (phase 3, while rows open nothing): the order of §4, the glyph, word and mood of §2 in each state, Stop
+  only on Queued rows, a long title cut with an ellipsis, as `8-task-list` draws it.
 - Check that Reduce Transparency removes the glass and the glows.
 
 **Next design steps:**
@@ -1210,8 +1261,10 @@ Sizes are in CSS pixels at 1x.
 
 ## 12. Not verified
 - These are still images: no interaction, hover, focus ring, real text wrapping or animation was built or tested.
-- Light theme: only the overview and the components sheet are drawn. Settings, first run and step 5b are drawn dark
-  only.
+- Light theme: only the overview and the components sheet are drawn. Settings, first run, step 5b and the task list
+  (`8-task-list`) are drawn dark only.
+- The task list draws Queued and Stopped rows only, with phase 2's dock and no badges in the header. The other five
+  states' glyphs (§2) were not drawn in a row.
 - **Contrast on glass:**
   - Measured from the renders for text outside panels (headers), lowest 4.93:1.
   - The first-run hero's title and subtitle on its glow were measured on the built screen at three window widths
@@ -1242,5 +1295,5 @@ Sizes are in CSS pixels at 1x.
 - **Proposals, not decisions:** the CI-failing definition, the team's members and tools, the alert defaults, the
   pinned lists' place, the phase 2 placeholders, "Always for <agent>" as the way to widen
   an agent's permissions once it comes, the repository colour order with its least-used rule (§3), the Visor look
-  rule (§5.1), the small-window rules of screens 4 and 5b, and the phase 3 build's parts with no drawing and its
-  added states (§4), apart from the rules marked "decided" or "decided by the Designer".
+  rule (§5.1), the small-window rules of screens 4 and 5b, the run state glyphs (§2), and the phase 3 build's parts
+  with no drawing and its added states (§4), apart from the rules marked "decided" or "decided by the Designer".
