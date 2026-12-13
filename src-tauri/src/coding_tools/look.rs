@@ -6,9 +6,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::changeable::{Accounts, Changeable, Judge, Reader};
-use super::finder::Blocked;
+use super::finder::{Blocked, find, may_start};
 use super::folders::{Cleaned, Searched};
-use super::start::{Answer, Basics};
+use super::login_shell;
+use super::start::{self, Answer, Basics, SignedIn, Start};
 use super::{Runs, Tool};
 
 /// How long the login shell may take to answer.
@@ -79,8 +80,89 @@ pub struct Setup<'a> {
 
 /// One look. Reports each tool's finding as it settles, and gives the folders it searched.
 pub fn look(setup: &Setup, report: &(dyn Fn(Tool, Finding) + Sync)) -> Searched {
-    let _ = (setup, report);
-    todo!()
+    let judge = setup.judge();
+    let shell = Start {
+        basics: setup.basics,
+        folder: setup.folder,
+        limit: setup.shell_limit,
+    };
+    let list =
+        login_shell::ask(setup.shell, &shell, &judge).unwrap_or_else(|| setup.fallback.to_owned());
+    let searched = Searched::new(&list, setup.skipped, setup.reader);
+    let cleaned = searched.cleaned(&judge);
+    let mut asks = Vec::new();
+    for tool in Tool::ALL {
+        let Some(program) = find(tool, &searched, setup.reader) else {
+            report(tool, Finding::NotFound);
+            continue;
+        };
+        let Some(runs) = tool.runs() else {
+            report(
+                tool,
+                Finding::Found {
+                    program,
+                    state: State::CantRunYet,
+                },
+            );
+            continue;
+        };
+        match may_start(&program, &cleaned, &judge) {
+            Ok(_) => asks.push((tool, runs, program)),
+            Err(blocked) => report(tool, blocked_finding(program, blocked)),
+        }
+    }
+    std::thread::scope(|scope| {
+        for (tool, runs, program) in asks {
+            let searched = &searched;
+            scope.spawn(move || {
+                let start = Start {
+                    basics: setup.basics,
+                    folder: setup.folder,
+                    limit: setup.tool_limit,
+                };
+                let finding = match start::ask(runs, &program, searched, &setup.judge(), &start) {
+                    Ok(answer) => Finding::Found {
+                        program,
+                        state: State::Asked(answer),
+                    },
+                    Err(blocked) => blocked_finding(program, blocked),
+                };
+                report(tool, finding);
+            });
+        }
+    });
+    searched
+}
+
+/// A program E6 Code won't start: the reason, or, when its interpreter can't be found safely, an answer of nothing.
+fn blocked_finding(program: PathBuf, blocked: Blocked) -> Finding {
+    let state = match blocked {
+        Blocked::Changeable(changeable) => State::Changeable(changeable),
+        Blocked::NoInterpreter => State::Asked(Answer {
+            version: None,
+            signed_in: SignedIn::CantTell,
+        }),
+    };
+    Finding::Found { program, state }
+}
+
+impl Setup<'_> {
+    fn judge(&self) -> Judge<'_> {
+        Judge {
+            user: self.user,
+            accounts: self.accounts,
+            reader: self.reader,
+        }
+    }
+}
+
+impl Runs {
+    fn tool(self) -> Tool {
+        match self {
+            Runs::ClaudeCode => Tool::ClaudeCode,
+            Runs::Codex => Tool::Codex,
+        }
+    }
 }
 
 /// The looks of a running app: one at a time, and the rows that they leave.
@@ -92,7 +174,10 @@ struct Inner {
     rows: [Row; 5],
     running: bool,
     ended: Option<Instant>,
+    /// The folders that the last look searched.
     settled: Option<Searched>,
+    /// The program that the last look found for each tool.
+    programs: [Option<PathBuf>; 5],
 }
 
 impl Default for Looks {
@@ -103,6 +188,7 @@ impl Default for Looks {
                 running: false,
                 ended: None,
                 settled: None,
+                programs: Default::default(),
             }),
         }
     }
@@ -111,14 +197,45 @@ impl Default for Looks {
 impl Looks {
     /// The five rows, in the order of `Tool::ALL`.
     pub fn rows(&self) -> [Row; 5] {
-        todo!()
+        self.lock().rows.clone()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Runs a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
     /// last one. Gives whether it ran.
     pub fn run(&self, reason: Reason, now: Instant, setup: &Setup) -> bool {
-        let _ = (reason, now, setup);
-        todo!()
+        {
+            let mut inner = self.lock();
+            let too_soon = reason == Reason::Focus
+                && inner
+                    .ended
+                    .is_some_and(|ended| now.saturating_duration_since(ended) < FOCUS_PAUSE);
+            if inner.running || too_soon {
+                return false;
+            }
+            inner.running = true;
+            if reason == Reason::CheckAgain {
+                inner.rows = std::array::from_fn(|_| Row::Checking);
+            }
+        }
+        let searched = look(setup, &|tool, finding| {
+            let mut inner = self.lock();
+            inner.programs[tool.index()] = match &finding {
+                Finding::Found { program, .. } => Some(program.clone()),
+                Finding::NotFound => None,
+            };
+            inner.rows[tool.index()] = Row::Done(finding);
+        });
+        let mut inner = self.lock();
+        inner.settled = Some(searched);
+        inner.ended = Some(Instant::now());
+        inner.running = false;
+        true
     }
 
     /// Right before a later start of `tool` (**Sign in**, a run): the program that the last look settled, judged again,
@@ -128,8 +245,15 @@ impl Looks {
         tool: Runs,
         judge: &Judge,
     ) -> Option<Result<(PathBuf, Cleaned), Blocked>> {
-        let _ = (tool, judge);
-        todo!()
+        let (program, searched) = {
+            let inner = self.lock();
+            (
+                inner.programs[tool.tool().index()].clone()?,
+                inner.settled.clone()?,
+            )
+        };
+        let cleaned = searched.cleaned(judge);
+        Some(may_start(&program, &cleaned, judge).map(|_| (program, cleaned)))
     }
 }
 
