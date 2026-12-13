@@ -71,9 +71,9 @@ function runCheck(shipped: string, devOnly: string) {
   };
 }
 
-// Each test starts the check, which starts pnpm twice: three programs, which on a busy Mac took up to 5.3 s together,
-// past vitest's 5 s (ENG-447). This limit leaves room for a busier one.
-describe("the npm licence check", { timeout: 30_000 }, () => {
+// Each test starts the check, which starts pnpm twice: three programs. On a busy Mac they took up to 5.3 s together,
+// past vitest's 5 s, and on a Mac slowed down about 3.5 times up to 17.3 s (ENG-447). This limit leaves room for more.
+describe("the npm licence check", { timeout: 60_000 }, () => {
   it("lists shipped packages with --prod and dev-only packages with --dev", () => {
     const result = runCheck(
       report({ react: "MIT" }),

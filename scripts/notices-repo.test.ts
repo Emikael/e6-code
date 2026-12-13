@@ -16,9 +16,9 @@ const repo = join(import.meta.dirname, "..");
 const RULE = "=".repeat(80);
 const ENTRY = /^(.+) (\S+), (Rust crate|npm package|Rust toolchain)$/;
 // Time limits. On a Mac slowed down to about an eighth of its speed (ENG-447), the tests that run cargo, pnpm or rustc
-// took up to 25 s, and those that write the whole notices file, or clone the repository, up to 222 s. Each limit is
+// took up to 48 s, and those that write the whole notices file, or clone the repository, up to 222 s. Each limit is
 // more than twice that, as that work is slow by nature; deleting the clone afterwards gets the longer one.
-const TOOLS = 60_000;
+const TOOLS = 120_000;
 const SLOW = 600_000;
 vi.setConfig({ testTimeout: TOOLS });
 
