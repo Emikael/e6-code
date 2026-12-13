@@ -1,0 +1,207 @@
+//! Finds a tool's program in the searched folders, and judges it right before each start (BD-009, "Finding a tool" and
+//! "Programs that another user can change").
+
+use std::path::{Path, PathBuf};
+
+use super::Tool;
+use super::changeable::{Changeable, Judge, Reader};
+use super::folders::{Cleaned, Searched};
+
+/// Why E6 Code may not start a program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    /// Another user can change the program, its interpreter, or a folder above one of them.
+    Changeable(Changeable),
+    /// The program is a script whose interpreter isn't in the cleaned folder list, or isn't named by a full path.
+    NoInterpreter,
+}
+
+/// The first program of `tool` in the searched folders that can be run, after links are followed. In each folder, the
+/// tool's first program name comes first.
+pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<PathBuf> {
+    let _ = (tool, searched, reader);
+    todo!()
+}
+
+/// Judges `program` and, when it is a script, its interpreter. Gives the interpreter that a script finds through the
+/// cleaned list, judged too, when there is one.
+pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Option<PathBuf>, Blocked> {
+    let _ = (program, cleaned, judge);
+    todo!()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Blocked, find, may_start};
+    use crate::coding_tools::Tool;
+    use crate::coding_tools::changeable::{Changeable, Judge, Why};
+    use crate::coding_tools::folders::Searched;
+    use crate::coding_tools::mac::Users;
+    use crate::coding_tools::testing::{Below, Folder};
+    use std::ffi::OsString;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::{Path, PathBuf};
+
+    fn program(path: &Path, text: &str, mode: u32) -> PathBuf {
+        std::fs::write(path, text).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        path.to_owned()
+    }
+
+    fn open_to_all(path: &Path) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o777)).unwrap();
+    }
+
+    fn searched(folders: &[&Path], reader: &Below) -> Searched {
+        let list = std::env::join_paths(folders).unwrap_or_else(|_| OsString::new());
+        Searched::new(&list, &[], reader)
+    }
+
+    /// Judges with this Mac's accounts, from `top` down.
+    fn judged(top: &Folder, folders: &[&Path], path: &Path) -> Result<Option<PathBuf>, Blocked> {
+        let reader = Below::new(top.path());
+        let users = Users::read();
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        let judge = Judge {
+            user,
+            accounts: &users,
+            reader: &reader,
+        };
+        let cleaned = searched(folders, &reader).cleaned(&judge);
+        may_start(path, &cleaned, &judge)
+    }
+
+    #[test]
+    fn the_first_runnable_program_in_list_order_is_found_after_links_are_followed() {
+        let top = Folder::new("find");
+        let [first, second, third] = ["first", "second", "third"].map(|name| top.folder(name));
+        program(&first.join("claude"), "not runnable", 0o644);
+        std::fs::create_dir(second.join("codex")).unwrap();
+        let real = program(&third.join("real-claude"), "#!/bin/sh\n", 0o755);
+        symlink(&real, second.join("claude")).unwrap();
+        program(&third.join("codex"), "#!/bin/sh\n", 0o755);
+        let reader = Below::new(top.path());
+        let list = searched(&[&first, &second, &third], &reader);
+        assert_eq!(find(Tool::ClaudeCode, &list, &reader), Some(real));
+        assert_eq!(find(Tool::Codex, &list, &reader), Some(third.join("codex")));
+        assert_eq!(find(Tool::Grok, &list, &reader), None);
+    }
+
+    #[test]
+    fn gemini_is_found_by_the_antigravity_program_alone_or_the_gemini_cli_alone() {
+        let top = Folder::new("gemini");
+        let [one, two] = ["one", "two"].map(|name| top.folder(name));
+        program(&one.join("agy"), "#!/bin/sh\n", 0o755);
+        program(&two.join("gemini"), "#!/bin/sh\n", 0o755);
+        let reader = Below::new(top.path());
+        assert_eq!(
+            find(Tool::Gemini, &searched(&[&one], &reader), &reader),
+            Some(one.join("agy"))
+        );
+        assert_eq!(
+            find(Tool::Gemini, &searched(&[&two], &reader), &reader),
+            Some(two.join("gemini"))
+        );
+    }
+
+    #[test]
+    fn a_program_in_a_safe_place_may_start() {
+        let top = Folder::new("safe");
+        let bin = top.folder("bin");
+        let tool = program(&bin.join("claude"), "\x7fELF or Mach-O", 0o755);
+        assert_eq!(judged(&top, &[&bin], &tool), Ok(None));
+        let script = program(&bin.join("codex"), "#!/bin/sh\necho\n", 0o755);
+        assert_eq!(judged(&top, &[&bin], &script), Ok(None));
+    }
+
+    #[test]
+    fn a_program_others_can_change_or_under_a_folder_they_can_change_may_not_start() {
+        let top = Folder::new("changeable");
+        let bin = top.folder("bin");
+        let tool = program(&bin.join("claude"), "binary", 0o757);
+        assert_eq!(
+            judged(&top, &[&bin], &tool),
+            Err(Blocked::Changeable(Changeable {
+                path: tool.clone(),
+                why: Why::Everyone
+            }))
+        );
+
+        let shared = top.folder("shared");
+        let safe = top.folder("shared/safe");
+        open_to_all(&shared);
+        let tool = program(&safe.join("codex"), "binary", 0o755);
+        assert_eq!(
+            judged(&top, &[&safe], &tool),
+            Err(Blocked::Changeable(Changeable {
+                path: shared,
+                why: Why::Everyone
+            }))
+        );
+    }
+
+    #[test]
+    fn a_link_counts_where_it_leads_not_where_it_lies() {
+        let top = Folder::new("links");
+        let [shared, safe] = ["shared", "safe"].map(|name| top.folder(name));
+        let real = program(&safe.join("claude"), "binary", 0o755);
+        symlink(&real, shared.join("claude")).unwrap();
+        open_to_all(&shared);
+        assert_eq!(judged(&top, &[], &shared.join("claude")), Ok(None));
+
+        let other = top.folder("other");
+        let inside = top.folder("other/inside");
+        let changeable = program(&inside.join("codex"), "binary", 0o755);
+        symlink(&changeable, safe.join("codex")).unwrap();
+        open_to_all(&other);
+        assert_eq!(
+            judged(&top, &[], &safe.join("codex")),
+            Err(Blocked::Changeable(Changeable {
+                path: other,
+                why: Why::Everyone
+            }))
+        );
+    }
+
+    #[test]
+    fn a_script_finding_its_interpreter_through_the_list_never_gets_a_planted_one() {
+        let top = Folder::new("planted");
+        let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
+        program(&shared.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        open_to_all(&shared);
+        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let tool = program(&bin.join("codex"), "#!/usr/bin/env e6-test-node\n", 0o755);
+        assert_eq!(judged(&top, &[&shared, &safe, &bin], &tool), Ok(Some(node)));
+
+        let flags = program(&bin.join("claude"), "#!/usr/bin/env -S e6-test-node --flag\n", 0o755);
+        assert_eq!(
+            judged(&top, &[&shared, &safe, &bin], &flags),
+            Ok(Some(safe.join("e6-test-node")))
+        );
+        // Only the planted one: no interpreter in the cleaned list.
+        assert_eq!(
+            judged(&top, &[&shared, &bin], &tool),
+            Err(Blocked::NoInterpreter)
+        );
+    }
+
+    #[test]
+    fn a_script_naming_an_interpreter_others_can_change_by_full_path_may_not_start() {
+        let top = Folder::new("interpreter");
+        let [shared, bin] = ["shared", "bin"].map(|name| top.folder(name));
+        let interpreter = program(&shared.join("node"), "#!/bin/sh\n", 0o755);
+        open_to_all(&shared);
+        let text = format!("#!{} --flag\n", interpreter.display());
+        let tool = program(&bin.join("codex"), &text, 0o755);
+        assert_eq!(
+            judged(&top, &[&bin], &tool),
+            Err(Blocked::Changeable(Changeable {
+                path: shared,
+                why: Why::Everyone
+            }))
+        );
+        let relative = program(&bin.join("claude"), "#!node\n", 0o755);
+        assert_eq!(judged(&top, &[&bin], &relative), Err(Blocked::NoInterpreter));
+    }
+}
