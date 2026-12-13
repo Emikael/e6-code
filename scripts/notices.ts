@@ -606,8 +606,9 @@ function differences(
     : [`its entry differs (edited by hand?): ${several(section.entries)}`];
 }
 
-function main(): number {
+function main(args: string[]): number {
   const { values } = parseArgs({
+    args,
     options: {
       check: { type: "boolean", default: false },
       root: { type: "string" },
@@ -656,10 +657,18 @@ function main(): number {
   return 1;
 }
 
-try {
-  process.exitCode = main();
-} catch (error) {
-  if (!(error instanceof NoticesError)) throw error;
-  console.error(error.message);
-  process.exitCode = 1;
+/**
+ * Runs the command with these arguments, as `node scripts/notices.ts` does: it prints what it did or why it stopped,
+ * and returns the exit code. The tests call it in their own process, which saves starting Node for each run.
+ */
+export function notices(args: string[]): number {
+  try {
+    return main(args);
+  } catch (error) {
+    if (!(error instanceof NoticesError)) throw error;
+    console.error(error.message);
+    return 1;
+  }
 }
+
+if (import.meta.main) process.exitCode = notices(process.argv.slice(2));
