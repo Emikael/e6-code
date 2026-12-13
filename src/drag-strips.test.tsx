@@ -142,8 +142,10 @@ describe("the drag strips' styles", () => {
 });
 
 describe("the main window's permissions", () => {
-  // BD-003: the page also hears the core's changes to the repositories, and drops from Finder, which are events.
-  it("let the page start moving the window and hear the core's events, and nothing else", () => {
+  // BD-003: the page also hears the core's changes to the repositories, and drops from Finder, which are events. The
+  // core refuses a command of its own that no permission here allows, so a new command or permission fails this list
+  // until it is added.
+  it("let the page start moving the window, hear the core's events and send the app's commands, and nothing else", () => {
     const capability = JSON.parse(
       readFileSync(
         join(HERE, "../src-tauri/capabilities/main-window.json"),
@@ -154,6 +156,18 @@ describe("the main window's permissions", () => {
       "core:window:allow-start-dragging",
       "core:event:allow-listen",
       "core:event:allow-unlisten",
+      "allow-title-bar-double-click",
+      "allow-repositories",
+      "allow-add-repository",
+      "allow-choose-another-folder",
+      "allow-add-dropped",
+      "allow-accept-offer",
+      "allow-leave-offer",
+      "allow-open-added",
+      "allow-open-repository",
+      "allow-repository-menu",
+      "allow-choose-theme",
+      "allow-shortcuts",
     ]);
   });
 });
