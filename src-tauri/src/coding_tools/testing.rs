@@ -1,0 +1,71 @@
+//! What the tests of this module share: temporary folders, and a reader that judges only from a test's own folder down.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use super::changeable::{Acl, Facts, Reader};
+use super::mac::Files;
+
+/// A new folder under the temporary folder, after links are followed, removed when dropped.
+pub struct Folder(PathBuf);
+
+impl Folder {
+    pub fn new(label: &str) -> Folder {
+        let path = std::env::temp_dir().join(format!(
+            "e6-code-test-tools-{label}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir(&path).unwrap();
+        Folder(std::fs::canonicalize(path).unwrap())
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// Makes the folder `name` inside, with the folders above it.
+    pub fn folder(&self, name: &str) -> PathBuf {
+        let path = self.0.join(name);
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Reads this Mac's files, but takes the folders above `top` as root's and safe. The temporary folder lies under
+/// `/private/tmp` or `/private/var/folders`, which the tests don't control.
+pub struct Below {
+    top: PathBuf,
+}
+
+impl Below {
+    pub fn new(top: &Path) -> Below {
+        Below {
+            top: top.to_owned(),
+        }
+    }
+}
+
+impl Reader for Below {
+    fn facts(&self, path: &Path) -> io::Result<Facts> {
+        if self.top.starts_with(path) && self.top != path {
+            return Ok(Facts {
+                owner: 0,
+                group: 0,
+                mode: 0o755,
+                acl: Acl::None,
+            });
+        }
+        Files.facts(path)
+    }
+
+    fn real(&self, path: &Path) -> io::Result<PathBuf> {
+        Files.real(path)
+    }
+}

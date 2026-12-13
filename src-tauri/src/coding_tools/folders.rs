@@ -1,0 +1,140 @@
+//! The two folder lists of a look (BD-009, "Finding a tool"). The searched list is where E6 Code looks for a tool:
+//! the shell's list without the entries it skips. The cleaned list is the only one it hands on: the searched list
+//! without the folders that another user can change.
+
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+
+use super::changeable::{Judge, Reader};
+
+/// The folders E6 Code searches for a tool, in order: each a full path after links are followed, each once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Searched(Vec<PathBuf>);
+
+/// The folders a tool gets as its `PATH`: the searched folders that no other user can change, judged from `/` down.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Cleaned(Vec<PathBuf>);
+
+impl Searched {
+    /// The folders of `list`, a `PATH`-style list, without the entries that are empty or not full paths, that can't be
+    /// followed, or that lie inside one of `skipped`: an added repository, a worktree, or a folder of E6 Code's own.
+    pub fn new(list: &OsStr, skipped: &[PathBuf], reader: &dyn Reader) -> Searched {
+        let _ = (list, skipped, reader);
+        todo!()
+    }
+
+    pub fn folders(&self) -> &[PathBuf] {
+        &self.0
+    }
+
+    /// The searched folders that no other user can change, judged now.
+    pub fn cleaned(&self, judge: &Judge) -> Cleaned {
+        let _ = judge;
+        todo!()
+    }
+}
+
+impl Cleaned {
+    pub fn folders(&self) -> &[PathBuf] {
+        &self.0
+    }
+
+    /// The list as a `PATH` value.
+    pub fn to_path(&self) -> OsString {
+        todo!()
+    }
+}
+
+/// Whether `path` is `folder` or lies inside it, part by part.
+pub fn inside(path: &Path, folder: &Path) -> bool {
+    path.starts_with(folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cleaned, Searched};
+    use crate::coding_tools::changeable::Judge;
+    use crate::coding_tools::mac::Users;
+    use crate::coding_tools::testing::{Below, Folder};
+    use std::ffi::OsString;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    use std::path::PathBuf;
+
+    fn list(folders: &[&str]) -> OsString {
+        OsString::from(folders.join(":"))
+    }
+
+    #[test]
+    fn the_searched_list_skips_empty_partial_missing_repeated_and_skipped_entries() {
+        let top = Folder::new("searched");
+        let [bin, tools, repo, own] = ["bin", "tools", "repo", "own"].map(|name| top.folder(name));
+        std::fs::create_dir(repo.join("bin")).unwrap();
+        symlink(&tools, top.path().join("tools-link")).unwrap();
+        let path = |folder: &PathBuf| folder.to_str().unwrap().to_owned();
+        let entries = [
+            String::new(),
+            path(&bin),
+            ".".to_owned(),
+            "relative/bin".to_owned(),
+            path(&repo.join("bin")),
+            path(&repo),
+            path(&own),
+            path(&top.path().join("missing")),
+            path(&top.path().join("tools-link")),
+            path(&bin),
+            path(&tools),
+        ];
+        let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
+        let searched = Searched::new(&list(&entries), &[repo.clone(), own.clone()], &Below::new(top.path()));
+        assert_eq!(searched.folders(), [bin, tools]);
+    }
+
+    #[test]
+    fn a_link_into_a_skipped_folder_is_skipped_too() {
+        let top = Folder::new("searched-link");
+        let repo = top.folder("repo");
+        std::fs::create_dir(repo.join("bin")).unwrap();
+        symlink(repo.join("bin"), top.path().join("innocent")).unwrap();
+        let entry = top.path().join("innocent");
+        let searched = Searched::new(
+            &list(&[entry.to_str().unwrap()]),
+            &[repo],
+            &Below::new(top.path()),
+        );
+        assert_eq!(searched.folders(), [] as [PathBuf; 0]);
+    }
+
+    #[test]
+    fn the_cleaned_list_leaves_out_folders_others_can_change_and_safe_folders_under_them() {
+        let top = Folder::new("cleaned");
+        let [safe, shared, under] = ["safe", "shared", "shared/under"].map(|name| top.folder(name));
+        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let reader = Below::new(top.path());
+        let entries = [&shared, &under, &safe].map(|folder| folder.to_str().unwrap().to_owned());
+        let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
+        let searched = Searched::new(&list(&entries), &[], &reader);
+        assert_eq!(searched.folders(), [shared.clone(), under.clone(), safe.clone()]);
+        let users = Users::read();
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        let judge = Judge {
+            user,
+            accounts: &users,
+            reader: &reader,
+        };
+        let cleaned = searched.cleaned(&judge);
+        assert_eq!(cleaned.folders(), [safe.clone()]);
+        assert_eq!(cleaned.to_path(), safe.as_os_str());
+
+        // Judged again each time, without a new list.
+        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(searched.cleaned(&judge).folders(), [shared, under, safe]);
+    }
+
+    #[test]
+    fn a_cleaned_list_joins_its_folders_with_colons() {
+        let cleaned = Cleaned(vec![PathBuf::from("/a/bin"), PathBuf::from("/b")]);
+        assert_eq!(cleaned.to_path(), "/a/bin:/b");
+        assert_eq!(Cleaned::default().to_path(), "");
+    }
+}
