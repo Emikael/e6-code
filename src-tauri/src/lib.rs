@@ -163,8 +163,13 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         dock::repository_menu,
         theme::choose_theme,
         menu::shortcuts,
+        left_off_the_lists,
     ]
 }
+
+/// Registered in the handler alone, to show that the command lists' test fails. Removed in the next commit.
+#[tauri::command]
+fn left_off_the_lists() {}
 
 /// Starts the dock at setup: keeps it, with the menu bar set, then checks the listed folders and reads their
 /// repositories on other threads, so the window first draws the stored list. The rounds of reading run on `clock`.

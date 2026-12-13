@@ -291,3 +291,67 @@ fn an_extra_capability_file_grants_nothing() {
     let turned_on = tauri::utils::acl::get_capabilities(&config, files, None).unwrap();
     assert_eq!(turned_on.keys().collect::<Vec<_>>(), ["main-window"]);
 }
+
+/// Reads a file of the crate as text.
+fn read_text(file: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+    std::fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()))
+}
+
+/// The text between `start` and the first `end` after it.
+fn between<'a>(text: &'a str, start: &str, end: &str, file: &str) -> &'a str {
+    text.split_once(start)
+        .and_then(|(_, rest)| rest.split_once(end))
+        .map(|(inside, _)| inside)
+        .unwrap_or_else(|| panic!("{file} has no `{start}` ... `{end}`"))
+}
+
+/// The command names are kept by hand in three places: the handler in `lib.rs`, the app manifest in `build.rs` and the
+/// main window's capability. A command registered in the handler alone builds, and the app refuses it at run time, so
+/// the three lists must name the same commands.
+#[test]
+fn the_registered_commands_are_listed_in_the_build_and_allowed_in_the_capability() {
+    let lib = read_text("src/lib.rs");
+    let mut registered: Vec<String> = between(&lib, "generate_handler![", "]", "src/lib.rs")
+        .split(',')
+        .map(|path| {
+            path.trim()
+                .rsplit("::")
+                .next()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .filter(|name| !name.is_empty())
+        .collect();
+    registered.sort();
+
+    let build = read_text("build.rs");
+    let mut built: Vec<String> = between(&build, "const COMMANDS: &[&str] = &[", "];", "build.rs")
+        .split(',')
+        .map(|name| name.trim().trim_matches('"').to_owned())
+        .filter(|name| !name.is_empty())
+        .collect();
+    built.sort();
+
+    let capability = read_config("capabilities/main-window.json");
+    let mut allowed: Vec<String> = capability["permissions"]
+        .as_array()
+        .expect("main-window.json lists no permissions")
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|permission| permission.strip_prefix("allow-"))
+        .map(|command| command.replace('-', "_"))
+        .collect();
+    allowed.sort();
+
+    assert!(!registered.is_empty(), "lib.rs registers no commands");
+    assert_eq!(
+        registered, built,
+        "the commands lib.rs registers differ from the ones build.rs lists"
+    );
+    assert_eq!(
+        registered, allowed,
+        "the commands lib.rs registers differ from the ones main-window.json allows"
+    );
+}
