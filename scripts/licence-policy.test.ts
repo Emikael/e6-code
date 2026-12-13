@@ -289,7 +289,7 @@ describe("the advisory and source checks", () => {
 
   it("run in CI as a step that can fail the build", () => {
     // Only a name and the command: no condition, no "|| true", no continue-on-error.
-    const lines = steps[advisories]
+    const lines = (steps[advisories] ?? "")
       .split("\n")
       .map((line) => line.trim())
       .filter((line) => line !== "" && !line.startsWith("#"));
