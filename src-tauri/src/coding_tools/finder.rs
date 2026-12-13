@@ -94,8 +94,8 @@ fn first_line(path: &Path) -> Option<String> {
 
 /// The program that `env` runs, given the words after `env` on the first line. Only the forms whose meaning is plain
 /// are read, and anything else gives no interpreter: `-i`, `-`, `-u NAME`, a `NAME=value` setting of a variable other
-/// than `PATH`, and `-S` text without quotes, backslashes or `$`, which is split into more words. Other options, such as
-/// `-P` and `-C`, could name folders that E6 Code doesn't judge.
+/// than `PATH`, and `-S` text without quotes, backslashes or `$`, which is split into more words. Other options, such
+/// as `-P` and `-C`, could name folders that E6 Code doesn't judge.
 fn env_program<'a>(words: impl Iterator<Item = &'a str>) -> Result<String, Blocked> {
     let mut words = words.peekable();
     while let Some(word) = words.next() {
