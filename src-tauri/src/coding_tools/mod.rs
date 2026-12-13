@@ -6,6 +6,7 @@ pub mod changeable;
 pub mod finder;
 pub mod folders;
 pub mod login_shell;
+pub mod look;
 pub mod mac;
 pub mod start;
 #[cfg(test)]
@@ -22,6 +23,11 @@ pub enum Tool {
 }
 
 impl Tool {
+    /// The tool's place in `ALL`.
+    pub fn index(self) -> usize {
+        self as usize
+    }
+
     pub const ALL: [Tool; 5] = [
         Tool::ClaudeCode,
         Tool::Codex,

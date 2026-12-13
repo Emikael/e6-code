@@ -1,0 +1,624 @@
+//! A look: which tools are on this Mac, and what Claude Code and Codex answer (BD-009, "When the app looks").
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use super::changeable::{Accounts, Changeable, Judge, Reader};
+use super::finder::Blocked;
+use super::folders::{Cleaned, Searched};
+use super::start::{Answer, Basics};
+use super::{Runs, Tool};
+
+/// How long the login shell may take to answer.
+pub const SHELL_LIMIT: Duration = Duration::from_secs(5);
+
+/// How long Claude Code or Codex may take to answer both questions.
+pub const TOOL_LIMIT: Duration = Duration::from_secs(10);
+
+/// How long after the end of a look the window's focus starts no new one.
+pub const FOCUS_PAUSE: Duration = Duration::from_secs(10);
+
+/// What a look settled for one tool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Finding {
+    NotFound,
+    /// The tool's program, after links are followed, and what E6 Code knows of it.
+    Found {
+        program: PathBuf,
+        state: State,
+    },
+}
+
+/// What E6 Code knows of a found tool.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum State {
+    /// Gemini, Grok or OpenCode, which E6 Code doesn't start in this phase.
+    CantRunYet,
+    /// Another user can change the program or a folder above it, so E6 Code never starts it.
+    Changeable(Changeable),
+    /// What Claude Code or Codex answered.
+    Asked(Answer),
+}
+
+/// One row of the Coding tools section.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Row {
+    /// No result yet, or a new one is coming after **Check again**.
+    Checking,
+    Done(Finding),
+}
+
+/// Why a look is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    AppStart,
+    Focus,
+    SettingsOpened,
+    CheckAgain,
+}
+
+/// What a look needs from this Mac. Tests give stand-ins and short limits.
+pub struct Setup<'a> {
+    /// The login shell that macOS lists for the user, else zsh.
+    pub shell: &'a Path,
+    /// The folders searched when the shell gives no answer.
+    pub fallback: &'a OsStr,
+    /// Added repositories, worktrees and E6 Code's own folders.
+    pub skipped: &'a [PathBuf],
+    pub user: u32,
+    pub accounts: &'a (dyn Accounts + Sync),
+    pub reader: &'a (dyn Reader + Sync),
+    pub basics: &'a Basics,
+    /// An empty folder of E6 Code's own, where the shell and the tools start.
+    pub folder: &'a Path,
+    pub shell_limit: Duration,
+    pub tool_limit: Duration,
+}
+
+/// One look. Reports each tool's finding as it settles, and gives the folders it searched.
+pub fn look(setup: &Setup, report: &(dyn Fn(Tool, Finding) + Sync)) -> Searched {
+    let _ = (setup, report);
+    todo!()
+}
+
+/// The looks of a running app: one at a time, and the rows that they leave.
+pub struct Looks {
+    inner: Mutex<Inner>,
+}
+
+struct Inner {
+    rows: [Row; 5],
+    running: bool,
+    ended: Option<Instant>,
+    settled: Option<Searched>,
+}
+
+impl Default for Looks {
+    fn default() -> Looks {
+        Looks {
+            inner: Mutex::new(Inner {
+                rows: std::array::from_fn(|_| Row::Checking),
+                running: false,
+                ended: None,
+                settled: None,
+            }),
+        }
+    }
+}
+
+impl Looks {
+    /// The five rows, in the order of `Tool::ALL`.
+    pub fn rows(&self) -> [Row; 5] {
+        todo!()
+    }
+
+    /// Runs a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
+    /// last one. Gives whether it ran.
+    pub fn run(&self, reason: Reason, now: Instant, setup: &Setup) -> bool {
+        let _ = (reason, now, setup);
+        todo!()
+    }
+
+    /// Right before a later start of `tool` (**Sign in**, a run): the program that the last look settled, judged again,
+    /// with the folders of that look judged again into a cleaned list. None when no program is settled.
+    pub fn before_start(
+        &self,
+        tool: Runs,
+        judge: &Judge,
+    ) -> Option<Result<(PathBuf, Cleaned), Blocked>> {
+        let _ = (tool, judge);
+        todo!()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Finding, Looks, Reason, Row, Setup, State, look};
+    use crate::coding_tools::changeable::{Judge, Why};
+    use crate::coding_tools::finder::Blocked;
+    use crate::coding_tools::mac::Users;
+    use crate::coding_tools::start::{Answer, Basics, SignedIn};
+    use crate::coding_tools::testing::{Below, Folder};
+    use crate::coding_tools::{Runs, Tool};
+    use std::ffi::OsString;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    /// A stand-in Mac: a login shell, stand-in tools that record their runs, and E6 Code's empty folder.
+    struct Bench {
+        top: Folder,
+        bin: PathBuf,
+        record: PathBuf,
+        empty: PathBuf,
+        basics: Basics,
+        users: Users,
+        reader: Below,
+        shell: PathBuf,
+        fallback: OsString,
+        skipped: Vec<PathBuf>,
+        shell_limit: Duration,
+        tool_limit: Duration,
+    }
+
+    impl Bench {
+        fn new(label: &str) -> Bench {
+            let top = Folder::new(label);
+            let bin = top.folder("bin");
+            let record = top.folder("record");
+            let empty = top.folder("empty");
+            let basics = Basics {
+                home: top.folder("home"),
+                user: "e6-test".into(),
+                tmpdir: top.folder("tmp"),
+                lang: "en_US.UTF-8".into(),
+                shell: "/bin/zsh".into(),
+            };
+            let reader = Below::new(top.path());
+            let fallback = top.folder("fallback").into_os_string();
+            let mut bench = Bench {
+                shell: top.path().join("shell"),
+                top,
+                bin,
+                record,
+                empty,
+                basics,
+                users: Users::read(),
+                reader,
+                fallback,
+                skipped: Vec::new(),
+                shell_limit: Duration::from_secs(5),
+                tool_limit: Duration::from_secs(10),
+            };
+            let bin = bench.bin.clone();
+            bench.shell_lists(&[&bin]);
+            bench
+        }
+
+        /// The login shell answers `folders`.
+        fn shell_lists(&mut self, folders: &[&Path]) {
+            let list = std::env::join_paths(folders).unwrap();
+            let body = format!(
+                "PATH='{}'; export PATH\n/bin/sh -c \"$4\"",
+                list.to_string_lossy()
+            );
+            self.shell_runs(&body);
+        }
+
+        fn shell_runs(&mut self, body: &str) {
+            let shell = self.top.path().join("shell");
+            self.write(&shell, body);
+            self.shell = shell;
+        }
+
+        fn write(&self, path: &Path, body: &str) {
+            let text = format!("#!/bin/sh\nR='{}'\n{body}\n", self.record.display());
+            std::fs::write(path, text).unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        /// A stand-in for Claude Code or Codex that records its runs, answers `version`, and ends its check with
+        /// `check`.
+        fn tool(&self, folder: &Path, name: &str, version: &str, check: i32) -> PathBuf {
+            let path = folder.join(name);
+            let body = format!(
+                "echo \"$(/usr/bin/basename \"$0\") $*\" >> \"$R/runs\"\n\
+                 case \"$1\" in --version) echo '{version}';; *) exit {check};; esac"
+            );
+            self.write(&path, &body);
+            path
+        }
+
+        /// A stand-in that only records that it ran.
+        fn other(&self, folder: &Path, name: &str) -> PathBuf {
+            let path = folder.join(name);
+            self.write(
+                &path,
+                "echo \"$(/usr/bin/basename \"$0\") $*\" >> \"$R/runs\"",
+            );
+            path
+        }
+
+        fn setup<T>(&self, using: impl FnOnce(&Setup) -> T) -> T {
+            let setup = Setup {
+                shell: &self.shell,
+                fallback: &self.fallback,
+                skipped: &self.skipped,
+                // SAFETY: getuid can't fail.
+                user: unsafe { libc::getuid() },
+                accounts: &self.users,
+                reader: &self.reader,
+                basics: &self.basics,
+                folder: &self.empty,
+                shell_limit: self.shell_limit,
+                tool_limit: self.tool_limit,
+            };
+            using(&setup)
+        }
+
+        /// One look, with each finding and when it came.
+        fn look(&self) -> Vec<(Tool, Finding, Duration)> {
+            let began = Instant::now();
+            let found = Mutex::new(Vec::new());
+            self.setup(|setup| {
+                look(setup, &|tool, finding| {
+                    found.lock().unwrap().push((tool, finding, began.elapsed()));
+                })
+            });
+            found.into_inner().unwrap()
+        }
+
+        /// The findings of one look, in the order of `Tool::ALL`.
+        fn rows(&self) -> Vec<Finding> {
+            let mut found = self.look();
+            found.sort_by_key(|(tool, _, _)| tool.index());
+            assert_eq!(
+                found.iter().map(|(tool, _, _)| *tool).collect::<Vec<_>>(),
+                Tool::ALL
+            );
+            found.into_iter().map(|(_, finding, _)| finding).collect()
+        }
+
+        fn runs(&self) -> Vec<String> {
+            let mut runs: Vec<String> = std::fs::read_to_string(self.record.join("runs"))
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_owned)
+                .collect();
+            runs.sort();
+            runs
+        }
+
+        fn judge<T>(&self, using: impl FnOnce(&Judge) -> T) -> T {
+            using(&Judge {
+                // SAFETY: getuid can't fail.
+                user: unsafe { libc::getuid() },
+                accounts: &self.users,
+                reader: &self.reader,
+            })
+        }
+    }
+
+    fn asked(program: PathBuf, version: Option<&str>, signed_in: SignedIn) -> Finding {
+        Finding::Found {
+            program,
+            state: State::Asked(Answer {
+                version: version.map(str::to_owned),
+                signed_in,
+            }),
+        }
+    }
+
+    fn cant_run_yet(program: PathBuf) -> Finding {
+        Finding::Found {
+            program,
+            state: State::CantRunYet,
+        }
+    }
+
+    fn open_to_all(path: &Path) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o777)).unwrap();
+    }
+
+    #[test]
+    fn with_none_some_or_all_tools_installed_each_tool_has_one_finding() {
+        let bench = Bench::new("look-none");
+        assert_eq!(bench.rows(), vec![Finding::NotFound; 5]);
+
+        let bench = Bench::new("look-some");
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89 (Claude Code)", 0);
+        let gemini = bench.other(&bench.bin, "gemini");
+        assert_eq!(
+            bench.rows(),
+            [
+                asked(claude, Some("2.1.89"), SignedIn::Yes),
+                Finding::NotFound,
+                cant_run_yet(gemini),
+                Finding::NotFound,
+                Finding::NotFound,
+            ]
+        );
+
+        let bench = Bench::new("look-all");
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89 (Claude Code)", 0);
+        let codex = bench.tool(&bench.bin, "codex", "codex-cli 0.98.0", 1);
+        let agy = bench.other(&bench.bin, "agy");
+        bench.other(&bench.bin, "gemini");
+        let grok = bench.other(&bench.bin, "grok");
+        let opencode = bench.other(&bench.bin, "opencode");
+        assert_eq!(
+            bench.rows(),
+            [
+                asked(claude, Some("2.1.89"), SignedIn::Yes),
+                asked(codex, Some("0.98.0"), SignedIn::No),
+                cant_run_yet(agy),
+                cant_run_yet(grok),
+                cant_run_yet(opencode),
+            ]
+        );
+        // Only the version question and the documented check, and the other three never run.
+        assert_eq!(
+            bench.runs(),
+            [
+                "claude --version",
+                "claude auth status",
+                "codex --version",
+                "codex login status"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_failing_or_silent_tool_is_still_found_and_a_check_that_cant_start_cant_tell() {
+        let mut bench = Bench::new("look-failing");
+        bench.tool_limit = Duration::from_millis(600);
+        let claude = bench.bin.join("claude");
+        bench.write(&claude, "/bin/sleep 30");
+        let codex = bench.bin.join("codex");
+        // Its interpreter isn't in the cleaned list.
+        std::fs::write(&codex, "#!/usr/bin/env e6-no-such-interpreter\n").unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let rows = bench.rows();
+        assert_eq!(rows[0], asked(claude, None, SignedIn::CantTell));
+        assert_eq!(rows[1], asked(codex, None, SignedIn::CantTell));
+    }
+
+    #[test]
+    fn unreadable_credential_and_settings_files_change_no_row_and_are_left_alone() {
+        let bench = Bench::new("look-credentials");
+        bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        bench.tool(&bench.bin, "codex", "0.98.0", 1);
+        let home = &bench.basics.home;
+        let files = [
+            ".claude/.credentials.json",
+            ".claude/settings.json",
+            ".codex/auth.json",
+        ]
+        .map(|name| {
+            let path = home.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "{\"stand-in\": true}").unwrap();
+            path
+        });
+        let readable = bench.rows();
+        for file in &files {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        let before: Vec<_> = files
+            .iter()
+            .map(|file| std::fs::metadata(file).unwrap())
+            .collect();
+        assert_eq!(bench.rows(), readable);
+        for (file, before) in files.iter().zip(before) {
+            let after = std::fs::metadata(file).unwrap();
+            assert_eq!(after.mode(), before.mode());
+            assert_eq!(after.mtime(), before.mtime());
+            assert_eq!(after.atime(), before.atime());
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+            assert_eq!(
+                std::fs::read_to_string(file).unwrap(),
+                "{\"stand-in\": true}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_tool_inside_a_skipped_folder_is_neither_counted_nor_run() {
+        let mut bench = Bench::new("look-repository");
+        let repository = bench.top.folder("repository");
+        bench.tool(&repository, "claude", "9.9.9", 0);
+        bench.skipped = vec![repository.clone()];
+        let bin = bench.bin.clone();
+        bench.shell_lists(&[&repository, &bin]);
+        assert_eq!(bench.rows()[0], Finding::NotFound);
+        let claude = bench.tool(&bin, "claude", "2.1.89", 0);
+        assert_eq!(
+            bench.rows()[0],
+            asked(claude, Some("2.1.89"), SignedIn::Yes)
+        );
+        assert!(bench.runs().iter().all(|run| !run.contains("9.9.9")));
+        assert_eq!(bench.runs(), ["claude --version", "claude auth status"]);
+    }
+
+    #[test]
+    fn an_email_or_a_key_in_an_answer_is_kept_nowhere() {
+        let bench = Bench::new("look-secrets");
+        for name in ["claude", "codex"] {
+            let path = bench.bin.join(name);
+            bench.write(
+                &path,
+                "for out in 1 2; do echo '2.0.1 ana@example.com key-e6-test-0123456789' >&$out; done\nexit 0",
+            );
+        }
+        let found = bench.look();
+        let kept = format!("{found:?}");
+        assert!(kept.contains("2.0.1"));
+        assert!(!kept.contains("ana@example.com"));
+        assert!(!kept.contains("key-e6-test"));
+    }
+
+    #[test]
+    fn a_slow_tool_holds_back_no_other_row_and_is_given_up_on_with_all_it_started() {
+        let mut bench = Bench::new("look-slow");
+        bench.tool_limit = Duration::from_millis(800);
+        let claude = bench.bin.join("claude");
+        bench.write(
+            &claude,
+            "/bin/sleep 30 &\necho $! > \"$R/child\"\n/bin/sleep 30",
+        );
+        bench.tool(&bench.bin, "codex", "0.98.0", 0);
+        bench.other(&bench.bin, "grok");
+        let found = bench.look();
+        let when = |tool: Tool| found.iter().find(|(t, _, _)| *t == tool).unwrap().2;
+        assert!(when(Tool::Grok) < Duration::from_millis(400), "{found:?}");
+        assert!(when(Tool::Codex) < when(Tool::ClaudeCode), "{found:?}");
+        assert!(when(Tool::Codex) < Duration::from_millis(700), "{found:?}");
+        assert!(
+            when(Tool::ClaudeCode) < Duration::from_millis(1500),
+            "{found:?}"
+        );
+        let child: libc::pid_t = std::fs::read_to_string(bench.record.join("child"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        let until = Instant::now() + Duration::from_secs(3);
+        // SAFETY: signal 0 sends nothing; it only asks whether the process exists.
+        while unsafe { libc::kill(child, 0) } == 0 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // SAFETY: as above.
+        assert_eq!(unsafe { libc::kill(child, 0) }, -1);
+    }
+
+    #[test]
+    fn a_slow_noisy_or_silent_shell_still_lets_the_look_finish_from_the_fallback_folders() {
+        let mut bench = Bench::new("look-shell");
+        bench.shell_limit = Duration::from_millis(500);
+        let fallback = PathBuf::from(&bench.fallback);
+        let claude = bench.tool(&fallback, "claude", "2.1.89", 0);
+        for body in [
+            "echo 'Hello from .zshrc'\n/bin/sleep 30",
+            "echo 'Hello from .zprofile'\nexit 0",
+        ] {
+            bench.shell_runs(body);
+            let began = Instant::now();
+            assert_eq!(
+                bench.rows()[0],
+                asked(claude.clone(), Some("2.1.89"), SignedIn::Yes)
+            );
+            assert!(began.elapsed() < Duration::from_secs(3));
+        }
+    }
+
+    #[test]
+    fn a_program_others_can_change_is_found_with_the_reason_and_never_run() {
+        let mut bench = Bench::new("look-changeable");
+        let shared = bench.top.folder("shared");
+        let claude = bench.tool(&shared, "claude", "2.1.89", 0);
+        let bin = bench.bin.clone();
+        // A planted interpreter early in the list, and the real one later.
+        bench.other(&shared, "e6-test-node");
+        let safe = bench.top.folder("safe");
+        let node = safe.join("e6-test-node");
+        bench.write(&node, "echo \"node $PATH\" >> \"$R/runs\"\necho 0.1.0");
+        let codex = bin.join("codex");
+        std::fs::write(&codex, "#!/usr/bin/env e6-test-node\n").unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        open_to_all(&shared);
+        bench.shell_lists(&[&shared, &safe, &bin]);
+        let rows = bench.rows();
+        assert_eq!(
+            rows[0],
+            Finding::Found {
+                program: claude,
+                state: State::Changeable(crate::coding_tools::changeable::Changeable {
+                    path: shared.clone(),
+                    why: Why::Everyone
+                })
+            }
+        );
+        assert_eq!(rows[1], asked(codex, Some("0.1.0"), SignedIn::Yes));
+        let cleaned = std::env::join_paths([&safe, &bin]).unwrap();
+        let line = format!("node {}", cleaned.to_string_lossy());
+        assert_eq!(bench.runs(), [line.clone(), line]);
+    }
+
+    #[test]
+    fn looks_run_one_at_a_time_and_keep_or_clear_rows_by_reason() {
+        let mut bench = Bench::new("looks");
+        bench.tool_limit = Duration::from_millis(800);
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        let looks = Looks::default();
+        assert_eq!(looks.rows(), std::array::from_fn(|_| Row::Checking));
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        let ready = Row::Done(asked(claude.clone(), Some("2.1.89"), SignedIn::Yes));
+        assert_eq!(looks.rows()[0], ready);
+
+        // Focus within 10 seconds of the end of the last look starts none; later it does.
+        assert!(!bench.setup(|setup| looks.run(Reason::Focus, Instant::now(), setup)));
+        let later = Instant::now() + Duration::from_secs(11);
+        assert!(bench.setup(|setup| looks.run(Reason::Focus, later, setup)));
+
+        // A slow tool now: while a look runs, no second one starts.
+        bench.write(&claude, "/bin/sleep 30");
+        std::thread::scope(|scope| {
+            let running = scope.spawn(|| {
+                bench.setup(|setup| looks.run(Reason::SettingsOpened, Instant::now(), setup))
+            });
+            std::thread::sleep(Duration::from_millis(300));
+            // An app-started look keeps the row's result.
+            assert_eq!(looks.rows()[0], ready);
+            assert!(!bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup)));
+            assert!(running.join().unwrap());
+        });
+        assert_eq!(
+            looks.rows()[0],
+            Row::Done(asked(claude.clone(), None, SignedIn::CantTell))
+        );
+
+        // Check again: each row reads Checking until its answer arrives.
+        std::thread::scope(|scope| {
+            let running = scope.spawn(|| {
+                bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup))
+            });
+            std::thread::sleep(Duration::from_millis(300));
+            assert_eq!(looks.rows()[0], Row::Checking);
+            assert!(running.join().unwrap());
+        });
+        assert_ne!(looks.rows()[0], Row::Checking);
+    }
+
+    #[test]
+    fn a_program_that_becomes_changeable_after_a_look_is_refused_at_the_next_start() {
+        let bench = Bench::new("looks-gate");
+        let codex = bench.tool(&bench.bin, "codex", "0.98.0", 1);
+        let looks = Looks::default();
+        assert!(
+            bench
+                .judge(|judge| looks.before_start(Runs::Codex, judge))
+                .is_none()
+        );
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        let (program, cleaned) = bench
+            .judge(|judge| looks.before_start(Runs::Codex, judge))
+            .unwrap()
+            .unwrap();
+        assert_eq!(program, codex);
+        assert_eq!(cleaned.folders(), std::slice::from_ref(&bench.bin));
+        assert!(
+            bench
+                .judge(|judge| looks.before_start(Runs::ClaudeCode, judge))
+                .is_none()
+        );
+
+        open_to_all(&bench.bin);
+        match bench.judge(|judge| looks.before_start(Runs::Codex, judge)) {
+            Some(Err(Blocked::Changeable(changeable))) => assert_eq!(changeable.path, bench.bin),
+            other => panic!("{other:?}"),
+        }
+    }
+}
