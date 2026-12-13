@@ -30,9 +30,11 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
     <https://code.claude.com/docs/en/agent-sdk/sessions.md>,
     <https://code.claude.com/docs/en/agent-sdk/file-checkpointing.md>,
     <https://code.claude.com/docs/en/agent-sdk/claude-code-features.md>,
-    <https://code.claude.com/docs/en/agent-sdk/typescript.md> (the message types and the control-request sections).
+    <https://code.claude.com/docs/en/agent-sdk/typescript.md> (the message types and the control-request sections),
+    <https://code.claude.com/docs/en/hooks.md> (the `PermissionRequest`, timeouts and "disable or remove hooks"
+    sections).
   - Claude Code, searched: <https://code.claude.com/docs/en/permissions.md>,
-    <https://code.claude.com/docs/en/settings.md>, <https://code.claude.com/docs/en/hooks.md>,
+    <https://code.claude.com/docs/en/settings.md>,
     <https://code.claude.com/docs/en/env-vars.md>, <https://code.claude.com/docs/en/mcp.md>,
     <https://code.claude.com/docs/en/security.md>, <https://code.claude.com/docs/en/errors.md>; and the index
     <https://code.claude.com/docs/llms.txt>.
