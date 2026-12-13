@@ -11,10 +11,8 @@ pub struct Folder(PathBuf);
 
 impl Folder {
     pub fn new(label: &str) -> Folder {
-        let path = std::env::temp_dir().join(format!(
-            "e6-code-test-tools-{label}-{}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("e6-code-test-tools-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir(&path).unwrap();
         Folder(std::fs::canonicalize(path).unwrap())
