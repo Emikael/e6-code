@@ -253,6 +253,15 @@ mod tests {
     }
 
     #[test]
+    fn a_shell_that_another_user_can_change_isnt_started() {
+        let bench = Bench::new("shell-changeable");
+        let shell = bench.shell("echo ran > \"$R/ran\"\n/bin/sh -c \"$4\"");
+        std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o757)).unwrap();
+        assert_eq!(bench.ask(&shell, LIMIT), None);
+        assert_eq!(bench.recorded("ran"), None);
+    }
+
+    #[test]
     fn the_fallback_list_is_the_folders_the_install_pages_name() {
         assert_eq!(
             fallback(Path::new("/Users/ana")),

@@ -269,6 +269,16 @@ mod tests {
             judged(&top, &[&shared, &safe, &bin], &flags),
             Ok(Some(safe.join("e6-test-node")))
         );
+        // env given its own folder list would search folders that E6 Code didn't judge.
+        let own_list = program(
+            &bin.join("grok"),
+            "#!/usr/bin/env PATH=/tmp e6-test-node\n",
+            0o755,
+        );
+        assert_eq!(
+            judged(&top, &[&safe, &bin], &own_list),
+            Err(Blocked::NoInterpreter)
+        );
         // Only the planted one: no interpreter in the cleaned list.
         assert_eq!(
             judged(&top, &[&shared, &bin], &tool),

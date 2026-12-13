@@ -107,6 +107,25 @@ pub fn signed_in(
     )
 }
 
+/// What a tool answered to both questions.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Answer {
+    pub version: Option<String>,
+    pub signed_in: SignedIn,
+}
+
+/// Asks the tool its version and then whether it is signed in, both within the one limit of `start`.
+pub fn ask(
+    tool: Runs,
+    program: &Path,
+    searched: &Searched,
+    judge: &Judge,
+    start: &Start,
+) -> Result<Answer, Blocked> {
+    let _ = (tool, program, searched, judge, start);
+    todo!()
+}
+
 impl Runs {
     /// The tool's version question. Claude Code's reference documents it; Codex's pages don't, so QA confirms it
     /// (decision 0011).
@@ -281,7 +300,7 @@ fn shaped(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Basics, SignedIn, Start, signed_in, version, version_number};
+    use super::{Answer, Basics, SignedIn, Start, ask, signed_in, version, version_number};
     use crate::coding_tools::Runs;
     use crate::coding_tools::account::Account;
     use crate::coding_tools::changeable::{Judge, Why};
@@ -405,6 +424,86 @@ mod tests {
                 lang: "pl_PL.UTF-8".into(),
                 shell: "/bin/bash".into(),
             }
+        );
+    }
+
+    #[test]
+    fn a_shell_that_etc_shells_doesnt_list_gives_way_to_zsh() {
+        let account = Account {
+            name: "ana".into(),
+            home: "/Users/ana".into(),
+            shell: "/Users/ana/bin/myshell".into(),
+        };
+        let basics = Basics::of(&account, "/bin/zsh\n/bin/bash\n", "/tmp".into(), "C".into());
+        assert_eq!(basics.shell, Path::new("/bin/zsh"));
+    }
+
+    #[test]
+    fn both_questions_share_one_limit() {
+        let bench = Bench::new("one-limit");
+        let tool = bench.stand_in(
+            &bench.bin,
+            "claude",
+            "echo \"$@\" >> \"$R/runs\"\n/bin/sleep 30",
+        );
+        let began = Instant::now();
+        let answer = bench.ask(
+            &[&bench.bin],
+            Duration::from_millis(600),
+            |searched, judge, start| ask(Runs::ClaudeCode, &tool, searched, judge, start),
+        );
+        assert_eq!(
+            answer,
+            Ok(Answer {
+                version: None,
+                signed_in: SignedIn::CantTell
+            })
+        );
+        assert!(
+            began.elapsed() < Duration::from_millis(1000),
+            "{:?}",
+            began.elapsed()
+        );
+
+        let tool = bench.stand_in(
+            &bench.bin,
+            "codex",
+            "case \"$1\" in --version) echo 'codex-cli 0.98.0';; *) exit 1;; esac",
+        );
+        let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
+            ask(Runs::Codex, &tool, searched, judge, start)
+        });
+        assert_eq!(
+            answer,
+            Ok(Answer {
+                version: Some("0.98.0".to_owned()),
+                signed_in: SignedIn::No
+            })
+        );
+    }
+
+    #[test]
+    fn an_answer_counts_even_when_something_outside_the_group_keeps_the_output_open() {
+        let bench = Bench::new("detached");
+        // The helper leaves the group before the stand-in answers, so ending the group can't end it.
+        let body = "/usr/bin/perl -MPOSIX -e 'setsid(); open(my $f, \">\", $ARGV[0]); close($f); sleep 30' \
+                    \"$R/detached\" &\n\
+                    echo $! > \"$R/helper\"\n\
+                    while [ ! -f \"$R/detached\" ]; do /bin/sleep 0.05; done\n\
+                    echo 1.2.3";
+        let tool = bench.stand_in(&bench.bin, "claude", body);
+        let began = Instant::now();
+        let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
+            version(Runs::ClaudeCode, &tool, searched, judge, start)
+        });
+        let helper: libc::pid_t = bench.recorded("helper").unwrap().trim().parse().unwrap();
+        // SAFETY: the helper is this test's own; SIGKILL only ends it.
+        unsafe { libc::kill(helper, libc::SIGKILL) };
+        assert_eq!(answer, Ok(Some("1.2.3".to_owned())));
+        assert!(
+            began.elapsed() < Duration::from_secs(2),
+            "{:?}",
+            began.elapsed()
         );
     }
 
