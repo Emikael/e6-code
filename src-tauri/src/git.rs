@@ -253,3 +253,36 @@ fn runnable(program: &Path) -> bool {
     std::fs::metadata(program)
         .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Git, Search};
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::process::ExitStatusExt;
+
+    #[test]
+    fn git_ends_by_sigusr1_while_the_app_ignores_it() {
+        let folder =
+            std::env::temp_dir().join(format!("e6-code-test-git-signals-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let program = folder.join("git");
+        std::fs::write(&program, "#!/bin/sh\nkill -USR1 $$\nexit 0\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let search = Search {
+            path: None,
+            usual_places: vec![folder.clone()],
+            developer_dir: None,
+        };
+        let git = Git::find(&search, None).unwrap();
+        // As the copy of the app that runs does (`one_copy`). It stays ignored in this test process, so tests running
+        // at the same time can't put it back in the middle of this one.
+        // SAFETY: SIG_IGN is a valid action for SIGUSR1, and ignoring a signal runs no code in this process.
+        assert_ne!(
+            unsafe { libc::signal(libc::SIGUSR1, libc::SIG_IGN) },
+            libc::SIG_ERR
+        );
+        let output = git.run(&folder, &[], &["status"]);
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(output.unwrap().status.signal(), Some(libc::SIGUSR1));
+    }
+}
