@@ -11,9 +11,11 @@ pub mod mac;
 pub mod start;
 #[cfg(test)]
 mod testing;
+pub mod view;
 
 /// The five coding tools, in the order Settings shows them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Tool {
     ClaudeCode,
     Codex,

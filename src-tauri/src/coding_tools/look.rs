@@ -204,6 +204,12 @@ impl Default for Looks {
 }
 
 impl Looks {
+    /// Looks that tell `tell` the five rows each time one changes, in the order of the changes. `tell` runs while the
+    /// rows are held, so it must not ask the looks anything.
+    pub fn told(_tell: impl Fn(&[Row; 5]) + Send + Sync + 'static) -> Looks {
+        Looks::default()
+    }
+
     /// The five rows, in the order of `Tool::ALL`.
     pub fn rows(&self) -> [Row; 5] {
         self.lock().rows.clone()
@@ -1108,5 +1114,45 @@ mod tests {
             ),
             _ => panic!("the stand-in didn't end well"),
         }
+    }
+
+    #[test]
+    fn each_change_to_the_rows_is_told_and_a_refused_start_shows_the_reason() {
+        let bench = Bench::new("looks-told");
+        let codex = bench.tool(&bench.bin, "codex", "0.98.0", 1);
+        let told: std::sync::Arc<Mutex<Vec<[Row; 5]>>> = Default::default();
+        let looks = Looks::told({
+            let told = std::sync::Arc::clone(&told);
+            move |rows| told.lock().unwrap().push(rows.clone())
+        });
+        let last = || told.lock().unwrap().last().cloned();
+
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        assert_eq!(told.lock().unwrap().len(), 5);
+        assert_eq!(last(), Some(looks.rows()));
+
+        // Check again: first every row reads Checking, then each answer is told.
+        told.lock().unwrap().clear();
+        assert!(bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup)));
+        assert_eq!(
+            told.lock().unwrap().first(),
+            Some(&std::array::from_fn(|_| Row::Checking))
+        );
+        assert_eq!(told.lock().unwrap().len(), 6);
+        assert_eq!(last(), Some(looks.rows()));
+
+        // A start that is refused shows the reason in the row, and is told.
+        open_to_all(&bench.bin);
+        told.lock().unwrap().clear();
+        assert!(matches!(
+            bench.judge(|judge| looks.before_start(Runs::Codex, judge, &[])),
+            Some(Err(Blocked::Changeable(_)))
+        ));
+        assert_eq!(
+            looks.rows()[Tool::Codex.index()],
+            Row::Done(changeable(codex, &bench.bin, Why::Everyone))
+        );
+        assert_eq!(told.lock().unwrap().len(), 1);
+        assert_eq!(last(), Some(looks.rows()));
     }
 }
