@@ -865,3 +865,96 @@ mod tests {
         reads.recv_timeout(patience).expect("not read on focus");
     }
 }
+
+/// Sends commands to an app that has the permissions the build gives the real one: those of the capabilities the
+/// config turns on, for the commands the build lists. Each command the app answers, so a command that fails was
+/// refused by the permission check.
+#[cfg(test)]
+mod permissions {
+    use serde_json::json;
+    use tauri::ipc::{CallbackFn, InvokeBody};
+    use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder};
+    use tauri::webview::InvokeRequest;
+    use tauri::{App, Manager, WebviewUrl, WebviewWindowBuilder};
+
+    use super::MAIN_WINDOW;
+
+    /// The commands the page sends, as `commands` registers them.
+    const COMMANDS: [&str; 12] = [
+        "title_bar_double_click",
+        "repositories",
+        "add_repository",
+        "choose_another_folder",
+        "add_dropped",
+        "accept_offer",
+        "leave_offer",
+        "open_added",
+        "open_repository",
+        "repository_menu",
+        "choose_theme",
+        "shortcuts",
+    ];
+
+    /// The app with the build's permissions. It answers every command it is let through to.
+    fn app() -> App<MockRuntime> {
+        mock_builder()
+            .invoke_handler(|invoke| {
+                invoke.resolver.resolve(());
+                true
+            })
+            .build(tauri::generate_context!(test = true))
+            .expect("the mock app doesn't build")
+    }
+
+    /// Whether the page in the window labelled `label` may send `command`. The app makes the main window from its
+    /// config, and the test makes any other.
+    fn allowed(app: &App<MockRuntime>, label: &str, command: &str) -> bool {
+        let window = app.get_webview_window(label).unwrap_or_else(|| {
+            WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+                .build()
+                .expect("the mock window doesn't build")
+        });
+        let request = InvokeRequest {
+            cmd: command.to_owned(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: "tauri://localhost".parse().unwrap(),
+            body: InvokeBody::Json(json!({})),
+            headers: Default::default(),
+            invoke_key: INVOKE_KEY.to_owned(),
+        };
+        get_ipc_response(&window, request).is_ok()
+    }
+
+    #[test]
+    fn the_main_window_may_send_each_of_the_app_commands() {
+        let app = app();
+        for command in COMMANDS {
+            assert!(
+                allowed(&app, MAIN_WINDOW, command),
+                "the main window may not send {command}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_command_with_no_permission_is_refused() {
+        let app = app();
+        assert!(allowed(&app, MAIN_WINDOW, "shortcuts"));
+        assert!(
+            !allowed(&app, MAIN_WINDOW, "left_off_the_list"),
+            "a command the build doesn't list was let through"
+        );
+    }
+
+    #[test]
+    fn another_window_may_send_none_of_the_app_commands() {
+        let app = app();
+        for command in COMMANDS {
+            assert!(
+                !allowed(&app, "another", command),
+                "a window that isn't the main window may send {command}"
+            );
+        }
+    }
+}
