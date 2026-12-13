@@ -31,37 +31,59 @@ pub struct CodingTools {
 impl CodingTools {
     /// The coding tools, which tell `tell` the rows each time one changes. Removes what an earlier **Sign in** left.
     pub fn new(
-        _mac: Box<dyn Mac>,
-        _files: SignInFiles,
-        _tell: impl Fn(Vec<RowView>) + Send + Sync + 'static,
+        mac: Box<dyn Mac>,
+        files: SignInFiles,
+        tell: impl Fn(Vec<RowView>) + Send + Sync + 'static,
     ) -> CodingTools {
-        todo!()
+        files.sweep();
+        CodingTools {
+            looks: Looks::told(move |rows: &[Row; 5]| tell(view::rows(rows))),
+            mac,
+            files,
+        }
     }
 
     pub fn rows(&self) -> Vec<RowView> {
-        todo!()
+        view::rows(&self.looks.rows())
     }
 
     /// Looks for `reason`, unless a look runs or focus came too soon after the last one. First removes what an
     /// earlier **Sign in** left. Gives whether it looked.
-    pub fn look(&self, _reason: Reason) -> bool {
-        todo!()
+    pub fn look(&self, reason: Reason) -> bool {
+        self.files.sweep();
+        let asked = Instant::now();
+        let mut looked = false;
+        self.mac
+            .look(&mut |setup| looked = self.looks.run(reason, asked, setup));
+        looked
     }
 
     /// **Get**: opens the tool's own page, and does nothing else.
-    pub fn get(&self, _tool: Tool) {
-        todo!()
+    pub fn get(&self, tool: Tool) {
+        self.mac.open_page(page(tool));
     }
 
     /// **Sign in**: judges the program that the last look settled again, and when it may start, opens a Terminal
     /// window that runs the tool's own sign-in with it. A program that is refused shows the reason in its row.
-    pub fn sign_in(&self, _tool: Runs) {
-        todo!()
+    pub fn sign_in(&self, tool: Runs) {
+        let mut judged = None;
+        self.mac
+            .judge(&mut |judge| judged = self.looks.before_start(tool, judge, &[]));
+        let Some(Ok((program, cleaned))) = judged else {
+            return;
+        };
+        match self
+            .files
+            .write(tool, program.start.path(), &cleaned.to_path())
+        {
+            Ok(file) => self.mac.open_in_terminal(&file),
+            Err(err) => eprintln!("E6 Code could not make the file that opens Sign in: {err}"),
+        }
     }
 
     /// As the app quits: removes what **Sign in** left.
     pub fn quit(&self) {
-        todo!()
+        self.files.sweep();
     }
 }
 
