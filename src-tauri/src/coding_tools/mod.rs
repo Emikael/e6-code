@@ -1,10 +1,12 @@
 //! Which coding tools are on this Mac (BD-009): where each tool's program is, whether another user can change it, and
 //! what Claude Code and Codex answer when asked their version and whether they are signed in.
 
+pub mod account;
 pub mod changeable;
 pub mod finder;
 pub mod folders;
 pub mod mac;
+pub mod start;
 #[cfg(test)]
 mod testing;
 
