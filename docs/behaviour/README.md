@@ -19,4 +19,6 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | [BD-007](BD-007-branch-and-remote.md) | The branch line and the remote | 1 | released |
 | [BD-008](BD-008-third-party-notices.md) | Third-party notices: the licence notices of everything the app ships | 1 | released |
 | [BD-009](BD-009-coding-tools.md) | Coding tools on this Mac: which of five are installed, and whether Claude Code and Codex are signed in | 3.1 | released |
+| [BD-010](BD-010-agents.md) | Agents and "Who works for you?": the first agents, their faces and the roster | 2.1 | released |
+| [BD-011](BD-011-dispatch-and-tasks.md) | Dispatch a task: the dispatch bar, the task form and the task list | 2 | released |
 | [BD-012](BD-012-worktree-per-task.md) | A worktree per task, with the repository's setup script | 2.1 | released: the worktree part; the setup script part is not final |
