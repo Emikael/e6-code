@@ -70,13 +70,24 @@ confirm.
   key as `.mcp.json` is **Inferred**. Claude waits up to about 28 hours per call (`MCP_TOOL_TIMEOUT`), with a
   30-minute idle limit for a stdio server that sends no progress ([env-vars](https://code.claude.com/docs/en/env-vars)).
   **Docs.** The run's own shell commands run as the same user and inherit Claude's environment (**Inferred**).
-- **Where.** For each run the core makes a folder of mode `0700` under E6's own app-data folder, never in the
-  repository, a worktree or a shared temp folder. In it the core listens on a Unix socket of mode `0600`. The core
-  makes a 256-bit random secret for the run.
-- **How the server learns it.** E6 writes the server's entry, with the socket path and the secret in its `env`, to a
-  `0600` file in the run's folder and passes that file's path with `--mcp-config`, never inline, where the argument
-  list would show it. The server connects and sends the secret first. The core closes a connection with a wrong
-  secret, a second connection for the same run, and any connection after the run has ended.
+- **Where.** For each run the core makes a folder of mode `0700` named `e6/<run id>` in the user's private temp
+  folder, the one macOS gives each user (`confstr(_CS_DARWIN_USER_TEMP_DIR)`, read from the system, not from
+  `TMPDIR`), never in the repository, a worktree or a shared temp folder such as `/tmp`. The run id is 12 hex
+  characters from the system's random source. In the folder the core listens on a Unix socket of mode `0600` named
+  `s`. macOS caps a socket path at 104 bytes with its closing zero, which a path under `~/Library/Application Support`
+  can pass; E6 checks the full path fits and refuses a run that can't get one. The core makes a 256-bit random secret
+  for the run.
+- **How the server learns it.** The secret goes into a `0600` file in the run's folder. E6 writes the server's entry,
+  with the socket path and the path of that file in its `env`, never the secret itself (on macOS, `ps -E` shows the
+  environment of the user's other processes), to a second `0600` file there, and passes that file's path with
+  `--mcp-config`, never inline, where the argument list would show it. The server reads the secret file, connects and
+  sends the secret first; the core then deletes the file. The core closes a connection with a wrong secret, a second
+  connection for the same run, and any connection after the run has ended.
+- **A dropped connection** ends the run's approvals: no reconnect is accepted, pending requests answer deny, and E6
+  stops the run, saying the approval channel closed.
+- **Sandboxed commands can't reach the socket.** `sandbox.network.allowAllUnixSockets` stays `false` (its default)
+  and the socket's path is never in `sandbox.network.allowUnixSockets`, so the sandbox blocks the connection
+  ([settings reference](https://code.claude.com/docs/en/settings-reference)). **Docs.**
 - **Rejected: an inherited pipe or descriptor.** It would have to pass from E6 through Claude to the server Claude
   starts, and no page read says Claude passes descriptors on.
 - **Requests.** For each approval the core issues a one-time request id. It accepts an answer only if that id is
@@ -89,8 +100,10 @@ confirm.
   `permissions.deny` rule for `Read` on it, since the sandbox doesn't cover the file tools. The limit: another program
   running as the same user, outside the sandbox, can still read a `0600` file. E6 doesn't defend against software
   already running as the user.
-- **The server's environment.** It reads only the socket path and the secret, and trusts nothing else it inherits
-  (S6).
+- **The server's environment.** It reads only the socket path and the secret file's path, and trusts nothing else it
+  inherits (S6).
+- **Check, maintainer's QA.** In a planted-marker run (S7), a sandboxed command that lists processes with their
+  environment (`ps -E`) finds no secret, and its attempts to read the run's folder and to connect to the socket fail.
 
 ### S2: Codex approvals, one request at a time (amends R6)
 
@@ -132,9 +145,10 @@ docs come to say so, the maintainer can revisit.
   programs, outside any sandbox, the next time anyone runs git; the fix is to block writes to it, and in a worktree to
   the main repository's `.git` ([sandbox reference](https://code.claude.com/docs/en/sandbox-reference)). Codex keeps
   `.git` and a worktree's resolved git folder read-only (R4). **Docs.**
-- **Claude.** E6's `--settings` lists the main repository's `.git` folder (in a worktree, the folder its `.git` file
-  points to) under `sandbox.filesystem.denyWrite` (S3) and, for the file tools, in `permissions.deny` rules for
-  `Edit` and `Write`.
+- **Claude.** E6's `--settings` lists git's common folder, the one `git rev-parse --path-format=absolute
+  --git-common-dir` prints, which holds the config, the hooks and the refs, under `sandbox.filesystem.denyWrite` (S3)
+  and, for the file tools, in `permissions.deny` rules for `Edit` and `Write`. In a worktree it lists the worktree's
+  own git folder too (`--git-dir`, under the common folder's `worktrees/`), and its `.git` file.
 - **The approval screen** marks a shell command as touching the shared git folder when it names `.git`, `GIT_DIR`,
   `core.hooksPath`, `git config`, or `git -c` before a subcommand.
 - **What follows.** Every git command that writes to the git folder fails inside a run of either tool: `commit`, and
@@ -179,10 +193,12 @@ docs come to say so, the maintainer can revisit.
   and below.
 - **Codex: the project untrusted.** E6 passes `-c projects."<folder>".trust_level="untrusted"` before `app-server`,
   so Codex skips the project's `.codex/` layers ([config
-  reference](https://learn.chatgpt.com/docs/config-file/config-reference)). Whether `-c` reaches app-server is
-  question 2.
-- **The consent list.** Before each run, E6 looks for these in the task folder, in every folder of the repository,
-  and in every parent folder of the task folder:
+  reference](https://learn.chatgpt.com/docs/config-file/config-reference)). In a worktree it passes the same override
+  for the main repository's root too, so a trust entry there can't apply. The folder path sits inside a TOML key, and
+  the docs say keys take dot notation but not how a quoted key is escaped
+  ([advanced config](https://learn.chatgpt.com/docs/config-file/config-advanced)); so E6 doesn't escape: it refuses a
+  run whose folder or root path holds `"`, `\` or a control character. Whether `-c` reaches app-server is question 2.
+- **The consent list.** Before each run, E6 looks for these in the places the walk below covers:
   - Claude Code: `.claude/settings.json`, `.claude/settings.local.json`, `.mcp.json`, `CLAUDE.md`, `CLAUDE.local.md`,
     `.claude/CLAUDE.md`, `AGENTS.md` and `.claude/AGENTS.md` (read from v2.1.277 when no `CLAUDE.md` is found;
     [memory](https://code.claude.com/docs/en/memory)), and the folders `.claude/rules/`, `.claude/skills/`,
@@ -194,6 +210,17 @@ docs come to say so, the maintainer can revisit.
   - Each can run code (hooks, helpers, servers), change the environment (`env`) or change behaviour (instructions,
     rules, skills, commands, subagents, allow rules). The list holds them even where a flag above should leave them
     out, until a real run shows the flag holds.
+- **The walk.**
+  - Always, whether git ignores them or not: the listed names in the task folder, in each folder from it up to the
+    repository root, and in each parent folder above the root, stopping below the user's home folder when the
+    repository is inside it. The home folder's own files are the user's, not the repository's; S7 checks them.
+  - Elsewhere in the repository, only among the files git lists, tracked or untracked but not ignored
+    (`git ls-files --cached --others --exclude-standard`), so ignored folders such as `node_modules/` and `target/`,
+    where packages ship their own `AGENTS.md` or `CLAUDE.md`, are skipped. E6 runs that git command itself, with the
+    environment of S6 and `core.fsmonitor` off, since a repository's config could name a program to run there.
+  - A cap of 100,000 listed files (proposed). Past it, the run is refused with a message saying the repository is too
+    large to check; E6 never consents to a part.
+  - Before each turn, E6 hashes again only the files on record and lists again; it doesn't rehash the tree.
 - **What consent does.** For Claude, consent only lets the run start: the files still don't load, since E6 passes no
   project source; the list guards against a flag that doesn't hold until question 1's run shows it does. For Codex,
   the untrusted project still loads `AGENTS.md` and repository skills, which only `.codex/` layers skip
@@ -203,8 +230,9 @@ docs come to say so, the maintainer can revisit.
 - **During a run.** Claude reloads changed settings files mid-session ([settings](https://code.claude.com/docs/en/settings)).
   E6's `--settings` denies `Edit` and `Write` on the listed paths, and the sandbox denies writes to them (S3). Before
   each turn E6 checks the hashes again; a change stops the run and asks again.
-- **Worktrees** go in E6's own app-data folder. At creation and before each run, E6 checks its parent folders for the
-  listed files, and any found goes through consent.
+- **Worktrees** go in a folder in the user's home folder whose path has no space, as the maintainer ruled (BD-012).
+  At creation and before each run, E6 checks the worktree's parent folders for the listed files, stopping below the
+  home folder as the walk does, and any found goes through consent.
 - **Check, maintainer's QA.** Mark a scratch repository trusted in `~/.claude.json` first, or the check passes
   without testing anything. Plant a `.claude/settings.json` with `permissions.allow: ["Bash"]`, and ask the run to
   create a file with a shell command: the request must reach E6's approval. Repeat with an `env` block setting
@@ -214,10 +242,16 @@ docs come to say so, the maintainer can revisit.
 ### S6: A cleared environment (amends R1)
 
 - Each run, and each tool start in S13, begins with an empty environment plus `HOME`, `USER`, `LOGNAME`, `TMPDIR`,
-  `LANG`, a cleaned `PATH`, and the two variables R7 sets (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`,
+  `LANG`, `SHELL` as below, a cleaned `PATH`, and the two variables R7 sets (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`,
   `ENABLE_CLAUDEAI_MCP_SERVERS=false`).
 - A cleaned `PATH` keeps absolute entries only: no empty or `.` entry, no entry inside the repository or a worktree,
-  no repeats.
+  no repeats, and no entry another user can change: the folder and each folder above it must be owned by the user or
+  by root, and writable by no one else. A tool started through `env node` finds its interpreter on this list, so the
+  test covers the interpreter too. The tool's own file and its folders pass the same test, or the run is refused.
+- `SHELL` passes when it names a `bash` or `zsh` listed in `/etc/shells` that passes the same test; otherwise it is
+  left out. Claude's Bash tool uses `SHELL` when it names `bash` or `zsh`, and otherwise the first `zsh`, then `bash`,
+  on `PATH` ([env-vars, `CLAUDE_CODE_SHELL`](https://code.claude.com/docs/en/env-vars)). **Docs.** That the Bash tool
+  works with it is part of question 1's run.
 - Nothing else passes: no API keys or tokens, no Node options such as `NODE_OPTIONS`, no loader options such as
   `DYLD_*`, no `GIT_*` variables.
 - E6's MCP server is started by Claude and inherits Claude's environment; it trusts nothing there beyond the run's
@@ -268,10 +302,13 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
 
 ### S12: Versions (amends R9 and Smaller choices)
 
-- E6 records the tool's version on every run, and warns when it is outside the tested range.
-- **Claude Code:** `claude_code_version` from the `init` event; the floor is v2.1.314 (R4's key; S5's `--restricted`
-  needs v2.1.248, below it). The pages read give no version for the sandbox keys of S3. The top of the range is
-  the newest version the maintainer's QA has run.
+- E6 records the tool's version on every run. Below the floor the run is refused; above the tested top it warns.
+- **Claude Code:** `claude_code_version` from the `init` event. A `--settings` key the tool doesn't know may be
+  ignored without a word, which would leave the sandbox off or `failIfUnavailable` unset. So the floor is the lowest
+  version the maintainer's QA has shown to honour every key and flag E6 relies on (S3, S4, S5), each with a check
+  that fails when the key is ignored. It can't be lower than v2.1.314 (R4's key; S5's `--restricted` needs
+  v2.1.248); the pages read give no version for the sandbox keys of S3. The top of the range is the newest version
+  the maintainer's QA has run.
 - **Codex:** `codex --version` (S13). The `initialize` response returns the user-agent string the server presents
   ([app-server](https://learn.chatgpt.com/docs/app-server)); that it holds the version is **Inferred**. The range
   comes from the maintainer's QA (question 3).
@@ -309,8 +346,8 @@ own file snapshot (the worktree's git state) for Codex, and a new session for Cl
   `--setting-sources`, `--strict-mcp-config`, `--disable-slash-commands`, `--settings`, `disableAllHooks` or the two
   environment variables. Gates that touch the picks: from v2.1.199 the prompt tool can't approve an MCP tool marked
   `requiresUserInteraction` ([CLI reference](https://code.claude.com/docs/en/cli-reference));
-  `blockWritesOutsideWorkingDirectories` needs v2.1.314 (R4). E6's floor is v2.1.314 unless the maintainer drops
-  that key; S12 adds a tested top of the range. From v2.1.86 through v2.1.206 an `allow` needed `"updatedInput": {}` to keep the input
+  `blockWritesOutsideWorkingDirectories` needs v2.1.314 (R4). E6's floor is at least v2.1.314 unless the maintainer
+  drops that key; S12 defines it and adds a tested top of the range. From v2.1.86 through v2.1.206 an `allow` needed `"updatedInput": {}` to keep the input
   ([errors](https://code.claude.com/docs/en/errors#permission-prompt-tool-returned-an-invalid-result)); at the floor
   E6's tool sends no `updatedInput`. If the floor drops, it would send the original input back as `updatedInput`
   (**Inferred**).
@@ -356,13 +393,13 @@ Whether either real tool starts processes outside its group is a **Real run** (q
 
 ## Open questions for the maintainer
 
-1. **Claude settings (R7, S5):** `--restricted` (with `--tools` naming Bash, Read, Edit, Write and the rest), or a
+1. **Claude settings (R7, S5):** `--restricted` (with `--tools` naming Bash, Read, Edit, Write and the rest), or an
    empty `--setting-sources` list (whether it is accepted isn't documented)? A real run must
-   show that sign-in survives with the cleared environment (S6), that E6's MCP server still loads, and that no
-   repository file of S5 loads. Under either, E6's `--settings` sets `disableAllHooks`, so no repository or user hook
+   show that sign-in survives with the cleared environment (S6), that the Bash tool runs with S6's `SHELL` and
+   `PATH`, that E6's MCP server still loads, and that no repository file of S5 loads. Under either, E6's `--settings` sets `disableAllHooks`, so no repository or user hook
    runs; managed hooks still run, and they are the user's own machine policy.
 2. **Codex settings (R7):** a real run of `codex -c features.hooks=false -c plugins._default.enabled=false app-server`
-   with `-c projects."<folder>".trust_level="untrusted"` (S5), to see whether global `-c` reaches app-server, and
+   with `-c projects."<folder>".trust_level="untrusted"` (S5, and for the main repository's root in a worktree), to see whether global `-c` reaches app-server, and
    whether a user's skills need their own entries. If not, the
    choice is `codex exec --ignore-user-config` without approvals, or app-server with the user's settings.
 3. **Codex app-server is labelled experimental.** Accept the risk that it changes, with E6 pinning a tested version

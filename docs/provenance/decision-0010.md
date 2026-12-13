@@ -22,6 +22,11 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   planted-marker checks, session files and startup errors, hooks, the shared git folder, sign-in checks, Codex session
   approvals, unknown events and versions; that only Claude Code and Codex are started; and that the limits on E6's own
   commands point to ENG-444.
+- **Round 3 task message:** the Manager's message of 2026-12-13 with the review findings on `f8517f0` (items 1 to
+  10). It contains no code. It gives the maintainer's ruling that worktrees go in a folder in the home folder with no
+  space in its path (BD-012, not yet on `main` and not read), and asks for git's common folder in S4, the run's secret
+  passed as a file, a socket path that fits, a safe Codex trust override, bounds on the consent walk, a `PATH` free of
+  entries another user can change, a floor defined by the keys E6 relies on, and two wording fixes.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
@@ -97,6 +102,9 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
     | k. Codex session approvals | S2 | Codex `app-server` (approval decisions) |
     | l. Unknown events | S9 | Claude `headless`; Codex `app-server` |
     | m. Versions | S12 | Claude `agent-sdk/typescript`, `cli-reference`, `settings-reference`; Codex `app-server` (`initialize`) |
+  - Round 3, searched again in the round 2 copies, nothing downloaded: Claude `settings-reference`
+    (`sandbox.network.allowUnixSockets` and `allowAllUnixSockets`, for S1), `env-vars` (`CLAUDE_CODE_SHELL`, how the
+    Bash tool picks its shell, for S6); Codex `config-file/config-advanced` (how `-c` keys and values parse, for S5).
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
