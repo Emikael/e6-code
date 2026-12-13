@@ -48,7 +48,7 @@ impl Directory for ThisMac {
         let _listing = LISTING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut accounts = Vec::new();
         // getpwent gives null both at the end of the list and when it fails; only a failure sets errno.
-        let mut failed = false;
+        let failed;
         // SAFETY: the calls run one at a time (above), and each entry is read before the next call replaces it.
         // __error gives this thread's errno.
         unsafe {
