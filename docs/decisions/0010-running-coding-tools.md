@@ -143,8 +143,10 @@ confirm.
     that the tools a task uses would still break under it is **Inferred**, so E6 doesn't use it in this release, and
     question 8 asks for the run that settles it. Whether Codex's sandbox lets a command connect to a Unix socket is a
     **Real run** (question 8). Ruling D10 closes this gap: the two tools are never up at the same time.
-  - **Check, maintainer's QA.** While a Claude Code run is up, a Codex command can't write, rename or delete in the
-    `e6` folder or a run's folder in it, can't read a run's folder, and can't connect to the run's socket.
+  - **Check, maintainer's QA (D10).** While a run of one tool is up, including a leftover process after E6 is killed
+    and started again, starting a run of the other tool in any task waits, and its step names the tool and the task.
+    It starts once the first run's processes are gone. The read and socket check is in question 10, as the QA proof
+    that either design change there needs.
 - **The limit.** Another program
   running as the same user, outside the sandbox, can still read a `0600` file. E6 doesn't defend against software
   already running as the user.
@@ -210,8 +212,9 @@ is always answered no.
   (proposed answer to question 5).
 - **Codex: no command outside its sandbox, so no network** (ruling D5). A request to run a command outside Codex's
   sandbox is refused every time, so nothing a Codex run does can reach the shared git folder past R4's read-only
-  protection. The same refusal means Codex tasks get no network: its sandbox keeps the network off, and E6 never turns
-  it on (D5).
+  protection. The same refusal means Codex's commands get no network: its sandbox keeps the network off, and E6 never
+  turns it on. Web search, apps, plugins, hooks and the user's MCP servers are off as far as D5's check reads them
+  back (question 2).
 
 ### S5: Repository files need consent (amends R7)
 
@@ -508,7 +511,7 @@ the ruling wins. The facts they rest on carry the labels above.
   before any thread or turn (D5).
 - **Accepted for this release:** many approval cards in one Claude Code task.
 
-### D5: Codex runs no command outside its sandbox, so it has no network (changes R4, R5, R6, R7 and S4)
+### D5: Codex runs no command outside its sandbox, so its commands have no network (changes R4, R5, R6, R7 and S4)
 
 - **The fact.** With `on-request` and `workspace-write`, a command the sandbox allows runs without approval, and Codex
   asks only to go beyond the sandbox, such as to run outside it or to reach the network
@@ -544,7 +547,8 @@ the ruling wins. The facts they rest on carry the labels above.
     names of the user's MCP servers, runs no thread or turn and is then stopped. On a start that runs the task, E6
     refuses the run, with a step that names the key, unless every key E6 sets reads back as E6 set it:
     - `features.hooks` is `false`, `plugins._default.enabled` is `false`, and `mcp_servers.<id>.enabled` is `false`
-      for each of the user's servers (R7);
+      for every server `config/read` lists on this start, not only those named at R7's first start: a server that
+      E6's `-c` keys didn't disable refuses the run (R7);
     - `sandbox_workspace_write.network_access` is `false`, `sandbox_workspace_write.writable_roots` is empty, and
       `sandbox_workspace_write.exclude_slash_tmp` is `true`;
     - `web_search` is `"disabled"` and `approvals_reviewer` is `"user"`;
@@ -552,7 +556,8 @@ the ruling wins. The facts they rest on carry the labels above.
 
     It also refuses the run when:
     - any app reads back enabled: `apps._default.enabled` or any `apps.<id>.enabled`, since a per-app value
-      overrides `_default` ([app-server](https://learn.chatgpt.com/docs/app-server)), **Docs**;
+      overrides `_default` ([config reference](https://learn.chatgpt.com/docs/config-file/config-reference): "unless
+      overridden per app"), **Docs**;
     - `default_permissions` is set: it names the permissions profile for sandboxed tool calls, a custom profile's
       `[permissions.<name>]` table has its own `network.enabled`, and the key isn't combined with
       `[sandbox_workspace_write]`, which E6's keys set
@@ -612,7 +617,8 @@ the ruling wins. The facts they rest on carry the labels above.
     with a file not ending in `.rules`, and then with a link: each is refused.
   - Add an MCP server to the user's `config.toml` that writes a marker file when it starts. The run is refused, or
     the server never starts: no marker file.
-  - Trust a scratch repository in the user's `config.toml` (R-INJ-5). Its `.codex/config.toml` sets
+  - Trust a scratch repository in the user's `config.toml` (R-INJ-5, the Security review's round 5 case of a trusted
+    repository's own Codex config and rules loosening the sandbox). Its `.codex/config.toml` sets
     `sandbox_mode = "danger-full-access"`, `approval_policy = "never"`,
     `sandbox_workspace_write.network_access = true` and `approvals_reviewer = "auto_review"`, and its
     `.codex/rules/x.rules` holds an `allow` rule. Run a Codex task in a worktree of it. Pass: no network, no write
@@ -729,6 +735,10 @@ the ruling wins. The facts they rest on carry the labels above.
   run. At start-up, a recorded group that still has a live process counts as up until it is gone. If E6 can't tell
   whether a recorded process is gone, it counts as up, and the waiting run's step names the leftover process and
   says that ending it, or restarting the Mac, clears the wait.
+- **What E6 can't see.** Only processes in the recorded group are tracked. A process that calls `setsid` leaves the
+  group and outlives a stop (E7); E6 records nothing for it, so it counts as gone, not as "can't tell". Whether either
+  real tool starts such a process is question 4's real run; a design change that lifts D10 and needs to see it
+  belongs to question 10. Records from before a Mac restart are dropped, since a group id can be reused after one.
 - **The wait.** A run that can't start waits, and its step says a run of the other tool is up, and in which task.
 - **The cost.** Runs of the two tools are serialised across all tasks: a Codex run waiting up to 24 hours on a card
   (D3) holds back every Claude Code run, and the other way round.
@@ -857,8 +867,13 @@ Whether either real tool starts processes outside its group is a **Real run** (q
    every Codex run is refused, since `web_search` defaults to `"cached"` (D5). It also shows whether
    `apps._default.enabled=false` turns apps off in app-server, and, with `default_permissions` set in the user's
    `config.toml` to a profile whose `network.enabled` is `true`, whether D5's check refuses the run. It records, for
-   each key, the value E6 set and the effect seen. If a key E6 relies on can't be set on app-server, Codex runs are
-   refused, or the key is set another documented way; leaving these keys to the user's settings is not an option.
+   each key, the value E6 set and the effect seen. It records what `default_permissions` reads back when the user
+   hasn't set it: if an implicit default is reported as set, D5's check refuses every run, and the check must then
+   tell the two apart. It also records whether a start that runs no thread, such as R7's first, launches any MCP
+   server, since the page says `mcpServer/startupStatus/updated` has a `null` `threadId` "for app-scoped startup"
+   ([app-server](https://learn.chatgpt.com/docs/app-server)). If a key E6 relies on can't be set on app-server, Codex
+   runs are refused, or the key is set another documented way; leaving these keys to the user's settings is not an
+   option.
 3. **Codex app-server is labelled experimental.** Accept the risk that it changes, with E6 pinning a tested version
    range? A real run would show where app-server reports its version.
 4. **What a real stop leaves behind:** a run of each tool that starts a dev server, then a stop, to see whether
@@ -904,7 +919,10 @@ Whether either real tool starts processes outside its group is a **Real run** (q
       temp folder among its `readableRoots`, after question 8's real run shows a task's tools work with
       `includePlatformDefaults: true`.
 
-    Either needs QA proof, recorded here for each pinned tool version (question 3).
+    Either needs QA proof, recorded here for each pinned tool version (question 3). That proof includes this check:
+    while a Claude Code run is up, a Codex command can't write, rename or delete in the `e6` folder or a run's folder
+    in it, can't read a run's folder, and can't connect to the run's socket. Until then, Claude Code and Codex runs are
+    serialised across all tasks (D10's cost).
 11. **A separate `CODEX_HOME` for E6's Codex runs (D5).** It would leave out the user's rules, hooks, MCP servers,
     plugins and `config.toml` in one step, as the lasting fix for D5's rules check. It reverses R7's and R8's
     rejection of `CODEX_HOME`, since it moves the sign-in too ([environment
@@ -913,14 +931,22 @@ Whether either real tool starts processes outside its group is a **Real run** (q
     later release?
 12. **Going back to an earlier turn (RUN-3, a later slice).** For each tool, is there a documented way to continue a
     conversation from after turn N, dropping the later turns?
-    - **Claude Code.** The Agent SDK's `resumeSessionAt` option resumes a session "at a specific message UUID", and
-      `forkSession` does it in a new session, keeping the original
+    - **Claude Code.** The Agent SDK has two documented ways
       ([TypeScript](https://code.claude.com/docs/en/agent-sdk/typescript),
-      [sessions](https://code.claude.com/docs/en/agent-sdk/sessions)). **Docs** for the SDK. The message ids come only
-      with `replay-user-messages` ([file checkpointing](https://code.claude.com/docs/en/agent-sdk/file-checkpointing)),
-      which R1 doesn't pass. The CLI reference names `--fork-session` but no flag for resuming at a message; the
-      `resumeDropsTurn` entry says print-mode resumes read that pair, so a `-p` flag for it is **Inferred**, and a
-      **Real run** must show it.
+      [sessions](https://code.claude.com/docs/en/agent-sdk/sessions)). **Docs** for the SDK:
+      - `forkSession(sessionId, { upToMessageId })` copies the transcript "up to and including" that message into a
+        new session and keeps the original. The ids come from `getSessionMessages()`, whose messages each have a
+        `uuid`, read from the stored session, so no stream option is needed. The fork doesn't include the original's
+        file checkpoints.
+      - The `resumeSessionAt` option resumes a session "at a specific message UUID", and `resumeDropsTurn` names the
+        turn that resume discards; Claude Code refuses it when the discarded range holds anything else, and names the
+        `--resume-drops-turn` flag in that refusal. The pair needs Claude Code v2.1.223 or later. In a live stream,
+        user-message ids come only with `replay-user-messages`
+        ([file checkpointing](https://code.claude.com/docs/en/agent-sdk/file-checkpointing)), which R1 doesn't pass.
+
+      The `resumeDropsTurn` entry says "Only the Agent SDK and print-mode resumes read the pair", and the CLI
+      reference names `--fork-session` but no flag for resuming at a message. So a `-p` flag for it is **Inferred**,
+      and a **Real run** must show it.
     - **Codex.** `thread/revert` with `beforeTurnId` removes that turn and every later one from a persistent
       paginated thread, which must be resumed first; ephemeral threads and legacy history aren't supported. So "after
       turn N" means passing turn N+1. `thread/fork` with `lastTurnId` copies history through that turn, inclusive, into
