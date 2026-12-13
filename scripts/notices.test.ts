@@ -18,6 +18,11 @@ import { notices } from "./notices.ts";
 // cargo, rustc and pnpm, first on PATH, print the project's saved answers and record how they were called.
 const script = join(import.meta.dirname, "notices.ts");
 
+// On a Mac slowed down about eight times (scripts/tests-under-load.ts --paused=0.9), a test here took up to 10 s, and one
+// that runs the command in a process of its own up to 23 s: each run starts the stand-ins, and a busy Mac is slow to start
+// a program. This limit leaves more than twice that (ENG-447).
+vi.setConfig({ testTimeout: 60_000 });
+
 const RULE = "=".repeat(80);
 const ENTRY = /^(.+) (\S+), (Rust crate|npm package|Rust toolchain)$/;
 
