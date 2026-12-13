@@ -237,4 +237,10 @@ describe("the shell's styles", () => {
       display: "none",
     });
   });
+
+  // ENG-427: drawn with the rest of the page, the glows showed hard lines at multiples of 512 px of the window once it
+  // had been inactive for a few seconds. Each glow, the open repository's included, asks for a layer of its own.
+  it("asks WebKit for a layer of its own for each glow", () => {
+    expect(rule(".glow")).toMatchObject({ "will-change": "transform" });
+  });
 });
