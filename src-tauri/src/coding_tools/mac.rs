@@ -47,12 +47,17 @@ impl Directory for ThisMac {
         static LISTING: Mutex<()> = Mutex::new(());
         let _listing = LISTING.lock().unwrap_or_else(PoisonError::into_inner);
         let mut accounts = Vec::new();
+        // getpwent gives null both at the end of the list and when it fails; only a failure sets errno.
+        let mut failed = false;
         // SAFETY: the calls run one at a time (above), and each entry is read before the next call replaces it.
+        // __error gives this thread's errno.
         unsafe {
             libc::setpwent();
             loop {
+                *libc::__error() = 0;
                 let entry = libc::getpwent();
                 if entry.is_null() {
+                    failed = *libc::__error() != 0;
                     break;
                 }
                 accounts.push((*entry).pw_uid);
@@ -61,7 +66,7 @@ impl Directory for ThisMac {
         }
         accounts.sort_unstable();
         accounts.dedup();
-        Some(accounts)
+        (!failed).then_some(accounts)
     }
 
     fn is_member(&self, account: u32, group: u32) -> Option<bool> {
@@ -79,10 +84,9 @@ impl Directory for ThisMac {
     }
 }
 
-/// The accounts of a directory, listed once, and who of them belongs to a group.
+/// The accounts of a directory, listed again each time a group is judged, and who of them belongs to it.
 pub struct Users<D = ThisMac> {
     directory: D,
-    accounts: Vec<u32>,
 }
 
 impl Users {
@@ -94,20 +98,21 @@ impl Users {
 
 impl<D: Directory> Users<D> {
     pub fn of(directory: D) -> Users<D> {
-        let accounts = directory.accounts().unwrap_or_default();
-        Users {
-            directory,
-            accounts,
-        }
+        Users { directory }
     }
 }
 
 impl<D: Directory> Accounts for Users<D> {
-    /// Asks the directory about each account, so a member that the group's own list leaves out, such as an account
-    /// whose main group it is, counts too.
+    /// Lists the accounts, then asks the directory about each one, so a member that the group's own list leaves out,
+    /// such as an account whose main group it is, counts too. A list that can't be read, or that leaves out the user's
+    /// own account, can't tell.
     fn has_other_member(&self, group: u32, user: u32) -> Option<bool> {
+        let accounts = self.directory.accounts()?;
+        if !accounts.contains(&user) {
+            return None;
+        }
         let mut cant_tell = false;
-        for &account in &self.accounts {
+        for account in accounts {
             if account == user || account == 0 {
                 continue;
             }
