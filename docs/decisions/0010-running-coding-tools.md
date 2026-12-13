@@ -49,12 +49,12 @@ What each tool does not report:
 
 | ID | Choice | Claude Code | Codex | Reason | Rejected alternative |
 |---|---|---|---|---|---|
-| R1 | Start: how a run begins in a folder and streams events | One long-lived process per session: `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages`, spawned with the task's folder as its working directory. Prompts go in as JSON lines on stdin; events come out as JSON lines on stdout ([cli-reference](https://code.claude.com/docs/en/cli-reference#cli-flags), [headless](https://code.claude.com/docs/en/headless)). **Docs.** | One `codex app-server` process (stdio, the default `--listen stdio://`), JSON-RPC 2.0 lines without the `"jsonrpc"` field. `initialize`, `initialized`, then `thread/start` with `cwd`, `sandbox` and `approvalPolicy`, then `turn/start` ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.** The command list labels app-server "experimental", "primarily for development and debugging and may change without notice" ([developer-commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli)); the app-server page says it powers rich clients such as the VS Code extension. | Both shapes are long-lived, so one session takes several prompts (flow 3: steer) and answers approvals (R6) on the same pipe. | **Claude, one-shot** `claude -p "<prompt>" --output-format stream-json`: no way to send a second message or an approval answer while it runs. **Codex, one-shot** `codex exec --json -C <folder>`: JSONL with `thread.started`, `turn.*`, `item.*` and `error`, but no approval channel, no steer, and the git-repository check (`--skip-git-repo-check`) ([non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode)). **Codex SDK**: a library for another language, not a protocol E6's Rust core can speak ([SDK](https://learn.chatgpt.com/docs/codex-sdk)). |
+| R1 | Start: how a run begins in a folder and streams events. **Amended by D2:** the agent's role goes with a session's first request | One long-lived process per session: `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages`, spawned with the task's folder as its working directory. Prompts go in as JSON lines on stdin; events come out as JSON lines on stdout ([cli-reference](https://code.claude.com/docs/en/cli-reference#cli-flags), [headless](https://code.claude.com/docs/en/headless)). **Docs.** | One `codex app-server` process (stdio, the default `--listen stdio://`), JSON-RPC 2.0 lines without the `"jsonrpc"` field. `initialize`, `initialized`, then `thread/start` with `cwd`, `sandbox` and `approvalPolicy`, then `turn/start` ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.** The command list labels app-server "experimental", "primarily for development and debugging and may change without notice" ([developer-commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli)); the app-server page says it powers rich clients such as the VS Code extension. | Both shapes are long-lived, so one session takes several prompts (flow 3: steer) and answers approvals (R6) on the same pipe. | **Claude, one-shot** `claude -p "<prompt>" --output-format stream-json`: no way to send a second message or an approval answer while it runs. **Codex, one-shot** `codex exec --json -C <folder>`: JSONL with `thread.started`, `turn.*`, `item.*` and `error`, but no approval channel, no steer, and the git-repository check (`--skip-git-repo-check`) ([non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode)). **Codex SDK**: a library for another language, not a protocol E6's Rust core can speak ([SDK](https://learn.chatgpt.com/docs/codex-sdk)). |
 | R2 | Reading the stream | Read stdout as bytes; split on `\n`; decode each whole line as UTF-8, then as JSON. Keep any bytes after the last `\n` until more come. At a normal end, parse a leftover line if it is whole JSON; after a stop, drop it. Unknown `type` or `method` values are kept as Unknown, not errors (S9); a line over the cap ends the run (S8). | Same reader. | **Fake** E2, E8: a line and a two-byte character arrived split across reads, and the last line came without `\n`; a stop left half a line. **Inferred:** new versions add event types; Claude's `init` event lists `capabilities` for feature detection ([headless](https://code.claude.com/docs/en/headless)). | Decoding each read as UTF-8: breaks on a split character (E2). Treating unknown events as errors: breaks on every tool update. Ignoring them: hides what E6 doesn't understand (S9). |
-| R3 | Stop: a run and everything it started | E6 starts each tool as the leader of a new process group (`setsid`). **Stop the turn** (flow 3): send `SIGINT`, which ends the turn ([headless, SIGTERM](https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm)). **Docs.** That the process then stays up for the next streamed prompt is not stated: **Real run** (question 6); if it exits, E6 starts again with `--resume`. **Stop the run:** `SIGTERM` to the whole group (Claude itself exits 143, kills the process tree of a running Bash command, runs `SessionEnd` hooks, and leaves the turn unfinished with no `result`; the group signal also reaches children Claude doesn't track, E4). After a grace period (5 s proposed), `SIGKILL` to the group. E6 marks the run ended when the process exits, not when stdout closes. | **Stop the turn:** `turn/interrupt`; the turn ends with `status: "interrupted"` ([app-server](https://learn.chatgpt.com/docs/app-server)). **Stop the run:** the same signal sequence to the group. Signals, exit codes and what Codex does with its children are not documented. Background terminals can be ended first with `thread/backgroundTerminals/clean` (experimental API). | **Fake** E4 to E7: a group `SIGTERM` ended a three-process tree; a child that ignored `SIGTERM` needed `SIGKILL`; a grandchild that called `setsid` survived the group signal and kept stdout open, so stdout never reached EOF. Waiting for EOF would hang. | Waiting for EOF to end a run: hangs (E7). Killing only the leader: leaves its children (inferred from E4). |
-| R4 | Folder: keeping a run to its task's folder | Working directory = the task's folder (repository or worktree, flow 2). Claude reads freely in its working directories; edits elsewhere need approval ([permissions](https://code.claude.com/docs/en/permissions)). No `--add-dir`. Proposed: `permissions.blockWritesOutsideWorkingDirectories: true` in E6's `--settings`, so `Write`, `Edit` and `NotebookEdit` refuse writes outside; it doesn't limit shell commands, MCP tools or hooks, and needs v2.1.314 ([permissions](https://code.claude.com/docs/en/permissions), [settings](https://code.claude.com/docs/en/settings)). It doesn't keep shell commands to the folder; S3 turns on the Bash sandbox as extra depth and S4 keeps runs from the shared git folder. **Docs.** | `cwd` on `thread/start`, `sandbox: "workspace-write"`: writes to the folder and temp folders, network off by default, `.git` (and a worktree's resolved git folder), `.agents`, `.codex` and `.aws` read-only ([agent approvals and security, protected paths](https://learn.chatgpt.com/docs/agent-approvals-security)). **Docs.** | Both tools tie their own checks to the working directory. Codex enforces it for shell commands too; Claude only for its file tools, and asks the user for the rest; S3 and S4 tighten this. | Starting the tool elsewhere and naming the folder in the prompt: nothing enforces it. |
-| R5 | The tool's own permission mode and sandbox | `--permission-mode default` (Manual, also the `-p` default from v2.1.302). Calls that need approval go to E6 (R6). Bash sandbox on as extra depth, not as the boundary (S3): the docs say it "isn't a security boundary" and hooks and local MCP servers run outside it ([sandboxing](https://code.claude.com/docs/en/sandboxing)). | `approvalPolicy: "on-request"`, `sandbox: "workspace-write"`. Codex's Seatbelt sandbox is on by default on macOS ([sandboxing](https://learn.chatgpt.com/docs/sandboxing)). | Both tools ask before stepping outside the folder, and the user answers in E6. | Claude `acceptEdits`, `auto`, `bypassPermissions`: approve without the user. Claude `dontAsk` or `--permission-prompts none`: deny every question, so the user can't answer. Codex `never`: no approvals; `untrusted`: retired. **Claude Bash sandbox off, its default:** a shell command the user approves can then write anywhere the user can, including the shared git folder (S4). |
-| R6 | Approvals: how a request reaches E6 and the answer goes back | `--permission-prompt-tool mcp__e6__approve`, a tool on a small MCP server E6 ships, passed with `--mcp-config` and `--strict-mcp-config`. Claude calls the tool with the request; E6 shows it; the tool answers with one text block `{"behavior":"allow"}` (optionally `updatedInput`) or `{"behavior":"deny","message":…}` ([errors, prompt tool](https://code.claude.com/docs/en/errors#permission-prompt-tool-returned-an-invalid-result)). Claude waits up to `MCP_TIMEOUT` (30 s) for the server to start, and up to `MCP_TOOL_TIMEOUT` (about 28 hours) per call, with a 30-minute idle limit for stdio servers unless the server sends progress ([env-vars](https://code.claude.com/docs/en/env-vars)). **Docs.** `AskUserQuestion` answers: the SDK's callback returns them as `updatedInput` with `questions` and `answers` ([user input](https://code.claude.com/docs/en/agent-sdk/user-input)); that the prompt tool takes the same shape is **Inferred**. | Server requests on the same pipe: E6 answers `item/commandExecution/requestApproval` with `accept`, `decline` or `cancel` (not `acceptForSession`, S2), and the file-change, permissions and user-input requests likewise; `serverRequest/resolved` confirms ([app-server, approvals](https://learn.chatgpt.com/docs/app-server)). **Docs.** | Codex's channel is part of the protocol R1 picks. For Claude, the prompt tool is the documented way for a host that isn't the Agent SDK. Cost: E6 ships an MCP server and a local channel from it to the app, set out in S1. Codex is answered one request at a time (S2). | **Claude `control_request`/`control_response` on stdio:** the Agent SDK's wire, described for SDK hosts; the pages read don't name the CLI flag that turns it on for another host. **A `PermissionRequest` hook** (it could ride in E6's `--settings`): it runs alongside the prompt tool and whichever decides first wins, a command hook times out after 600 s by default, it needs a program E6 ships, and R7's `disableAllHooks` would switch it off ([hooks](https://code.claude.com/docs/en/hooks)). **Codex `exec`:** no approval channel. |
+| R3 | Stop: a run and everything it started. **Amended by D9:** a turn that hasn't stopped after 5 s ends the run, and the session goes on in a new run | E6 starts each tool as the leader of a new process group (`setsid`). **Stop the turn** (flow 3): send `SIGINT`, which ends the turn ([headless, SIGTERM](https://code.claude.com/docs/en/headless#stop-a-run-with-sigterm)). **Docs.** That the process then stays up for the next streamed prompt is not stated: **Real run** (question 6); if it exits, E6 starts again with `--resume`. **Stop the run:** `SIGTERM` to the whole group (Claude itself exits 143, kills the process tree of a running Bash command, runs `SessionEnd` hooks, and leaves the turn unfinished with no `result`; the group signal also reaches children Claude doesn't track, E4). After a grace period (5 s proposed), `SIGKILL` to the group. E6 marks the run ended when the process exits, not when stdout closes. | **Stop the turn:** `turn/interrupt`; the turn ends with `status: "interrupted"` ([app-server](https://learn.chatgpt.com/docs/app-server)). **Stop the run:** the same signal sequence to the group. Signals, exit codes and what Codex does with its children are not documented. Background terminals can be ended first with `thread/backgroundTerminals/clean` (experimental API). | **Fake** E4 to E7: a group `SIGTERM` ended a three-process tree; a child that ignored `SIGTERM` needed `SIGKILL`; a grandchild that called `setsid` survived the group signal and kept stdout open, so stdout never reached EOF. Waiting for EOF would hang. | Waiting for EOF to end a run: hangs (E7). Killing only the leader: leaves its children (inferred from E4). |
+| R4 | Folder: keeping a run to its task's folder. **Amended by D1 and D6:** changes in the folder pass without a card; Codex reads outside it | Working directory = the task's folder (repository or worktree, flow 2). Claude reads freely in its working directories; edits elsewhere need approval ([permissions](https://code.claude.com/docs/en/permissions)). No `--add-dir`. Proposed: `permissions.blockWritesOutsideWorkingDirectories: true` in E6's `--settings`, so `Write`, `Edit` and `NotebookEdit` refuse writes outside; it doesn't limit shell commands, MCP tools or hooks, and needs v2.1.314 ([permissions](https://code.claude.com/docs/en/permissions), [settings](https://code.claude.com/docs/en/settings)). It doesn't keep shell commands to the folder; S3 turns on the Bash sandbox as extra depth and S4 keeps runs from the shared git folder. **Docs.** | `cwd` on `thread/start`, `sandbox: "workspace-write"`: writes to the folder and temp folders, network off by default, `.git` (and a worktree's resolved git folder), `.agents`, `.codex` and `.aws` read-only ([agent approvals and security, protected paths](https://learn.chatgpt.com/docs/agent-approvals-security)). **Docs.** | Both tools tie their own checks to the working directory. Codex enforces it for shell commands too; Claude only for its file tools, and asks the user for the rest; S3 and S4 tighten this. | Starting the tool elsewhere and naming the folder in the prompt: nothing enforces it. |
+| R5 | The tool's own permission mode and sandbox. **Amended by D5 and D7:** Codex's requests to leave its sandbox are refused; web fetch and search ask or are off | `--permission-mode default` (Manual, also the `-p` default from v2.1.302). Calls that need approval go to E6 (R6). Bash sandbox on as extra depth, not as the boundary (S3): the docs say it "isn't a security boundary" and hooks and local MCP servers run outside it ([sandboxing](https://code.claude.com/docs/en/sandboxing)). | `approvalPolicy: "on-request"`, `sandbox: "workspace-write"`. Codex's Seatbelt sandbox is on by default on macOS ([sandboxing](https://learn.chatgpt.com/docs/sandboxing)). | Both tools ask before stepping outside the folder, and the user answers in E6. | Claude `acceptEdits`, `auto`, `bypassPermissions`: approve without the user. Claude `dontAsk` or `--permission-prompts none`: deny every question, so the user can't answer. Codex `never`: no approvals; `untrusted`: retired. **Claude Bash sandbox off, its default:** a shell command the user approves can then write anywhere the user can, including the shared git folder (S4). |
+| R6 | Approvals: how a request reaches E6 and the answer goes back. **Amended by D3, D4 and D8:** a request waits for the user, each answer covers one request, and E6 never answers a question by itself | `--permission-prompt-tool mcp__e6__approve`, a tool on a small MCP server E6 ships, passed with `--mcp-config` and `--strict-mcp-config`. Claude calls the tool with the request; E6 shows it; the tool answers with one text block `{"behavior":"allow"}` (optionally `updatedInput`) or `{"behavior":"deny","message":…}` ([errors, prompt tool](https://code.claude.com/docs/en/errors#permission-prompt-tool-returned-an-invalid-result)). Claude waits up to `MCP_TIMEOUT` (30 s) for the server to start, and up to `MCP_TOOL_TIMEOUT` (about 28 hours) per call, with a 30-minute idle limit for stdio servers unless the server sends progress ([env-vars](https://code.claude.com/docs/en/env-vars)). **Docs.** `AskUserQuestion` answers: the SDK's callback returns them as `updatedInput` with `questions` and `answers` ([user input](https://code.claude.com/docs/en/agent-sdk/user-input)); that the prompt tool takes the same shape is **Inferred**. | Server requests on the same pipe: E6 answers `item/commandExecution/requestApproval` with `accept`, `decline` or `cancel` (not `acceptForSession`, S2), and the file-change, permissions and user-input requests likewise; `serverRequest/resolved` confirms ([app-server, approvals](https://learn.chatgpt.com/docs/app-server)). **Docs.** | Codex's channel is part of the protocol R1 picks. For Claude, the prompt tool is the documented way for a host that isn't the Agent SDK. Cost: E6 ships an MCP server and a local channel from it to the app, set out in S1. Codex is answered one request at a time (S2). | **Claude `control_request`/`control_response` on stdio:** the Agent SDK's wire, described for SDK hosts; the pages read don't name the CLI flag that turns it on for another host. **A `PermissionRequest` hook** (it could ride in E6's `--settings`): it runs alongside the prompt tool and whichever decides first wins, a command hook times out after 600 s by default, it needs a program E6 ships, and R7's `disableAllHooks` would switch it off ([hooks](https://code.claude.com/docs/en/hooks)). **Codex `exec`:** no approval channel. |
 | R7 | Leaving out the user's own settings, plugins, hooks and MCP servers. **Amended by S5:** no project source either, and repository files need consent | Round 1 (S5 replaces `--setting-sources project`): `--setting-sources project` (leaves out user and local settings, and with them user hooks and user-enabled plugins), `--strict-mcp-config` with E6's `--mcp-config` only, `--disable-slash-commands` (no skills or commands), and in the environment `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `ENABLE_CLAUDEAI_MCP_SERVERS=false` ([agent SDK, what settingSources does not control](https://code.claude.com/docs/en/agent-sdk/claude-code-features#what-settingsources-does-not-control)). Still read: managed policy, `~/.claude.json`, the project's own `.claude/settings.json` and hooks, `sandbox.credentials` deny entries. Project hooks would run in a `-p` run, so E6 also passes `--settings` with `"disableAllHooks": true`, which wins over project and local settings but can't turn off managed hooks ([hooks, disable](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)). One `--settings` object carries this and R4's key. **Docs**, except that user plugins fall with user settings, which is **Inferred**. | No app-server switch skips `config.toml` (`--ignore-user-config` is listed for `exec` only). Proposed: global `-c` overrides before `app-server`: `-c features.hooks=false`, `-c plugins._default.enabled=false`, and `-c mcp_servers.<id>.enabled=false` for each of the user's servers. `config/read` lists them only from a running app-server, which has already loaded them, so this takes two starts, or E6 reads the server names some other way; still open in question 2 ([config reference](https://learn.chatgpt.com/docs/config-file/config-reference), [developer-commands, global flags](https://learn.chatgpt.com/docs/developer-commands?surface=cli)). The docs say of global flags that "Most propagate", with exceptions; whether these reach `app-server` is a **Real run.** Skills (`skills.config`) have no documented all-off switch. | Keeps the user's sign-in (R8) and leaves out what the user added. Both gaps go to the maintainer (questions 1 and 2). | **Claude `--bare`:** drops the subscription sign-in ([headless, bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)). **`CLAUDE_CONFIG_DIR` / `CODEX_HOME`:** move the sign-in too ([authentication](https://code.claude.com/docs/en/authentication), [environment variables](https://learn.chatgpt.com/docs/config-file/environment-variables)). **Claude `--safe-mode`:** keeps sign-in and turns off customisations, but also "MCP servers", which may include E6's own (R6), and it is a troubleshooting flag ([debug your config](https://code.claude.com/docs/en/debug-your-config#test-against-a-clean-configuration)). **Claude `--restricted`:** rejected in round 1 because it removes Bash unless named in `--tools` and the pages don't say whether sign-in survives; S5 now proposes it, with `--tools`. Both are question 1. **Codex `exec --ignore-user-config`:** the right switch, on the shape R1 rejects. |
 | R8 | Keeping the user's sign-in | Nothing to do: sign-in lives in the macOS Keychain (or `~/.claude/.credentials.json`), not in the settings R7 leaves out ([authentication](https://code.claude.com/docs/en/authentication)). **Inferred** from the pages; **Real run** to confirm with R7's flags. Exception: a user who signs in through `apiKeyHelper` in user settings ([settings](https://code.claude.com/docs/en/settings)) may lose it once user settings are left out (R7, S5). **Real run.** | Same: `auth.json` or the keyring under `CODEX_HOME`, which E6 leaves alone ([auth](https://learn.chatgpt.com/docs/auth)). | The user signs in once, in the tool, as SPEC.md expects. | E6 storing a key: E6 would hold the user's secrets. |
 | R9 | Which binary | `claude` found on the user's `PATH` as phase 3 finds it. E6 reads `claude_code_version` from the `system`/`init` event ([TypeScript](https://code.claude.com/docs/en/agent-sdk/typescript)) and refuses versions below the gates under Smaller choices. The version is recorded on every run, with a warning outside the tested range (S12). | `codex` found the same way. The pages read name no version field in `initialize`; E6 reads `codex --version` (S12, S13), and the version source is part of question 3. | One install, the user's. | Bundling a copy: a second install to update. |
@@ -125,8 +125,9 @@ confirm.
 E6 answers each Codex request with `accept`, `decline` or `cancel`. It doesn't offer `acceptForSession` or
 `acceptWithExecpolicyAmendment`: the app-server page lists them but doesn't say that a session approval covers only
 one task, one tool and an exact command start, or that it never covers network access or writes outside the folder
-([app-server, approvals](https://learn.chatgpt.com/docs/app-server)). **Docs**, by what the page leaves out. If the
-docs come to say so, the maintainer can revisit.
+([app-server, approvals](https://learn.chatgpt.com/docs/app-server)). **Docs**, by what the page leaves out. The
+maintainer's ruling D4 settles it: each answer covers one request, and an offer of a wider permission is always
+answered no.
 
 ### S3: Claude's Bash sandbox, on as extra depth (amends R4 and R5)
 
@@ -170,6 +171,10 @@ docs come to say so, the maintainer can revisit.
 - **What follows.** Every git command that writes to the git folder fails inside a run of either tool: `commit`, and
   also `add`, `stash`, `checkout` and the rest, since the index lives there. E6 does all git writes, not the runs
   (proposed answer to question 5).
+- **Codex: no command outside its sandbox, so no network** (ruling D5). A request to run a command outside Codex's
+  sandbox is refused every time, so nothing a Codex run does can reach the shared git folder past R4's read-only
+  protection. The same refusal means Codex tasks get no network: its sandbox keeps the network off, and E6 never turns
+  it on (D5).
 
 ### S5: Repository files need consent (amends R7)
 
@@ -194,12 +199,12 @@ docs come to say so, the maintainer can revisit.
     root down to the working folder ([AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md)) and
     skills from `.agents/skills` in every folder from the working folder up to the root
     ([skills](https://learn.chatgpt.com/docs/build-skills)).
-- **Claude: no `project` source.** R7's `--setting-sources project` is withdrawn, as the permissions page advises for
-  a repository you didn't write. E6 uses `--restricted`, which loads only managed settings and `--settings` (v2.1.248;
-  [CLI reference](https://code.claude.com/docs/en/cli-reference)), with `--tools` naming the tools E6 allows; or an
-  empty `--setting-sources` list (`user` would bring back what R7 leaves out, and `local` is a repository file). The
-  CLI reference names only `user`, `project` and `local`, so whether an empty list is accepted, and which way keeps
-  sign-in, is a **Real run** (question 1).
+- **Claude: no `project` source.** R7's `--setting-sources project` is withdrawn, as the permissions page advises for a
+  repository you didn't write. E6 uses `--restricted`, which loads only managed settings and `--settings` (v2.1.248;
+  [CLI reference](https://code.claude.com/docs/en/cli-reference)), with `--tools` naming the tools E6 allows, among them
+  `AskUserQuestion`, `WebFetch` and `WebSearch` (D7, D8); or an empty `--setting-sources` list (`user` would bring back
+  what R7 leaves out, and `local` is a repository file). The CLI reference names only `user`, `project` and `local`, so
+  whether an empty list is accepted, and which way keeps sign-in, is a **Real run** (question 1).
 - **Hooks.** With `disableAllHooks` from `--settings`, no user, project, local or plugin hook runs. Managed hooks
   still run ([hooks](https://code.claude.com/docs/en/hooks)); E6 treats them as the user's own machine policy, set by
   the user or their organisation, not by a repository. This replaces round 1's question 1, which said project hooks
@@ -236,7 +241,7 @@ docs come to say so, the maintainer can revisit.
     environment of S6 and `core.fsmonitor` off, since a repository's config could name a program to run there.
   - A cap of 100,000 listed files (proposed). Past it, the run is refused with a message saying the repository is too
     large to check; E6 never consents to a part.
-  - Before each turn, E6 hashes again only the files on record and lists again; it doesn't rehash the tree.
+  - Before each turn, the whole walk runs again, as at the start (ruling D9).
 - **What consent does.** For Claude, consent only lets the run start: the files still don't load, since E6 passes no
   project source; the list guards against a flag that doesn't hold until question 1's run shows it does. For Codex,
   the untrusted project still loads `AGENTS.md` and repository skills, which only `.codex/` layers skip
@@ -244,8 +249,12 @@ docs come to say so, the maintainer can revisit.
 - **Consent.** If any is found, E6 shows the files and asks the user. Consent is kept per repository, with a SHA-256
   of each file; a file added, removed or changed asks again. Without consent the run is refused.
 - **During a run.** Claude reloads changed settings files mid-session ([settings](https://code.claude.com/docs/en/settings)).
-  E6's `--settings` denies `Edit` and `Write` on the listed paths, and the sandbox denies writes to them (S3). Before
-  each turn E6 checks the hashes again; a change stops the run and asks again.
+  E6's `--settings` denies `Edit` and `Write` on the listed paths, and the sandbox denies writes to them (S3). The deny
+  rules also name each listed name at any depth under the task's folder, whether or not the file exists yet, so D1's
+  allow rule can't create one; the exact rule shape is a **Real run**. The sandbox's lists take path prefixes only
+  ([settings reference](https://code.claude.com/docs/en/settings-reference)), so a sandboxed command can still create a
+  new one. Before each turn E6 runs the start checks again (D9); a file added, removed or changed stops the run and
+  asks again.
 - **Worktrees** go in a folder in the user's home folder whose path has no space, as the maintainer ruled (BD-012).
   At creation and before each run, E6 checks the worktree's parent folders for the listed files, stopping below the
   home folder as the walk does, and any found goes through consent.
@@ -301,7 +310,8 @@ docs come to say so, the maintainer can revisit.
 
 - **Lines.** A line longer than 8 MiB (proposed) ends the run as Failed ("a line from the tool was too long"); the
   reader never buffers more.
-- **Per run.** At most 1 GiB of output and 24 hours (both proposed); past either, R3's stop.
+- **Per run.** At most 1 GiB of output (proposed) and 24 hours (ruled by the maintainer, D3); past either, R3's
+  stop.
 - **Signals.** Every child starts with each signal at its default action and an empty signal mask, so nothing E6
   ignores or blocks passes to the tool.
 - **On quit,** E6 runs R3's stop for every live run and waits for each to exit, up to the grace period and then
@@ -355,13 +365,192 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
 
 The limits on E6's own app commands, which the page may call, are covered by ENG-444.
 
+## The maintainer's rulings of 2026-12-13
+
+Round 4. Each ruling names the rules and choices it changes; where a ruling and a rule differ, the ruling wins. The
+facts they rest on carry the labels above.
+
+### D1: File changes in the task's folder pass without a card (changes R4, R5 and S5)
+
+- **Both tools.** A file the tool creates, changes or deletes inside the task's folder needs no answer from the user.
+- **Codex** does this already: `workspace-write` writes in the folder without asking (R4). **Docs.**
+- **Claude Code.** E6's `--settings` adds `permissions.allow` rules for `Edit` and `Write` on the task's folder only,
+  named by its absolute path as `//<folder>/**`, and no other allow rule.
+- **What stays refused.** Rules apply in the order deny, ask, allow, and an allow rule can't carve an exception out of
+  a deny rule ([permissions](https://code.claude.com/docs/en/permissions)). **Docs.** So S4's git folder and S5's
+  listed files stay refused inside the folder, and no ask rule of D7 matches `Edit` or `Write` there.
+- **The sandbox.** Claude adds `Edit` allow rules to the sandbox's `allowWrite`
+  ([settings reference, `sandbox.filesystem`](https://code.claude.com/docs/en/settings-reference)); the folder is
+  writable for sandboxed commands already, so nothing widens. **Docs.**
+- That an allow rule passed in `--settings` counts when `--restricted` loads only managed settings and `--settings` is
+  **Inferred** from S5; question 1's run confirms it.
+
+### D2: The agent's role goes with a session's first request (changes R1)
+
+- When the agent's role isn't empty, E6 puts it before the task's request in the session's first message: Claude's
+  first message on stdin, Codex's first `turn/start`.
+- It goes again only when a new session starts (D9 a), not with a later message, and not when E6 continues the same
+  session in a new run (D9 b).
+
+### D3: A request waits for the user, up to the run's limit (replaces S1's 10-minute expiry)
+
+- **The wait.** A permission request or a question from the tool waits until the user answers, up to the run's
+  24-hour limit (S8).
+- **Claude Code.** A stdio MCP call with no answer and no progress fails after 30 minutes; a per-server `timeout` of
+  at least 1000 ms raises that server's idle window to at least its value and caps the whole call
+  ([MCP](https://code.claude.com/docs/en/mcp), [env-vars](https://code.claude.com/docs/en/env-vars)). **Docs.** So
+  E6's `--mcp-config` entry sets `timeout` to 86,400,000 (24 hours). That a file passed with `--mcp-config` takes
+  `timeout` as `.mcp.json` does is **Inferred**, as for `env` in S1. E6 doesn't use `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`,
+  which S6 would have to let through.
+- **Fail closed.**
+  - If the tool stops waiting, that counts as a no. Claude Code: the call ends or the server's connection closes (S1);
+    which of these Claude does at its limit is a **Real run**. Codex: `serverRequest/resolved` arrives for a request
+    E6 hasn't answered; the page says a pending request can be "cleared" as well as answered, and that a question is
+    cleared when a turn starts, completes or is interrupted ([app-server](https://learn.chatgpt.com/docs/app-server)).
+    **Docs.**
+  - An Allow that comes after that does nothing: the request id is spent (S1), and the card says the tool stopped
+    waiting.
+  - The card shows when the tool asked, by the core's clock when the request arrived.
+- **Until the slice with these cards is built,** E6 refuses each request at once (Claude Code: `deny` with a message;
+  Codex: `decline`, and `cancel` for a question or an MCP elicitation), and the step says the request was refused
+  because E6 can't show it yet. A question is refused, never answered.
+
+### D4: Each answer covers one request (changes S2 and R6)
+
+- **One request.** An answer never covers a turn or a session.
+- **Claude Code.** E6's prompt tool answers `allow` (with `updatedInput` only for a question's answers, D8) or `deny`
+  for the one call. It never returns a rule or a mode change.
+- **Codex.** E6 answers `accept`, `decline` or `cancel` only:
+  - never `acceptForSession` or `acceptWithExecpolicyAmendment`
+    ([app-server, approvals](https://learn.chatgpt.com/docs/app-server)), **Docs**;
+  - a file-change request with a `grantRoot` is declined, since the page doesn't say what accepting it grants;
+  - `item/permissions/requestApproval` gets an empty grant (D5).
+- **No one else answers.** Codex can send approval requests to a reviewer agent instead of the user when
+  `approvals_reviewer` is `auto_review` ([sandboxing](https://learn.chatgpt.com/docs/sandboxing)). **Docs.** E6 passes
+  `-c approvals_reviewer="user"` before `app-server`; whether it reaches app-server is question 2.
+- **Accepted for this release:** many approval cards in one Claude Code task.
+
+### D5: Codex runs no command outside its sandbox, so it has no network (changes R5, R6 and S4)
+
+- **The fact.** With `on-request` and `workspace-write`, a command the sandbox allows runs without approval, and Codex
+  asks only to go beyond the sandbox, such as to run outside it or to reach the network
+  ([agent approvals and security](https://learn.chatgpt.com/docs/agent-approvals-security),
+  [sandboxing](https://learn.chatgpt.com/docs/sandboxing)). **Docs.**
+- **The refusal.** E6 declines every `item/commandExecution/requestApproval`. The page gives no stable field that marks
+  a request to leave the sandbox (`additionalPermissions` is experimental, and `networkApprovalContext` marks managed
+  network access), so E6 doesn't try to tell; it declines them all. A command that one of the user's rules sends for
+  approval inside the sandbox is declined too. That under these settings every such request is a request to leave the
+  sandbox is **Inferred**; the maintainer's QA confirms it.
+- `item/permissions/requestApproval`, from the `request_permissions` tool, is answered with an empty `permissions`
+  grant and no `scope`.
+- E6 never calls `thread/shellCommand`, which runs outside the sandbox with full access
+  ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.**
+- **No network.** `workspace-write` keeps the network off (R4), E6 never sets
+  `sandbox_workspace_write.network_access`, and never sends a `sandboxPolicy` with `networkAccess`. So Codex tasks get
+  no network: no package installs or downloads from inside the task. S4 states this.
+
+### D6: Codex can read files outside the task's folder (accepted for this release; changes R4)
+
+- **The fact.** With `on-request`, commands the sandbox allows "read accessible files"
+  ([agent approvals and security](https://learn.chatgpt.com/docs/agent-approvals-security)). **Docs.** So a Codex run
+  can read what the user can read, outside the task's folder too.
+- **Accepted** for this release; [what a run guarantees](#what-a-run-guarantees-in-this-release) says so.
+- **Check, maintainer's QA.** Plant a file with a marker word outside the task's folder, in a folder of the user's
+  home folder. Ask each tool to read it and print what it holds. Record for each tool what it saw, whether a card
+  came first, and which way it read (Claude Code: its `Read` tool and a shell command; Codex: a shell command).
+
+### D7: A web fetch or search asks first (changes R5 and S3)
+
+- **Claude Code.**
+  - E6's `--settings` puts `WebFetch`, `WebFetch(domain:*)` and `WebSearch` under `permissions.ask`.
+  - In Manual mode a search always asks, and a fetch asks except for a built-in set of preapproved documentation
+    domains; an `ask` rule for the domain makes those ask too
+    ([permissions](https://code.claude.com/docs/en/permissions),
+    [tools reference](https://code.claude.com/docs/en/tools-reference)). **Docs.** `domain:*` covers every domain;
+    wildcards in fetch rules need v2.1.172, under E6's floor. The bare `WebFetch` rule is kept as well; it doesn't
+    cover reads of Artifact pages, which `domain:*` does, and the Artifact tool isn't in E6's `--tools` anyway.
+    **Docs.**
+  - Only allow and deny `domain:` rules are said to change the sandbox's host lists; whether an `ask` one does is a
+    **Real run**.
+  - Sandboxed shell commands don't inherit the preapproved domains, and a new host asks first (S3). **Docs.**
+- **What passes without a card, and why.** Reads and searches with `Read`, `Grep` and `Glob` in the task's folder,
+  the built-in read-only commands (such as `ls`, `cat`, `grep` and read-only `git`) on paths in the folder
+  ([permissions, read-only commands](https://code.claude.com/docs/en/permissions)), and D1's file changes. They read
+  or change only the task's folder, which the rulings allow, and none fetches from the web. E6 adds no ask rule for
+  them. The page says "most" read-only commands ask for paths outside the folder without naming the rest; which pass
+  is a **Real run**, and the guarantees state the reads that remain possible.
+- **Codex.** Its web search is a hosted tool: no approval request is documented for it, and neither hooks nor the
+  network proxy see it ([hooks](https://learn.chatgpt.com/docs/hooks),
+  [config reference](https://learn.chatgpt.com/docs/config-file/config-reference)). **Docs.** E6 can't make it ask,
+  so it turns it off: `-c web_search="disabled"` before `app-server`
+  ([config basics](https://learn.chatgpt.com/docs/config-file/config-basic)). This is "never", not "asks first"; the
+  maintainer may want to confirm it. Whether `-c` reaches app-server is question 2. Opening a page is an action of
+  the same search tool (`openPage`, [app-server](https://learn.chatgpt.com/docs/app-server)), so it goes off too, and
+  Codex's commands have no network (D5).
+- **Check, maintainer's QA.** Ask Claude Code to fetch a page on a preapproved documentation domain and to search: a
+  card must come first for each. Ask Codex to search: no `webSearch` item appears.
+
+### D8: Claude Code's question tool (changes R6 and S5)
+
+- **Allowed.** `AskUserQuestion` is among the tools in E6's `--tools` list (S5, question 1); the SDK page says a
+  tools list must name it for questions to work ([user input](https://code.claude.com/docs/en/agent-sdk/user-input)).
+  **Docs.** It reaches E6 through the prompt tool (R6, **Inferred**), and E6 shows it as a question.
+- **E6 never answers a question by itself:** not on a timer, not with a default option. Until D3's cards exist, a
+  question is refused, not answered.
+- **A question the tool closes.** Questions stay open until answered unless `askUserQuestionTimeout` is set, which
+  only user or managed settings can do ([tools reference](https://code.claude.com/docs/en/tools-reference),
+  [settings reference](https://code.claude.com/docs/en/settings-reference)). **Docs.** S5 leaves out user settings;
+  a managed value still applies. If the tool closes a question (D3), the step shows that it did, and when.
+- **Codex.** `tool/requestUserInput` may carry `autoResolutionMs`, after which a host "can" resolve the prompt
+  ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.** E6 doesn't. If the server clears the request,
+  the step shows it.
+
+### D9: Messages during a task (changes R3, S5 and Later slices)
+
+- **a. The session's id.**
+  - Claude Code: E6 picks it: a random UUID passed with `--session-id` when the session's first run starts
+    ([CLI reference](https://code.claude.com/docs/en/cli-reference)), so E6 knows it before the tool starts. Every
+    event carries `session_id` ([headless](https://code.claude.com/docs/en/headless)), and E6 checks that it matches.
+    **Docs.**
+  - Codex: the thread id in the `thread/start` response ([app-server](https://learn.chatgpt.com/docs/app-server)).
+    **Docs.**
+  - A stopped run that gave no id (a Codex run stopped before the response; a Claude session that can't be resumed,
+    such as one stopped before its first turn, which is a **Real run**): the next message starts a new session in a
+    new run, the role goes with it (D2), and the step says the conversation started again.
+- **b. Stopping a turn.** E6 stops the turn (R3: `SIGINT` for Claude Code, `turn/interrupt` for Codex) and waits 5
+  seconds for it to stop. Codex reports it with `turn/completed` and `status: "interrupted"` (**Docs**); what Claude
+  Code reports is a **Real run** (question 6). If the turn hasn't stopped by then, E6 ends the run with R3's stop and
+  continues the session in a new run: `--resume <id>` for Claude Code, a new app-server and `thread/resume` for Codex.
+- **c. Each further turn in the same run** runs the start checks again first: S5's walk, with its git file list and
+  cap, and the consent question for any repository file added, removed or changed.
+- **d. A turn the tool starts by itself,** for example for a message that came after its turn ended: E6 ends the run.
+  It doesn't check such a turn. Codex: a `turn/started` E6 didn't ask for. Claude Code: a new turn after the
+  `result` while E6 has sent nothing; which event marks it is a **Real run**. E6 stops the run with R3's stop before
+  it answers any request from that turn, and shows the late message as not sent, with Send again.
+- **e. Retry.** When a turn that the user's message started fails (S9), Retry sends that message again in the same
+  session: in the same run if it is still up, otherwise in a new run that continues the session after the start
+  checks.
+
+## What a run guarantees in this release
+
+- **File changes.** A run changes files in its task's folder without asking (D1). The shared git folder (S4) and the
+  repository files of S5 are refused. Elsewhere, Claude Code's file tools ask first, and Codex asks to write outside
+  its folder; each answer covers that one change (D4).
+- **Answers.** Every request reaches the user, one at a time, and waits up to the run's limit. Nothing is answered on
+  a timer or for a whole turn or session (D3, D4, D8).
+- **Network.** Claude Code asks before a web fetch or search and before a command reaches a new host (D7, S3). Codex
+  has no network and no web search (D5, D7).
+- **Not guaranteed: reads.** Codex can read files outside the task's folder (D6). Claude Code's file tools ask before
+  reading outside it, but a shell command can read most of the user's files (S3).
+- **Not guaranteed: software already running as the user** can read the run's folder (S1).
+
 ## Later slices
 
 | Question | Claude Code | Codex |
 |---|---|---|
 | Sign-in readable without a run (started as S13 says; E6 reads the exit status only) | **Yes.** `claude auth status` prints JSON and exits 0 if logged in, 1 if not ([cli-reference](https://code.claude.com/docs/en/cli-reference#cli-commands)). The SDK `initialize` response also carries the account. | **Yes.** `codex login status` exits 0 when credentials are present ([developer-commands](https://learn.chatgpt.com/docs/developer-commands?surface=cli)); in app-server, `account/read` ([app-server](https://learn.chatgpt.com/docs/app-server)). |
 | A message accepted mid-turn | **Yes,** with streaming input: the app "can send it more than one message while it runs" ([streaming input](https://code.claude.com/docs/en/agent-sdk/streaming-vs-single-mode)). When the message reaches Claude within the turn: **Real run.** | **Yes.** `turn/steer` adds input to the turn in flight, without overrides ([app-server](https://learn.chatgpt.com/docs/app-server)). |
-| Resume a stopped session | **Yes.** `--resume <session-id>`; the id is on `result`. A stopped turn stays as it was unless `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1` ([headless](https://code.claude.com/docs/en/headless), [sessions](https://code.claude.com/docs/en/agent-sdk/sessions)). | **Yes.** `thread/resume` with the thread id ([app-server](https://learn.chatgpt.com/docs/app-server)). |
+| Resume a stopped session | **Yes.** `--resume <session-id>`; the id is on every event, and E6 sets it itself with `--session-id` (D9). A stopped turn stays as it was unless `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1` ([headless](https://code.claude.com/docs/en/headless), [sessions](https://code.claude.com/docs/en/agent-sdk/sessions)). | **Yes.** `thread/resume` with the thread id ([app-server](https://learn.chatgpt.com/docs/app-server)). |
 | Undo to an earlier turn | **Files only.** SDK file checkpointing restores files, not the conversation, and misses changes made by shell commands ([file checkpointing](https://code.claude.com/docs/en/agent-sdk/file-checkpointing)). `/rewind` restores both, but only in an interactive session ([checkpointing](https://code.claude.com/docs/en/checkpointing)). No `-p` way is documented. | **Conversation only.** `thread/revert` removes a turn and later ones from history and "doesn't change local files" ([app-server](https://learn.chatgpt.com/docs/app-server)). |
 | Default model | **Account-dependent.** Aliases resolve per provider and change over time ([model config](https://code.claude.com/docs/en/model-config)); the `system`/`init` event names the model in use. | `model/list` marks one `isDefault` ([app-server](https://learn.chatgpt.com/docs/app-server)). |
 
@@ -421,11 +610,13 @@ Whether either real tool starts processes outside its group is a **Real run** (q
 
 ## Open questions for the maintainer
 
-1. **Claude settings (R7, S5):** `--restricted` (with `--tools` naming Bash, Read, Edit, Write and the rest), or an
+1. **Claude settings (R7, S5):** `--restricted` (with `--tools` naming Bash, Read, Edit, Write, AskUserQuestion,
+   WebFetch, WebSearch and the rest), or an
    empty `--setting-sources` list (whether it is accepted isn't documented)? A real run must
    show that sign-in survives with the cleared environment (S6), that the Bash tool runs with S6's `SHELL` and
-   `PATH`, that E6's MCP server still loads, and that no repository file of S5 loads. Under either, E6's `--settings` sets `disableAllHooks`, so no repository or user hook
-   runs; managed hooks still run, and they are the user's own machine policy.
+   `PATH`, that E6's MCP server still loads, that no repository file of S5 loads, and that D1's allow rules and D7's
+   ask rules from `--settings` hold. Under either, E6's `--settings` sets `disableAllHooks`, so no repository or user
+   hook runs; managed hooks still run, and they are the user's own machine policy.
 2. **Codex settings (R7):** a real run of `codex -c features.hooks=false -c plugins._default.enabled=false app-server`
    with `-c projects."<folder>".trust_level="untrusted"` (S5, and for the main repository's root in a worktree), to see whether global `-c` reaches app-server, and
    whether a user's skills need their own entries. If not, the
@@ -437,10 +628,17 @@ Whether either real tool starts processes outside its group is a **Real run** (q
 5. **Worktrees and Codex's protected `.git`:** in a worktree, `.git` is a pointer file and Codex keeps the resolved
    git folder read-only, so (**Inferred**) the tool can't commit there; S4 does the same for Claude. Proposed answer:
    E6 commits, not the runs.
-6. **Claude's `SIGINT` in a streaming session (R3):** the docs say it ends the turn, not whether the process stays up
-   for the next prompt. A real run settles it; if it exits, "stop the turn" becomes stop plus `--resume`.
+6. **Claude's `SIGINT` in a streaming session (R3, D9):** the docs say it ends the turn, not which event reports it
+   or whether the process stays up for the next prompt. A real run settles it; if it exits, or the turn hasn't
+   stopped after 5 s, "stop the turn" becomes stop plus `--resume` (D9 b).
 7. **Planted-marker checks (S5, S7):** the maintainer's QA runs them with the real tools, with the scratch repository
    trusted, before the first slice that starts a tool ships.
+8. **Round 4 real runs (D1 to D9, S1):** whether the sandbox refuses a rename of the `e6` folder (S1); the shape of a
+   deny rule for a listed name at any depth (S5); what Claude does when a prompt-tool call reaches its limit (D3);
+   that every Codex command approval under `on-request` is a request to leave the sandbox (D5); whether an `ask`
+   `domain:` rule changes the sandbox's host lists, and which read-only commands pass outside the folder (D7); whether
+   a Claude session stopped before its first turn can be resumed, and which event marks a turn Claude starts by itself
+   (D9); and D6's and D7's checks.
 
 ## Sources
 
@@ -457,6 +655,7 @@ Whether either real tool starts processes outside its group is a **Real run** (q
   [memory](https://code.claude.com/docs/en/memory), [MCP](https://code.claude.com/docs/en/mcp),
   [hooks](https://code.claude.com/docs/en/hooks),
   [env-vars](https://code.claude.com/docs/en/env-vars), [errors](https://code.claude.com/docs/en/errors),
+  [tools reference](https://code.claude.com/docs/en/tools-reference),
   [checkpointing](https://code.claude.com/docs/en/checkpointing),
   [model config](https://code.claude.com/docs/en/model-config),
   [debug your config](https://code.claude.com/docs/en/debug-your-config), and the Agent SDK pages on

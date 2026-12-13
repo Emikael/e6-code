@@ -27,6 +27,11 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   space in its path (BD-012, not yet on `main` and not read), and asks for git's common folder in S4, the run's secret
   passed as a file, a socket path that fits, a safe Codex trust override, bounds on the consent walk, a `PATH` free of
   entries another user can change, a floor defined by the keys E6 relies on, and two wording fixes.
+- **Round 4 task message:** the Manager's message of 2026-12-13 with the review findings on `38bdf5f` (items 1 and
+  2) and the maintainer's rulings of the same day (items 3 to 11). It contains no code. It asks for writes to the
+  run's folder to be denied, one rule for a folder changeable by someone else, and a line for each ruling: file
+  changes in the task's folder, the agent's role, waiting for answers, one answer per request, Codex's sandbox and
+  network, Codex's reads, web fetch and search, the question tool, and messages during a task.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
@@ -105,10 +110,18 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   - Round 3, searched again in the round 2 copies, nothing downloaded: Claude `settings-reference`
     (`sandbox.network.allowUnixSockets` and `allowAllUnixSockets`, for S1), `env-vars` (`CLAUDE_CODE_SHELL`, how the
     Bash tool picks its shell, for S6); Codex `config-file/config-advanced` (how `-c` keys and values parse, for S5).
+  - Round 4, Claude Code, newly read: <https://code.claude.com/docs/en/tools-reference.md> (the `AskUserQuestion`
+    timeout, the WebFetch preapproved domains and the WebSearch sections). Searched again in the round 2 copies:
+    Claude `permissions` (rule order, read-only commands, WebFetch rules), `settings-reference`
+    (`sandbox.filesystem`, `askUserQuestionTimeout`), `mcp` and `env-vars` (MCP call timeouts), `headless`
+    (`session_id`, waiting for MCP servers), `cli-reference` (`--session-id`), `agent-sdk/user-input`
+    (`AskUserQuestion` in a tools list); Codex `app-server` (approvals, `tool/requestUserInput`, permission requests,
+    `thread/shellCommand`, `webSearch` items), `sandboxing` and `agent-approvals-security` (`on-request`,
+    `approvals_reviewer`, web search), `config-file/config-basic` (`web_search`), `hooks` (hosted tools).
   - Links seen and not followed: the Codex pages link to the tool's source repository on GitHub, and the Claude Code
     pages to other docs pages not listed above. Neither tool's source was read.
 - **Package registry:** none.
-- **Tools run on this Mac:** `curl` (the pages above, both rounds), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
+- **Tools run on this Mac:** `curl` (the pages above, all rounds), `grep`, `sed`, `awk` and `cut` on the downloaded copies and
   the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as the host
   in the experiments, and for text replacements in the record), `zsh` and `perl` (the fake tool), `sw_vers` and
   `git`. Neither `claude` nor `codex` was run, in any form. The experiments ran in a scratch folder outside the
