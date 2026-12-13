@@ -47,8 +47,32 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   behaviour is labelled **Inferred** and left to question 4.
 - **Round 7b task message:** the Manager's review of `4227cda` (two must, one should), restating Security's finding.
   It contains no code. No page was read for it.
+- **Round 8 task message:** the Manager's message of 2026-12-13 with the Factory Reviewer's report on `c65121b`
+  (one must, three should, six nit), and the order to merge `main` at `239a7bf` first. The report quotes `man 2 flock`
+  and gives the reviewer's own probe of `flock` on macOS 27.2.1 with node 26.14.0. It contains no code of either tool.
+  No page was read for it. Round 8 replaces the run lock with a run signal on a named pipe, and checked it with the
+  probe below.
 - **Repository files read for round 5,** from `origin/main`: `docs/behaviour/BD-012-worktree-per-task.md` (the "File
-  filters" section, for D9 c) and `docs/design/DIRECTION.md` §4 ("The file filter question", for D9 c).
+  filters" section, for D9 c) and `docs/design/DIRECTION.md` §4 ("The file filter question", for D9 c). The commit
+  read then wasn't recorded. Read again for round 8 at `main` `239a7bf`, where the parts used match D9 c: BD-012
+  version 2.1, last changed in `475c8e5`, and DIRECTION.md, last changed in `f36ba0f`.
+- **Repository files read for round 8,** at `main` `239a7bf`: `docs/behaviour/BD-009-coding-tools.md` version 3.2,
+  last changed in `597f09b` (the folder list and "Programs that another user can change", for S6), and
+  `docs/SPEC.md` flow 3 (for question 12).
+- **Round 8 probe,** on macOS 27.2.1 (Darwin 27.2.0), Python 3.15.3 and node v26.15.0, in a scratch folder outside
+  the repository; the script isn't committed. E6's part is played by the probe itself, the run's processes by stand-in
+  children. A named pipe of mode `0600`; the probe keeps a read end, children inherit the write end, the probe closes
+  its own write copy, then opens a fresh read end without waiting and reads.
+
+  | Case | Read | Process alive |
+  |---|---|---|
+  | A child after `setsid` keeps its copy | would block: up | yes |
+  | One child closes its copy, another keeps its own | would block: up | both |
+  | A child after `setsid` calls `flock`'s unlock (error 45, not supported) and keeps its copy | would block: up | yes |
+  | node starts a detached `sleep` with `stdio: 'ignore'` and exits | end-of-file | the `sleep`, without a copy |
+  | The only holder closes its copy | end-of-file | yes |
+  | The probe's first read end is closed before the check (E6 killed); a child keeps its copy | would block: up | yes |
+  | The only holder exits | end-of-file | no |
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
@@ -165,7 +189,8 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   copies and the record, `pnpm exec prettier` on the two docs, `python3 -I` (to take the text out of one HTML page, as
   the host in the experiments, and for text replacements in the record), `python3` without `-I` and `sed -i` (round 5,
   text replacements in the record, this note and the PR text; round 6 used `python3 -I` and `sed -i` the same way, round
-  7 `python3 -I`), `zsh` and `perl` (the fake tool), `sw_vers` and `git`. Neither `claude` nor `codex` was run, in any
+  7 and 8 `python3 -I`), `zsh` and `perl` (the fake tool), `python3 -I` and `node` (round 8's probe), `sw_vers` and
+  `git`. Neither `claude` nor `codex` was run, in any
   form. The experiments ran in a scratch folder outside the repository, with a fake tool that prints lines shaped like
   the documented events; decision 0010 describes each one. The scripts aren't committed.
 - **Published library source read:** none.
@@ -196,5 +221,7 @@ None.
   run as open questions.
 - The experiments' scope. They show how a macOS process group, pipes and signals behave with a fake tool; a real tool
   may start processes in other ways.
+- The probe's scope. It shows how a named pipe's write end behaves with stand-in processes on one Mac. Whether either
+  tool passes the descriptor on is unknown until question 4.
 
 ## Check results
