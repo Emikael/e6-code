@@ -5,6 +5,7 @@ pub mod adding;
 pub mod alert;
 pub mod appearance;
 pub mod branch;
+pub mod coding_tools;
 pub mod dock;
 pub mod folder;
 pub mod front;
