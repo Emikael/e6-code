@@ -169,6 +169,28 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_whose_path_holds_a_colon_is_left_out_as_it_would_split_into_two_folders() {
+        let top = Folder::new("colon");
+        let [_, shared] = ["x", "shared"].map(|name| top.folder(name));
+        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).unwrap();
+        // ".../x:/.../shared" would split into ".../x", which is safe, and ".../shared", which isn't.
+        let colon = top.folder(&format!("x:{}", shared.display()));
+        let link = top.path().join("link");
+        symlink(&colon, &link).unwrap();
+        let reader = Below::new(top.path());
+        let searched = Searched::new(&list(&[link.to_str().unwrap()]), &[], &reader);
+        let users = Users::this_mac();
+        let judge = Judge {
+            // SAFETY: getuid can't fail.
+            user: unsafe { libc::getuid() },
+            accounts: &users,
+            reader: &reader,
+        };
+        assert_eq!(searched.folders(), [] as [PathBuf; 0]);
+        assert_eq!(searched.cleaned(&judge).to_path(), "");
+    }
+
+    #[test]
     fn a_cleaned_list_joins_its_folders_with_colons() {
         let cleaned = Cleaned(vec![PathBuf::from("/a/bin"), PathBuf::from("/b")]);
         assert_eq!(cleaned.to_path(), "/a/bin:/b");
