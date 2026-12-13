@@ -144,6 +144,22 @@ mod tests {
     }
 
     #[test]
+    fn a_skipped_folder_named_by_another_path_to_the_same_folder_is_skipped_too() {
+        let top = Folder::new("searched-same");
+        let repo = top.folder("repo");
+        let bin = top.folder("repo/bin");
+        // macOS shows the data volume at both paths, and neither is a link.
+        let data = PathBuf::from(format!("/System/Volumes/Data{}", bin.display()));
+        assert_eq!(std::fs::canonicalize(&data).unwrap(), data);
+        let searched = Searched::new(
+            &list(&[data.to_str().unwrap()]),
+            &[repo],
+            &Below::new(top.path()),
+        );
+        assert_eq!(searched.folders(), [] as [PathBuf; 0]);
+    }
+
+    #[test]
     fn the_cleaned_list_leaves_out_folders_others_can_change_and_safe_folders_under_them() {
         let top = Folder::new("cleaned");
         let [safe, shared, under] = ["safe", "shared", "shared/under"].map(|name| top.folder(name));
