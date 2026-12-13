@@ -1,24 +1,31 @@
 //! The facts that `changeable` judges, read from this Mac: a file's owner, group, permission bits and access list
 //! (acl(3)), and who belongs to a group (membership(3)).
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
-use super::changeable::{Accounts, Facts, Reader};
+use super::changeable::{Accounts, Acl, Facts, Reader};
 
 /// Reads files and folders on this Mac.
 pub struct Files;
 
 impl Reader for Files {
     fn facts(&self, path: &Path) -> io::Result<Facts> {
-        let _ = path;
-        todo!()
+        let metadata = std::fs::metadata(path)?;
+        Ok(Facts {
+            owner: metadata.uid(),
+            group: metadata.gid(),
+            mode: metadata.mode(),
+            acl: access_list(path),
+        })
     }
 
     fn real(&self, path: &Path) -> io::Result<PathBuf> {
-        let _ = path;
-        todo!()
+        std::fs::canonicalize(path)
     }
 }
 
@@ -30,22 +37,99 @@ pub struct Users {
 impl Users {
     /// Lists the accounts on this Mac.
     pub fn read() -> Users {
-        todo!()
+        // getpwent(3) keeps its place in the list in the process, so one reader at a time.
+        static LISTING: Mutex<()> = Mutex::new(());
+        let _listing = LISTING.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut accounts = Vec::new();
+        // SAFETY: the calls run one at a time (above), and each entry is read before the next call replaces it.
+        unsafe {
+            libc::setpwent();
+            loop {
+                let entry = libc::getpwent();
+                if entry.is_null() {
+                    break;
+                }
+                accounts.push((*entry).pw_uid);
+            }
+            libc::endpwent();
+        }
+        accounts.sort_unstable();
+        accounts.dedup();
+        Users { accounts }
     }
 }
 
 impl Accounts for Users {
+    /// Asks the membership check for each account, so a member that the group's own list leaves out, such as an
+    /// account whose primary group it is, counts too.
     fn has_other_member(&self, group: u32, user: u32) -> Option<bool> {
-        let _ = (group, user, &self.accounts);
-        todo!()
+        let mut group_id = [0u8; 16];
+        // SAFETY: the call writes 16 bytes, the size of a uuid_t, to `group_id`.
+        if unsafe { mbr_gid_to_uuid(group, group_id.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        let mut cant_tell = false;
+        for &account in &self.accounts {
+            if account == user || account == 0 {
+                continue;
+            }
+            let mut account_id = [0u8; 16];
+            let mut member: c_int = 0;
+            // SAFETY: the first call writes 16 bytes to `account_id`; the second reads both 16-byte ids and writes one
+            // int to `member`.
+            let asked = unsafe {
+                mbr_uid_to_uuid(account, account_id.as_mut_ptr()) == 0
+                    && mbr_check_membership(account_id.as_ptr(), group_id.as_ptr(), &mut member)
+                        == 0
+            };
+            if !asked {
+                cant_tell = true;
+            } else if member != 0 {
+                return Some(true);
+            }
+        }
+        (!cant_tell).then_some(false)
     }
 }
 
+/// The access list of the file at `path`, in text form.
+fn access_list(path: &Path) -> Acl {
+    let Ok(path) = CString::new(path.as_os_str().as_bytes()) else {
+        return Acl::Unreadable;
+    };
+    // SAFETY: `path` is a valid C string that lives until the call returns.
+    let acl = unsafe { acl_get_file(path.as_ptr(), ACL_TYPE_EXTENDED) };
+    if acl.is_null() {
+        // A file with no access list gives ENOENT.
+        return match io::Error::last_os_error().raw_os_error() {
+            Some(libc::ENOENT) => Acl::None,
+            _ => Acl::Unreadable,
+        };
+    }
+    // SAFETY: `acl` came from acl_get_file and isn't freed until below. acl_to_text gives a C string or null.
+    let text = unsafe { acl_to_text(acl, std::ptr::null_mut()) };
+    let read = if text.is_null() {
+        Acl::Unreadable
+    } else {
+        // SAFETY: a non-null result of acl_to_text is a valid C string until it is freed below.
+        match unsafe { CStr::from_ptr(text) }.to_str() {
+            Ok(text) => Acl::Text(text.to_owned()),
+            Err(_) => Acl::Unreadable,
+        }
+    };
+    // SAFETY: both came from the acl calls above and are freed once each.
+    unsafe {
+        if !text.is_null() {
+            acl_free(text.cast());
+        }
+        acl_free(acl);
+    }
+    read
+}
+
 // acl(3) and membership(3), from <sys/acl.h> and <membership.h>; the libc crate has neither.
-#[allow(dead_code)]
 const ACL_TYPE_EXTENDED: c_int = 0x0000_0100;
 
-#[allow(dead_code)]
 unsafe extern "C" {
     fn acl_get_file(path: *const c_char, kind: c_int) -> *mut c_void;
     fn acl_to_text(acl: *mut c_void, length: *mut isize) -> *mut c_char;
@@ -68,10 +152,8 @@ mod tests {
 
     impl Folder {
         fn new(label: &str) -> Folder {
-            let path = std::env::temp_dir().join(format!(
-                "e6-code-test-mac-{label}-{}",
-                std::process::id()
-            ));
+            let path = std::env::temp_dir()
+                .join(format!("e6-code-test-mac-{label}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&path);
             std::fs::create_dir(&path).unwrap();
             Folder(std::fs::canonicalize(path).unwrap())
@@ -147,7 +229,9 @@ mod tests {
         symlink(&target, folder.0.join("bin").join("tool")).unwrap();
         symlink(folder.0.join("bin"), folder.0.join("linked-bin")).unwrap();
         assert_eq!(
-            Files.real(&folder.0.join("linked-bin").join("tool")).unwrap(),
+            Files
+                .real(&folder.0.join("linked-bin").join("tool"))
+                .unwrap(),
             target
         );
     }
