@@ -170,11 +170,12 @@ unsafe extern "C" {
 
 #[cfg(test)]
 mod tests {
-    use super::{Files, Users};
+    use super::{Directory, Files, ThisMac, Users};
     use crate::coding_tools::changeable::{Accounts, Acl, Reader, Why, why};
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
     use std::process::Command;
+    use std::sync::Mutex;
 
     /// A new folder under the temporary folder, removed when dropped.
     struct Folder(PathBuf);
@@ -275,5 +276,76 @@ mod tests {
         // macOS's group `everyone`, gid 12, holds every account, and macOS always has accounts of its own.
         assert_eq!(users.has_other_member(12, user()), Some(true));
         assert_eq!(users.has_other_member(3_999_999_999, user()), Some(false));
+    }
+
+    const USER: u32 = 501;
+    const SHARED: u32 = 20;
+
+    /// A stand-in directory: what it lists now, which a test changes, and who belongs to `SHARED`.
+    struct Listing {
+        listed: Mutex<Option<Vec<u32>>>,
+        members: Vec<u32>,
+    }
+
+    impl Listing {
+        fn new(listed: Option<&[u32]>, members: &[u32]) -> Listing {
+            Listing {
+                listed: Mutex::new(listed.map(<[u32]>::to_vec)),
+                members: members.to_vec(),
+            }
+        }
+    }
+
+    impl Directory for &Listing {
+        fn accounts(&self) -> Option<Vec<u32>> {
+            self.listed.lock().unwrap().clone()
+        }
+
+        fn is_member(&self, account: u32, group: u32) -> Option<bool> {
+            Some(group == SHARED && self.members.contains(&account))
+        }
+    }
+
+    #[test]
+    fn the_accounts_are_listed_again_each_time_a_group_is_judged() {
+        let listing = Listing::new(Some(&[0, USER]), &[USER, 502]);
+        let users = Users::of(&listing);
+        assert_eq!(users.has_other_member(SHARED, USER), Some(false));
+        // An account added after E6 Code started, in the group.
+        *listing.listed.lock().unwrap() = Some(vec![0, USER, 502]);
+        assert_eq!(users.has_other_member(SHARED, USER), Some(true));
+    }
+
+    #[test]
+    fn accounts_that_cant_all_be_listed_cant_tell() {
+        let cant_list = Listing::new(None, &[]);
+        assert_eq!(Users::of(&cant_list).has_other_member(SHARED, USER), None);
+        // A list without the user's own account, or with none at all, leaves accounts out.
+        let without_user = Listing::new(Some(&[0, 248]), &[]);
+        assert_eq!(
+            Users::of(&without_user).has_other_member(SHARED, USER),
+            None
+        );
+        let empty = Listing::new(Some(&[]), &[]);
+        assert_eq!(Users::of(&empty).has_other_member(SHARED, USER), None);
+        let facts = super::super::changeable::Facts {
+            owner: USER,
+            group: SHARED,
+            mode: 0o775,
+            acl: Acl::None,
+        };
+        assert_eq!(
+            why(&facts, USER, &Users::of(&cant_list)),
+            Some(Why::CantTell)
+        );
+    }
+
+    #[test]
+    fn this_mac_lists_the_user_and_counts_the_users_main_group() {
+        let listed = ThisMac.accounts().unwrap();
+        assert!(listed.contains(&user()));
+        // SAFETY: getgid can't fail.
+        let main_group = unsafe { libc::getgid() };
+        assert_eq!(ThisMac.is_member(user(), main_group), Some(true));
     }
 }
