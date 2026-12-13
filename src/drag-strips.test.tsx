@@ -143,8 +143,9 @@ describe("the drag strips' styles", () => {
 
 describe("the main window's permissions", () => {
   // BD-003: the page also hears the core's changes to the repositories, and drops from Finder, which are events. The
-  // core refuses a command of its own that no permission here allows, so a new command or permission fails this list
-  // until it is added.
+  // core refuses a command of its own that no permission here allows. A new permission fails this list until it is
+  // added. A new command doesn't: src-tauri/tests/config.rs checks that each command the core registers is allowed
+  // here.
   it("let the page start moving the window, hear the core's events and send the app's commands, and nothing else", () => {
     const capability = JSON.parse(
       readFileSync(
