@@ -99,6 +99,8 @@ describe("the Rust licence check", { timeout: 300_000 }, () => {
   let skippedInside: string;
   let listedInside: string;
 
+  // It runs cargo five times, 0.6 s together on an idle Mac. The tests that run cargo ran up to 66 times slower on a
+  // slowed-down Mac (ENG-447), which would bring this to 40 s, close to its old limit of 60 s.
   beforeAll(() => {
     folder = mkdtempSync(join(tmpdir(), "rust-licences-"));
     skippedOutside = writeWorkspace(
@@ -119,7 +121,7 @@ describe("the Rust licence check", { timeout: 300_000 }, () => {
       dependency("listed-crate", "GPL-3.0-only", "publish = false", "lib"),
       '[workspace]\nmembers = ["app", "lib"]\nresolver = "3"\n',
     );
-  }, 60_000);
+  }, 300_000);
 
   afterAll(() => {
     rmSync(folder, { recursive: true, force: true });
