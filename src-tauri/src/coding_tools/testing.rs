@@ -1,11 +1,20 @@
-//! What the tests of this module share: temporary folders, and a reader that judges only from a test's own folder down.
+//! What the tests of this module share: temporary folders, a reader that judges only from a test's own folder down,
+//! and a stand-in Mac.
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use super::changeable::{Acl, Facts, Reader};
-use super::mac::Files;
+use super::actions::SignInFiles;
+use super::changeable::{Acl, Facts, Judge, Reader};
+use super::look::Setup;
+use super::mac::{Files, Users};
+use super::service::Mac;
+use super::start::Basics;
 
 /// A new folder under the temporary folder, after links are followed, removed when dropped.
 pub struct Folder(PathBuf);
@@ -132,4 +141,153 @@ impl Reader for Below {
     fn real(&self, path: &Path) -> io::Result<PathBuf> {
         Files.real(path)
     }
+}
+
+/// What a stand-in Mac was asked to open.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Opened {
+    Page(String),
+    Terminal(PathBuf),
+}
+
+/// A stand-in Mac: a login shell that lists one folder of stand-in tools, and what it was asked to open.
+pub struct Bench {
+    top: Arc<Folder>,
+    bin: PathBuf,
+    opened: Arc<Mutex<Vec<Opened>>>,
+    /// How often a look was asked for.
+    pub looks: Arc<Mutex<usize>>,
+    /// Each look waits while a test holds this.
+    pub held: Arc<Mutex<()>>,
+}
+
+impl Bench {
+    pub fn new(label: &str) -> Bench {
+        let top = Arc::new(Folder::new(label));
+        let bin = top.folder("bin");
+        script(
+            &top.path().join("shell"),
+            &format!("PATH='{}'; export PATH\n/bin/sh -c \"$4\"", bin.display()),
+        );
+        Bench {
+            top,
+            bin,
+            opened: Arc::default(),
+            looks: Arc::default(),
+            held: Arc::default(),
+        }
+    }
+
+    pub fn bin(&self) -> &Path {
+        &self.bin
+    }
+
+    /// A stand-in for Claude Code or Codex whose check ends with `check`.
+    pub fn tool(&self, name: &str, check: i32) -> PathBuf {
+        let path = self.bin.join(name);
+        script(
+            &path,
+            &format!("case \"$1\" in --version) echo '1.2.3';; *) exit {check};; esac"),
+        );
+        path
+    }
+
+    pub fn sign_in_folder(&self) -> PathBuf {
+        self.top.path().join("sign-in")
+    }
+
+    pub fn files(&self) -> SignInFiles {
+        SignInFiles::new(self.sign_in_folder())
+    }
+
+    pub fn mac(&self) -> Box<dyn Mac> {
+        Box::new(Fake {
+            top: Arc::clone(&self.top),
+            bin: self.bin.clone(),
+            opened: Arc::clone(&self.opened),
+            looks: Arc::clone(&self.looks),
+            held: Arc::clone(&self.held),
+        })
+    }
+
+    /// What it was asked to open since the last call.
+    pub fn opened(&self) -> Vec<Opened> {
+        std::mem::take(&mut *self.opened.lock().unwrap())
+    }
+}
+
+struct Fake {
+    top: Arc<Folder>,
+    bin: PathBuf,
+    opened: Arc<Mutex<Vec<Opened>>>,
+    looks: Arc<Mutex<usize>>,
+    held: Arc<Mutex<()>>,
+}
+
+impl Fake {
+    fn with<T>(&self, using: impl FnOnce(&Setup) -> T) -> T {
+        let shell = self.top.path().join("shell");
+        let users = Users::this_mac();
+        let reader = Below::new(self.top.path());
+        let basics = Basics {
+            home: self.top.folder("home"),
+            user: "e6-test".into(),
+            tmpdir: self.top.folder("tmp"),
+            lang: "en_US.UTF-8".into(),
+            shell: "/bin/zsh".into(),
+        };
+        let empty = self.top.folder("empty");
+        let fallback = OsString::from(&self.bin);
+        using(&Setup {
+            shell: &shell,
+            fallback: &fallback,
+            skipped: &[],
+            // SAFETY: getuid can't fail.
+            user: unsafe { libc::getuid() },
+            accounts: &users,
+            reader: &reader,
+            basics: &basics,
+            folder: &empty,
+            shell_limit: Duration::from_secs(5),
+            tool_limit: Duration::from_secs(10),
+        })
+    }
+}
+
+impl Mac for Fake {
+    fn look(&self, using: &mut dyn FnMut(&Setup)) {
+        *self.looks.lock().unwrap() += 1;
+        let _held = self.held.lock().unwrap();
+        self.with(|setup| using(setup));
+    }
+
+    fn judge(&self, using: &mut dyn FnMut(&Judge)) {
+        self.with(|setup| {
+            using(&Judge {
+                user: setup.user,
+                accounts: setup.accounts,
+                reader: setup.reader,
+            })
+        });
+    }
+
+    fn open_page(&self, url: &str) {
+        self.opened
+            .lock()
+            .unwrap()
+            .push(Opened::Page(url.to_owned()));
+    }
+
+    fn open_in_terminal(&self, file: &Path) {
+        self.opened
+            .lock()
+            .unwrap()
+            .push(Opened::Terminal(file.to_owned()));
+    }
+}
+
+/// Writes a shell script that anyone may run.
+pub fn script(path: &Path, body: &str) {
+    std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
