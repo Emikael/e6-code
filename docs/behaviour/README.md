@@ -26,3 +26,4 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | [BD-014](BD-014-needs-you.md) | Needs you: an agent's questions and approvals, the counts in the dock, default permissions | 2.1 | released |
 | [BD-015](BD-015-steer.md) | Steer a task: a message to a working agent, Stop and send, carrying on after the end | 2.2 | released |
 | [BD-016](BD-016-parallel-limit.md) | Parallel limit and queue, Settings › General | 2.3 | released |
+| [BD-017](BD-017-checkpoints.md) | Checkpoints: go back to after an earlier turn | 1.3 | released |
