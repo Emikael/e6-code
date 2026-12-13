@@ -5,6 +5,7 @@ use std::path::Path;
 use e6_code::session::FRESH_START_VAR;
 use e6_code::window_place::{DEFAULT_SIZE, MIN_SIZE};
 use serde_json::Value;
+use tauri::utils::acl::capability::Capability;
 
 const RELEASE_CONFIG: &str = "tauri.conf.json";
 const DEV_CONFIG: &str = "tauri.dev.conf.json";
@@ -176,8 +177,8 @@ fn the_release_policy_allows_no_remote_origins() {
     }
 }
 
-/// `pnpm dev` merges the development config over the release config, so a policy set there, or a null that removes
-/// `app` or `app.security`, would replace the policy checked here.
+/// `pnpm dev` merges the development config over the release config, so a policy or capability list set there, or a
+/// null that removes `app` or `app.security`, would replace the one checked here.
 #[test]
 fn the_development_policy_allows_only_the_local_dev_server() {
     let dev = read_config(DEV_CONFIG);
@@ -189,7 +190,11 @@ fn the_development_policy_allows_only_the_local_dev_server() {
             );
         }
     }
-    for pointer in ["/app/security/csp", "/app/security/devCsp"] {
+    for pointer in [
+        "/app/security/csp",
+        "/app/security/devCsp",
+        "/app/security/capabilities",
+    ] {
         assert!(
             dev.pointer(pointer).is_none(),
             "{DEV_CONFIG} sets {pointer}, which replaces the release policy"
@@ -250,4 +255,39 @@ fn release_builds_have_no_web_inspector() {
             "the window asks for the web inspector"
         );
     }
+}
+
+/// Tauri turns on every file in `capabilities/` unless the config names the ones it wants, so the config names the main
+/// window's alone.
+#[test]
+fn the_config_turns_on_only_the_main_window_capability() {
+    assert_eq!(
+        read_config(RELEASE_CONFIG)["app"]["security"]["capabilities"],
+        serde_json::json!(["main-window"])
+    );
+}
+
+/// A capability file added beside `main-window.json`, for every window and with every command, is left off: the app
+/// keeps only the capabilities its config names.
+#[test]
+fn an_extra_capability_file_grants_nothing() {
+    let config: tauri::utils::config::Config = serde_json::from_value(read_config(RELEASE_CONFIG))
+        .expect("tauri.conf.json is not a Tauri config");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("capabilities");
+    let mut files = std::collections::BTreeMap::new();
+    for entry in std::fs::read_dir(&folder).unwrap() {
+        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+        let capability: Capability = serde_json::from_str(&text).unwrap();
+        files.insert(capability.identifier.clone(), capability);
+    }
+    let extra: Capability = serde_json::from_value(serde_json::json!({
+        "identifier": "extra",
+        "windows": ["*"],
+        "permissions": ["core:default", "allow-shortcuts", "allow-choose-theme"]
+    }))
+    .unwrap();
+    files.insert(extra.identifier.clone(), extra);
+
+    let turned_on = tauri::utils::acl::get_capabilities(&config, files, None).unwrap();
+    assert_eq!(turned_on.keys().collect::<Vec<_>>(), ["main-window"]);
 }
