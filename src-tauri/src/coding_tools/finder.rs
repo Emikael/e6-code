@@ -288,6 +288,63 @@ mod tests {
     }
 
     #[test]
+    fn env_words_that_could_name_other_folders_or_an_unjudged_program_block_and_plain_ones_still_work()
+     {
+        let top = Folder::new("env-words");
+        let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
+        open_to_all(&shared);
+        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let (shared, safe_text) = (shared.display(), safe.display());
+        let outcome = |words: &str| {
+            let tool = program(
+                &bin.join("codex"),
+                &format!("#!/usr/bin/env {words}\n"),
+                0o755,
+            );
+            (words.to_owned(), judged(&top, &[&safe, &bin], &tool))
+        };
+        let blocked = [
+            format!("-iP{shared} e6-test-node"),
+            format!("-vP{shared} e6-test-node"),
+            format!("-iSPATH={shared} e6-test-node"),
+            format!("-S'PATH={shared}' e6-test-node"),
+            format!("-S \"PATH={shared}\" e6-test-node"),
+            format!("-S\"PATH={shared}\" e6-test-node"),
+            format!("-S'P'ATH={shared} e6-test-node"),
+            format!("-S\\_PATH={shared} e6-test-node"),
+            format!("-C {safe_text} e6-test-node"),
+            "-x e6-test-node".to_owned(),
+            "1A=b e6-test-node".to_owned(),
+            format!("{safe_text}/a=b e6-test-node"),
+            "-S $X e6-test-node".to_owned(),
+            "-u".to_owned(),
+        ];
+        let blocked: Vec<_> = blocked.iter().map(|words| outcome(words)).collect();
+        let expected: Vec<_> = blocked
+            .iter()
+            .map(|(words, _)| (words.clone(), Err(Blocked::NoInterpreter)))
+            .collect();
+        assert_eq!(blocked, expected);
+
+        let plain = [
+            "e6-test-node",
+            "-i e6-test-node",
+            "- e6-test-node",
+            "-u HOME e6-test-node",
+            "-S e6-test-node --flag",
+            "-Se6-test-node",
+            "A=b e6-test-node",
+            "-S A_1=b e6-test-node",
+        ];
+        let plain: Vec<_> = plain.iter().map(|words| outcome(words)).collect();
+        let expected: Vec<_> = plain
+            .iter()
+            .map(|(words, _)| (words.clone(), Ok(Some(node.clone()))))
+            .collect();
+        assert_eq!(plain, expected);
+    }
+
+    #[test]
     fn a_script_naming_an_interpreter_others_can_change_by_full_path_may_not_start() {
         let top = Folder::new("interpreter");
         let [shared, bin] = ["shared", "bin"].map(|name| top.folder(name));
