@@ -89,7 +89,10 @@ function runCheck(...args: string[]) {
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
-describe("the Rust licence check", { timeout: 60_000 }, () => {
+// Each test runs the check, which runs cargo. On a Mac slowed down about eight times (scripts/tests-under-load.ts
+// --paused=0.9), one took up to 132 s, though none takes more than 4.5 s on an idle Mac (ENG-447). This limit leaves
+// more than twice that.
+describe("the Rust licence check", { timeout: 300_000 }, () => {
   let skippedOutside: string;
   let checkedOutside: string;
   let rejectedOutside: string;
