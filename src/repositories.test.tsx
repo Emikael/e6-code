@@ -1374,4 +1374,9 @@ describe("the styles of first run and the dock", () => {
       display: "none",
     });
   });
+
+  // ENG-427: the hero's glow is drawn as the shell's is, so it asks for a layer of its own too.
+  it("asks WebKit for a layer of its own for the hero's glow, as for the shell's", () => {
+    expect(rule(".hero-glow")).toMatchObject({ "will-change": "transform" });
+  });
 });

@@ -1,8 +1,8 @@
 # BD-009: coding tools on this Mac
 
-Version 3.1, final (2026-12-13). Only Claude Code and Codex are ever started. A link's own folder isn't judged. Either
-Google program counts as Gemini, and a program with the same name counts. Version 3.1 makes the rule about other users
-stricter. Spec:
+Version 3.2, final (2026-12-13). Only Claude Code and Codex are ever started. A link's own folder isn't judged. Either
+Google program counts as Gemini, and a program with the same name counts. Version 3.2 says exactly when another user can
+change a file or a folder. Spec:
 [Core flows](../SPEC.md#core-flows-release-1) 7, feature AGT-2 (coding tools signed in with the user's accounts).
 Design: [direction A](../design/DIRECTION.md) §4 ("Phase 3 build": "Settings › Coding tools" and the Coding tools
 states, and screen 5b), §6 (Tool chip, Settings · section list) and §8 (accessibility). Feature: which coding tools are
@@ -57,10 +57,22 @@ program is there. **Get** opens the Antigravity page, because Google stopped ser
 
 - E6 Code doesn't run a program that another user of this Mac can change. It judges the program's file and every folder
   from `/` down to it. It judges them after links are followed, so the folder that holds a link doesn't count.
-- A program can be a script that names the program that runs it, its interpreter. When the script names it by full path,
-  E6 Code judges the interpreter in the same way.
-- Another user is any account except the user's own, the administrator account of macOS (root) and the accounts that
-  macOS makes for itself. A right to write that a group has counts only when another user belongs to the group.
+- A program can be a script that names the program that runs it, its interpreter. E6 Code judges the interpreter's file
+  and its folders in the same way. That holds when the script names it by full path, and when E6 Code finds it through
+  the folder list.
+- Another user is any account except the user's own and the administrator account of macOS (root). The accounts that
+  macOS makes for itself count as other users.
+- A file or a folder counts as one that another user can change when one of these is true:
+  - Another user owns it.
+  - Every account may write to it.
+  - Its group may write to it, and another user belongs to the group. Membership is what macOS answers when E6 Code
+    asks about each account. It counts an account's main group and groups inside groups. The group's list of members
+    isn't enough.
+  - An entry in its access control list (extra permissions for named accounts or groups) lets anyone but the user write
+    to it, add or delete what is in it, or change its permissions or its owner.
+- When E6 Code can't tell, it counts. That holds for an access control list that it can't read, a group whose members it
+  can't work out, and accounts from a directory service that it can't list.
+- E6 Code reads all of this again each time it judges. A run that has started keeps its folder list.
 - The **cleaned folder list** is the only folder list that E6 Code hands on. It has no skipped entry and no folder that
   another user can change, judged from `/` down. E6 Code still searches such a folder, so a tool there is found and
   reads "Found" with the reason.
@@ -246,7 +258,11 @@ QA records another ending, criterion 3 changes. Tell the Manager.
     the list never runs the planted one, and no tool gets that folder in its list. A script that names, by full path, an
     interpreter that others can change reads "Found" with the reason. A program that becomes changeable after a look
     isn't started by the next **Sign in**. A group's right to write counts when another user belongs to the group, and
-    doesn't count otherwise.
+    doesn't count otherwise. In each of these cases the program reads "Found" with the reason and doesn't start: a
+    second account belongs to the group only as its main group. An access control list entry lets another user write to
+    a folder that others otherwise can't write to. Every account may write to a folder. Another user owns a file. macOS
+    can't answer who belongs to the group. A script finds, through the list, an interpreter file in a safe folder, and a
+    group with another user may write to the file. A test may stand in for what macOS answers about accounts.
 24. (test) A "Signed out" row says that keys set in a Terminal aren't used.
 25. (live) With a stand-in tool that reads signed out, **Sign in** opens a Terminal window that runs it, and macOS asks
     for no permission.
