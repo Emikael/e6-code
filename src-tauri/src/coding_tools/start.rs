@@ -84,9 +84,9 @@ pub fn version(
     let ended = run(
         program,
         tool.version_question(),
-        &cleaned,
+        cleaned.to_path().as_os_str(),
         start,
-        Keep::Answer,
+        Keep::Answer(ANSWER_CAP),
     );
     Ok(match ended {
         Ended::Exited(0, answer) => version_number(&answer),
@@ -104,7 +104,13 @@ pub fn signed_in(
 ) -> Result<SignedIn, Blocked> {
     let cleaned = judged(program, searched, judge)?;
     Ok(
-        match run(program, tool.check(), &cleaned, start, Keep::Nothing) {
+        match run(
+            program,
+            tool.check(),
+            cleaned.to_path().as_os_str(),
+            start,
+            Keep::Nothing,
+        ) {
             Ended::Exited(0, _) => SignedIn::Yes,
             Ended::Exited(1, _) => SignedIn::No,
             _ => SignedIn::CantTell,
@@ -140,33 +146,40 @@ const ANSWER_CAP: u64 = 4096;
 /// How often E6 Code looks whether a started tool has ended.
 const POLL: Duration = Duration::from_millis(20);
 
-/// Whether a start keeps what the tool prints.
+/// Whether a start keeps what the program prints, and how much of it at most.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Keep {
-    Answer,
+pub(super) enum Keep {
+    Answer(u64),
     Nothing,
 }
 
-/// How a started tool ended, with the start of what it printed when that was kept.
-enum Ended {
+/// How a started program ended, with the start of what it printed when that was kept.
+pub(super) enum Ended {
     Exited(i32, Vec<u8>),
     Other,
     NotStarted,
 }
 
-/// Starts `program` with `arguments`, cleanly, and ends its whole process group once it ends or the limit passes.
-fn run(program: &Path, arguments: &[&str], cleaned: &Cleaned, start: &Start, keep: Keep) -> Ended {
+/// Starts `program` with `arguments` and the folder list `path`, cleanly, and ends its whole process group once it ends
+/// or the limit passes.
+pub(super) fn run(
+    program: &Path,
+    arguments: &[&str],
+    path: &OsStr,
+    start: &Start,
+    keep: Keep,
+) -> Ended {
     let mut command = crate::program::command(program);
     command
         .args(arguments)
         .env_clear()
         .envs(start.basics.variables())
-        .env("PATH", cleaned.to_path())
+        .env("PATH", path)
         .current_dir(start.folder)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(match keep {
-            Keep::Answer => Stdio::piped(),
+            Keep::Answer(_) => Stdio::piped(),
             Keep::Nothing => Stdio::null(),
         });
     // SAFETY: `new_session` runs between fork and exec and makes one async-signal-safe call (setsid is on Apple's list
@@ -175,11 +188,15 @@ fn run(program: &Path, arguments: &[&str], cleaned: &Cleaned, start: &Start, kee
     let Ok(mut child) = command.spawn() else {
         return Ended::NotStarted;
     };
+    let cap = match keep {
+        Keep::Answer(cap) => cap,
+        Keep::Nothing => 0,
+    };
     let answer = child.stdout.take().map(|out| {
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
             let mut answer = Vec::new();
-            let _ = out.take(ANSWER_CAP).read_to_end(&mut answer);
+            let _ = out.take(cap).read_to_end(&mut answer);
             let _ = sender.send(answer);
         });
         receiver
