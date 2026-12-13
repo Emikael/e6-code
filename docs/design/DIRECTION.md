@@ -33,12 +33,18 @@ behaviour descriptions.
 - **Remove a repository (maintainer, 2026-12-03):** "Remove from E6 Code" is in phase 2; the folder stays on the Mac
   (§3, phase 2 build). Its details were decided by the Manager on 2026-12-04 (§4).
 - **Phase 3 (maintainer, 2026-12-13):** Claude Code and Codex run; Gemini, Grok and OpenCode are found and listed
-  only. Agents are edited in an Agents section in Settings. "Always for <agent>" waits, so a risky command asks each
-  time. Agents use their coding tool's default model. Worktrees live in a folder of E6 Code's own in the home folder,
+  only. Agents are edited in an Agents section in Settings. "Always for <agent>" waits, so every approval is Allow
+  once. Agents use their coding tool's default model. Worktrees live in a folder of E6 Code's own in the home folder,
   with no space in its path. A repository's own file filters are asked about in the dispatch form, once for each
   repository, before its worktrees are made; without a yes it gets no worktree (§4, phase 3 build).
 - **First run in short windows (maintainer, 2026-12-13):** a window at most 600 px tall gets a compact hero, so first
   run needs no scrolling at the minimum size, 600 × 400 (screen 5). It replaces the rule that first run scrolls there.
+- **Agents' requests (maintainer, 2026-12-13):** a request waits until the user answers it, up to the run's 24 hours,
+  and its card shows when the agent asked. E6 Code refuses a Codex request to go beyond the tool's limits, with no
+  card. Codex can read files outside the task's folder (§2). A waiting message has Take back (§4, phase 3 build).
+- **One coding tool at a time (maintainer, 2026-12-13):** a Claude Code run and a Codex run are never up at the same
+  time. A task of the other tool waits in the queue and says why, up to the 24 hours that a run can wait for the
+  user's answer (§2, §4, phase 3 build).
 
 Contents: 0 Sources · 1 Concept · 2 Objects and states · 3 Window and navigation · 4 Screens and flows · 5 Visual
 system · 6 Component inventory · 7 Motion · 8 Accessibility · 9 Copy · 10 Notes for implementers and QA · 11 Finish
@@ -91,9 +97,12 @@ gate · 12 Not verified
 | Pull request | A GitHub PR. It comes from an E6 task (authored by E6 Code's app, labelled with the agent; decided) or from elsewhere: a person or a bot. | A repository |
 | Agent | A persistent worker: name, role, coding tool and model (Claude Code, Codex, Gemini or Antigravity, Grok, OpenCode), memory in two layers (preferences shared across repositories, notes per repository), skills, MCP servers, permissions, colour, Visor avatar | The user |
 
-**Agent permissions.** By default an agent reads and changes only its task's folder or worktree, and
-asks before network access or a risky command. The user can widen this per agent. Adding or changing an MCP server
-always asks.
+**Agent permissions.** By default an agent changes files only in its task's folder or worktree, and never git data.
+Its coding tool decides which commands it asks about; E6 Code judges no command as safe or risky. A Claude Code agent
+asks before each use of the network. A Codex agent never goes beyond its tool's limits, so its commands get no network
+(decided by the maintainer, 2026-12-13). Reading isn't held to the folder: Codex reads the user's other files without
+asking (decided by the maintainer, 2026-12-13). The user can widen this per agent once "Always for <agent>" comes.
+Adding or changing an MCP server always asks.
 
 **Task status has two fields.**
 - A task keeps working after its PR opens: a failing check or a review note sends it back to the agent. So the
@@ -104,15 +113,25 @@ always asks.
 
 | Run state | Means | Avatar mood | Glyph (proposal) |
 |---|---|---|---|
-| Queued | Waits for a free place under the parallel limit (1–10, 4 to start), or for a busy folder | resting | `hourglass`, text-secondary |
+| Queued | Waits for a free place under the parallel limit (1–10, 4 to start), for a busy folder, or for a run of the other coding tool to end (one tool at a time, decided by the maintainer, 2026-12-13) | resting | `hourglass`, text-secondary |
 | Setting up | Making the worktree, running the setup script | running | `wrench`, text-secondary |
 | Running | The agent is working on a turn | running | `circle-notch`, turning, iris-text |
-| Waiting for you | The agent asks a question or an approval (network, a risky command, an MCP server) | asking | ◆, attention-fg |
+| Waiting for you | The agent asks a question or for an approval (a command, the network, a file outside its folder, an MCP server), or E6 Code needs your yes before the coding tool starts (file filters, repository files) | asking | ◆, attention-fg |
 | Failed | The run stopped with an error | blocked | `x-circle`, danger-fg |
 | Stopped | The user stopped it; the changes so far stay | resting | `stop` (a square), text-secondary |
 | Finished | The last turn ended | finished | `check-circle`, success-fg |
 
-The parallel limit counts tasks that are Setting up, Running or Waiting for you.
+The parallel limit counts tasks that are Setting up, Running or Waiting for you, and a task that reads "Stopping…"
+until its processes end. A task that waits for your yes before the coding tool starts is the exception (decided by
+the maintainer, 2026-12-13): it holds no place and no repository folder. After the yes it starts, or it is Queued
+ahead of the tasks dispatched after it.
+
+While Stop ends a task's processes, the state reads "Stopping…", with `circle-notch` turning, in text-secondary, and
+Stop is off. Stopping is not a run state: the task reads Stopped once the processes end.
+
+While a task goes back to a checkpoint, the state reads "Going back…" in the same way. It holds no place under the
+limit. A task that went back to Start reads Stopped, though its turns and their changes have left
+(Checkpoints, phase 3 words, §4).
 
 **Glyphs** (a proposal, 2026-12-13): Phosphor, regular, 14 px, before the word; the word takes the glyph's colour.
 Running, Failed and Finished reuse screen 2's Running chip and step glyphs (§6), and Waiting for you takes the ◆ of
@@ -130,7 +149,7 @@ square is not the Stop button's `stop-circle`.
 
 | Status | Means | Badge |
 |---|---|---|
-| Needs you | Agent questions, approvals and failures in this repository | ◆ and the count, attention colours |
+| Needs you | Agent questions and approvals, the questions before a task starts, and failures in this repository | ◆ and the count, attention colours |
 | CI failing | The latest checks on the default branch fail. A PR's own failing checks show on its row, not here. | ✕ CI, danger colours |
 | PRs waiting | Open pull requests, not drafts, that you have not approved since their last push, whoever opened them (an agent, a person or a bot). Drafts sit behind a filter. | PR icon and the count, neutral |
 | Agents at work | Tasks that are Setting up or Running. A task waiting for you counts under Needs you instead. | lightning and the count, neutral |
@@ -141,7 +160,8 @@ No item is counted twice. A finished task is not a "needs you" item; its pull re
 - the repository's badge in the dock
 - the pinned "Needs you" list in the dock, across repositories
 - the space's cards (an amber row with the question and Answer)
-- the alerts the user keeps on: the macOS notification, the Dock icon badge with the total, and a sound
+- the alerts the user keeps on: the macOS notification (the task's title and "Needs you", nothing more), the Dock
+  icon badge with the total, and a sound
 
 ## 3. Window and navigation
 
@@ -206,7 +226,7 @@ where it waits.
 | Everywhere | ⌘K jump · ⌘N new task (focuses the dispatch bar) · ⌘O add a repository folder · ⌘1–⌘5 places · ⌃⌘↑/↓ previous/next repository · ⌘, settings |
 | Lists | ↑ ↓ move · ↵ open · Space preview |
 | Pull request | J K next/previous change · N P next/previous file · V viewed · C comment · ⌘↵ approve · ⌘⇧↵ request changes |
-| Agent at work | ⌘. stop · ↵ send after this step · ⌘↵ stop and send · ⌘⇧R review changes |
+| Agent at work | ⌘. stop · ↵ send after this step · ⇧↵ new line · ⌘↵ stop and send · ⌘⇧R review changes. ⌘↵ and Esc never answer an approval or a question card; ↵ answers only a button that has the focus. Inside Your shell, Tab and Esc go to the shell, ⌃Tab and ⌃⇧Tab leave it, and ⌘. does nothing (a proposal, §4) |
 | Settings | Esc close |
 
 **Narrow windows** (structural):
@@ -215,6 +235,8 @@ where it waits.
   carries one corner badge: the most urgent status present (◆, ✕, or the PR or work count). Its tooltip and its
   VoiceOver label give all four.
 - Minimum window: the implementer's choice (BD-001). The layout and the rules above must hold down to it.
+- Screen 2 in phase 3: when its right column is too narrow for the shell card's header, the column moves below the
+  turn, and the screen scrolls as one page (a proposal, §4, Your shell).
 
 ## 4. Screens and flows
 
@@ -293,14 +315,14 @@ How the seven SPEC flows map to direction A:
   size).
 - **Changed files:** with sizes, and Review changes.
 - **Your shell:** the user's own shell in the task's folder or worktree, with Open in Terminal. Agent commands never
-  run in it.
-- **Steer box:** the agent's face; your message; "Sent after this step"; Stop and send; Send (↵).
+  run in it. In phase 3 it starts when the user first goes into it (a proposal, §4).
+- **Steer box:** the agent's face; your message; "Sent after this step" and Take back; Stop and send; Send (↵).
 - **States:**
   - Setting up
-  - Waiting for you, a question: it replaces the steer placeholder, with answer chips
+  - Waiting for you, a question: the question card (§6) takes the steer box's place, with answer chips
   - Waiting for you, an approval: the approval card (§6) with Allow once, Always for <agent> and Deny. An MCP
-    server change has no "Always".
-  - Failed: the failing step expanded with its output; Retry turn, Go back
+    server change has no "Always". The phase 3 build has Allow once and Deny only (§4).
+  - Failed: the failing step expanded with its output, and Retry turn. A Failed task goes back from the track.
   - Finished: Open PR, or the PR's state once it is open
   - Stopped
 
@@ -339,9 +361,10 @@ The dispatch bar rises into a form over the dimmed space. Esc closes it and keep
 - **Option:** run the setup script first (on).
 - **Pushing:** no toggle. One line: "Nothing is pushed until you say so. When the task is done, press Open PR or ask
   Builder to open one."
-- **Footer:** what happens on start ("Starts at once. Then 4 of your 4 parallel tasks run."), Dispatch and write
-  another, and the primary button. The primary reads "Choose where it runs" and stays off until a choice is made; then
-  it reads "Dispatch ⌘↵". Dispatch from the collapsed bar opens the form at this question.
+- **Footer:** what happens on start ("Starts at once. Then 4 of your 4 parallel tasks run."; its other forms are
+  under Dispatch, phase 3 words), Dispatch and write another, and the primary button. The primary reads "Choose
+  where it runs" and stays off until a choice is made; then it reads "Dispatch ⌘↵". Dispatch from the collapsed bar
+  opens the form at this question.
 - **Small windows (proposal, 2026-12-13):** the form scrolls; nothing in it shrinks.
   - The form is 596 px tall, as drawn, or the window's height less 36 px when that is smaller. It keeps 18 px from
     the bottom.
@@ -354,8 +377,10 @@ The dispatch bar rises into a form over the dimmed space. Esc closes it and keep
       every field can be reached by scrolling and by Tab; nothing scrolls sideways.
     - At 1000 × 700 and 1440 × 900: the form is as drawn, in two columns.
 - **States:**
-  - parallel limit reached: the footer says "Starts when one finishes", and the task is Queued
-  - folder busy: the folder option says which task uses it; Start when it finishes, or Use a worktree
+  - parallel limit reached: the footer says "Starts when one finishes", or why the task waits (Dispatch, phase 3
+    words), and the task is Queued
+  - folder busy: the folder option says which task uses it; Start when it finishes, or Use a worktree. The footer
+    says "Waits in the queue for the repository folder".
   - agent's tool signed out: the card is off, with Set up
   - no agent: "Add an agent" from the installed tools
 
@@ -452,8 +477,9 @@ Opens in the window (⌘, or the gear in the dock footer); Esc or the back butto
   - the saved theme can't be read: System is used (BD-001 keeps the unreadable data)
 - **Phase 3 adds** (not drawn; proposals under the phase 3 build, which also sets their order): General (the
   parallel limit, 1–10, 4 to start), Agents (rename, change the coding tool, remove, add; the maintainer decided the
-  section, the Designer its place in the list), Coding tools (found, signed in), Alerts (four toggles: Needs you
-  list, macOS notification, Dock icon badge, sound; proposed defaults: on, on, on, off).
+  section, the Designer its place in the list), Coding tools (found, signed in), Alerts (four switches: Needs you
+  list, macOS notifications, Dock icon badge, Sound; on, on, on, off at the start, decided by the maintainer,
+  2026-12-13).
 - **Release 1 adds** (not drawn): Review agent (which agent reviews new PRs), Updates (E6 Code checks for a new
   version, shows "Update available", and installs only when the user clicks), GitHub app (where E6's GitHub app is
   installed).
@@ -502,6 +528,9 @@ with empty places, and Settings. What is not built is left out, never shown disa
     the item stays
   - from phase 3, a task of the repository is Setting up, Running or Waiting for you: Remove from E6 Code… is off
     in both menus, with "Stop factory-app's tasks first"
+  - from phase 3, a program runs in the shell of one of its tasks (a proposal): Remove from E6 Code… is off too,
+    with "Stop the programs in factory-app's shells first". When both hold: "Stop factory-app's tasks and the
+    programs in its shells first"
 - **Later** (not designed yet): deleting the worktrees and branches E6 made for the repository's tasks; it comes
   with Branches.
 
@@ -528,17 +557,17 @@ finish. Several tasks run at once, with a queue. Code, diffs and pull requests c
 | Agents and "Who works for you?" | `5b-choose-agents` as drawn; looks by the Visor rule (§5.1); a team or one agent; Settings › Agents (decided): rename, change the coding tool, remove, add | The agent page; choosing a model; changing a role or a look |
 | Dispatch and tasks | The dispatch bar in every place; New task ⌘N; the form (`4-dispatch`): What, Agent with its load, Where it runs, the file filter question (decided), Branch, the setup script option, the footer, Dispatch and write another; the task list | @ file mentions, Attach, Change for this task; the second sentence of the Pushing line |
 | A worktree per task | Making the worktree in E6 Code's own folder in the home folder (decided) and running the repository's setup script, shown as Setting up | Deleting a task's worktree or branch (it comes with Branches) |
-| Agent at work | `2-agent-at-work`: the header with Stop ⌘., the current turn with its steps, the agent's messages, earlier turns, Changed files as a list with sizes | Review changes and ⌘⇧R, Open PR, the PR's state, ⋯, opening a changed file |
-| Needs you | An agent's question or approval on screen 2, under the default permissions (§2); the Needs you badge; the pinned Needs you list | Always for <agent>, widening an agent's permissions (decided: it waits, which postpones the maintainer's decision of 2026-12-02); approvals for MCP servers |
-| Steer while running | The steer box: Send (↵), "Sent after this step", Stop and send (⌘↵) | — |
-| Parallel limit and queue | The Queued state; the dispatch footer's line; Settings › General | — |
-| Checkpoints | The checkpoint track and "Go back to after Turn N?", as drawn | — |
-| Your shell | The shell card with Open in Terminal | — |
-| Alerts | Settings › Alerts: Needs you list, macOS notification, Dock icon badge, sound | — |
+| Agent at work | `2-agent-at-work`: the header with Stop ⌘., the current turn with its steps, the agent's messages, earlier turns, Changed files as a list with sizes; the questions before a start and the failure block (Agent at work, phase 3 words) | Review changes and ⌘⇧R, Open PR, the PR's state, ⋯, opening a changed file |
+| Needs you | An agent's question or approval on screen 2, under the default permissions (§2): approvals for Claude Code only, questions for both tools; the questions before a task starts; the Needs you badge; the pinned Needs you list | Always for <agent>, widening an agent's permissions (decided: it waits, which postpones the maintainer's decision of 2026-12-02); approvals for MCP servers |
+| Steer while running | The steer box: Send (↵), ⇧↵ for a new line, "Sent after this step", Take back (decided by the maintainer, 2026-12-13), Stop and send (⌘↵); a message to a task that ended starts a new turn | — |
+| Parallel limit and queue | The Queued state, also for a wait on the other coding tool; the dispatch footer's line; Settings › General | — |
+| Checkpoints | The checkpoint track and "Go back to after Turn N?", as drawn, with the words under Checkpoints, phase 3 words | — |
+| Your shell | The shell card with Open in Terminal; the question before a paste or a drop | — |
+| Alerts | Settings › Alerts: Needs you list, macOS notifications, Dock icon badge, Sound | — |
 | Dock | Phase 2's dock, plus the pinned Needs you item, the Needs you and Agents at work badges, and the count on Agents at work | Jump field and ⌘K, Review queue, the CI failing and PRs waiting badges, Update |
 | Space header and places | New task ⌘N and the two badges above; Agents at work holds the task list and screen 2 | Overview, Pull requests, Code and Branches keep the phase 2 placeholder |
 | Settings | Appearance, General, Agents, Coding tools, Alerts, Keyboard shortcuts, in this order (decided by the Designer) | Review agent, Updates, GitHub app |
-| Keyboard shortcuts | Phase 2's, plus ⌘N new task, ⌘↵ dispatch, ⌘. stop, ↵ send after this step, ⌘↵ stop and send | ⌘K, ⌘⇧R and the pull request keys |
+| Keyboard shortcuts | Phase 2's, plus ⌘N new task, ⌘↵ dispatch, ⌘. stop, ↵ send after this step, ⇧↵ new line, ⌘↵ stop and send | ⌘K, ⌘⇧R and the pull request keys |
 
 **Copy in phase 3:**
 - The dispatch form's Pushing line reads only "Nothing is pushed until you say so." The drawing's second sentence
@@ -548,7 +577,8 @@ finish. Several tasks run at once, with a queue. Code, diffs and pull requests c
 
 **Parts with no drawing** (proposals):
 - **Where a space opens:** on Agents at work while Overview is a placeholder (decided by the maintainer,
-  2026-12-13). A click on a dock item still goes to the most urgent item first (§3).
+  2026-12-13). A click on a dock item still goes to the most urgent item first (§3). In phase 3 that is the oldest
+  request or question in the Needs you list, on its task; then the oldest failed task; with neither, Agents at work.
 - **Task list** (the Agents at work place):
   - One row per task in this repository; an agent with two tasks has two rows. Each row shows the agent's Visor in
     its mood, the task title (the first line of What), the agent's name, the run state's glyph and word, the live
@@ -556,8 +586,14 @@ finish. Several tasks run at once, with a queue. Code, diffs and pull requests c
     "Repository folder").
   - Order: Waiting for you and Failed first, then Setting up and Running, then Queued in queue order, then Finished
     and Stopped, newest first.
-  - A row opens the task (screen 2). A row waiting for you has Answer. No progress bar: nothing measures progress
-    yet.
+  - A row opens the task (screen 2). A row waiting for you has Answer, which opens the task at the card, and says
+    what it waits for in place of the live step. A task that waits for a yes before its start shows the card's line:
+    "File filters need your yes" or "Repository files need your yes". A task whose agent asks shows the request
+    line without the agent's name ("Asks to run a command"), or "Asks you:" and the question's first line. No
+    progress bar: nothing measures progress yet.
+  - A Queued row says why it waits in place of the live step, in its header's words after "Queued ·": "Codex waits
+    while a Claude Code task is running" (a proposal). When the row is short of room, the line is cut with an
+    ellipsis, and its tooltip gives it whole.
   - Empty: "No tasks yet", with the dispatch bar highlighted.
   - The row's parts are in §6, "List row · task", and drawn in `8-task-list`. It draws phase 3's first slice: rows
     open nothing and have no live step yet, tasks are only Queued or Stopped, and the dock and header have no
@@ -580,19 +616,52 @@ finish. Several tasks run at once, with a queue. Code, diffs and pull requests c
     and focus goes back to where it was.
   - A branch name that a Queued task holds: a line under the Branch row, "A queued task will use this name", built
     like the line for a name that exists (below). The primary button stays off.
+  - The footer's line says what happens if the task is dispatched now. The first case that holds gives the line:
+    1. A run of the other coding tool is up: the Queued header's line for it (Agent at work, phase 3 words), with
+       "Waits in the queue" in place of "Codex waits". It reads "Waits in the queue while a Claude Code task is
+       running", "Waits in the queue while a Claude Code task is waiting for you" or "Waits in the queue for a
+       program that a Claude Code task left running". The names follow the chosen agent's tool: for a Claude Code
+       agent, "while a Codex task is running" or "while a Codex task is going back".
+    2. The chosen folder is busy, also with a free place: "Waits in the queue for the repository folder".
+    3. A place is free: "Starts at once. Then 2 of your 4 parallel tasks run." The first number is the places in use
+       plus this task, and the second is the limit ("Then 1 of your 4 parallel tasks runs." for the only one). When
+       some of those tasks wait for your answer: "Then 3 of your 4 parallel tasks run or wait for you." With a limit
+       of 1: "Starts at once. Your limit is 1 task."
+    4. More places are in use than the limit: "Waits in the queue. Your limit is 2 tasks." ("Your limit is 1 task."
+       for a limit of 1).
+    5. Queued tasks wait for a place: "Waits in the queue behind 2 tasks" ("behind 1 task"). It counts only the
+       Queued tasks whose header gives the limit; a task that waits for its folder or for the other coding tool
+       doesn't count.
+    6. Otherwise: "Starts when one finishes".
+  - Tasks that are Setting up or read "Stopping…" count as running in the line. Before you choose where the task
+    runs, the busy folder's case doesn't apply. The line follows while the form is open: when a task starts or
+    ends, when a program that a task left running ends, and when you choose another agent or another place to run.
+    After Dispatch and write another it is right for the next task.
+  - A long line wraps and is never cut, and the buttons keep their size (a proposal). VoiceOver reads the line as
+    part of the form and doesn't announce its changes.
 - **Pinned Needs you item:** ◆, "Needs you" and the total across repositories, at the top of the dock. The total
-  hides at zero. The item opens a list in the content area: every question, approval and failed task, oldest first.
-  Each row has the repository glyph and the agent's Visor.
+  hides at zero. The item opens a list in the content area: every question, approval and failed task, oldest first,
+  by when it began to need you. Each row has the repository glyph, the agent's Visor, the task title, the agent's name
+  and the place ("List row · needs you", §6). A task with several open requests has one row for each.
   - An approval shows its approval card (§6), with Allow once and Deny, so it can be answered in the list.
-  - A question shows its line and Answer, which opens the task (screen 2) at the question.
+  - A question shows "Asks you:" and its first line, and Answer, which opens the task (screen 2) at the question.
+  - A question before a start shows its line, "File filters need your yes" or "Repository files need your yes", and
+    Answer, which opens the task at its card.
   - A failed task shows its failure line and Open.
+  - After an answer in the list, the row leaves and the focus moves to the next row, never to its buttons; with no
+    row left, to the list's heading.
   - Empty: "Nothing needs you".
 - **Settings › General:** "Tasks that run at once", a stepper from 1 to 10, 4 to start, with "More tasks wait in the
-  queue."
-- **Settings › Alerts:** the four toggles, each with a short line. Proposed defaults: on, on, on, off.
-  - The macOS notification and the sound come only while E6 Code is in the background. A notification opens its
-    task.
-  - The Needs you list toggle shows or hides the pinned item. The dock badges stay.
+  queue." A change applies at once. At 1 the button that lowers it is off, and at 10 the one that raises it. Each
+  button is at least 24×24 px. VoiceOver reads "Tasks that run at once, 4" and the new number after a change. The
+  buttons read "Fewer tasks at once" and "More tasks at once" (decided by the Designer).
+- **Settings › Alerts:** the four switches, each with a short line (words under Settings › Alerts, below). At the
+  start they are on, on, on, off (decided by the maintainer, 2026-12-13).
+  - The macOS notification and the sound come only while E6 Code is in the background, and a finished task gives
+    neither (decided by the maintainer, 2026-12-13). A notification opens its task.
+  - A notification shows only the task's title and "Needs you". It never shows the command, the question, a path or
+    the agent's words, because a notification can show on a locked screen.
+  - The Needs you list switch shows or hides the pinned item. The dock badges stay.
 - **The setup script:** where a repository's setup command is set is for the behaviour description. With no command,
   the dispatch form has no setup option.
 
@@ -637,6 +706,43 @@ uses the same states in its tool chips.
   tool can be given to an agent, but its dispatch card is off, with Set up, until it is signed in. No agent is given
   a tool that E6 Code won't run, that can't run yet, or that is not found.
 
+**Settings › Alerts** (the words are decided by the Designer; which switches are on at the start, that the
+notification and the sound come only in the background, and that a build that can't read macOS's setting still
+ships are decided by the maintainer, 2026-12-13). A glass card with the heading "Alerts" holds four rows in this
+order, with a 1 px border-subtle line between them.
+
+| Switch | Line under it | On at the start |
+|---|---|---|
+| Needs you list | "Pins Needs you in the dock, across repositories. Repository badges stay when it's off." | yes |
+| macOS notifications | "Tells you when a task needs you while E6 Code is in the background. It shows the task's title, and nothing else from the task." | yes |
+| Dock icon badge | "Shows the Needs you number on E6 Code's icon in the macOS Dock." | yes |
+| Sound | "Plays a short sound when a task needs you while E6 Code is in the background." | no |
+
+- **Labels:** three are the alerts' names. "macOS notifications" is plural because the switch turns on a kind of
+  message; one message is still "a macOS notification".
+- **A row:** the label (13, text-primary) with its line under it (12.5, text-secondary, as the line under the theme
+  tiles), and the switch (toggle 34 × 20, §6) at the right, level with the label. A click on the label or the
+  switch flips it, and its target is at least 24 px high. A change applies at once. A line wraps and is never cut.
+- **Notifications off in macOS:** a second line under the macOS notifications line, with `warning` (14 px,
+  attention-fg): "Notifications are off for E6 Code in macOS." Open System Settings (small default, with
+  `arrow-square-out`, 14 px, after the label, as Get Codex has) sits at the row's right, under the switch. The
+  switch stays where the user put it, and the line shows with the switch on or off.
+- **When E6 Code can't tell** (a build that can't read macOS's setting): the same place, with `info` (14 px,
+  text-secondary): "E6 Code can't tell if its notifications are on in macOS. If none come, turn them on in
+  System Settings." In that build the row always has the line and Open System Settings.
+- **Before E6 Code has asked macOS,** the row has no second line and no button, except in the build that can't tell.
+- **The Dock icon badge** (only if macOS's notification setting also holds the badge): its row gets the same
+  second line and button, with "Badges are off for E6 Code in macOS." or "E6 Code can't tell if its badge is on in
+  macOS. If none shows, turn badges on in System Settings."
+- **Open System Settings** opens macOS's Notifications settings, at E6 Code where macOS allows it, and changes
+  nothing in E6 Code. E6 Code looks again when Settings opens and when it comes to the front; the line comes or
+  goes then, with no announcement.
+- **Keyboard and VoiceOver:** Tab goes from a switch to its Open System Settings, then to the next switch; Space
+  flips a switch. A switch reads its label, "on" or "off", and its line as its description, then the second line:
+  "macOS notifications, on. Tells you when a task needs you… Notifications are off for E6 Code in macOS." The
+  button reads "Open System Settings", with "Opens Notifications in System Settings" as its description.
+- **Narrow windows:** the lines wrap, and Open System Settings moves under its line. Nothing is cut off.
+
 **The file filter question** (the maintainer decided where it is asked, that it is asked once for each repository,
 and that a no gives no worktree; the layout and words are decided by the Designer). A file filter is a program that
 git runs on a repository's files when it writes them into a worktree. A filter that the repository's own git
@@ -645,8 +751,8 @@ settings define runs only after the user's yes.
   or with a command that changed since the yes. It is never asked for the repository folder, and never before Where
   it runs is answered. Use a worktree, on a busy folder, chooses the worktree, so it shows the question too.
 - **Where:** an attention card (§6) right under the two Where it runs options, before Branch. It is built like the
-  approval card, but it is not an agent's approval: it has no Allow once or Always, shows only in the open form, and
-  never counts in Needs you or the dock badges. It holds:
+  approval card, but it is not an agent's approval: it has no Allow once or Always. In the form it never counts in
+  Needs you or the dock badges. A task can show it too (Agent at work, phase 3 words). It holds:
   - the eyebrow "File filters"; the repository glyph (24 px) and "factory-app has its own file filters"
   - "Git runs these programs on the files when E6 Code makes a worktree. They run as you."
   - each filter's name (13/600), and its command in a mono field as plain text: wrapped, never cut off, never a link
@@ -669,6 +775,472 @@ settings define runs only after the user's yes.
 - **Small windows:** the card scrolls with the other fields. When it appears, the form scrolls only as far as needed
   to show all of it, or its top when it is taller than the space.
 - A yes can't be taken back in phase 3, except by removing the repository, which forgets it.
+
+**Agent at work, phase 3 words** (decided by the Designer; that a task waits for a yes before its start, also when it
+started by itself, is decided by the maintainer, 2026-12-13). The examples use Builder on Codex in factory-app.
+- **Header state:** the run state's glyph and word (§2), and a detail after "·".
+  - Running: the live step and its time, "Running bun test · 18 s". A tool that reports no steps: "Running · 2 min".
+    While Stop and send stops the turn: "Running · stopping the turn".
+  - Queued: why it waits, "Queued · 4 tasks are running, the most at once" ("1 task is running" with a limit of 1)
+    or "Queued · Fixer's task is using the repository folder". When tasks wait for the agent's answer among them:
+    "Queued · 3 tasks are running and 1 is waiting for you, the most at once", or with none running, "Queued · 4
+    tasks are waiting for you, the most at once" ("1 task is waiting for you" with a limit of 1).
+    - More places in use than the limit, after you lower it: "Queued · 6 tasks are running, more than your limit of
+      2", "Queued · 5 tasks are running and 1 is waiting for you, more than your limit of 2", or "Queued · 3 tasks are
+      waiting for you, more than your limit of 2".
+    - Tasks that are Setting up or read "Stopping…" count as running, so the numbers add up to the places in use.
+      Each number takes "task is" or "tasks are", and "is" or "are", by its count.
+    - The other coding tool comes first, since neither a free folder nor a higher limit starts the task (one tool
+      at a time, decided by the maintainer, 2026-12-13). The first case that holds gives the line. For a Claude
+      Code task, the two names swap.
+      1. A Claude Code task is Setting up, Running or reads "Stopping…": "Queued · Codex waits while a Claude Code
+         task is running".
+      2. A Claude Code task waits for you: "Queued · Codex waits while a Claude Code task is waiting for you".
+      3. A program that a Claude Code task left running, also when E6 Code can't tell whether it has ended:
+         "Queued · Codex waits for a program that a Claude Code task left running". Its tooltip and VoiceOver
+         description (a proposal): "Codex starts by itself when that program ends, or after you restart your Mac."
+      - A Claude Code task also waits while Codex runs to take turns out of a Codex task's conversation, after the
+        first case: "Queued · Claude Code waits while a Codex task is going back" (a proposal).
+    - A busy folder comes next: the line names the folder also when no place is free, since a higher limit
+      wouldn't start the task.
+  - Waiting for a yes before its start: "Waiting for you · file filters" or "Waiting for you · repository files".
+  - Waiting for the agent's request or question: "Waiting for you · asks to run a command" or "Waiting for you ·
+    asks you a question", with the request lines of the approval card (Needs you and steer, below).
+  - "Stopping…" while Stop ends the processes (§2).
+  - "Going back to after Turn 1…" while the task goes back, and "Stopped · went back to Start" after it went back to
+    Start (Checkpoints, below).
+- **Questions before a start.** Two cards ask for a yes before the coding tool starts: the file filter card and the
+  repository files card. They can come before any turn, Retry turn included.
+  - **Where:** in the turn, below the request and any setup steps, where the next step would come. They scroll with
+    the turn, and screen 2 follows the newest line, so they come into view. They are not in the steer area, as an
+    agent's approval is: a card can be long, and nothing runs yet that a message could steer.
+  - E6 Code asks, not the agent: the cards have the repository glyph (24 px), never the agent's Visor or "Builder
+    asks".
+  - The task reads Waiting for you, and its rows show the agent's asking mood, as for that state (§2). It holds no
+    place and no repository folder, and counts in Needs you.
+  - **Allow** keeps the yes. The card gives way to one line with a check icon, "File filters allowed for factory-app"
+    or "Repository files allowed for factory-app", and the task goes on. A worktree is not made again.
+  - **Deny** keeps nothing. The task is Failed with its line (the failure table below), and Retry shows the card again.
+  - Keeping the yes fails: the alert "The answer couldn't be saved. Try again." with OK, and the card stays.
+  - VoiceOver announces "Waiting for you: <title>", politely once. Focus doesn't move. Tab reaches the card's buttons
+    after the turn's steps.
+- **The file filter card on a task:** the dispatch form's card (above), with its buttons and VoiceOver names. It shows
+  in two places:
+  - Before the worktree is made, also when the filters changed after the task was dispatched: a question before a
+    start, with the form's words.
+  - In place of the Changed files list, when listing the files would run a filter that has no yes. The sentence reads
+    "Git runs these programs on the files when E6 Code lists the changed files. They run as you.", and the question
+    "Allow them for factory-app?". The task's state doesn't change and a run goes on, so it doesn't count in Needs
+    you. Allow shows the list. Deny leaves the line "The list needs your yes for factory-app's file filters" with Ask
+    again (small ghost), which shows the card again.
+- **The repository files card:** an attention card (§6) built like the file filter card. It shows for both coding
+  tools, because the yes is kept for the repository.
+  - the eyebrow "Repository files"; the repository glyph and "factory-app has instructions and settings for coding
+    tools"
+  - what each tool reads: "Codex reads the instruction files and skills among them. Claude Code doesn't read them
+    when E6 Code runs it." Then "Read them first if someone else wrote them."
+  - one row per file: its path inside the task's folder (mono 11.5, for example `AGENTS.md`), wrapped and never cut
+    off, and Show in Finder (small ghost). A deleted file has no Show in Finder.
+  - "Allow them for factory-app?"; Allow for factory-app (small primary) and Deny (small ghost). Neither is the
+    default button.
+  - After a change, the title reads "factory-app's files for coding tools changed since you allowed them". Every
+    file is listed, the new, changed and deleted ones first, each with its mark ("new", "changed" or "deleted") as a
+    neutral chip.
+  - VoiceOver: "Show AGENTS.md in Finder", "Allow repository files for factory-app" and "Deny repository files for
+    factory-app". Paths are read as text.
+- **Steps:**
+  - A step that E6 Code refused shows the failed glyph, its text, and "E6 Code said no" in place of the time. Opened,
+    it shows what the tool asked for and one line on why:
+    - git data or a repository file: "Agents can't change git data or the repository files that need your yes."
+    - a file outside the folder: "Agents change files only in their task's folder."
+    - a wider permission, another add-on, or a Claude Code request beyond its limits: "Agents can't widen their
+      permissions or use other add-ons in E6 Code."
+    - a command or the network that Codex asks for (decided by the maintainer, 2026-12-13): "In E6 Code, Codex
+      runs only the commands it doesn't ask about. They get no network and change files only in this task's
+      folder."
+    - in a build with no approval card or question card, a command or the network that Claude Code asks for, or a
+      question from either tool: "E6 Code can't ask you about this yet, so it said no". The build that brings
+      those cards removes this line.
+    - a wait that E6 Code ended: "You stopped the task.", "The run ended." or "The run reached its 24-hour limit."
+  - A step that the user answered, and a step whose tool stopped waiting: Needs you and steer (below).
+  - Updates that E6 Code couldn't read: at the end of the turn, `info` (14 px) and "E6 Code couldn't read 3 updates
+    from Codex, so some steps or messages may be missing." For one: "couldn't read 1 update". The count follows them
+    as they come.
+  - A tool that reports no steps: "Working · 2 min" under its messages.
+  - After a restart, an opened step or setup step shows its command and "The output isn't kept once E6 Code closes."
+  - A tool newer than the versions E6 Code was checked with: at the top of the turn, `info` and "Codex <version> is
+    newer than the versions E6 Code was checked with."
+  - Each turn ends with "Codex keeps its own record of this session in <path>. E6 Code doesn't copy it into the
+    repository." and Show in Finder (small ghost). The path is shown from `~`, shortened in the middle. The behaviour
+    description names the folder. When the path isn't known, the line reads "in your home folder" and has no Show in
+    Finder.
+- **The failure block** ends a Failed task's turns: `x-circle` (17 px, danger-fg) and the line (13/600); the tool's
+  own text, when there is one, in a mono field as plain text, with keys shown as "[key hidden]"; then the buttons,
+  small, with Retry or Retry turn as the one primary. A turn that failed on a step keeps that step open above it.
+  Stop stays in the header. VoiceOver announces "Failed: <title>", politely once.
+
+| What happened | The line | Buttons |
+|---|---|---|
+| Codex is signed out | "Codex is signed out. Sign in, then retry." | Set up Codex, Retry |
+| Codex is not found | "E6 Code can't find Codex on this Mac. Install it, then retry." | Set up Codex, Retry |
+| Codex can't run | "Codex couldn't start. Its message is below." | Set up Codex, Retry |
+| Another account on this Mac can change Codex | "E6 Code won't run Codex: another account on this Mac can change it." | Set up Codex, Retry |
+| Codex is older than E6 Code accepts | "Codex <version> is too old for E6 Code. Update it to <oldest> or later, then retry." | Retry |
+| The worktree can't be made, or the branch name is taken | "The worktree couldn't be made: <reason>.", with the worktree's reason, for example "a branch with this name exists" | Retry |
+| The setup script failed | "The setup script failed. Its output is above." | Retry, Start without it |
+| Deny on the file filter card | "No worktree was made: you denied factory-app's file filters. Retry asks again." | Retry |
+| Deny on the repository files card | "Codex didn't start: you denied factory-app's repository files. Retry asks again." | Retry |
+| The repository folder is missing | "factory-app's folder wasn't found where it was added. Move it back, then retry." | Retry |
+| The repository folder can't be read | "E6 Code can't read factory-app's folder. Check that your account can open it, then retry." | Retry |
+| Too many files to check | "factory-app has more than 100,000 files, too many for E6 Code to check before a run." | Retry |
+| Codex can't take the folder's path | "Codex can't work in a folder with this path." | Retry |
+| Codex's own protection for commands can't start | "Codex couldn't start its sandbox for commands, so nothing ran." | Retry |
+| The turn: the tool's error | "Codex stopped with an error. Its message is below." | Retry turn |
+| The turn: a failed sign-in | "Codex couldn't sign in. Sign in from Settings › Coding tools, then retry the turn." | Retry turn |
+| The turn: the tool ended without a report of success | "Codex ended the turn without reporting success." | Retry turn |
+| The turn: a line over 8 MiB | "Codex sent a line over 8 MiB, so E6 Code ended the turn." | Retry turn |
+| The turn: over 1 GiB of output | "The turn's output passed 1 GiB, so E6 Code ended it." | Retry turn |
+| The turn: over 24 hours | "The turn ran for 24 hours, so E6 Code ended it." | Retry turn |
+| E6 Code closed while the task ran | "E6 Code closed while this task was running." | Retry turn; Retry if it was Setting up |
+| The turn: E6 Code can't send the user's answer to the tool | "E6 Code couldn't send your answer to Codex, so it ended the run." | Retry turn |
+| A later turn: the tool no longer has the task's session | after Send, "Codex no longer has this task's session. Your message is back in the box."; after Retry turn, "Codex no longer has this task's session. Retry turn starts a new one." | after Send, none: the box's Send starts over (Needs you and steer, below); after Retry turn, Retry turn |
+
+- **A later turn that can't start** shows the line of its cause from the table, with no Retry: the message is back in
+  the steer box, and Send tries again. Set up Codex stays.
+
+- **Set up Codex** opens Settings › Coding tools at Codex, as Set up does in the dispatch form. In a Claude Code
+  task, the table's lines and buttons, A later turn that can't start, and the step lines (updates it couldn't read, a
+  newer version, the tool's own record) read "Claude Code" where they read "Codex". **Set up Claude Code** opens the
+  same page at Claude Code (decided by the Designer). VoiceOver reads each button's label. Only the row on the
+  folder's path is Codex's alone.
+- **Retry turn:** its tooltip and VoiceOver description read "Runs the same request again in a new session. The
+  changes so far stay." On a turn that a message started, they read "Sends this turn's message again in the same
+  session. The changes so far stay." ("this turn's messages" for several). With no session for the task: "Starts a
+  new session with the request and this turn's message. The changes so far stay." After the task went back to Start:
+  "Starts a new session with the request." (Checkpoints, below).
+- **Retry** and **Start without it** read "Retry the setup script" and "Start without the setup script" when the setup
+  failed.
+- A removed agent's task shows its line, then "Fixer was removed, so this task can't run again.", and no buttons.
+- **Changed files:**
+  - With no change: "No files changed yet" while a turn runs, and "No files changed" after it.
+  - With no folder: "Folder not found".
+  - A repository folder task has a line under the heading: "This task works in the repository folder, so every
+    change there since its first turn shows here, also your own."
+- **Stopped before its first turn:** "This task stopped before Builder started." The steer box reads it in place of
+  its field (Steer, below). A build with no steer box shows it where the turn would be. A task that went back to
+  Start reads otherwise (Checkpoints, below).
+- **Quit:** while tasks are Setting up or Running, or Waiting for you on the agent's request or question, quitting or
+  closing the window opens a native alert.
+  - "1 task is running. Quit and stop it?" or "2 tasks are running. Quit and stop them?"
+  - With tasks that wait for the agent's answer: "1 task is running and 1 is waiting for you. Quit and stop them?",
+    or with none running, "1 task is waiting for you. Quit and stop it?" ("2 tasks are waiting for you").
+  - "Its changes so far stay." or "Their changes so far stay." When tasks are Queued, it adds "Queued tasks start the
+    next time you open E6 Code."
+  - Stop and quit, and Cancel. Cancel is the default: Return and Esc choose it.
+  - Queued tasks and tasks that wait for a yes before their start don't ask; they are still there at the next start.
+    A task that waits for the agent's answer is Stopped after Stop and quit: its run ends, and the answer is no.
+  - **A program running in a task's shell** asks too (a proposal); a shell that only waits for a command doesn't.
+    - The title names, in this order, running tasks, tasks that wait for you, and shells with a program: "1 shell is
+      running a program" or "2 shells are running programs". Two parts join with "and", three with commas and
+      ", and". It ends "Quit and stop it?" for one thing in all, and "Quit and stop them?" for more.
+    - "1 shell is running a program. Quit and stop it?"; "2 tasks are running and 1 shell is running a program.
+      Quit and stop them?"; "1 task is running, 1 is waiting for you, and 2 shells are running programs. Quit and
+      stop them?"
+    - The body: the tasks' line, then "The shell's output in E6 Code is lost." ("The shells' output"), then the
+      Queued line. With shells in the title, the tasks' line starts "The task's" or "The tasks'" in place of "Its"
+      or "Their": "The task's changes so far stay."
+    - The program is never named: its name is the program's own text. Stop and quit ends the programs and their
+      shells too. The buttons and keys stay as above.
+
+**Needs you and steer, phase 3 words** (decided by the Designer; the rules marked "decided by the maintainer,
+2026-12-13" are the maintainer's). The examples use Builder on Claude Code in factory-app.
+- **What asks** (decided by the maintainer, 2026-12-13): the coding tool decides what it asks about. Only Claude
+  Code's requests reach an approval card. Each Codex request to run a command, use the network or change a file
+  outside its folder is a refused step, with no card and no Needs you row (Steps, above). That holds also for a
+  command that a rule of the user's own sends for approval. The questions of both tools reach a question card. A
+  request waits until the user answers it, up to the run's 24 hours.
+- **The approval card** (§6) takes the steer box's place at the bottom of screen 2, and shows in the Needs you list.
+  It has Allow once and Deny only. From the top:
+  - The agent's Visor (24 px) in its asking mood, and the request line:
+    - "Builder asks to run a command"
+    - "Builder asks to use the network", for a host that a command wants to reach or a page that the tool fetches
+    - "Builder asks to search the web"
+    - "Builder asks to read a file outside its folder"
+  - The time, at the right of the request line (12, text-secondary): "Asked at 14:05", or "Asked yesterday at
+    23:40". It follows the Mac's 12- or 24-hour setting, and never counts up.
+  - Warnings, each with `warning` (14 px, attention-fg):
+    - a command that names the .git folder or git's settings: "This command mentions the .git folder or git's
+      settings."
+    - characters that hide text or change its direction: each shows in its place as its code in a chip, "U+202E",
+      in attention-fg on attention-soft, and the warning reads "This request has hidden characters, shown as their
+      codes."
+  - What the request names, in a mono field as plain text, wrapped, never cut off and never a link: the command in
+    full, the address, the search words, the host when that is all the tool gives, or the file's full path.
+  - For a command, the folder that it runs in: `folder` (12 px) and "Runs in ~/E6CodeWorktrees/factory-app-csv-export",
+    from `~` and shortened in the middle when it doesn't fit.
+  - The tool's reason, when it gives one: the label "Builder's reason, not checked by E6 Code" (11.5/600,
+    text-secondary), then the reason as plain text (12.5), set off by a 2 px line on its left.
+  - What Allow once lets through (12.5, text-secondary):
+    - a command: "Allow once runs this command once in Claude Code's sandbox. It can change files only in this
+      task's folder, and never git data. It can read most of your files."
+    - a host: "Allow once lets this command reach registry.npmjs.org. It still runs in Claude Code's sandbox."
+    - a fetch, a search or a read: "Allow once lets Builder open this address once.", "Allow once lets Builder run
+      this search once." or "Allow once lets Builder read this file once."
+  - Allow once (small primary) and Deny (small ghost). Neither is the default button. VoiceOver reads "Allow
+    Builder's request once" and "Deny Builder's request".
+  - It has no line on what a command does: E6 Code judges no command.
+- **More than one:** the task shows the oldest card, and under it "2 more wait after this one" ("1 more waits after
+  this one"). Questions count too.
+- **The question card** (§6) sits where the approval card sits:
+  - the eyebrow "Question", the Visor (24 px) in its asking mood, "Builder asks you", and the time as above
+  - each question as plain text (13/600), then its choices as chips, with "Choose one" or "Choose any" (12,
+    text-secondary), as the tool says
+  - when the tool allows it, a field under the chips: "Or answer in your own words". A question with no choices has
+    only the field: "Your answer".
+  - Send (small primary), off until each question has an answer, with the tooltip "Answer each question first".
+    VoiceOver reads "Send answers to Builder".
+- **Keys and focus:** a new card doesn't take the focus, and the text typed in the steer box stays. ⌘↵ and Esc never
+  answer a card, and ↵ answers only a button that the user moved the focus to. When the last card has gone, the
+  cursor returns to the field if it was there and the user hasn't moved the focus since.
+- **Steps after an answer** (List row · step, §6):
+  - Allow once: the step runs, with "You allowed it" before its time: "You allowed it · 4 s".
+  - Deny: the failed glyph and "You said no" in place of the time, as for "E6 Code said no". VoiceOver reads "bun
+    add zod, failed, you said no".
+  - Send: "You answered" in place of the time. Opened, the step shows each question and its answer.
+  - The tool stopped waiting: the failed glyph and "Claude Code stopped waiting at 14:20" in place of the time, in
+    the card's time format ("stopped waiting yesterday at 23:40"). Opened:
+    "Claude Code stopped waiting for your answer, so nothing ran.", or for a question, "Claude Code stopped waiting
+    for your answer, so no answer was sent."
+- **A click that comes too late:** where the card was, `info` (14 px) and "This request no longer waits. Your answer
+  wasn't sent." ("This question no longer waits." for a question). It stays until the next step, and VoiceOver reads
+  it once.
+- **The announcement** of a new request or question, politely once, with no focus move: "Builder asks to run a
+  command: Add a CSV download to the audit log page", or "Builder asks you a question: <title>". For the agent's
+  requests it replaces "Waiting for you: <title>" (§8).
+- **The steer box** (§6):
+  - The empty field reads "Message Builder". VoiceOver names it "Message to Builder".
+  - A sent message waits in the turn, under the live step, as plain text with its label and Take back (small
+    ghost). The labels:
+    - "Sent after this step"
+    - "Sent after this turn", when the tool can't take a message during a turn. Send then reads "Send after this
+      turn".
+    - "Sent when the next turn starts", while the task is Queued or waits for a yes before that turn
+  - Take back returns the message to the field, before anything typed since. Its tooltip reads "Put this message
+    back in the field". VoiceOver reads "Take back: Also limit by API key", with the message's first words.
+  - Once the tool has a message, it shows in the turn where it went in, marked as the user's as the turn's request
+    is, and Take back is gone.
+  - VoiceOver announces once "Your message waits until this step ends" ("this turn ends", "the next turn starts"),
+    and once "Builder has your message".
+  - A message back in the field after a crash: under the field, `info` and "E6 Code closed before it could tell
+    whether Builder got this message."
+  - A message whose turn the tool started by itself stays in the ended turn, with `info` and the label "Not sent"
+    in place of its waiting label, then "Claude Code started a turn for this message by itself, so E6 Code ended
+    it." (12.5, text-secondary) and Send again (small ghost). Its tooltip reads "Send this message in a new turn";
+    VoiceOver reads "Send again: Also limit by API key", and announces once "Your message wasn't sent: Also limit
+    by API key". After Send again, it waits as any message does.
+- **Stop and send:**
+  - The header reads "Running · stopping the turn" until the turn ends.
+  - The stopped turn ends with `stop` (14 px) and "You stopped this turn to send a message." Collapsed, its summary
+    adds "stopped".
+  - When the tool didn't stop within 5 seconds, the next turn begins with `info` and "Claude Code didn't stop within
+    5 seconds, so E6 Code started it again. The conversation goes on."
+- **A message after a turn has ended:**
+  - A repository folder task on another branch than the last turn: at the top of the new turn, `git-branch` (12 px)
+    and "factory-app's folder is on feature-x now. The last turn worked on main."
+  - With no session for the task: above the field, `warning` (14 px, attention-fg) and "Builder won't remember the
+    earlier turns. Send starts a new session with the request, then your message."
+  - When the tool no longer has the session, the failure table's line shows, then the warning above.
+  - A turn that starts a new session begins with `info` and "A new session: Builder got the request again, then
+    your message, and doesn't remember the earlier turns." After Retry turn it reads "then this turn's message"
+    ("this turn's messages" for several).
+
+**Checkpoints, phase 3 words** (decided by the Designer; where a task can go back is decided by the maintainer,
+2026-12-13, and marked so; "(a proposal)" marks a choice that the behaviour description doesn't make). The examples
+use Builder on Codex in factory-app, on the branch e6/rate-limit-export.
+- **The track** shows once the first turn starts: Start with its time, then each turn's number and name, and "· now"
+  after the newest name, as screen 2 draws it. A task with no turn yet has no track. A turn that ended before E6 Code
+  kept checkpoints shows no size in its summary.
+- **More turns than fit** (a proposal): the points spread evenly across the card, never further apart than drawn.
+  When they would come closer than 96 px, the track scrolls sideways inside its card, opening at the newest point.
+  - A label is as wide as the space between points. The turn's number always shows; its name is cut with an
+    ellipsis, but "· now" never is. The tooltip and VoiceOver give the full name.
+  - Moving the focus scrolls its point into view. At a cut edge, a 24 px fade shows that more points lie that way.
+  - The popover stays inside the window, pointing at its point. Narrow windows (§3) follow the same rule.
+- **The popover** opens on a past point; the newest point opens none.
+  - For a turn: "Go back to after Turn 1?" and "The worktree's files and Builder's conversation return to this
+    point." Then the turns that leave: "Turn 2 leaves the task.", "Turns 2 and 3 leave the task." or "Turns 2 to 5
+    leave the task."
+  - For Start (decided by the maintainer, 2026-12-13): "Go back to Start?" and "The worktree's files return to how
+    they were when Turn 1 started. Turns 1 to 3 leave the task, and Builder will start over from the request." With
+    one turn, it reads "Turn 1 leaves the task, and …".
+  - When files in the worktree changed outside Builder's turns after that point, a line follows, with `warning`
+    (14 px, attention-fg): "Files changed outside Builder's turns since then, by you or another app, are lost too."
+    There is no Undo (decided by the maintainer, 2026-12-13). No line can name a change made by hand during a turn:
+    it looks like Builder's.
+  - Go back (small default, with its icon) and Cancel (small ghost), in the drawn order. The popover opens with the
+    focus on Cancel, so Return cancels. Go back takes a click, or Tab and then Return or Space. Esc and a click
+    outside cancel too, and the focus returns to the point.
+- **When Go back is off**, the reason, with `info` (14 px), takes the text's place, and Go back shows off. VoiceOver
+  reads the reason as Go back's description. When several hold, the first in this table shows:
+
+| When | The line |
+|---|---|
+| Builder was removed | "Builder was removed, so this task can't go back." |
+| The task works in the repository folder (decided by the maintainer, 2026-12-13) | "A task in the repository folder can't go back: your own changes and other tasks' work are there too." |
+| The turn ended before E6 Code kept checkpoints | "This turn ended before E6 Code kept checkpoints." For Start: "This task started before E6 Code kept checkpoints." |
+| E6 Code couldn't save the checkpoint | "E6 Code couldn't save a checkpoint here." |
+| Claude Code would have to cut its conversation (decided by the maintainer, 2026-12-13) | "Claude Code can't take Turns 2 and 3 out of Builder's conversation, so this task can't go back here." When Start can go back, it adds "You can go back to Start." The turns follow the popover's number rule. |
+| Setting up or Running | "Builder is working. You can go back once the turn ends, or after Stop." |
+| Waiting for you, on Builder's request or question | "Builder waits for your answer. You can go back once the turn ends, or after Stop." |
+| Waiting for you, on a yes before the next turn | "This task waits for your yes before its next turn. You can go back after Stop." |
+| Queued | "This task waits in the queue for its next turn. You can go back after Stop." |
+| "Stopping…" | "This task is stopping. You can go back once it has stopped." |
+| The task is going back | "This task is going back to after Turn 1." ("to Start") |
+| The worktree isn't found | "This task's worktree wasn't found, so it can't go back." |
+| The worktree is on another branch (decided by the maintainer, 2026-12-13) | "The worktree is on feature-x now. Switch it back to e6/rate-limit-export to go back." |
+| Claude Code in use, and going back to this point has to start Codex, which can't start while a Claude Code run is up (one tool at a time, decided by the maintainer, 2026-12-13) | "Going back needs Codex, which waits while a Claude Code task is running. You can go back once its turn ends, or after you stop it." With a Claude Code task that waits for you: "Going back needs Codex, which waits while a Claude Code task is waiting for you. You can go back once you answer it and its turn ends, or after you stop it." With a program that a Claude Code task left running, also when E6 Code can't tell: "Going back needs Codex, which waits for a program that a Claude Code task left running. You can go back once that program ends, or after you restart your Mac." The first that holds shows, in the header's order (Agent at work, phase 3 words). |
+
+- **While Claude Code is in use** (a proposal), the popover follows while it is open. When no Claude Code run is
+  up any more, the popover's text comes back and Go back turns on. When one starts, Go back goes off with the table's
+  last line, and the focus moves to Cancel if it was on Go back. Neither change announces. A run that comes up at the
+  click gets the alert's cause (below). Going back to Start starts no tool, so the line never shows for Start.
+- **Going back:** Go back closes the popover at once. Until the task is back, its state reads "Going back…", with
+  `circle-notch` turning, in text-secondary, as "Stopping…" does (§2). The header reads
+  "Going back to after Turn 1…" ("Going back to Start…"). It doesn't announce.
+  - No turn can start meanwhile: Send, Retry turn and their keys are off. Text in the field stays.
+  - Rows read "Going back…" too. Needs you and the dock counts don't change until the task is back.
+- **After Go back to a turn,** the later turns leave, and the task reads the state its kept turn ended with, with that
+  state's buttons: a Failed task shows its failure block again, with Retry turn. Changed files is read again. The
+  focus stays on the point, now the newest. VoiceOver announces "Went back to after Turn 1: <title>", politely once,
+  in place of "Failed: <title>" or "Finished: <title>".
+- **After going back to Start**, the task reads Stopped, with Retry turn (decided by the maintainer, 2026-12-13), and
+  the header "Stopped · went back to Start". The track shows Start alone, as "now" (a proposal).
+  - In the turns' place, a block built like the failure block: `arrow-counter-clockwise` (17 px, text-secondary),
+    "This task went back to Start." (13/600), "Its request stays. Retry turn sends it to Builder in a new session."
+    (12.5, text-secondary), and Retry turn (small primary). Retry turn's tooltip and VoiceOver description read
+    "Starts a new session with the request."
+  - The steer box reads "You can message Builder once it starts" in place of its field, until that turn starts. The
+    task never reads "This task stopped before Builder started."
+  - VoiceOver announces "Went back to Start: <title>", politely once.
+- **When Go back fails,** nothing changes, and a native alert opens: "The task couldn't go back to after Turn 1.
+  Nothing changed." ("to Start"), with OK. The focus then returns to the point. The alert's text gives the cause:
+  - the files: "E6 Code couldn't restore the worktree's files. Try again."
+  - the conversation: "Codex couldn't take the later turns out of its conversation. Try again."
+  - a check before Codex starts: that cause's line in the failure table, for example "Codex is signed out. Sign in,
+    then retry."
+  - Claude Code in use, since Codex can't start while a Claude Code run is up (one tool at a time, decided by the
+    maintainer, 2026-12-13): "Going back needs Codex, which can't start while a Claude Code task is running. Try
+    again when it ends." With a Claude Code task that waits for you: "Going back needs Codex, which can't start
+    while a Claude Code task is waiting for you. Try again once you answer it and its turn ends, or after you stop
+    it." With a program that a Claude Code task left running, also when E6 Code can't tell: "Going back needs Codex,
+    which can't start until a program that a Claude Code task left running ends. Try again then, or after you
+    restart your Mac."
+- **Keys and VoiceOver:** the track is one tab stop. ← and → move between points, Home and End go to Start and the
+  newest, and Return or Space opens the popover. A point reads "Start, 14:02", "Turn 1, Limiter middleware" or
+  "Turn 3, Tests, now". Each point's target is at least 24 × 24 px, larger than its 18 px node.
+- Lines name the task's own coding tool. Only a Claude Code task shows the line on cutting a conversation. Only a
+  Codex task shows the line and the cause on Claude Code in use, since only Codex starts to take turns out of a
+  conversation.
+
+**Your shell, phase 3 words** (decided by the Designer; "(a proposal)" marks a rule that rests on a choice the
+behaviour description leaves open or makes as a proposal). The examples use the task of screen 2, in the worktree
+`~/E6CodeWorktrees/factory-app-rate-limit-export`.
+- **The path** in the header is the folder's real path, with the home folder as `~`, and from `/` when the folder is
+  outside it.
+  - E6 Code names the folders inside E6CodeWorktrees (E6CodeWorktrees-dev in a development build), so a worktree's
+    folder name can differ from its branch's. The drawn name is an example.
+  - A repository folder task shows the repository folder. Its name can hold spaces and quotes; it shows as it is,
+    as plain text.
+  - When the header is short of room, the path gives way first: it is shortened in the middle with "…", keeping
+    more of its end, down to `~/…` and its last 10 characters. The title, the hint and Open in Terminal never
+    shrink. Hovering shows the whole path.
+- **Before it starts** (a proposal): the shell starts the first time the user goes into the card. Until then the
+  terminal holds two lines at its top left, in the UI font: "Click or press Return to start your shell." (12.5,
+  text-secondary) and "Commands here run as you, outside the limits that hold agents." (12.5, text-tertiary). There
+  is no start button and no prompt. Open in Terminal already works.
+- **Going in and out** (the keys are a proposal, as in the behaviour description):
+  - A click in the terminal, or Return on the card, puts the keyboard in the shell. The card shows the focus ring,
+    and the cursor turns from text-secondary to iris-text.
+  - A hint sits at the header's right, before Open in Terminal (11.5, text-tertiary): "Return to type here" while
+    the card has the focus and the shell runs, and "⌃Tab to leave" while the keyboard is in the shell.
+  - ⌃Tab goes to the next control and ⌃⇧Tab to the one before. Tab and Esc go to the shell.
+  - The terminal's size never changes when the keyboard goes in or out, so no program redraws because of it.
+- **When it ends,** a row follows the last output, in the UI font: "Shell ended" (12.5/600, text-secondary) and
+  Restart (small default).
+  - Restart starts a new shell under the row. The earlier output stays above, and a 1 px border-subtle line
+    replaces the row.
+  - When the keyboard was in the shell, it stays on the card, and Restart is the next Tab stop. Return on the card
+    starts nothing.
+- **When it can't start,** the same row shows, then a line under it (12.5, text-secondary): "Your shell couldn't
+  start: <the shell's path>: <the reason macOS gives>. Restart tries again." For example: "Your shell couldn't
+  start: /bin/zsh: No such file or directory. Restart tries again." The reason is macOS's own text.
+- **When the folder is gone,** the row reads "Folder not found", with `warning` (14 px, attention-fg). Restart and
+  Open in Terminal show off.
+  - Before a start, the row takes the place of the two lines.
+  - A shell that already runs goes on. When it ends, this row shows in place of "Shell ended".
+- **Height** (a proposal): the terminal fills the right column under Changed files, as drawn. It is never shorter
+  than 8 lines: 160 px, with 10 px of padding above and below.
+  - At 600 × 400, 238 px lie between the space header (58 px, 28 from the top) and the steer box (58 px, 18 from
+    the bottom). The whole card fits there: its header (about 47 px) and the terminal (180 px).
+  - When the window is too short for the screen, the task's screen scrolls as one page under the space header, and
+    the steer box stays at the bottom. Going into the shell scrolls the page until the card's header and the
+    cursor's line are in view, clear of the steer box, also when the steer box has grown.
+  - Scrolling over the terminal moves its output. At the top or the end of the output it moves the page, and over
+    the card's header it always does.
+  - When the right column is too narrow for the card's header, with the path at its shortest, Changed files and
+    Your shell move below the turn, in that order, and take the full width. Nothing scrolls sideways.
+- **Keys inside** (a proposal, as in the behaviour description): Tab, Esc and every ⌃ key but ⌃Tab and ⌃⇧Tab go to
+  the shell. The app's ⌘ shortcuts still work, apart from ⌘., which does nothing there; Stop, clicked or chosen in
+  the menu, still stops the task. A request or a question card that arrives leaves the keyboard in the shell.
+- **Pasting and dropping** (the question's layout and words are decided by the Designer). A drop counts as a paste,
+  with the same words.
+  - On a card with no running shell, a paste or a drop does nothing, and a drag over it shows no ring. A drag over a
+    running shell shows the focus ring, and a drop puts the keyboard in the shell first (a proposal). A dropped
+    file gives its path as one word (a proposal).
+  - E6 Code takes every escape character out of the text first. A paste of one plain line, tabs included, goes in
+    with no question.
+  - **The question:** a paste with a line end or a control character asks first, and so does one with a character
+    that can't be seen or that changes the text's direction (a proposal when that is all it holds). It is a card
+    on a solid bg-raised background, never glass, with a 1 px border-subtle line and radius 12. It rises from the
+    terminal's bottom edge, 8 px in from its sides. The output above it stays in view, and the shell goes on.
+    - The title (13/600): "Paste 2 lines into your shell?" ("Paste 1 line …"). A last line with no line end counts.
+      With no line end: "Paste this text into your shell?"
+    - Lines under it (12.5, text-secondary), each when it applies: "Each ⏎ is a line end, which can run the line
+      before it." "Marks like ⌃C are control keys, which can act as if you pressed them." "E6 Code took out
+      escape characters, which can control your terminal." Then the approval card's warning, with `warning`
+      (14 px, attention-fg): "This text has hidden characters, shown as their codes."
+    - The text as it will be sent, in a mono field (12 on 20 px lines, bg-sunken, radius 8), wrapped and never
+      cut. Each line end shows ⏎ in a chip (text-secondary on bg-hover), and each control character its ⌃ key
+      in the same chip ("⌃C"). Each character that can't be seen or that changes the direction, DEL and the C1
+      control characters among them, shows as its code in the approval card's chip ("U+202E", attention-fg on
+      attention-soft). A tab shows as blank space. Up to 6 lines show, then the field scrolls.
+    - Paste (small default) and Cancel (small ghost) at the bottom right. The question opens with the focus on
+      Cancel, so Return cancels, and Esc cancels too. Paste takes a click, or Tab and then Return or Space. While
+      the question shows, the keys go to it, and ⌘V and drops do nothing.
+    - After Paste or Cancel, the question closes and the keyboard is back in the shell. When the shell ends while
+      the question shows, the question closes and nothing is sent.
+    - The question is never taller than the terminal. When it doesn't fit, the field gives way first, down to one
+      line, and then the part between the title and the buttons scrolls. The title and the buttons always show,
+      also in the 180 px terminal at 600 × 400.
+  - **Too long** (a proposal in the behaviour description): a paste over 64 KiB gets no question and sends nothing.
+    A line takes the question's place, with `warning` (14 px, attention-fg): "That's too much to paste at once, so
+    nothing went to your shell. Paste it in smaller parts." It goes away at the next key, the next paste, or when
+    the keyboard leaves the shell.
+- **VoiceOver:**
+  - The card reads "Your shell", its whole path and its state: "Your shell,
+    ~/E6CodeWorktrees/factory-app-rate-limit-export, running". The states read "not started", "running", "ended"
+    and "folder not found". After a failed start it reads "ended", then the line under the row.
+  - Its description is the hint: "Press Return to start your shell. Commands here run as you, outside the limits
+    that hold agents." before a start, "Press Return to type in the shell." once it runs, and "Control-Tab leaves
+    the shell. Control-Shift-Tab goes to the control before it." inside.
+  - Inside, VoiceOver reads the output line by line and the line being typed. Output that arrives while the
+    keyboard is outside isn't spoken.
+  - The end announces politely once: "Shell ended: <title>", or "Your shell couldn't start: <title>". Restart reads
+    "Restart your shell"; Open in Terminal has the whole path as its description.
+  - The paste question reads as a dialog: its title and lines when it opens, then Cancel. Its field reads the marks
+    as words: "line end", "control C", and each code as written. The line for a paste that is too long announces
+    politely once.
+- **Colours:** the terminal's colours, selection and cursor are in §5.2, under Terminal colours.
 
 **Settings › Agents.** Agents are renamed, removed and added in an Agents section in Settings (decided). It keeps
 the maintainer's decision of 2026-12-02 that the team is editable and that a user who starts with one agent
@@ -713,7 +1285,8 @@ adds others when needed. The layout and the states below are proposals.
   - the agent's tool is no longer found, or now can't run: its row reads "Codex · not found" or "Codex · can't run",
     and its dispatch card is off, with Set up
   - saving fails: an alert "The change couldn't be saved. Try again." with OK, and the row shows what was saved
-  - a removed agent's tasks are read-only: no steer box, Retry turn or Go back
+  - a removed agent's tasks are read-only: no steer box, Retry, Retry turn or Start without it, and Go back is off
+    with its line (Checkpoints, phase 3 words)
 - **Dispatch:** screen 4's states, plus the ones below.
   - no agent (every agent was removed; it replaces screen 4's "no agent" in phase 3): the Agent field reads "No
     agent yet", with Add an agent, which opens Settings › Agents; the primary button stays off
@@ -738,40 +1311,92 @@ adds others when needed. The layout and the states below are proposals.
   - The setup script fails: Failed, with its output, Retry and Start without it.
   - The worktree can't be made: Failed, with the reason and Retry.
   - A repository's file filters change after a task was dispatched and before its worktree is made: no worktree is
-    made and nothing runs. What the task shows then is for the behaviour description.
+    made and nothing runs. The task is Waiting for you, with the file filter card (Agent at work, phase 3 words).
   - Stop while Setting up ends the setup, and the task is Stopped. What stays on disk is for the behaviour
     description.
 - **Agent at work:** screen 2's states, with these changes and additions:
-  - an approval has Allow once and Deny only (decided), so every network access or risky command asks each time;
-    there is no MCP server case
+  - an approval has Allow once and Deny only (decided), so each request asks each time, and only Claude Code's
+    requests show one (decided by the maintainer, 2026-12-13); there is no MCP server case
   - Finished shows "Finished", with no Open PR and no PR state. In Finished and Stopped, the steer box sends the
     next message as a new turn.
-  - Queued: the header says why (the parallel limit, or the folder is busy with another task). Stop takes the task
-    out of the queue, and it becomes Stopped.
+  - Queued: the header says why ("4 tasks are running, the most at once", "6 tasks are running, more than your limit
+    of 2", or "Fixer's task is using the repository folder"), and so does the row. A wait for the other coding tool:
+    each of its lines, also with a busy folder or no free place. Stop takes the task out of the queue, and it becomes
+    Stopped.
   - a tool that reports no steps: the turn shows the agent's messages, with "Working" and the elapsed time.
-  - quitting while tasks are Setting up, Running or Waiting for you (a proposal; it depends on how E6 Code runs the
-    coding tools, which is decided separately): E6 Code asks first ("2 tasks are running. Quit and stop them?").
-    After the next start those tasks are Stopped, and queued tasks start in queue order as places free.
-- **Needs you:**
-  - a question; an approval for network access or a risky command, with Allow once and Deny
+  - Waiting for a yes before its start: the file filter card and the repository files card, each first and after a
+    change, then after Allow and after Deny
+  - a refused step, closed and open; updates that E6 Code couldn't read; a tool newer than the versions E6 Code was
+    checked with; the line on the tool's own record
+  - Failed: each line of the failure table, with and without the tool's own text, and a removed agent's task
+  - "Stopping…", Stopped before the first turn, and Stopped after going back to Start
+  - after a restart: an opened step reads "The output isn't kept once E6 Code closes."
+  - Changed files: "No files changed yet", "No files changed", "Folder not found", a repository folder task's line,
+    and the file filter card in place of the list
+  - quitting while tasks are Setting up, Running, or Waiting for you on the agent's request or question: the quit
+    alert (words above). After Stop and quit, those tasks are Stopped at the next start, and queued tasks start in
+    queue order as places free.
+- **Needs you** (words under Needs you and steer, above):
+  - each request line of the approval card, with and without a reason, a warning, hidden characters and a long
+    command; asked today and yesterday
+  - a question card with one choice, with many, with the own-words field, and with Send off and on
+  - several requests on one task: the oldest card and "2 more wait after this one"
+  - after Allow once, Deny and Send, and the tool stopped waiting: the step's words
+  - a click that comes too late; a Codex request (a command, the network, a file outside its folder): a refused
+    step, with no card and no row
+  - the list: each kind of row, and the focus after an answer in it
   - an item answered, or its task stopped: it leaves the list and the counts at once
-  - a Failed task counts until a new turn starts (Retry turn or a new message) or the user stops it with Stop
-- **Steer:**
-  - a waiting message shows under the live step, with "Sent after this step"
+  - a task that waits for a yes before its start counts, and so does a task that Deny failed (decided by the
+    maintainer, 2026-12-13)
+  - a Failed task counts until Retry, Retry turn or a new message starts it again, or the user stops it with Stop
+- **Steer** (words under Needs you and steer, above):
+  - a waiting message shows under the live step, with "Sent after this step" and Take back; several wait in the
+    order sent
   - a tool that can't take a message during a turn: Send reads "Send after this turn"
+  - Running: the field, Send and Stop and send. While Stop and send stops the turn, Stop and send is off. While
+    Stop ends the task ("Stopping…"), both buttons are off.
+  - Waiting for you on the agent's request or question: the card takes the box's place
+  - Queued, or waiting for a yes before a later turn: the field and Send, and waiting messages read "Sent when the
+    next turn starts"
+  - Finished, or Failed or Stopped after a turn: the field and Send, which starts a new turn
+  - the folder is gone: Send is off, with "Folder not found"; a removed agent's task has no box
+  - a message back in the field after a crash; no session for the task (the warning); a turn on another branch; a
+    stopped turn, and the line when the tool was started again
+  - a message that shows as Not sent, with Send again; the first line of a turn that starts a new session
   - before the first turn, the steer box has no field, and Send, Stop and send and their keys are off. These rules
     win over the Finished and Stopped rule under Agent at work.
-    - Queued, Setting up, or Failed in setup: it reads "You can message Builder once it starts". Stop in the header
-      works. The field appears when the first turn starts (after Retry or Start without it, for a failed setup).
+    - Queued, Setting up, Waiting for a yes before its start, or Failed before its first turn: it reads "You can
+      message Builder once it starts". Stop in the header works. The field appears when the first turn starts (after
+      Retry, or Start without it for a failed setup).
     - Stopped before the first turn: it reads "This task stopped before Builder started." The task can't start
       again; a new task is dispatched instead.
-- **Parallel limit:** lowered below the number running: running tasks go on, and new tasks wait. A queued task
-  starts by itself when a place frees.
-- **Checkpoints:** Go back is off while the agent runs. A tool that can't undo its conversation: the popover says so,
-  and nothing changes. Restoring the files fails: an alert, and nothing changes.
-- **Your shell:** the shell ended: "Shell ended", with Restart. The folder or worktree is gone: "Folder not found".
-- **Alerts:** macOS notifications are off for E6 Code: the row says so, with Open System Settings. E6 Code asks
-  macOS for permission when the first task starts.
+    - Stopped after going back to Start: it reads "You can message Builder once it starts". The field appears when
+      Retry turn starts the turn.
+- **Parallel limit:** lowered below the number running: running tasks go on, new tasks wait, and the Queued header
+  says "more than your limit of 2". A queued task starts by itself when a place frees. Raised: queued tasks start at
+  once, in queue order. The dispatch footer: each of its six cases, with each coding tool's name in the first
+  (Dispatch, phase 3 words). Settings › General at 1 and at 10, with one button off.
+- **Checkpoints** (words under Checkpoints, phase 3 words, above):
+  - the track once the first turn starts, with a point that has no checkpoint, with more turns than fit, and in a
+    narrow window
+  - the popover for one turn that leaves, for several and for Start, with and without the line on files changed
+    outside the turns
+  - Go back off, with each line of the reasons table, while the agent runs and while Claude Code is in use among
+    them; Go back turning off and on with the popover open
+  - "Going back…"; after Go back to a Finished, a Failed and a Stopped turn; after going back to Start
+  - each cause of the failure alert, Claude Code in use among them, after which nothing has changed
+- **Your shell** (words under Your shell, phase 3 words, above):
+  - the shell ended: "Shell ended", with Restart. The folder or worktree is gone: "Folder not found"
+  - before a start; the card with the focus; the keyboard in the shell, with its hint; a failed start, with its line
+  - the folder gone before a start, and after a running shell ends
+  - the quit alert with a shell alone, and with tasks; Remove from E6 Code… off for a program in a shell
+  - the 16 colours, the selection and both cursors, in dark and in light; the card at 600 × 400
+  - the paste question with two lines, a control key, hidden characters, escape characters taken out and a field
+    that scrolls, also at 600 × 400; after Paste, after Cancel, and when the shell ends under it; a paste that is
+    too long; a drop on a card with no running shell
+- **Alerts** (words under Settings › Alerts, above): each switch on and off; notifications off for E6 Code in
+  macOS, with the switch on and off, and Open System Settings; a build that can't tell; before E6 Code has asked.
+  E6 Code asks macOS for permission when the first task starts.
 
 ### Decided, not designed yet
 - **Review queue**, the pinned list. Needs you has a proposal under the phase 3 build.
@@ -1003,6 +1628,56 @@ surface and raised, and checked like a background. The lowest pair in each group
 - **The open repository's colour** also tints its glow (§5.3) and its dock card: border at 33%, shadow at 20% (dark) or
   13% (light).
 
+**Terminal colours** (Your shell; decided by the Designer). These values aren't in `colour/palette.json`. Their pairs
+(34 in dark, 32 in light) aren't among the 104 above.
+
+| # | Name | Dark | On bg / selection | Light | On bg / selection |
+|---|---|---|---|---|---|
+| 0 | black | `#46474e` | a fill: 2.07 / 1.56 | `#18191f` | 14.88 / 11.26 |
+| 1 | red | `#fb8276` | 7.80 / 5.87 | `#9b1014` | 7.19 / 5.44 |
+| 2 | green | `#65d68a` | 10.52 / 7.92 | `#006430` | 6.22 / 4.71 |
+| 3 | yellow | `#fcb452` | 10.75 / 8.09 | `#724800` | 6.74 / 5.10 |
+| 4 | blue | `#60b0ff` | 8.35 / 6.28 | `#005494` | 6.61 / 5.00 |
+| 5 | magenta | `#df86d7` | 7.78 / 5.85 | `#82207e` | 7.25 / 5.49 |
+| 6 | cyan | `#44d4e2` | 10.73 / 8.07 | `#005e66` | 6.38 / 4.83 |
+| 7 | white | `#c1c2c9` | 10.79 / 8.12 | `#cfd0d8` | a fill: 1.30 / 1.01 |
+| 8 | bright black | `#9d9ea6` | 7.18 / 5.40 | `#51525a` | 6.59 / 4.99 |
+| 9 | bright red | `#ffaba1` | 10.57 / 7.96 | `#810009` | 9.20 / 6.96 |
+| 10 | bright green | `#88efa6` | 13.63 / 10.26 | `#005126` | 8.08 / 6.12 |
+| 11 | bright yellow | `#ffd29b` | 13.63 / 10.26 | `#5d3a00` | 8.61 / 6.51 |
+| 12 | bright blue | `#95c9ff` | 11.01 / 8.29 | `#004479` | 8.48 / 6.41 |
+| 13 | bright magenta | `#f4a5ec` | 10.43 / 7.85 | `#70006c` | 9.35 / 7.08 |
+| 14 | bright cyan | `#80ebf7` | 13.81 / 10.39 | `#004c53` | 8.26 / 6.25 |
+| 15 | bright white | `#eff0f4` | 16.82 / 12.66 | `#f9fafd` | a fill: 1.13 / 1.49 |
+| | default text | `#eff0f4` | 16.82 / 12.66 | `#18191f` | 14.88 / 11.26 |
+| | background (bg-sunken) | `#0e0f13` | | `#ececf0` | |
+| | selection | `#26254e` | | `#cecced` | |
+| | cursor, keyboard in / out | `#9da1ff` / `#c1c2c9` | 8.19 / 10.79 on bg | `#4b3cbb` / `#4b4c55` | 6.69 / 7.23 on bg |
+
+- **The background** is bg-sunken, solid. The drawing's well is a translucent wash that comes close (sampled
+  `#101217` to `#14141f` in dark). The ratios hold only on the solid colour.
+- **How they were made** (OKLCH, chroma clipped into sRGB):
+  - Dark: red, green and yellow are danger-fg, success-fg and attention-fg. Blue (250°), magenta (330°) and cyan
+    (205°) follow their lightness and chroma. The bright ones are 0.08 lighter. White, bright black and bright white
+    are text-secondary, text-tertiary and text-primary; black is a grey at lightness 0.40.
+  - Light: the six colours sit at lightness 0.44 and the bright ones at 0.38, darker than the status colours. On the
+    selection the status colours would fall to 3.84:1. Black is text-primary, bright black a grey at 0.44, and white
+    and bright white are greys near the background (0.86 and 0.985).
+  - The closest two different hues are cyan and bright blue in dark (ΔE 8.8) and bright blue and bright cyan in
+    light (ΔE 7.7, OKLab × 100).
+- **Default text** is text-primary. Bold is a heavier weight, never a brighter colour.
+- **Selection:** Iris at 28% (dark) or 22% (light) over bg-sunken. Text keeps its colour on it.
+- **Cursor:** a steady block that never blinks. It is iris-text while the keyboard is in the shell, and
+  text-secondary otherwise, as drawn. The character under it takes bg-sunken. A program can change its shape, not its
+  colour.
+- **Contrast:** every colour holds 4.5:1 on bg-sunken and on the selection, apart from the three near the
+  background. Lowest: 5.40:1 in dark (bright black on the selection) and 4.71:1 in light (green on the selection).
+  Each cursor holds 3:1 against bg-sunken, and the character on it 4.5:1.
+- **Near the background** (a proposal, as it rests on the renderer the implementer chooses): black in dark, and
+  white and bright white in light, are for fills. Text that would fall under 4.5:1 against its own cell's background
+  is drawn lighter or darker, with its hue kept, until it reaches 4.5:1. That holds also for colours that a program
+  sets from the 256-colour set or by exact value, which otherwise show as set.
+
 ### 5.3 The look of direction A
 - **Layers.** The window background is the factory base with a soft gradient. Behind the panels sit 1–3 blurred colour
   glows: Iris, plus the open repository's or agent's colour. The glows use a 90 px blur, at 55% opacity in dark and
@@ -1068,7 +1743,7 @@ surface and raised, and checked like a background. The lowest pair in each group
 ## 6. Component inventory
 
 Every component is drawn on `directions/a/components-dark.png` and `components-light.png`, and in use on the screens,
-except where its row names another drawing.
+except where its row names another drawing or says "Not drawn".
 Sizes are in CSS pixels at 1x.
 
 | Component | Anatomy | Sizes | Variants and states | Colours and notes |
@@ -1096,24 +1771,29 @@ Sizes are in CSS pixels at 1x.
 | **List row · pull request** | rank, author avatar 24, title 13/600 + number (mono), reason line 12, checks chip | padding 11×4; 1 px divider | hover fill; selected fill | The reason line is required |
 | **List row · agent at work** | avatar 42 in its mood, task, live step, 6 px progress bar in the agent's colour | padding 12, radius 14, fill + border | asking: attention row with Answer | — |
 | **List row · task** (phase 3) | Visor 36 in the state's mood; title 13.5/650 on one line, cut with an ellipsis; agent name 12/600 in its colour, "·", the place (`git-branch` 12 and the branch in mono 11.5, or `folder` 12 and "Repository folder"); the run state's glyph 14 and word 12.5/600 (§2); Stop on a Queued row | height 62, padding 0 14, radius 12; 1 px dividers; inside a glass card | hover fill; selected (fill 10%, 1.5 px Iris ring); Queued: Stop (small default, `stop-circle` 14) with the title in its tooltip | Drawn on `8-task-list` (dark), not on the components sheet. This is the first slice's row: the live step and Answer (§4) come later, and once rows open their task, Stop leaves the row |
+| **List row · needs you** (phase 3) | repository glyph 20; Visor 36 in its mood (asking, or blocked for a failed task); title 13.5/650 on one line, cut with an ellipsis; agent name 12/600 in its colour, "·", the place; the line 12.5 in text-secondary ("Asks you:" and the question's first line, a start question's line, or the failure line); Answer or Open (small default) on the right | as List row · task; an approval row grows to hold its approval card, 12 under the first line | hover fill; selected: the 1.5 px Iris ring only, with no fill, so the glyph never sits on a selection wash (§5.2) | Built from List row · task and the approval card. The list is in §4. Not drawn |
 | **List row · file** | checkbox 15, name (mono 11.5), notes chip in the reviewer's colour, size | height ≈ 30, radius 9 | viewed, selected | — |
-| **List row · step** | result glyph 17 (ok, failed, running), text, duration (mono 11) | padding 8×0, divider | running: 650 weight, spinner in the agent's colour | Agent commands are steps |
+| **List row · step** | result glyph 17 (ok, failed, running), text, duration (mono 11) | padding 8×0, divider | running: 650 weight, spinner in the agent's colour; refused: the failed glyph and "E6 Code said no" in place of the duration (§4); after a card: "You allowed it" before the duration, or "You said no", "You answered" or "Claude Code stopped waiting" in its place (§4) | Agent commands are steps |
 | **List row · history** | avatar 22, message 12.5/600, PR · time | padding 7×0, divider | — | — |
 | **Dispatch bar** | lightning (Iris), placeholder 14, agent chips (avatar 18), Dispatch ⌘↵ | height 54, radius 16, full content width, 18 from the bottom | collapsed; focused (⌘N); **expanded into the task form** | Glass with an Iris border at 25% and a 4 px Iris halo |
 | **Task form** | title row; What field; mentions; agent cards; model line; where-it-runs options (none preselected); the file filter question when needed (an attention card built like the approval card, with the eyebrow "File filters", §4); branch; setup toggle; the push line; footer | radius 22; two columns 1.25 : 1; footer divider | draft kept on Esc; primary off until where-it-runs is chosen and any file filter question is answered | Rises from the dispatch bar over a dimmed space |
 | **Option card** | radio 16, title 13/650, explanation 12.5, optional tag (Recommended, Ready-made) | radius 14, padding 12×14 | selected: 1.5 px Iris border, iris-soft fill, Iris halo | Agent cards: avatar 44, name in the agent's colour, load line. Team card (5b): agent rows with avatar 30, name, role, tool chip |
-| **Approval card** | eyebrow "Approval", avatar 24 and the request ("Builder asks to use the network"), the command in a mono field, what it does, Allow once (small primary), Always for <agent> (small default), Deny (small ghost) | radius 18, padding 16×18 | network, risky command; MCP server change (no "Always") | Attention card. Appears in the steer area and the Needs you list |
-| **Steer box** | agent avatar 26, message, "Sent after this step", Stop and send, Send ↵ | as the dispatch bar, height 58 | waiting for you: the agent's question with answer chips, or the approval card | — |
-| **Checkpoint track** | eyebrow, 3 px line in the agent's colour, nodes, labels | card height 104; node 18 with a 2.5 px ring; labels 12.5/650 + 11.5 | past, current (filled, 6 px halo, glow), selected (popover "Go back") | Go back is off while the agent runs |
-| **Popover** | title 12.5/650, text 11.5, actions | width ≈ 256, radius 12, solid raised background | — | Never glass |
+| **Approval card** | eyebrow "Approval", avatar 24 and the request ("Builder asks to use the network"), the command in a mono field, what it does, Allow once (small primary), Always for <agent> (small default), Deny (small ghost). Phase 3 (§4): the time on the request line's right; warnings with `warning` 14 above the mono field; the folder line; the tool's reason under its label; the line on what Allow once lets through in place of what it does; no Always for | radius 18, padding 16×18 | network, a command, a search, a file outside the folder; with a warning, hidden characters or a reason; MCP server change (no "Always") | Attention card. Appears in the steer area and the Needs you list. The phase 3 form is not drawn |
+| **Question card** (phase 3) | eyebrow "Question", avatar 24 in its asking mood, "Builder asks you" and the time; each question 13/600 with its choices as chips (neutral; chosen: iris with `check` 12) and "Choose one" or "Choose any" 12; the own-words field when the tool allows it; Send (small primary) | as the approval card; chips wrap, 8 apart | Send off until each question has an answer; one choice or many; with or without the field | Attention card, in the steer area. In the Needs you list it shows only "Asks you:" and its first line. Not drawn |
+| **Repository files card** (phase 3) | eyebrow "Repository files", repository glyph 24 and the title, what each coding tool reads and a line to read them first, one row per file (path in mono 11.5, mark chip, Show in Finder), the question, Allow for <repository> (small primary), Deny (small ghost) | as the approval card | first ask; changed since the yes (marks "new", "changed", "deleted") | Attention card, in the turn (§4). E6 Code asks, so no Visor. Not drawn |
+| **Failure block** (phase 3) | `x-circle` 17 in danger-fg, the line 13/600, the tool's own text in a mono field, small buttons | ends the turns; no card | with or without the tool's text; a removed agent's task (no buttons); the Start block after going back to Start (`arrow-counter-clockwise` in text-secondary, a second line in 12.5, no mono field) | Retry or Retry turn is the one primary. Words in §4. Not drawn |
+| **Steer box** | agent avatar 26, message, "Sent after this step", Stop and send, Send ↵ | as the dispatch bar, height 58; grows with ⇧↵ lines up to 6, then scrolls (a proposal) | waiting for you: the question card or the approval card in its place; the other states in §4 | A waiting message shows in the turn, under the live step, with its label and Take back (small ghost); a message whose turn the tool started by itself shows Not sent and Send again (small ghost) |
+| **Checkpoint track** | eyebrow, 3 px line in the agent's colour, nodes, labels | card height 104; node 18 with a 2.5 px ring and a target of at least 24; labels 12.5/650 + 11.5 | past, current (filled, 6 px halo, glow), selected (popover "Go back"); phase 3 (§4): more points than fit (closer spacing, then a sideways scroll with edge fades), Start alone after going back to it | Go back is off while the agent runs. Words and keys in §4 (Checkpoints, phase 3 words). The phase 3 states are not drawn |
+| **Popover** | title 12.5/650, text 11.5, actions | width ≈ 256, radius 12, solid raised background | phase 3 (§4): Go back off with its reason in place of the text; the warning line on files changed outside the turns | Never glass. Opens with the focus on Cancel (§4) |
 | **Code block** | line numbers (44 col), sign (16 col), code 12.5 on 21 px lines | well radius 12 | hunk row; added and removed tints with + and −; **agent change bar** (3 px in the agent's colour plus a faint tint); change header (author badge, range, PR, time) | Syntax colours in §5.3 |
 | **Inline note** | avatar 24, name, chips ("E6 review", kind), line and "on GitHub", text, actions | radius 14, padding 12×14, indented to the code column | E6 review (posted; the reviewer's colour tint); your draft (neutral) | Apply fix / Reply / Resolve |
 | **Form controls** | field (well, border, radius 12); radio 16; toggle 34×20; checkbox 15 (radius 4) | — | on: Iris; off: fill 10% | A checked control in a selected row gets a 1 px iris-text ring (§5.2 rule 2) |
-| **Your shell** | header (terminal icon, "Your shell", path, Open in Terminal), mono output 12 on 20 px lines | inside a glass card | — | Sunken background; the user's shell only |
+| **Your shell** | header (terminal icon, "Your shell", path, hint, Open in Terminal), mono output 12 on 20 px lines | inside a glass card; the terminal at least 8 lines (a proposal) | not started; focused; keyboard in; ended; couldn't start; folder not found; the paste question; a paste that is too long (§4) | Solid sunken background and the terminal colours (§5.2); the user's shell only. The paste question is solid raised, never glass, and opens with the focus on Cancel |
 | **Tool chip** (5b) | check icon and the tool's name, or the name, "·" and its state ("not found", "sign in", "can't run", "can't run yet") | height 22, pill | can be used (ok colours); signed out (warn); can't run, can't run yet, not found (neutral) | Words as in the phase 3 build's coding tools' words (§4) |
 | **Settings · section list** | card with rows: icon 16, label 13 | width 220, rows 30, radius 9 | selected: fill 10%, 600 weight | — |
 | **Settings · theme tile** | a small preview of the window (sidebar and card) in that theme; radio and label below | 168×98, radius 10 | selected: 1.5 px Iris border and halo; System shows half light, half dark | The line under the tiles says what System follows now |
 | **Settings · shortcut row** | name 13, keycaps on the right; group eyebrow; divider | row height 37 | — | Built from the app's menu |
+| **Settings · switch row** | label 13, line 12.5 (text-secondary), toggle 34×20 on the right; a second line with its icon and Open System Settings when macOS's setting needs it | padding 10×0, divider | on; off; off in macOS; can't tell | The label flips it too; target at least 24 px high (§4, Settings › Alerts) |
 
 ## 7. Motion (rules as behaviour)
 - **M1 Short transitions.** A transition or feedback animation lasts at most 300 ms; a repeated one counts all its runs.
@@ -1141,19 +1821,42 @@ Sizes are in CSS pixels at 1x.
   - Every action has a keyboard path. Focus order: dock → space header → cards in reading order → dispatch bar.
   - The task form traps focus and returns it to the bar. Settings returns focus to where it was opened.
   - Lists are single-tab-stop with arrow keys.
+  - Your shell is the one place that keeps Tab and Esc: inside it they go to the shell, and ⌃Tab or ⌃⇧Tab leave
+    (a proposal). The card shows the way out and VoiceOver reads it (§4).
 - **VoiceOver:**
   - A dock item reads its name and every status present, in order: "billing-api: 1 needs you, 2 pull requests wait";
     "infra: CI failing on main, 1 pull request waits"; "docs-site, on main, nothing waits". In a narrow window the
     glyph reads the same.
   - A pinned list reads "Needs you, 2" and "Review queue, 8".
   - A PR row reads "rank, title, number, author, reason, checks".
-  - Running steps do not announce. Waiting for you, Failed and Finished announce politely once.
+  - Running steps do not announce. Waiting for you, Failed and Finished announce politely once: "Waiting for you:
+    <title>", "Failed: <title>", "Finished: <title>". "Stopping…" doesn't announce.
+  - A refused step reads "git commit, failed, E6 Code said no".
+  - An approval or question card reads the agent, the request, the time, any warning, the command or question, and
+    its buttons; in the Needs you list it also reads the repository and the task. A new one announces politely once,
+    "Builder asks to run a command: <title>", in place of "Waiting for you: <title>" (§4).
+  - The steer box's field reads "Message to Builder". A waiting message reads its text and when it will be sent;
+    Take back reads with the message's first words (§4). A message that turns Not sent announces politely once,
+    "Your message wasn't sent: <first words>", and Send again reads with the same words.
   - The diff reads line numbers and "added" or "removed"; an inline note reads as a comment on its line.
   - A theme tile reads "System, follows macOS, now dark, selected".
   - Removing a repository announces "factory-app removed from E6 Code" (phase 2, §4).
   - A task row reads "title, agent, state, place": "Retry failed exports with backoff, Fixer, Queued, Repository
-    folder". Its Stop reads Stop “Retry failed exports with backoff”.
-  - Dispatching announces "Queued for Builder: <title>", and Stop on a row "Stopped: <title>", each politely once.
+    folder". Its Stop reads Stop “Retry failed exports with backoff”. A Queued row reads why it waits after its
+    state, once rows show it (§4).
+  - Dispatching announces "Queued for Builder: <title>", and Stop "Stopped: <title>", each politely once.
+  - The parallel limit reads "Tasks that run at once, 4", then the new number after a change. Its buttons read
+    "Fewer tasks at once" and "More tasks at once". The dispatch footer's line is read with the form and doesn't
+    announce its changes.
+  - The checkpoint track is one tab stop, with arrow keys. A point reads "Turn 1, Limiter middleware" or "Turn 3,
+    Tests, now". Go back's description is the popover's text, or the reason it is off. Going back announces politely
+    once when it is done: "Went back to after Turn 1: <title>" or "Went back to Start: <title>". "Going back…"
+    doesn't announce (§4).
+  - Your shell reads "Your shell", its whole path and its state. Its end announces politely once, "Shell ended:
+    <title>"; output that arrives while the keyboard is outside isn't spoken (§4). The paste question reads its
+    title and lines, then Cancel, and its marks as words (§4).
+  - An Alerts switch reads its label, "on" or "off", and its line. The second line about macOS follows it, and
+    doesn't announce when it comes or goes (§4).
 - **Colour is never alone:** states, checks, diff lines and agent changes all have a glyph, sign, bar or word. Status
   badges carry ◆, ✕ CI, or an icon with a number. Agent dots in the file tree also have a text label in the legend and
   the file's details. A repository's glyph carries its first letter, and its name sits beside it (in a
@@ -1217,14 +1920,32 @@ Sizes are in CSS pixels at 1x.
 - Phase 3: the states under "States each slice must draw" (§4). No Review changes, Open PR, PR state, ⌘K, Review
   queue, model choice or "Always for" shows anywhere. Gemini, Grok and OpenCode are never offered to an agent, in
   5b or in Settings › Agents, and show no version. A task keeps its agent, state and steps after a restart. A
-  worktree's path has no space. Removing every agent never brings 5b back. Once the quit proposal (§4) is approved:
-  a task Setting up, Running or Waiting for you is Stopped after a restart.
+  worktree's path has no space. Removing every agent never brings 5b back. Quitting with tasks Setting up, Running
+  or Waiting for you on the agent's request asks first (§4), and so does a program running in a task's shell
+  (a proposal); a shell that only waits doesn't. After Stop and quit they are Stopped at the next start;
+  Queued tasks and tasks that wait for a yes before their start are still there.
+- Questions before a start (§4): the task reads Waiting for you, holds no place, so another task can start, and
+  counts in Needs you. After Allow the task goes on without making the worktree again, or it is Queued ahead of later
+  tasks. Deny gives Failed with its line, and Retry asks again. A new, changed or deleted repository file asks again,
+  with its mark.
+- Failure block: each line of the failure table (§4) shows with its buttons; a removed agent's task shows none. Keys
+  in the tool's own text show as "[key hidden]".
+- Agents' requests (§4, Needs you and steer): only Claude Code shows approval cards. Each Codex request to run a
+  command, use the network or change a file outside its folder is a refused step, with no card and no Needs you row.
+  A card shows its time, its command in full, wrapped, and hidden characters as codes. A new card takes no focus; ⌘↵
+  and Esc never answer it. A late click says the request no longer waits. A macOS notification shows only the task's
+  title and "Needs you".
+- Steer (§4): ↵ sends, ⇧↵ adds a line, and composed text that ↵ finishes sends nothing. Take back puts a waiting
+  message back in the field. Each label of a waiting message shows in its state. Stop and send marks the turn
+  stopped, not failed. A message whose turn the tool started by itself shows Not sent, and Send again sends it once.
 - Phase 3 Settings: the sections the build ships, in the order Appearance, General, Agents, Coding tools, Alerts,
   Keyboard shortcuts. Each coding tools row has the chip, line and action of the coding tools' words (§4), and 5b's
-  tool chips match them.
+  tool chips match them. The Alerts rows have the labels and lines of §4; with notifications off in macOS, the
+  second line and Open System Settings show with the switch on and off.
 - File filter question: it shows only for A new worktree in a repository with filters of its own that have no yes.
   Deny gives no worktree and keeps nothing; the next form asks again. After Allow, no form asks again until a
-  command changes. ⌘↵ never answers it. A long command wraps and is never cut off. It never counts in Needs you.
+  command changes. ⌘↵ never answers it. A long command wraps and is never cut off. In the form it never counts in
+  Needs you.
 - Repository colours: added repositories take Ocean, Copper, Olive, Orchid… in order; a removed repository frees its
   colour for the next one; a repository keeps its colour after a restart and when others are removed.
 - Visor looks: the test cases under "Visor looks" (§5.1). An agent keeps its look after a rename, a role or tool
@@ -1237,8 +1958,24 @@ Sizes are in CSS pixels at 1x.
 - Check keyboard-only paths for adding a folder, settings, dispatch, review and steer.
 - Check that Go back and Stop name their scope before they act. A Queued row's Stop names it in its tooltip and
   its VoiceOver name.
+- Checkpoints (§4): Go back is off with each line of the reasons table, the first that holds shown. The popover opens
+  with the focus on Cancel; Return, Esc and a click outside change nothing. After Go back to a turn and to Start: the
+  state, the buttons, the row and Needs you. A failed Go back changes nothing, and its alert gives the cause, also
+  while Claude Code is in use. The track with more turns than fit,
+  from the keyboard and with VoiceOver, also in a narrow window. While Claude Code is in use, Go back turns off and
+  on with the popover open, Start's Go back stays on, and a run that comes up at the click gets the alert.
+- Parallel limit: each of the dispatch footer's six cases, with each coding tool's name in the first, also at
+  600 × 400, where a long line wraps and is never cut; the Queued header at the limit, over it, with a busy folder,
+  and in each case of a wait for the other coding tool, which comes first; the stepper at 1 and at 10, from the
+  keyboard and with VoiceOver.
 - Task list (phase 3, while rows open nothing): the order of §4, the glyph, word and mood of §2 in each state, Stop
   only on Queued rows, a long title cut with an ellipsis, as `8-task-list` draws it.
+- Your shell (§4): the card before a start; going in and out from the keyboard, with the hint and VoiceOver; the
+  end row, a failed start and a gone folder; the quit alert with shells alone and with tasks. In dark and light,
+  the 16 colours, the selection and both cursors match §5.2. At 600 × 400 nothing in the header is cut off, and
+  the terminal shows at least 8 lines. The paste question opens with the focus on Cancel, Return and Esc send
+  nothing, and its field shows each mark; at 600 × 400 its title and buttons show. A paste that is too long sends
+  nothing and shows its line.
 - Check that Reduce Transparency removes the glass and the glows.
 
 **Next design steps:**
@@ -1265,6 +2002,17 @@ Sizes are in CSS pixels at 1x.
   (`8-task-list`) are drawn dark only.
 - The task list draws Queued and Stopped rows only, with phase 2's dock and no badges in the header. The other five
   states' glyphs (§2) were not drawn in a row.
+- The dispatch footer is drawn with its short line only. Its other lines, and a line that wraps, are not drawn.
+- `2-agent-at-work` draws the popover with Go back on while the task runs, and with no focus ring. In phase 3, Go back
+  is off while the agent runs, and the popover opens with the focus on Cancel (§4). The checkpoint words of phase 3
+  are not drawn: Go back off with its reason, the Start popover, the line on files changed outside the turns, "Going
+  back…", the Start block, and a track with more turns than fit.
+- `2-agent-at-work` draws Your shell running, with the keyboard elsewhere, on a translucent well. Its phase 3 states
+  are not drawn: before a start, the keyboard in the shell with its hint, the end row, a failed start, a gone
+  folder, the selection, the 16 colours, light, and a small window. The terminal colours were checked as numbers
+  and on a swatch, not on a screen.
+- The words for a wait on the other coding tool are not drawn: in the header, in a row, in the dispatch footer and
+  in the Go back popover and alert. Nor are the paste question and the line for a paste that is too long.
 - **Contrast on glass:**
   - Measured from the renders for text outside panels (headers), lowest 4.93:1.
   - The first-run hero's title and subtitle on its glow were measured on the built screen at three window widths
@@ -1290,10 +2038,15 @@ Sizes are in CSS pixels at 1x.
 - Whether coding tools can report steps as structured events (step rows), accept a message mid-turn (the steer box),
   or undo their conversation (Go back): not checked. The phase 3 states for a tool that can't are proposals (§4).
 - Whether E6 Code can tell that a coding tool is signed in without starting a run: not checked.
+- Whether E6 Code can read macOS's notification setting, and whether the Dock icon badge depends on it: not
+  checked. §4 has the Alerts lines for each answer.
 - 5b and the dispatch form in small windows (screens 5b and 4), Settings › Agents, the Settings sections added in
-  phase 3, the coding tools' rows and the file filter question were not drawn or measured.
-- **Proposals, not decisions:** the CI-failing definition, the team's members and tools, the alert defaults, the
-  pinned lists' place, the phase 2 placeholders, "Always for <agent>" as the way to widen
-  an agent's permissions once it comes, the repository colour order with its least-used rule (§3), the Visor look
-  rule (§5.1), the small-window rules of screens 4 and 5b, the run state glyphs (§2), and the phase 3 build's parts
-  with no drawing and its added states (§4), apart from the rules marked "decided" or "decided by the Designer".
+  phase 3, the coding tools' rows and the file filter question were not drawn or measured. Screen 2's phase 3 parts
+  were not drawn either: the repository files card, the file filter card on a task, the failure block, the refused
+  step and the quit alert. Nor were the approval card's phase 3 form, the question card, the Needs you list, a
+  waiting message with Take back, and the steer box's other states.
+- **Proposals, not decisions:** the CI-failing definition, the team's members and tools, the pinned lists' place, the
+  phase 2 placeholders, "Always for <agent>" as the way to widen an agent's permissions once it comes, the repository
+  colour order with its least-used rule (§3), the Visor look rule (§5.1), the small-window rules of screens 4 and 5b,
+  the run state glyphs (§2), and the phase 3 build's parts with no drawing and its added states (§4), apart from the
+  rules marked "decided" or "decided by the Designer".
