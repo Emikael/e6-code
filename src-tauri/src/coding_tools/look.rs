@@ -908,4 +908,22 @@ mod tests {
             other => panic!("{other:?}"),
         }
     }
+
+    #[test]
+    fn the_next_start_gets_the_real_path_that_was_judged_right_before_it() {
+        let bench = Bench::new("looks-real");
+        let codex = bench.tool(&bench.bin, "codex", "0.98.0", 1);
+        let looks = Looks::default();
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        // The settled program is now a link to another safe copy.
+        let moved = bench.top.folder("moved");
+        let other = bench.tool(&moved, "codex", "0.99.0", 1);
+        std::fs::remove_file(&codex).unwrap();
+        std::os::unix::fs::symlink(&other, &codex).unwrap();
+        let (program, _) = bench
+            .judge(|judge| looks.before_start(Runs::Codex, judge))
+            .unwrap()
+            .unwrap();
+        assert_eq!(program, other);
+    }
 }

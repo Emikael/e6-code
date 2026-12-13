@@ -428,6 +428,26 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_reached_through_a_link_is_started_at_the_real_path_that_was_judged() {
+        let bench = Bench::new("start-link");
+        let tool = bench.stand_in(
+            &bench.bin,
+            "codex",
+            "echo \"$0\" >> \"$R/zero\"\necho 0.98.0",
+        );
+        let shared = bench.top.folder("shared");
+        let link = shared.join("codex");
+        std::os::unix::fs::symlink(&tool, &link).unwrap();
+        open_to_all(&shared);
+        let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
+            ask(Runs::Codex, &link, searched, judge, start)
+        });
+        assert!(answer.is_ok());
+        let line = format!("{}\n", tool.display());
+        assert_eq!(bench.recorded("zero"), Some(line.repeat(2)));
+    }
+
+    #[test]
     fn the_basic_variables_come_from_the_account() {
         let account = Account {
             name: "ana".into(),
