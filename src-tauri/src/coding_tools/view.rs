@@ -3,7 +3,8 @@
 use serde::Serialize;
 
 use super::Tool;
-use super::look::Row;
+use super::look::{Finding, Row, State};
+use super::start::SignedIn;
 
 /// One row of Settings › Coding tools.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -31,8 +32,40 @@ pub enum Shown {
 }
 
 /// The five rows, in the order of `Tool::ALL`.
-pub fn rows(_rows: &[Row; 5]) -> Vec<RowView> {
-    todo!()
+pub fn rows(rows: &[Row; 5]) -> Vec<RowView> {
+    Tool::ALL
+        .into_iter()
+        .zip(rows)
+        .map(|(tool, row)| {
+            let (state, version) = shown(row);
+            RowView {
+                tool,
+                state,
+                version,
+            }
+        })
+        .collect()
+}
+
+fn shown(row: &Row) -> (Shown, Option<String>) {
+    let Row::Done(finding) = row else {
+        return (Shown::Checking, None);
+    };
+    let Finding::Found { state, .. } = finding else {
+        return (Shown::NotFound, None);
+    };
+    match state {
+        State::CantRunYet => (Shown::CantRunYet, None),
+        State::Changeable(_) => (Shown::Changeable, None),
+        State::Asked(answer) => {
+            let shown = match answer.signed_in {
+                SignedIn::Yes => Shown::Ready,
+                SignedIn::No => Shown::SignedOut,
+                SignedIn::CantTell => Shown::Found,
+            };
+            (shown, answer.version.clone())
+        }
+    }
 }
 
 #[cfg(test)]

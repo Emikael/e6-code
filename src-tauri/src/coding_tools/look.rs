@@ -177,7 +177,10 @@ impl Runs {
 /// The looks of a running app: one at a time, and the rows that they leave.
 pub struct Looks {
     inner: Mutex<Inner>,
+    tell: Option<Box<Tell>>,
 }
+
+type Tell = dyn Fn(&[Row; 5]) + Send + Sync;
 
 struct Inner {
     rows: [Row; 5],
@@ -199,6 +202,7 @@ impl Default for Looks {
                 settled: None,
                 programs: Default::default(),
             }),
+            tell: None,
         }
     }
 }
@@ -206,8 +210,17 @@ impl Default for Looks {
 impl Looks {
     /// Looks that tell `tell` the five rows each time one changes, in the order of the changes. `tell` runs while the
     /// rows are held, so it must not ask the looks anything.
-    pub fn told(_tell: impl Fn(&[Row; 5]) + Send + Sync + 'static) -> Looks {
-        Looks::default()
+    pub fn told(tell: impl Fn(&[Row; 5]) + Send + Sync + 'static) -> Looks {
+        Looks {
+            tell: Some(Box::new(tell)),
+            ..Looks::default()
+        }
+    }
+
+    fn told_of(&self, inner: &Inner) {
+        if let Some(tell) = &self.tell {
+            tell(&inner.rows);
+        }
     }
 
     /// The five rows, in the order of `Tool::ALL`.
@@ -236,11 +249,14 @@ impl Looks {
             inner.running = true;
             if reason == Reason::CheckAgain {
                 inner.rows = std::array::from_fn(|_| Row::Checking);
+                self.told_of(&inner);
             }
         }
         let _running = Running(self);
         let (searched, programs) = look(setup, &|tool, finding| {
-            self.lock().rows[tool.index()] = Row::Done(finding);
+            let mut inner = self.lock();
+            inner.rows[tool.index()] = Row::Done(finding);
+            self.told_of(&inner);
         });
         let mut inner = self.lock();
         inner.programs = programs;
@@ -267,10 +283,13 @@ impl Looks {
         };
         let searched = settled.without(Skipped::new(skipped, judge.reader));
         let cleaned = searched.cleaned(judge);
-        Some(
-            may_start(&program, &cleaned, searched.skipped(), judge)
-                .map(|judged| (judged, cleaned)),
-        )
+        let judged = may_start(&program, &cleaned, searched.skipped(), judge);
+        if let Err(blocked) = &judged {
+            let mut inner = self.lock();
+            inner.rows[tool.tool().index()] = Row::Done(blocked_finding(&program, blocked.clone()));
+            self.told_of(&inner);
+        }
+        Some(judged.map(|judged| (judged, cleaned)))
     }
 }
 
