@@ -76,8 +76,15 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
   follows macOS) was checked live on macOS 27.2.1 at `d5ce1a8`. With the chosen theme opposite to macOS's, the About
   window and the folder chooser follow the chosen theme. The four menus of the menu bar (E6 Code, File, Edit, Window)
   follow macOS, both ways round. The app sets its theme for the whole app, so the cause isn't proven. The maintainer
-  accepted this as a known limit on 2026-12-07; a follow-up will try theming the menus directly. This build shows no
-  alerts of macOS's own. The menu bar strip wasn't checked by eye.
+  accepted this as a known limit on 2026-12-07. ENG-426 read back from AppKit, in a test program with the app's menu
+  bar, now five menus with Repository: with Dark set on the app, on the bar or on each menu before launch, and on the
+  app, alone or with them, after launch, every menu of the bar reported the bar's appearance, which was light there.
+  The same menu off the bar reported Dark. On 2026-12-13 QA tried two ways live, in a debug build with macOS in Dark
+  and the app in Light: setting the app's appearance on each menu of the bar as it opens, and setting the chosen theme
+  on each when the theme changes. With either, as with neither, none of the five menus followed the app's theme; with
+  the theme that matches macOS chosen, they matched. Neither way ships, so no change ships. This build shows no alerts
+  of macOS's own. The menu bar strip wasn't checked by
+  eye.
 - **A reload of the page** (the app has no menu item for one) runs the start's marks again, so until the next
   change the page shows the theme as it was at the start. The shell's transparency mark has the same limit.
 - **Meeting points with BD-003** (criterion 18): this slice merged second, so it takes data version 3 and owns them,
@@ -87,6 +94,7 @@ added for the same package. It turns on one more feature, `NSDistributedNotifica
 
 - BD-005, and the design's wording and tables in [DIRECTION.md](../design/DIRECTION.md) §3, §4, §6, §7 and §8. The
   inputs are listed in the [provenance note](../provenance/BD-005.md).
-- Tauri 2.13.0, tao 0.38.0 and objc2-foundation 0.3.2 (how the app's theme, the menu events and the distributed
-  notification centre work), and `@phosphor-icons/react` 2.1.10 (its licence, exports and one icon): their published
-  source in the workspace caches. The files and lines are in the [provenance note](../provenance/BD-005.md).
+- Tauri 2.13.0, tao 0.38.0, muda 0.22.1, objc2-app-kit 0.3.2 and objc2-foundation 0.3.2 (how the app's theme, the
+  menu bar's menus, the menu events and the distributed notification centre work), and `@phosphor-icons/react` 2.1.10
+  (its licence, exports and one icon): their published source in the workspace caches. The files and lines are in
+  the [provenance note](../provenance/BD-005.md).

@@ -506,6 +506,52 @@ describe("where focus goes after a dialog that showed as Settings closed", () =>
     expect(document.activeElement).toBe(stop);
   });
 
+  it("keeps where Settings was opened from while the dialog still shows and the core shows another view", async () => {
+    const core = await startAdding();
+    within(dock()).getByRole("treeitem", { name: /api/ }).focus();
+    openFromMenu();
+    expect(document.activeElement?.closest(".settings")).not.toBeNull();
+    const offer = { kind: "offerInit", name: "notes" } as const;
+    await core.show({
+      ...TWO_OPEN,
+      revision: 4,
+      prompt: offer,
+      promptSerial: 1,
+    });
+    expect(settingsShows()).toBe(false);
+    const dialog = screen.getByRole("dialog");
+
+    // ⌘O over the offer: the core shows the chooser while the offer stays, so the page draws again under the dialog.
+    await core.show({
+      ...TWO_OPEN,
+      revision: 5,
+      choosing: true,
+      prompt: { ...offer },
+      promptSerial: 1,
+    });
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    // The chooser didn't open: the core puts its message in the offer's place, a new dialog under a new number.
+    await core.show({
+      ...TWO_OPEN,
+      revision: 6,
+      prompt: { kind: "chooserDidntOpen" },
+      promptSerial: 2,
+    });
+    const message = screen.getByRole("dialog");
+    expect(message.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(message, { key: "Escape" });
+    await core.show({ ...TWO_OPEN, revision: 7 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    const stop = within(dock())
+      .getAllByRole("treeitem")
+      .find((row) => row.tabIndex === 0);
+    expect(document.activeElement).toBe(stop);
+  });
+
   it("goes to the selected tab when Settings was opened with focus on the page itself", async () => {
     const core = await startAdding();
     (document.activeElement as HTMLElement | null)?.blur();

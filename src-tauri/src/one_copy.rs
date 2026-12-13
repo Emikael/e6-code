@@ -6,8 +6,8 @@
 //! start.
 //!
 //! Each copy ignores SIGUSR1, so the signal never ends it, and a kernel queue records each one sent. An ignored signal
-//! stays ignored in programs the app starts, so code that starts programs must set SIGUSR1 back to its default action
-//! in them.
+//! stays ignored in programs the app starts, so the core starts them all with `program::command`, which sets SIGUSR1
+//! back to its default action in them.
 
 use std::fs::{File, OpenOptions};
 use std::io;
