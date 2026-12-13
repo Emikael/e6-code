@@ -241,7 +241,7 @@ describe("the Rust licence policy in deny.toml", () => {
     expect(tables.get("licenses.private")).toEqual(["ignore = true"]);
   });
 
-  it("fails on every advisory in the default database and lets none through", () => {
+  it("fails on any advisory found and ignores none, not even unused ones", () => {
     // An advisory let through would go in ignore, with a reason. There is none today.
     expect(tables.get("advisories")).toEqual([
       "ignore = []",
@@ -274,14 +274,44 @@ describe("the advisory and source checks", () => {
     );
   });
 
-  it("run in CI, after the other checks", () => {
-    // Each step starts on a line of its own, indented, with "- name:".
-    const steps = read("../.github/workflows/ci.yml").split(
-      /\n(?=[ \t]+- name: )/,
+  // Each step starts on a line of its own, indented, with "- name:".
+  const workflow = read("../.github/workflows/ci.yml");
+  const steps = workflow.split(/\n(?=[ \t]+- name: )/);
+  const advisories = steps.findIndex((step) =>
+    step.includes("pnpm check:advisories"),
+  );
+
+  it("run in CI, right after the tests", () => {
+    const test = steps.findIndex((step) => /run: pnpm test\n/.test(step));
+    expect(test).toBeGreaterThan(-1);
+    expect(advisories).toBe(test + 1);
+  });
+
+  it("run in CI as a step that can fail the build", () => {
+    // Only a name and the command: no condition, no "|| true", no continue-on-error.
+    const lines = steps[advisories]
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(lines).toEqual([
+      "- name: Check dependencies for advisories and sources",
+      "run: pnpm check:advisories",
+    ]);
+    expect(workflow).not.toMatch(/continue-on-error/);
+  });
+
+  it("have no list of advisories to ignore", () => {
+    // pnpm reads auditConfig from pnpm-workspace.yaml, or from the pnpm field of package.json.
+    expect(read("../pnpm-workspace.yaml")).not.toMatch(
+      /auditConfig|ignoreGhsas|ignoreCves/,
     );
-    const check = steps.findIndex((step) => /run: pnpm check\n/.test(step));
-    expect(check).toBeGreaterThan(-1);
-    expect(steps[check + 1]).toContain("run: pnpm check:advisories");
+    const manifest = JSON.parse(read("../package.json")) as {
+      pnpm?: object;
+    };
+    expect(JSON.stringify(manifest.pnpm ?? {})).not.toMatch(
+      /auditConfig|ignoreGhsas|ignoreCves/,
+    );
+    // deny.toml's ignore list under [advisories] is pinned empty in the policy tests above.
   });
 });
 
