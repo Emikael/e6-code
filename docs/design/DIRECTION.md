@@ -6,6 +6,13 @@ Status: draft 4 by Designer, 2026-12-03 (ENG-403), edited for release on 2026-12
   screen. Every decision this file relies on is written out here in plain words.
 - Amended 2026-12-07: the first-run hero's title and subtitle may sit on its glow without a panel (§1, screen 5, §6
   Window, §8, §12).
+- 2026-12-13: a compact first run for windows at most 600 px tall (screen 5, §10, §12), decided by the maintainer
+  that day.
+- Proposed 2026-12-13: how an agent's Visor look is picked, saved and drawn (§5.1, §6, §10, §12).
+- 2026-12-13: the phase 3 build, what of screens 2, 4, 5b and 7 ships and the states each part draws (§3, §4, §5.1,
+  §6, §10, §12). The maintainer decided its scope and five of its rules (below). The Designer decided three details
+  under those decisions, marked "decided by the Designer": the order of the Settings sections, the coding tools'
+  words, and the layout and words of the file filter question. The rest are proposals.
 
 It goes with:
 - `directions/a/`: the high-fidelity set, 1440×900. Start with `index.html`.
@@ -25,6 +32,13 @@ behaviour descriptions.
 - **Dock (maintainer, 2026-12-03):** a status whose count is zero is hidden (§3).
 - **Remove a repository (maintainer, 2026-12-03):** "Remove from E6 Code" is in phase 2; the folder stays on the Mac
   (§3, phase 2 build). Its details were decided by the Manager on 2026-12-04 (§4).
+- **Phase 3 (maintainer, 2026-12-13):** Claude Code and Codex run; Gemini, Grok and OpenCode are found and listed
+  only. Agents are edited in an Agents section in Settings. "Always for <agent>" waits, so a risky command asks each
+  time. Agents use their coding tool's default model. Worktrees live in a folder of E6 Code's own in the home folder,
+  with no space in its path. A repository's own file filters are asked about in the dispatch form, once for each
+  repository, before its worktrees are made; without a yes it gets no worktree (§4, phase 3 build).
+- **First run in short windows (maintainer, 2026-12-13):** a window at most 600 px tall gets a compact hero, so first
+  run needs no scrolling at the minimum size, 600 × 400 (screen 5). It replaces the rule that first run scrolls there.
 
 Contents: 0 Sources · 1 Concept · 2 Objects and states · 3 Window and navigation · 4 Screens and flows · 5 Visual
 system · 6 Component inventory · 7 Motion · 8 Accessibility · 9 Copy · 10 Notes for implementers and QA · 11 Finish
@@ -173,7 +187,8 @@ No item is counted twice. A finished task is not a "needs you" item; its pull re
 - **Needs you:** every question, approval and failure across repositories, with the total.
 - **Review queue:** pull requests across repositories in E6's suggested order, with the total. The order
   weighs, in this order: blocks other work, ready to merge, waiting longest, small first.
-- The counts hide at zero (decided, as for the status badges). Both lists are decided but not designed yet (§4).
+- The counts hide at zero (decided, as for the status badges). Review queue is decided but not designed yet; Needs
+  you has a proposal under the phase 3 build (§4).
 
 **Across repositories:** ⌘K finds anything in any repository; the pinned lists gather what waits; the badge rows show
 where it waits.
@@ -315,6 +330,17 @@ The dispatch bar rises into a form over the dimmed space. Esc closes it and keep
 - **Footer:** what happens on start ("Starts at once. Then 4 of your 4 parallel tasks run."), Dispatch and write
   another, and the primary button. The primary reads "Choose where it runs" and stays off until a choice is made; then
   it reads "Dispatch ⌘↵". Dispatch from the collapsed bar opens the form at this question.
+- **Small windows (proposal, 2026-12-13):** the form scrolls; nothing in it shrinks.
+  - The form is 596 px tall, as drawn, or the window's height less 36 px when that is smaller. It keeps 18 px from
+    the bottom.
+  - The form's heading and its footer stay in view. The fields between them scroll, vertically only.
+  - When the form is narrower than 760 px, its two columns stack, the left one first.
+  - Opening the form at Where it runs scrolls that question into view and focuses its first option. A field that
+    gets focus scrolls into view clear of the footer.
+  - **Checks:**
+    - At 600 × 400, in dark and in light: the primary button and the footer's line are in view without scrolling;
+      every field can be reached by scrolling and by Tab; nothing scrolls sideways.
+    - At 1000 × 700 and 1440 × 900: the form is as drawn, in two columns.
 - **States:**
   - parallel limit reached: the footer says "Starts when one finishes", and the task is Queued
   - folder busy: the folder option says which task uses it; Start when it finishes, or Use a worktree
@@ -327,10 +353,35 @@ The same screen ships in the phase 2 build and in release 1.
   repository on this Mac. Your repositories show here."); the footer.
 - **Hero:** the Loop at 132 px with an Iris glow, "Bring your first repository", and "Agents work in your own folders.
   Nothing is pushed without you." The title and subtitle sit on the glow without a panel, the one exception to the
-  Window rule (§6, §8).
+  Window rule (§6, §8). Short windows use a compact hero (below).
 - **Add a local folder** (the only card): drop zone ("Drop a folder here · Any git repository on this Mac"), Choose
   folder… (⌘O), and "Not a git repository yet? E6 Code offers to set one up."
-- **After adding:** release 1 goes to "Who works for you?" (5b); the phase 2 build opens the repository's space.
+- **Short windows (decided by the maintainer, 2026-12-13):** when the window is at most 600 px tall, first run uses
+  a compact hero, so the minimum size, 600 × 400, needs no scrolling. Taller windows keep the layout above.
+  - The Loop is 48 px and sits left of the title, 12 px apart; the pair is centred in the column. The title uses the
+    space title type (28/750, −0.025em) on one line.
+  - The subtitle and the folder card sit below the pair at full width. The gaps stay as in the full layout: 8 px
+    under the pair, 28 px above the card.
+  - The hero has 24 px of space above the Loop and title, and 24 px under the card (40 px in the full layout).
+  - The card, its drop zone and its text keep their full size.
+  - The glow keeps its place relative to the title: its centre is 42 px above the top of the title, as in the full
+    layout.
+  - The switch between the layouts is immediate while the window is resized; nothing animates.
+  - First run still scrolls when it is taller than the window: with an offer or message under the card, or at a
+    larger text size. When an offer or message appears, first run scrolls only as far as needed to show all of it.
+  - **It replaces an earlier rule.** First run used to scroll at the minimum size, and shrinking it to fit 400 px
+    had been turned down because the Loop and the card would be too small to read. Here the card keeps its full
+    size, and the Loop is 48 px, twice its size in the dock's footer. The title shrinks from 34 to 28 px.
+  - **Checks:**
+    - At 600 × 400, in dark and in light, with no offer showing: first run does not scroll; the title is on one line;
+      the whole card, with Choose folder… and its note, is inside the window; nothing overlaps.
+    - At 600 × 400 in both themes: the title and the subtitle are each at least 4.5:1 against the glow at the worst
+      point (§8).
+    - At 601 px tall and above, the full layout shows. At 1000 × 700 and 1440 × 900, every element is where it was
+      before this change.
+    - At 600 × 400, an offer under the card (for example "Initialize git") is fully in view once it appears.
+- **After adding:** from the phase 3 build on, the first repository goes to "Who works for you?" (5b); the phase 2
+  build opens the repository's space.
 - **States:**
   - not a git repository: "Initialize git" with the reason: worktrees, checkpoints and diffs need git (decided)
   - already added: "factory-app is already in E6 Code", with Open it
@@ -350,6 +401,16 @@ Shown once, after the first repository is added.
 - **Coding tools on this Mac:** found (✓ Claude Code, ✓ Codex) and not found (Gemini, Grok, OpenCode). Agents only use
   found tools.
 - **Action:** "Start with this team ↵", or "Start with Builder ↵" when one agent is chosen.
+- **Small windows (proposal, 2026-12-13):** the page scrolls; nothing on it shrinks.
+  - When the content area is narrower than the drawn 860 px column, the column fills it and the two options stack,
+    the team first.
+  - When the page is taller than the window, it scrolls vertically, and the action row stays pinned at the bottom
+    of the content area, on glass at least 66% opaque. ↵ starts from anywhere on the page.
+  - An option that gets focus scrolls into view clear of the action row.
+  - **Checks:**
+    - At 600 × 400, in dark and in light: the action button and its key are in view without scrolling; both options
+      and the tools row can be reached by scrolling and by Tab; nothing scrolls sideways.
+    - At 1440 × 900: the page is as drawn.
 - **States:**
   - only one tool found: the team uses it for every role
   - no tool found: the options are off; "Install a coding tool" with the five tools' own pages
@@ -370,10 +431,13 @@ Opens in the window (⌘, or the gear in the dock footer); Esc or the back butto
   - macOS switches between light and dark while System is selected: the window follows at once, and the line under
     the tiles updates ("Now light")
   - the saved theme can't be read: System is used (BD-001 keeps the unreadable data)
-- **Release 1 adds** (not drawn): General (the parallel limit, 1–10, 4 to start), Alerts (four toggles: Needs you
-  list, macOS notification, Dock icon badge, sound; proposed defaults: on, on, on, off), Review agent (which agent
-  reviews new PRs), Updates (E6 Code checks for a new version, shows "Update available", and installs only when
-  the user clicks), GitHub app (where E6's GitHub app is installed), Coding tools (found, signed in).
+- **Phase 3 adds** (not drawn; proposals under the phase 3 build, which also sets their order): General (the
+  parallel limit, 1–10, 4 to start), Agents (rename, change the coding tool, remove, add; the maintainer decided the
+  section, the Designer its place in the list), Coding tools (found, signed in), Alerts (four toggles: Needs you
+  list, macOS notification, Dock icon badge, sound; proposed defaults: on, on, on, off).
+- **Release 1 adds** (not drawn): Review agent (which agent reviews new PRs), Updates (E6 Code checks for a new
+  version, shows "Update available", and installs only when the user clicks), GitHub app (where E6's GitHub app is
+  installed).
 
 ### Phase 2 build
 Phase 2 builds the app shell, first run with the folder card only, adding and removing a local repository, the dock
@@ -388,7 +452,7 @@ with empty places, and Settings. What is not built is left out, never shown disa
 | Remove a repository | The dock item's right-click menu and the menu bar's Repository menu: Show in Finder, Remove from E6 Code…; the confirm alert; the states below | — |
 | Space header | Glyph, name, remote or folder path, place tabs | Status badges, New task and ⌘N |
 | Places | Each place shows an internal placeholder saying it comes in a later build (not reviewed copy) | Place content, the dispatch bar |
-| Settings | `7-settings`: Appearance, Keyboard shortcuts | The release 1 sections above |
+| Settings | `7-settings`: Appearance, Keyboard shortcuts | The phase 3 and release 1 sections above |
 
 **Remove a repository** (phase 2):
 - **Decided by the maintainer (2026-12-03):** removing is in phase 2; the folder stays on the Mac; the entry point is
@@ -417,8 +481,250 @@ with empty places, and Settings. What is not built is left out, never shown disa
 - **Release 1 adds** (not designed yet): removing while an agent works in the repository, and what happens to the
   worktrees and branches E6 made there.
 
+### Phase 3 build
+Written 2026-12-13, inside the phase 3 scope the maintainer approved that day. The rules marked "decided" are the
+maintainer's, from the same day. Those marked "decided by the Designer" fill in details within the maintainer's
+decisions. The rest are proposals. Phase 3 builds agents and tasks: a
+user with Claude Code or Codex picks agents after adding the first repository, hands one a task in the repository
+folder or a new worktree, watches and steers it, answers it when it asks something or needs an approval, and sees it
+finish. Several tasks run at once, with a queue. Code, diffs and pull requests come in a later phase.
+- **The phase 2 rule holds:** what is not built is left out, never shown disabled. The one exception: Gemini, Grok
+  and OpenCode are found and listed when they are on the Mac, marked "can't run yet" (decided). They show no
+  version, and no agent can use them in phase 3.
+- **Agents use their coding tool's default model** (decided). The dispatch form shows "default model" without
+  "Change for this task".
+- **Avatars open nothing yet:** the agent page comes later.
+- **The drawings show more than phase 3 builds.** `4-dispatch` draws the form over Overview, and `2-agent-at-work`,
+  `4-dispatch` and `5b-choose-agents` draw the jump field and Review queue in the dock. In phase 3 the form opens
+  over the place that is open, and the dock shows only what the Dock row below lists.
+
+| Part | In phase 3 | Left out until later |
+|---|---|---|
+| Coding tools on this Mac | Find the five tools, signed in or not; Settings › Coding tools; the tools row in 5b | Running Gemini, Grok and OpenCode |
+| Agents and "Who works for you?" | `5b-choose-agents` as drawn; looks by the Visor rule (§5.1); a team or one agent; Settings › Agents (decided): rename, change the coding tool, remove, add | The agent page; choosing a model; changing a role or a look |
+| Dispatch and tasks | The dispatch bar in every place; New task ⌘N; the form (`4-dispatch`): What, Agent with its load, Where it runs, the file filter question (decided), Branch, the setup script option, the footer, Dispatch and write another; the task list | @ file mentions, Attach, Change for this task; the second sentence of the Pushing line |
+| A worktree per task | Making the worktree in E6 Code's own folder in the home folder (decided) and running the repository's setup script, shown as Setting up | Deleting a task's worktree or branch (it comes with Branches) |
+| Agent at work | `2-agent-at-work`: the header with Stop ⌘., the current turn with its steps, the agent's messages, earlier turns, Changed files as a list with sizes | Review changes and ⌘⇧R, Open PR, the PR's state, ⋯, opening a changed file |
+| Needs you | An agent's question or approval on screen 2, under the default permissions (§2); the Needs you badge; the pinned Needs you list | Always for <agent>, widening an agent's permissions (decided: it waits, which postpones the maintainer's decision of 2026-12-02); approvals for MCP servers |
+| Steer while running | The steer box: Send (↵), "Sent after this step", Stop and send (⌘↵) | — |
+| Parallel limit and queue | The Queued state; the dispatch footer's line; Settings › General | — |
+| Checkpoints | The checkpoint track and "Go back to after Turn N?", as drawn | — |
+| Your shell | The shell card with Open in Terminal | — |
+| Alerts | Settings › Alerts: Needs you list, macOS notification, Dock icon badge, sound | — |
+| Dock | Phase 2's dock, plus the pinned Needs you item, the Needs you and Agents at work badges, and the count on Agents at work | Jump field and ⌘K, Review queue, the CI failing and PRs waiting badges, Update |
+| Space header and places | New task ⌘N and the two badges above; Agents at work holds the task list and screen 2 | Overview, Pull requests, Code and Branches keep the phase 2 placeholder |
+| Settings | Appearance, General, Agents, Coding tools, Alerts, Keyboard shortcuts, in this order (decided by the Designer) | Review agent, Updates, GitHub app |
+| Keyboard shortcuts | Phase 2's, plus ⌘N new task, ⌘↵ dispatch, ⌘. stop, ↵ send after this step, ⌘↵ stop and send | ⌘K, ⌘⇧R and the pull request keys |
+
+**Copy in phase 3:**
+- The dispatch form's Pushing line reads only "Nothing is pushed until you say so." The drawing's second sentence
+  names Open PR, which comes in a later phase.
+- 5b's team line reads "Five agents, one role each. Rename, remove or change any of them later in Settings." The
+  drawing's "now or later" promised edits on 5b itself, which phase 3 doesn't build.
+
+**Parts with no drawing** (proposals):
+- **Where a space opens:** on Agents at work while Overview is a placeholder. A click on a dock item still goes to
+  the most urgent item first (§3).
+- **Task list** (the Agents at work place):
+  - One row per task in this repository; an agent with two tasks has two rows. Each row shows the agent's Visor in
+    its mood, the task title (the first line of What), the agent's name, the run state's glyph and word, the live
+    step (the agent's last message line once the turn ended), and where it runs (the worktree's branch, or
+    "Repository folder").
+  - Order: Waiting for you and Failed first, then Setting up and Running, then Queued in queue order, then Finished
+    and Stopped, newest first.
+  - A row opens the task (screen 2). A row waiting for you has Answer. No progress bar: nothing measures progress
+    yet.
+  - Empty: "No tasks yet", with the dispatch bar highlighted.
+- **Pinned Needs you item:** ◆, "Needs you" and the total across repositories, at the top of the dock. The total
+  hides at zero. The item opens a list in the content area: every question, approval and failed task, oldest first.
+  Each row has the repository glyph and the agent's Visor.
+  - An approval shows its approval card (§6), with Allow once and Deny, so it can be answered in the list.
+  - A question shows its line and Answer, which opens the task (screen 2) at the question.
+  - A failed task shows its failure line and Open.
+  - Empty: "Nothing needs you".
+- **Settings › General:** "Tasks that run at once", a stepper from 1 to 10, 4 to start, with "More tasks wait in the
+  queue."
+- **Settings › Alerts:** the four toggles, each with a short line. Proposed defaults: on, on, on, off.
+  - The macOS notification and the sound come only while E6 Code is in the background. A notification opens its
+    task.
+  - The Needs you list toggle shows or hides the pinned item. The dock badges stay.
+- **The setup script:** where a repository's setup command is set is for the behaviour description. With no command,
+  the dispatch form has no setup option.
+
+**Settings sections** (decided by the Designer). The list card and the page hold the sections in this order:
+Appearance, General, Agents, Coding tools, Alerts, Keyboard shortcuts.
+- App-wide choices come first. Agents comes before Coding tools because an agent uses one of the tools, and the
+  team is the part a user changes most. Keyboard shortcuts stays last, as a reference.
+- Row icons (Phosphor, regular, 16 px): Appearance and Keyboard shortcuts as drawn; General `sliders-horizontal`,
+  Agents `users-three`, Coding tools `terminal-window`, Alerts `bell`.
+- A section shows only in a build that ships it, and the ones that show keep this order. For example, a build with
+  only Coding tools added shows Appearance, Coding tools, Keyboard shortcuts.
+- Opening Settings at a section selects it in the list, brings it to the top of the page and moves focus to its
+  heading, or to the row it was opened for. Add an agent, from the dispatch form, opens Agents with a new row in edit
+  mode and focus in its name field. Set up opens Coding tools at that tool's row.
+
+**Settings › Coding tools** (the words are decided by the Designer). One row per tool, in the order Claude Code,
+Codex, Gemini, Grok, OpenCode, then Check again. Each row has a status chip and at most one action. 5b's tools row
+uses the same states in its tool chips.
+
+| The tool is | Chip in Settings | Line under the name | Action | Chip in 5b |
+|---|---|---|---|---|
+| Claude Code or Codex: found and signed in | "Ready" (`check`, ok) | — | — | check icon and "Codex" (ok) |
+| Claude Code or Codex: found, signed out | "Signed out" (`warning`, warn) | "E6 Code doesn't use keys set in a Terminal." | Sign in | "Codex · sign in" (warn) |
+| Claude Code or Codex: found, sign-in can't be read | "Found" (`info`, neutral) | "E6 Code can't tell if you're signed in. Agents can still use it." | — | check icon and "Codex" (ok) |
+| Claude Code or Codex: found, but another account on this Mac can change the program | "Found" (`info`, neutral) | "E6 Code won't run it: another account on this Mac can change it." | — | "Codex · can't run" (neutral) |
+| Gemini, Grok or OpenCode: found | "Found · can't run yet" (`clock`, neutral) | — | — | "Gemini · can't run yet" (neutral) |
+| Any tool: not found | "Not found" (`minus-circle`, neutral) | — | Get Codex | "Codex · not found" (neutral) |
+| Any tool: being looked for | "Checking…" (`circle-notch`, neutral) | — | — | the last result; before the first, "Codex · checking…" (neutral) |
+
+- **Found** means E6 Code found the tool's program on this Mac. It says nothing of how it was installed, so the
+  chip never says "Installed".
+- **Case:** a chip starts with a capital. After a tool's name and "·", the words are lowercase. Icons are Phosphor,
+  regular; a state is never shown by colour alone.
+- **Version:** Claude Code and Codex show it, when known, after the name in secondary monospace text. The other
+  three show none.
+- **Get <tool>**, for example "Get Codex", is a small default button with `arrow-square-out` (14 px) after the
+  label. It opens the tool's own page in the default browser and changes nothing in E6 Code; the row changes at the
+  next look. VoiceOver reads "Get Codex, opens in your browser". Only a "Not found" row has it.
+- **Sign in** opens the tool's own sign-in. VoiceOver reads "Sign in to Codex".
+- **Check again** looks for the tools again. E6 Code also looks at each start.
+- **Which tools an agent can use:** a tool that reads "Ready", or "Found" with "Agents can still use it". A signed out
+  tool can be given to an agent, but its dispatch card is off, with Set up, until it is signed in. No agent is given
+  a tool that E6 Code won't run, that can't run yet, or that is not found.
+
+**The file filter question** (the maintainer decided where it is asked, that it is asked once for each repository,
+and that a no gives no worktree; the layout and words are decided by the Designer). A file filter is a program that
+git runs on a repository's files when it writes them into a worktree. A filter that the repository's own git
+settings define runs only after the user's yes.
+- **When:** the question shows when A new worktree is chosen and the repository has filters of its own with no yes,
+  or with a command that changed since the yes. It is never asked for the repository folder, and never before Where
+  it runs is answered. Use a worktree, on a busy folder, chooses the worktree, so it shows the question too.
+- **Where:** an attention card (§6) right under the two Where it runs options, before Branch. It is built like the
+  approval card, but it is not an agent's approval: it has no Allow once or Always, shows only in the open form, and
+  never counts in Needs you or the dock badges. It holds:
+  - the eyebrow "File filters"; the repository glyph (24 px) and "factory-app has its own file filters"
+  - "Git runs these programs on the files when E6 Code makes a worktree. They run as you."
+  - each filter's name (13/600), and its command in a mono field as plain text: wrapped, never cut off, never a link
+  - "Allow them for new worktrees of factory-app?"
+  - Allow for factory-app (small primary) and Deny (small ghost). Neither is the default button.
+  - After a change, the title reads "factory-app's file filters changed since you allowed them", and only the new
+    and changed filters are listed.
+- **The primary button** stays off while the question is open and reads "Answer the file filter question". ⌘↵
+  brings the card into view and moves focus to its heading, never to a button.
+- **Allow:** the yes is kept for these commands. The card gives way to one line under the worktree option, with a
+  check icon: "File filters allowed for factory-app". The primary reads "Dispatch ⌘↵". Later forms for this
+  repository don't ask again until a command changes; Dispatch and write another keeps the yes.
+- **Deny:** nothing is kept. The worktree option is unselected and off, with "Needs your yes for its file filters"
+  and Ask again (small ghost), which chooses it and shows the question again. The repository folder can still be
+  chosen, and the primary reads "Choose where it runs". The next form asks again.
+- **Keeping the yes fails:** an alert "The answer couldn't be saved. Try again." with OK, and the question stays.
+- **Keyboard and VoiceOver:** when the card appears, VoiceOver says "factory-app has file filters that need your
+  yes", and focus stays on the option. Tab goes from the options to the card's buttons, then to Branch. The buttons
+  read "Allow file filters for factory-app" and "Deny file filters for factory-app". Commands are read as text.
+- **Small windows:** the card scrolls with the other fields. When it appears, the form scrolls only as far as needed
+  to show all of it, or its top when it is taller than the space.
+- A yes can't be taken back in phase 3, except by removing the repository, which forgets it.
+
+**Settings › Agents.** Agents are renamed, removed and added in an Agents section in Settings (decided). It keeps
+the maintainer's decision of 2026-12-02 that the team is editable and that a user who starts with one agent
+adds others when needed. The layout and the states below are proposals.
+- One row per agent, in the order they were created: the Visor at rest (26 px), the name, the role and the coding
+  tool. Each row has Rename, a menu of coding tools, and Remove…. Add an agent ends the list. Once the agent page
+  ships, a row opens it.
+- **Rename** makes the name editable in place. ↵ saves; Esc cancels the edit and leaves Settings open.
+- **The tool menu** lists Claude Code and Codex when an agent can be given them (the coding tools' words above); a
+  signed out one says "sign in". It never lists Gemini, Grok, OpenCode, a tool that is not found, or one that reads
+  "can't run". A new tool applies from the agent's next task; a task keeps
+  the tool it started with.
+- **Remove…** asks first in a native alert: "Remove Fixer?", "Its tasks stay, with its name and look. It can't be
+  given new work.", with Remove and Cancel; Cancel is the default.
+- **Add an agent** adds a row in edit mode: a name and a role, filled with the first ready-made team member that no
+  agent is named after (Reviewer, Fixer, Ops, Scout, with their roles; empty after those), and the tool menu, with
+  Add and Cancel. ↵ adds; Esc cancels the new row and leaves Settings open. The row shows the look the agent will
+  get by the picking rule (§5.1).
+- Buttons name their agent for VoiceOver ("Rename Fixer", "Remove Fixer").
+
+**States each slice must draw** (with each screen's "States" list in §4; where they differ, these apply in phase 3):
+- **Coding tools:** every row of the coding tools' words above (decided by the Designer), and Check again, with each
+  row reading "Checking…". "Found" with "Agents can still use it" is for a tool whose sign-in E6 Code can't read
+  (§12); a run with it that then fails on sign-in is Failed, with the tool's message.
+- **5b** (the first two replace screen 5b's "only one tool found" and "no tool found" in phase 3):
+  - only one of Claude Code and Codex can be given to an agent: the team uses it for every role
+  - neither can, even when Gemini, Grok or OpenCode is found: the options are off, with "Install a coding tool" and
+    links to the own pages of Claude Code and Codex
+  - each tool chip reads as in the coding tools' words above, for example "Gemini · can't run yet"
+  - creating the agents fails: an alert "The agents couldn't be created. Try again." with OK, and 5b stays
+  - no choice made yet (E6 Code quit on 5b, or repositories from an earlier build): 5b shows at each start, naming
+    the repository that opens. Once a choice is made, 5b never shows again, even after every agent is removed.
+  - small windows: the checks under screen 5b
+- **Agents in Settings:**
+  - no agents: "No agents yet", with Add an agent
+  - a name that is empty, or that another agent has (ignoring case): Save or Add stays off; a used name reads "An
+    agent named Fixer exists"
+  - one of the agent's tasks is Queued, Setting up, Running, Waiting for you or Failed: Remove… is off, with "Stop
+    Fixer's tasks first"
+  - neither Claude Code nor Codex can be given to an agent: Add an agent is off, with "Install Claude Code or Codex
+    first", which opens Settings › Coding tools
+  - the agent's tool is no longer found, or now can't run: its row reads "Codex · not found" or "Codex · can't run",
+    and its dispatch card is off, with Set up
+  - saving fails: an alert "The change couldn't be saved. Try again." with OK, and the row shows what was saved
+  - a removed agent's tasks are read-only: no steer box, Retry turn or Go back
+- **Dispatch:** screen 4's states, plus the ones below.
+  - no agent (every agent was removed; it replaces screen 4's "no agent" in phase 3): the Agent field reads "No
+    agent yet", with Add an agent, which opens Settings › Agents; the primary button stays off
+  - What is empty: the primary button stays off
+  - the new branch's name exists: "A branch with this name exists", and the primary button stays off
+  - the repository folder is chosen: the task works on the folder's current branch, as the folder option says
+    ("Works on main"). The Branch row shows that branch and can't be changed; the setup option is hidden.
+  - Set up on an agent's card that is off (its tool signed out, not found or can't run) opens Settings › Coding tools
+    at that tool
+  - A new worktree is chosen in a repository whose own file filters have no yes: the file filter question (above)
+  - small windows: the checks under screen 4
+- **Worktree:**
+  - Worktrees live in a folder of E6 Code's own in the home folder, with no space in its path (decided). The
+    behaviour description names the folder. Screens show a worktree's path from `~`, shortened in the middle, as
+    screen 2 draws it.
+  - Setting up shows "Make the worktree" and "Run the setup script" as steps, with live output.
+  - The setup script fails: Failed, with its output, Retry and Start without it.
+  - The worktree can't be made: Failed, with the reason and Retry.
+  - A repository's file filters change after a task was dispatched and before its worktree is made: no worktree is
+    made and nothing runs. What the task shows then is for the behaviour description.
+  - Stop while Setting up ends the setup, and the task is Stopped. What stays on disk is for the behaviour
+    description.
+- **Agent at work:** screen 2's states, with these changes and additions:
+  - an approval has Allow once and Deny only (decided), so every network access or risky command asks each time;
+    there is no MCP server case
+  - Finished shows "Finished", with no Open PR and no PR state. In Finished and Stopped, the steer box sends the
+    next message as a new turn.
+  - Queued: the header says why (the parallel limit, or the folder is busy with another task). Stop takes the task
+    out of the queue, and it becomes Stopped.
+  - a tool that reports no steps: the turn shows the agent's messages, with "Working" and the elapsed time.
+  - quitting while tasks are Setting up, Running or Waiting for you (a proposal; it depends on how E6 Code runs the
+    coding tools, which is decided separately): E6 Code asks first ("2 tasks are running. Quit and stop them?").
+    After the next start those tasks are Stopped, and queued tasks start in queue order as places free.
+- **Needs you:**
+  - a question; an approval for network access or a risky command, with Allow once and Deny
+  - an item answered, or its task stopped: it leaves the list and the counts at once
+  - a Failed task counts until a new turn starts (Retry turn or a new message) or the user stops it with Stop
+- **Steer:**
+  - a waiting message shows under the live step, with "Sent after this step"
+  - a tool that can't take a message during a turn: Send reads "Send after this turn"
+  - before the first turn, the steer box has no field, and Send, Stop and send and their keys are off. These rules
+    win over the Finished and Stopped rule under Agent at work.
+    - Queued, Setting up, or Failed in setup: it reads "You can message Builder once it starts". Stop in the header
+      works. The field appears when the first turn starts (after Retry or Start without it, for a failed setup).
+    - Stopped before the first turn: it reads "This task stopped before Builder started." The task can't start
+      again; a new task is dispatched instead.
+- **Parallel limit:** lowered below the number running: running tasks go on, and new tasks wait. A queued task
+  starts by itself when a place frees.
+- **Checkpoints:** Go back is off while the agent runs. A tool that can't undo its conversation: the popover says so,
+  and nothing changes. Restoring the files fails: an alert, and nothing changes.
+- **Your shell:** the shell ended: "Shell ended", with Restart. The folder or worktree is gone: "Folder not found".
+- **Alerts:** macOS notifications are off for E6 Code: the row says so, with Open System Settings. E6 Code asks
+  macOS for permission when the first task starts.
+
 ### Decided, not designed yet
-- **Needs you** and **Review queue**, the two pinned lists.
+- **Review queue**, the pinned list. Needs you has a proposal under the phase 3 build.
 - **Branches.**
 - **The agent page:** role, coding tool and model, memory (shared and per repository), skills, MCP servers,
   permissions, history across repositories.
@@ -440,8 +746,94 @@ with empty places, and Settings. What is not built is left out, never shown disa
 - **The Loop's colours:** body and pupil in the factory ink `#18191f`, a paper tile, a white sclera and an Iris iris.
   On dark backgrounds (maintainer, 2026-12-10): a paper body, and the same eye inside an ink `#18191f` rim.
 - **E6 Iris** is one colour, `#655ce4`. Its other roles are in §5.2.
-- **Still to write:** the Visor spec (seed and choice rules) and new Loop poses (look, blink, surprise), designed
-  fresh.
+- **Still to write:** new Loop poses (look, blink, surprise), designed fresh.
+
+**Visor looks (proposal, 2026-12-13).** An agent's look is its head, accessory, resting face and head colour. E6
+picks it when the agent is created, from a fixed list, the way it picks repository colours (§3). Nothing is random
+and nothing comes from the name: the same agents, created in the same order, always get the same looks. A look's
+head, accessory and resting face always go together; together they are its character.
+
+| Look | Head | Accessory | Resting face | Colour | Partner |
+|---|---|---|---|---|---|
+| 1 | tile | antenna | neutral | hue-250 `#4697e4` | 6 |
+| 2 | circle | ears | attentive | hue-325 `#d084d5` | 5 |
+| 3 | hex | tuft | curious | hue-50 `#e9884d` | 4 |
+| 4 | shield | earmuffs | shy | hue-130 `#87b651` | 3 |
+| 5 | bubble | none | excited | hue-175 `#00c0a0` | 2 |
+| 6 | arch | ears | surprised | hue-85 `#e4b750` | 1 |
+| 7 | oct | earmuffs | proud | hue-215 `#00b8d6` | 8 |
+| 8 | pill | antenna | excited | hue-15 `#ef7d88` | 7 |
+
+- **Why this list:**
+  - The colours are the 8 automatic hues of `art/visor/colours.json`. The first four are at least ΔE 18.0 apart
+    (OKLab × 100). The closest pair, hue-15 and hue-50 (ΔE 8.4), comes last and has different heads.
+  - The first 8 agents differ in both colour and head.
+  - The happy face is not used: it is drawn the same as the finished mood, so a resting agent would look finished.
+- **Picking a new agent's look:**
+  1. **Colour:** the first colour in the table's order that no agent has. With all 8 in use, the least-used colour,
+     first in order.
+  2. **Character:**
+     - If no agent of that colour has the row's head, use the colour's own row.
+     - Else use the partner row's character, if no agent of that colour has its head.
+     - Else use the character fewest agents have, among those whose head no agent of that colour has; on a tie, the
+       first in look order.
+     - If every head is taken in that colour, use the character fewest agents have, first in look order.
+  - So two agents share a colour only when all 8 colours are in use, and then they differ in head. When no agent
+    was removed, two agents share a head and a colour only from the 65th agent on.
+- **Saved, not recomputed:**
+  - The look is saved with the agent when it is created. Renaming the agent or changing its role, coding tool or
+    model keeps the look, and so does a restart.
+  - Removing an agent frees its look for the next new agent, as removing a repository frees its colour. The removed
+    agent's past tasks and pull requests keep its saved look and name, so a new agent can share a look with a
+    removed one.
+- **The ready-made team** (screen 5b) does not go through the picking rule. Its looks are fixed: Builder 1, Reviewer
+  2, Fixer 3, Ops 4, Scout 5. Each row shows its look before it is created. One agent alone is Builder, look 1.
+  Removing a member later (Settings › Agents, §4) frees its look for the next new agent; the others keep theirs.
+  Agents added later go through the picking rule.
+- **The drawings** (5b, dispatch and code) show every resting agent with the neutral face. The table above is the
+  rule.
+- **Presets:** the 7 presets of `colours.json` are for the user's own pick when they change a look, on the agent page
+  (decided, not designed yet). The rule above uses only the 8 automatic hues. An agent with a preset colour holds
+  none of them.
+- **Moods (§2):** resting shows the look's resting face. Running, asking, blocked and finished replace the face with
+  the mood's drawing.
+- **Small sizes (16–24 px):** the small variant of the look's head (`art/visor/small/`) in its colour, with a plain
+  visor and the eyes. It shows no face, mood or accessory, except the antenna, which the sheet keeps at 16 px. Here
+  colour and head tell agents apart, and the name next to the avatar confirms it.
+- **Part colours.** Every part takes its colour from the head colour: same hue, set in OKLCH (L and C are the head
+  colour's), then clipped into sRGB by lowering chroma.
+
+  | Part | Lightness | Chroma |
+  |---|---|---|
+  | Accessory | max(L − 0.16, 0.45) | C × 0.95 |
+  | Lower shade | L − 0.22 | C |
+  | Visor fill | 0.975 | C × 0.12 |
+  | Visor edge | 0.86 | C × 0.35 |
+  | Small visor fill | 0.94 | C × 0.30 |
+
+- **Placement.** The face, mood and accessory files are drawn on the circle head (box 100 × 100). On another head,
+  move them down by these amounts (a negative amount moves them up):
+  - face, mood and earmuffs: the head's visor centre minus 54. Running's scan line is clipped to the head's own
+    visor.
+  - antenna, ears, tuft and the asking mood's badge dot: the head's top minus 19
+
+  | Head | tile | circle | hex | shield | bubble | arch | oct | pill |
+  |---|---|---|---|---|---|---|---|---|
+  | Visor centre | 53 | 54 | 54 | 50 | 52 | 58 | 54 | 54 |
+  | Top | 20 | 19 | 20 | 20 | 20 | 21 | 19 | 27 |
+
+  Earmuffs sit only on shield and oct, whose sides match the circle's, so nothing moves sideways.
+- **Test cases** (each starts with no agents):
+  - The ready-made team gets looks 1–5. One agent alone gets look 1.
+  - An agent added after the team gets look 6.
+  - Remove Reviewer from the team, then add an agent: it gets look 2.
+  - Leave Builder out in step 5b: Reviewer still gets look 2, Fixer 3, Ops 4 and Scout 5. The next new agent gets
+    look 1.
+  - Create 16 agents, remove tile in hue-250, shield in hue-130 and shield in hue-50, then add an agent: it gets
+    look 1 (tile, antenna, neutral, hue-250).
+  - Agents 9 to 16 get, in order: arch in hue-250, bubble in hue-325, shield in hue-50, hex in hue-130, circle in
+    hue-175, tile in hue-85, pill in hue-215, oct in hue-15. Each keeps its head's accessory and face from the table.
+  - 64 agents have 64 different pairs of head and colour.
 
 ### 5.2 Colour
 **How it was made:**
@@ -646,7 +1038,7 @@ Sizes are in CSS pixels at 1x.
 | **Button** | label, optional icon (14–15) and keycap | height 32, radius 10, padding 0 14, 13/600; small: 26, radius 8, 12 | primary (Iris gradient, white ink, Iris shadow); default (fill 6%, border); ghost; stop (red gradient, white ink); disabled (55% opacity) | One filled button per area |
 | **Chip / badge** | optional icon 12–14, text | height 24 (18–22 compact), pill, 12/500 | ok, warn, bad (status soft fill and fg); iris (also the Update pill); neutral; mono (branches, paths); count | Status chips always carry a glyph |
 | **Keycap** | glyphs | height 20, radius 6, 11/600 | on fill; inside primary and stop buttons (white at 18%) | — |
-| **Avatar · agent (Visor)** | head, accessory, face, mood | 16–24 (small variant), 26–52, 76, 96 | moods: running (scan line), asking (badge dot), blocked, finished, resting | Name text uses the name lightness rule (`art/visor/colours.json`) |
+| **Avatar · agent (Visor)** | head, accessory, face, mood | 16–24 (small variant), 26–52, 76, 96 | moods: running (scan line), asking (badge dot), blocked, finished, resting | Look, part colours and placement in §5.1. Name text uses the name lightness rule (`art/visor/colours.json`) |
 | **Avatar · PR author** | agent Visor + 13 px paper badge with the Loop, bottom right | 18–40 | — | Reads as "agent via E6 Code app" |
 | **Avatar · person** | initials on a grey or Iris circle | 22–40 | — | People never get a Visor face |
 | **Repository glyph** | white letter (800 weight, 0.46 × size) on a 145° gradient from the repository colour's fill to its deep (§5.2, solid stops); inner top highlight white at 25%; shadow `0 4px 14px` in the fill at 33% | 16–52, radius ≈ 0.3 × size | — | One of the 8 repository colours (§5.2). Never placed on a selected row |
@@ -657,7 +1049,7 @@ Sizes are in CSS pixels at 1x.
 | **List row · step** | result glyph 17 (ok, failed, running), text, duration (mono 11) | padding 8×0, divider | running: 650 weight, spinner in the agent's colour | Agent commands are steps |
 | **List row · history** | avatar 22, message 12.5/600, PR · time | padding 7×0, divider | — | — |
 | **Dispatch bar** | lightning (Iris), placeholder 14, agent chips (avatar 18), Dispatch ⌘↵ | height 54, radius 16, full content width, 18 from the bottom | collapsed; focused (⌘N); **expanded into the task form** | Glass with an Iris border at 25% and a 4 px Iris halo |
-| **Task form** | title row; What field; mentions; agent cards; model line; where-it-runs options (none preselected); branch; setup toggle; the push line; footer | radius 22; two columns 1.25 : 1; footer divider | draft kept on Esc; primary off until where-it-runs is chosen | Rises from the dispatch bar over a dimmed space |
+| **Task form** | title row; What field; mentions; agent cards; model line; where-it-runs options (none preselected); the file filter question when needed (an attention card built like the approval card, with the eyebrow "File filters", §4); branch; setup toggle; the push line; footer | radius 22; two columns 1.25 : 1; footer divider | draft kept on Esc; primary off until where-it-runs is chosen and any file filter question is answered | Rises from the dispatch bar over a dimmed space |
 | **Option card** | radio 16, title 13/650, explanation 12.5, optional tag (Recommended, Ready-made) | radius 14, padding 12×14 | selected: 1.5 px Iris border, iris-soft fill, Iris halo | Agent cards: avatar 44, name in the agent's colour, load line. Team card (5b): agent rows with avatar 30, name, role, tool chip |
 | **Approval card** | eyebrow "Approval", avatar 24 and the request ("Builder asks to use the network"), the command in a mono field, what it does, Allow once (small primary), Always for <agent> (small default), Deny (small ghost) | radius 18, padding 16×18 | network, risky command; MCP server change (no "Always") | Attention card. Appears in the steer area and the Needs you list |
 | **Steer box** | agent avatar 26, message, "Sent after this step", Stop and send, Send ↵ | as the dispatch bar, height 58 | waiting for you: the agent's question with answer chips, or the approval card | — |
@@ -667,7 +1059,7 @@ Sizes are in CSS pixels at 1x.
 | **Inline note** | avatar 24, name, chips ("E6 review", kind), line and "on GitHub", text, actions | radius 14, padding 12×14, indented to the code column | E6 review (posted; the reviewer's colour tint); your draft (neutral) | Apply fix / Reply / Resolve |
 | **Form controls** | field (well, border, radius 12); radio 16; toggle 34×20; checkbox 15 (radius 4) | — | on: Iris; off: fill 10% | A checked control in a selected row gets a 1 px iris-text ring (§5.2 rule 2) |
 | **Your shell** | header (terminal icon, "Your shell", path, Open in Terminal), mono output 12 on 20 px lines | inside a glass card | — | Sunken background; the user's shell only |
-| **Tool chip** (5b) | check icon and the tool's name, or the name and "· not found" | height 22, pill | found (ok colours); not found (neutral); signed out | — |
+| **Tool chip** (5b) | check icon and the tool's name, or the name, "·" and its state ("not found", "sign in", "can't run", "can't run yet") | height 22, pill | can be used (ok colours); signed out (warn); can't run, can't run yet, not found (neutral) | Words as in the phase 3 build's coding tools' words (§4) |
 | **Settings · section list** | card with rows: icon 16, label 13 | width 220, rows 30, radius 9 | selected: fill 10%, 600 weight | — |
 | **Settings · theme tile** | a small preview of the window (sidebar and card) in that theme; radio and label below | 168×98, radius 10 | selected: 1.5 px Iris border and halo; System shows half light, half dark | The line under the tiles says what System follows now |
 | **Settings · shortcut row** | name 13, keycaps on the right; group eyebrow; divider | row height 37 | — | Built from the app's menu |
@@ -756,6 +1148,10 @@ Sizes are in CSS pixels at 1x.
   off and says why (screen 1).
 - **Phase 2** builds only what the table in §4 lists. Left-out parts are absent, not disabled. The keyboard shortcut
   list is built from the menu, so it never shows a shortcut that the build lacks.
+- **Phase 3** builds only what its table in §4 lists, in the same way. Gemini, Grok and OpenCode are the one
+  exception: listed with no version, never used by an agent. Worktrees go in E6 Code's own folder in the home folder,
+  with no space in its path (decided). The file filter question shows each command as plain text, in full; nothing
+  in it is a link.
 
 **QA:**
 - Each screen's "States" list in §4 is a set of test cases.
@@ -763,8 +1159,22 @@ Sizes are in CSS pixels at 1x.
   "needs you" item counted on its repository and in the pinned total.
 - Phase 2: first run shows only the folder card; no jump field, pinned lists, badges, New task or dispatch bar
   anywhere; the theme choice survives a quit and a new start.
+- First run in short windows: the checks under screen 5's "Short windows".
+- Phase 3: the states under "States each slice must draw" (§4). No Review changes, Open PR, PR state, ⌘K, Review
+  queue, model choice or "Always for" shows anywhere. Gemini, Grok and OpenCode are never offered to an agent, in
+  5b or in Settings › Agents, and show no version. A task keeps its agent, state and steps after a restart. A
+  worktree's path has no space. Removing every agent never brings 5b back. Once the quit proposal (§4) is approved:
+  a task Setting up, Running or Waiting for you is Stopped after a restart.
+- Phase 3 Settings: the sections the build ships, in the order Appearance, General, Agents, Coding tools, Alerts,
+  Keyboard shortcuts. Each coding tools row has the chip, line and action of the coding tools' words (§4), and 5b's
+  tool chips match them.
+- File filter question: it shows only for A new worktree in a repository with filters of its own that have no yes.
+  Deny gives no worktree and keeps nothing; the next form asks again. After Allow, no form asks again until a
+  command changes. ⌘↵ never answers it. A long command wraps and is never cut off. It never counts in Needs you.
 - Repository colours: added repositories take Ocean, Copper, Olive, Orchid… in order; a removed repository frees its
   colour for the next one; a repository keeps its colour after a restart and when others are removed.
+- Visor looks: the test cases under "Visor looks" (§5.1). An agent keeps its look after a rename, a role or tool
+  change and a restart. Resting shows the look's face; the other moods replace it.
 - Remove a repository: both entry points reach the alert; Cancel, Return and Esc change nothing; after Remove the
   folder, its files and its git data are unchanged, the next item opens (first run after the last one), and the item
   stays gone after a restart. Show in Finder is off for a missing folder.
@@ -800,14 +1210,31 @@ Sizes are in CSS pixels at 1x.
   - Measured from the renders for text outside panels (headers), lowest 4.93:1.
   - The first-run hero's title and subtitle on its glow were measured on the built screen at three window widths
     (§8), lowest 4.73:1. Other widths and the scrolled view were not measured.
+  - The compact first run for short windows (screen 5) was measured on a static copy of the layout only. There the
+    title and subtitle kept their contrast within 2% of the full layout. It was not measured on the built screen.
   - Text inside panels was not sampled; it relies on the 66% panel opacity and the palette roles.
   - Status badges are solid; their ratios come from the palette values.
 - **Repository tiles on glass:** the tile edge ratios in §5.2 are against solid surfaces. On a glass panel over a glow
   in the same hue they were not measured. The letter's ratio does not change, because the tile has no transparency.
 - Agent colours as text (names) follow the Visor name rule, checked on the factory backgrounds. They were not
   measured on the hero gradient.
+- **Visor looks (§5.1):**
+  - Checked by eye on a static drawing built from the art files with the part colours and placement of §5.1: the 8
+    looks with their resting faces in both themes, and agents 9 to 16 in dark only. They were not drawn in the app.
+  - The placement rule matches every avatar with a face or mood in the screen drawings. The moods drawn on heads
+    other than the circle are: running on tile and bubble, finished on tile, asking on hex, blocked on shield. No
+    mood was drawn on the arch, oct or pill heads, and no asking badge next to ears. The small variants of those
+    three heads were not drawn either.
+  - The part colour rule was fitted to the art sheet. It matches within ΔE 0.3, except graphite's lower shade
+    (ΔE 2.1).
+  - At 16 px some heads are close in outline (circle and oct, hex and oct); colour tells them apart there.
 - Whether coding tools can report steps as structured events (step rows), accept a message mid-turn (the steer box),
-  or undo their conversation (Go back): not checked.
+  or undo their conversation (Go back): not checked. The phase 3 states for a tool that can't are proposals (§4).
+- Whether E6 Code can tell that a coding tool is signed in without starting a run: not checked.
+- 5b and the dispatch form in small windows (screens 5b and 4), Settings › Agents, the Settings sections added in
+  phase 3, the coding tools' rows and the file filter question were not drawn or measured.
 - **Proposals, not decisions:** the CI-failing definition, the team's members and tools, the alert defaults, the
   pinned lists' place, the phase 2 placeholders, "Always for <agent>" as the way to widen
-  an agent's permissions, and the repository colour order with its least-used rule (§3).
+  an agent's permissions once it comes, the repository colour order with its least-used rule (§3), the Visor look
+  rule (§5.1), the small-window rules of screens 4 and 5b, and the phase 3 build's parts with no drawing and its
+  added states (§4), apart from the rules marked "decided" or "decided by the Designer".
