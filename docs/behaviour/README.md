@@ -27,3 +27,4 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | [BD-015](BD-015-steer.md) | Steer a task: a message to a working agent, Stop and send, carrying on after the end | 2.2 | released |
 | [BD-016](BD-016-parallel-limit.md) | Parallel limit and queue, Settings › General | 2.3 | released |
 | [BD-017](BD-017-checkpoints.md) | Checkpoints: go back to after an earlier turn | 1.3 | released |
+| [BD-018](BD-018-your-shell.md) | Your shell in the task's folder | 1.2 | released |
