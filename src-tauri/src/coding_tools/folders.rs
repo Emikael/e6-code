@@ -151,7 +151,7 @@ mod tests {
             searched.folders(),
             [shared.clone(), under.clone(), safe.clone()]
         );
-        let users = Users::read();
+        let users = Users::this_mac();
         // SAFETY: getuid can't fail.
         let user = unsafe { libc::getuid() };
         let judge = Judge {

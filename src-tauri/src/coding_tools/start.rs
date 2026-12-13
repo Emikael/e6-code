@@ -384,7 +384,7 @@ mod tests {
             asking: impl FnOnce(&Searched, &Judge, &Start) -> T,
         ) -> T {
             let reader = Below::new(self.top.path());
-            let users = Users::read();
+            let users = Users::this_mac();
             // SAFETY: getuid can't fail.
             let user = unsafe { libc::getuid() };
             let judge = Judge {

@@ -147,7 +147,7 @@ mod tests {
     /// Judges with this Mac's accounts, from `top` down.
     fn judged(top: &Folder, folders: &[&Path], path: &Path) -> Result<Option<PathBuf>, Blocked> {
         let reader = Below::new(top.path());
-        let users = Users::read();
+        let users = Users::this_mac();
         // SAFETY: getuid can't fail.
         let user = unsafe { libc::getuid() };
         let judge = Judge {

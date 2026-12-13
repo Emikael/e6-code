@@ -310,7 +310,7 @@ mod tests {
                 record,
                 empty,
                 basics,
-                users: Users::read(),
+                users: Users::this_mac(),
                 reader,
                 fallback,
                 skipped: Vec::new(),

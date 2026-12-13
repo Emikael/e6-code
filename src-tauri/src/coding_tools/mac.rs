@@ -29,14 +29,20 @@ impl Reader for Files {
     }
 }
 
-/// The accounts on this Mac, read once.
-pub struct Users {
-    accounts: Vec<u32>,
+/// Who belongs to which group, as a directory of accounts answers it. Tests stand in for this Mac's.
+pub trait Directory {
+    /// Every account's id, or none when the accounts can't all be listed.
+    fn accounts(&self) -> Option<Vec<u32>>;
+    /// Whether `account` belongs to `group`, or none when that can't be told. macOS's answer counts the account's main
+    /// group and groups inside groups, which the group's own list of members leaves out.
+    fn is_member(&self, account: u32, group: u32) -> Option<bool>;
 }
 
-impl Users {
-    /// Lists the accounts on this Mac.
-    pub fn read() -> Users {
+/// The accounts and groups of this Mac: getpwent(3) and membership(3).
+pub struct ThisMac;
+
+impl Directory for ThisMac {
+    fn accounts(&self) -> Option<Vec<u32>> {
         // getpwent(3) keeps its place in the list in the process, so one reader at a time.
         static LISTING: Mutex<()> = Mutex::new(());
         let _listing = LISTING.lock().unwrap_or_else(PoisonError::into_inner);
@@ -55,37 +61,60 @@ impl Users {
         }
         accounts.sort_unstable();
         accounts.dedup();
-        Users { accounts }
+        Some(accounts)
+    }
+
+    fn is_member(&self, account: u32, group: u32) -> Option<bool> {
+        let mut group_id = [0u8; 16];
+        let mut account_id = [0u8; 16];
+        let mut member: c_int = 0;
+        // SAFETY: the first two calls each write 16 bytes, the size of a uuid_t, to `group_id` and `account_id`; the
+        // third reads both 16-byte ids and writes one int to `member`.
+        let asked = unsafe {
+            mbr_gid_to_uuid(group, group_id.as_mut_ptr()) == 0
+                && mbr_uid_to_uuid(account, account_id.as_mut_ptr()) == 0
+                && mbr_check_membership(account_id.as_ptr(), group_id.as_ptr(), &mut member) == 0
+        };
+        asked.then_some(member != 0)
     }
 }
 
-impl Accounts for Users {
-    /// Asks the membership check for each account, so a member that the group's own list leaves out, such as an
-    /// account whose primary group it is, counts too.
-    fn has_other_member(&self, group: u32, user: u32) -> Option<bool> {
-        let mut group_id = [0u8; 16];
-        // SAFETY: the call writes 16 bytes, the size of a uuid_t, to `group_id`.
-        if unsafe { mbr_gid_to_uuid(group, group_id.as_mut_ptr()) } != 0 {
-            return None;
+/// The accounts of a directory, listed once, and who of them belongs to a group.
+pub struct Users<D = ThisMac> {
+    directory: D,
+    accounts: Vec<u32>,
+}
+
+impl Users {
+    /// The accounts of this Mac.
+    pub fn this_mac() -> Users {
+        Users::of(ThisMac)
+    }
+}
+
+impl<D: Directory> Users<D> {
+    pub fn of(directory: D) -> Users<D> {
+        let accounts = directory.accounts().unwrap_or_default();
+        Users {
+            directory,
+            accounts,
         }
+    }
+}
+
+impl<D: Directory> Accounts for Users<D> {
+    /// Asks the directory about each account, so a member that the group's own list leaves out, such as an account
+    /// whose main group it is, counts too.
+    fn has_other_member(&self, group: u32, user: u32) -> Option<bool> {
         let mut cant_tell = false;
         for &account in &self.accounts {
             if account == user || account == 0 {
                 continue;
             }
-            let mut account_id = [0u8; 16];
-            let mut member: c_int = 0;
-            // SAFETY: the first call writes 16 bytes to `account_id`; the second reads both 16-byte ids and writes one
-            // int to `member`.
-            let asked = unsafe {
-                mbr_uid_to_uuid(account, account_id.as_mut_ptr()) == 0
-                    && mbr_check_membership(account_id.as_ptr(), group_id.as_ptr(), &mut member)
-                        == 0
-            };
-            if !asked {
-                cant_tell = true;
-            } else if member != 0 {
-                return Some(true);
+            match self.directory.is_member(account, group) {
+                Some(true) => return Some(true),
+                Some(false) => {}
+                None => cant_tell = true,
             }
         }
         (!cant_tell).then_some(false)
@@ -195,7 +224,7 @@ mod tests {
         assert_eq!(facts.owner, user());
         assert_eq!(facts.mode & 0o777, 0o755);
         assert_eq!(facts.acl, Acl::None);
-        assert_eq!(why(&facts, user(), &Users::read()), None);
+        assert_eq!(why(&facts, user(), &Users::this_mac()), None);
     }
 
     #[test]
@@ -205,13 +234,16 @@ mod tests {
         add_entry(&open, "everyone allow write");
         let facts = Files.facts(&open).unwrap();
         assert!(matches!(facts.acl, Acl::Text(_)), "{facts:?}");
-        assert_eq!(why(&facts, user(), &Users::read()), Some(Why::AccessList));
+        assert_eq!(
+            why(&facts, user(), &Users::this_mac()),
+            Some(Why::AccessList)
+        );
 
         let closed = made(&folder, "closed");
         add_entry(&closed, "everyone deny delete");
         let facts = Files.facts(&closed).unwrap();
         assert!(matches!(facts.acl, Acl::Text(_)), "{facts:?}");
-        assert_eq!(why(&facts, user(), &Users::read()), None);
+        assert_eq!(why(&facts, user(), &Users::this_mac()), None);
     }
 
     #[test]
@@ -239,7 +271,7 @@ mod tests {
     /// Group memberships differ from Mac to Mac, so only what holds on every Mac is checked.
     #[test]
     fn every_mac_has_other_accounts_in_everyone_and_none_in_a_group_that_doesnt_exist() {
-        let users = Users::read();
+        let users = Users::this_mac();
         // macOS's group `everyone`, gid 12, holds every account, and macOS always has accounts of its own.
         assert_eq!(users.has_other_member(12, user()), Some(true));
         assert_eq!(users.has_other_member(3_999_999_999, user()), Some(false));
