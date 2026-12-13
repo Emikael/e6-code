@@ -1,10 +1,11 @@
 //! Asks the user's login shell for its folder list, the way a new Terminal window would set it up (BD-009, "Finding a
 //! tool").
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-use super::start::Start;
+use super::start::{Ended, Keep, Start, run};
 
 /// The folders that the install pages name, or that the installers they name use, searched when the shell gives no
 /// answer (decision 0011). `~/.local/bin` is under the user's home folder.
@@ -18,14 +19,52 @@ pub const FALLBACK: [&str; 4] = [
 /// The folder list that `shell` sets up when it starts as a login shell, or none when it gives no answer within the
 /// limit. Only the list is taken from what the shell prints.
 pub fn ask(shell: &Path, start: &Start) -> Option<OsString> {
-    let _ = (shell, start);
-    todo!()
+    let mark = mark();
+    let script = format!("printf '%s%s%s' '{mark}' \"$PATH\" '{mark}'");
+    let answer = match run(
+        shell,
+        &["-i", "-l", "-c", &script],
+        OsStr::new(BASE_PATH),
+        start,
+        Keep::Answer(ANSWER_CAP),
+    ) {
+        Ended::Exited(_, answer) => answer,
+        Ended::Other | Ended::NotStarted => return None,
+    };
+    let mark = mark.as_bytes();
+    let from = find(&answer, mark)? + mark.len();
+    let length = find(&answer[from..], mark)?;
+    let list = &answer[from..from + length];
+    (!list.is_empty() && !list.contains(&b'\n') && !list.contains(&0))
+        .then(|| OsStr::from_bytes(list).to_owned())
+}
+
+/// The folder list that the shell starts with, before its start-up files set up the user's own.
+const BASE_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+/// The most of the shell's answer that E6 Code reads.
+const ANSWER_CAP: u64 = 256 * 1024;
+
+/// A mark that start-up files can't guess: 16 random bytes as hex.
+fn mark() -> String {
+    let mut bytes = [0_u8; 16];
+    // SAFETY: arc4random_buf writes exactly `bytes.len()` bytes into `bytes`.
+    unsafe { libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len()) };
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("E6MARK{hex}")
+}
+
+/// Where `needle` first starts in `haystack`.
+fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
 }
 
 /// The folders searched when the shell gives no answer.
 pub fn fallback(home: &Path) -> OsString {
-    let _ = home;
-    todo!()
+    let folders = FALLBACK.map(|folder| home.join(folder));
+    std::env::join_paths(folders).unwrap_or_default()
 }
 
 /// The folder list that a look searches: the shell's, else the fallback.
