@@ -3,9 +3,13 @@
 disallowed-methods = [
     { path = "std::process::Command::new", reason = "start programs with `program::command`", replacement = "crate::program::command" },
     { path = "libc::fork", reason = "start programs with `program::command`" },
+    { path = "libc::execl", reason = "start programs with `program::command`" },
+    { path = "libc::execle", reason = "start programs with `program::command`" },
+    { path = "libc::execlp", reason = "start programs with `program::command`" },
     { path = "libc::execv", reason = "start programs with `program::command`" },
     { path = "libc::execve", reason = "start programs with `program::command`" },
     { path = "libc::execvp", reason = "start programs with `program::command`" },
+    { path = "libc::execvP", reason = "start programs with `program::command`" },
     { path = "libc::posix_spawn", reason = "start programs with `program::command`" },
     { path = "libc::posix_spawnp", reason = "start programs with `program::command`" },
     { path = "libc::system", reason = "start programs with `program::command`" },
