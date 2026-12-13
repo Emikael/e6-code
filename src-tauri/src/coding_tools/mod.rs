@@ -2,3 +2,4 @@
 //! what Claude Code and Codex answer when asked their version and whether they are signed in.
 
 pub mod changeable;
+pub mod mac;
