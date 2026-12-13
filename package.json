@@ -15,6 +15,7 @@
     "check:notices": "node scripts/notices.ts --check",
     "check:licences": "node scripts/check-rust-licences.ts && node scripts/check-npm-licences.ts",
     "check:private": "node scripts/check-private.ts",
+    "check:advisories": "cargo deny --locked check advisories sources && pnpm audit --prod",
     "bundle": "tauri build --bundles app",
     "format": "prettier --write . && cargo fmt --all",
     "notices": "node scripts/notices.ts",

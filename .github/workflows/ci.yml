@@ -42,6 +42,11 @@ jobs:
       - name: Check
         run: pnpm check
 
+      # Known vulnerabilities and unknown sources. Needs the network: cargo-deny fetches the RustSec advisory database
+      # and pnpm audit asks the npm registry. Only the shipped npm packages are audited.
+      - name: Check dependencies for advisories and sources
+        run: pnpm check:advisories
+
       - name: Test
         run: pnpm test
 
