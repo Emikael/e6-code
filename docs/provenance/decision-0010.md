@@ -42,6 +42,9 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
 - **Round 7 task message:** the Manager's message of 2026-12-13 with the review findings on `67cb689` (five should,
   seven nit). It contains no code. "R-INJ-5" is the Security review's round 5 case of a trusted repository's own Codex
   config and rules loosening the sandbox.
+- **Round 7 addition:** the Manager's message of 2026-12-13 passing on Security's finding on `7b3a0ef` (D10 treated an
+  untracked leftover as gone after recovery). It contains no code. No page was read for it; the run lock's `flock`
+  behaviour is labelled **Inferred** and left to question 4.
 - **Repository files read for round 5,** from `origin/main`: `docs/behaviour/BD-012-worktree-per-task.md` (the "File
   filters" section, for D9 c) and `docs/design/DIRECTION.md` §4 ("The file filter question", for D9 c).
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
