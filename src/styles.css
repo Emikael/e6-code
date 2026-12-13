@@ -115,7 +115,9 @@ img {
 }
 
 /* One Iris glow at the top right of the content column: a 420 px circle whose centre sits 120 px in from the
-   column's top right corner (decision 0003), with the shared set's blur and the appearance's opacity. */
+   column's top right corner (decision 0003), with the shared set's blur and the appearance's opacity. It asks for a
+   layer of its own: drawn with the rest of the page, its blur showed hard lines at multiples of 512 px of the window
+   once the window had been inactive for a few seconds (ENG-427). */
 .glow {
   --glow-size: 420px;
   position: absolute;
@@ -128,6 +130,7 @@ img {
   filter: blur(var(--e6-glow-blur));
   opacity: var(--e6-glow-opacity);
   pointer-events: none;
+  will-change: transform;
 }
 
 /* BD-004: the open repository's glow, in its fill, under the Iris glow: at the window's bottom, but no higher than
@@ -628,7 +631,8 @@ button {
   text-align: center;
 }
 
-/* The hero's Iris glow, behind the Loop, in place of the shell's: the same size, blur and opacity. */
+/* The hero's Iris glow, behind the Loop, in place of the shell's: the same size, blur and opacity, and a layer of its
+   own, as the shell's has. */
 .hero-glow {
   position: absolute;
   z-index: -1;
@@ -642,6 +646,7 @@ button {
   filter: blur(var(--e6-glow-blur));
   opacity: var(--e6-glow-opacity);
   pointer-events: none;
+  will-change: transform;
 }
 
 /* The Loop at 132 px: the art for the current appearance, as in the foot. */
