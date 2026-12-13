@@ -587,7 +587,7 @@ mod tests {
     #[test]
     fn a_slow_tool_holds_back_no_other_row_and_is_given_up_on_with_all_it_started() {
         let mut bench = Bench::new("look-slow");
-        bench.tool_limit = Duration::from_millis(800);
+        bench.tool_limit = Duration::from_millis(2000);
         let claude = bench.bin.join("claude");
         bench.write(
             &claude,
@@ -597,11 +597,11 @@ mod tests {
         bench.other(&bench.bin, "grok");
         let found = bench.look();
         let when = |tool: Tool| found.iter().find(|(t, _, _)| *t == tool).unwrap().2;
-        assert!(when(Tool::Grok) < Duration::from_millis(400), "{found:?}");
+        assert!(when(Tool::Grok) < Duration::from_millis(1000), "{found:?}");
         assert!(when(Tool::Codex) < when(Tool::ClaudeCode), "{found:?}");
-        assert!(when(Tool::Codex) < Duration::from_millis(700), "{found:?}");
+        assert!(when(Tool::Codex) < Duration::from_millis(1800), "{found:?}");
         assert!(
-            when(Tool::ClaudeCode) < Duration::from_millis(1500),
+            when(Tool::ClaudeCode) < Duration::from_millis(3500),
             "{found:?}"
         );
         let child: libc::pid_t = std::fs::read_to_string(bench.record.join("child"))

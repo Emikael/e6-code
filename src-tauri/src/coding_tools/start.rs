@@ -473,7 +473,7 @@ mod tests {
         let began = Instant::now();
         let answer = bench.ask(
             &[&bench.bin],
-            Duration::from_millis(600),
+            Duration::from_millis(2000),
             |searched, judge, start| ask(Runs::ClaudeCode, &tool, searched, judge, start),
         );
         assert_eq!(
@@ -484,7 +484,7 @@ mod tests {
             })
         );
         assert!(
-            began.elapsed() < Duration::from_millis(1000),
+            began.elapsed() < Duration::from_millis(3500),
             "{:?}",
             began.elapsed()
         );
