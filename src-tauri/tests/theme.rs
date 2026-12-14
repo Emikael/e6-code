@@ -407,9 +407,9 @@ fn the_choose_theme_command_keeps_the_choice() {
 }
 
 /// BD-005, "Shared pieces": a theme choice kept under data version 2, by a build of this slice before BD-003 took that
-/// version, is upgraded to version 3 at the start, with a copy kept.
+/// version, is upgraded at the start, with a copy kept.
 #[test]
-fn a_choice_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
+fn a_choice_stored_by_data_version_2_is_upgraded_and_kept() {
     let temp = TempFolder::new("theme");
     let folder = temp.path();
     let older = r#"{ "dataVersion": 2, "data": { "theme": "light" } }"#;
@@ -420,6 +420,24 @@ fn a_choice_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
     let stored: serde_json::Value =
         serde_json::from_slice(&std::fs::read(folder.join(SETTINGS_FILE)).unwrap()).unwrap();
-    assert_eq!(stored["dataVersion"], 3);
+    assert_eq!(stored["dataVersion"], DATA_VERSION);
     assert_eq!(start(folder).choice(), Choice::Light);
+}
+
+/// BD-010 criterion 23: a theme choice stored by data version 3 is upgraded to version 4 at the start, with a copy
+/// kept.
+#[test]
+fn a_choice_stored_by_data_version_3_is_upgraded_to_version_4_and_kept() {
+    let temp = TempFolder::new("theme");
+    let folder = temp.path();
+    let older = r#"{ "dataVersion": 3, "data": { "theme": "dark" } }"#;
+    std::fs::write(folder.join(SETTINGS_FILE), older).unwrap();
+
+    assert_eq!(start(folder).choice(), Choice::Dark);
+    let copy = folder.join("set-aside").join("settings-version-3-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(SETTINGS_FILE)).unwrap()).unwrap();
+    assert_eq!(stored["dataVersion"], 4);
+    assert_eq!(start(folder).choice(), Choice::Dark);
 }

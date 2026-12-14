@@ -327,10 +327,10 @@ fn a_repository_is_shown_under_its_folder_name() {
     assert_eq!(list.list()[0].name(), "factory-app");
 }
 
-/// BD-005, "Shared pieces": the repository list stored by BD-003's data version 2 is upgraded to version 3 at the
-/// start. The list, its colours and the open one stay, and a copy of the file is kept as it was.
+/// BD-005, "Shared pieces": the repository list stored by BD-003's data version 2 is upgraded at the start. The list,
+/// its colours and the open one stay, and a copy of the file is kept as it was.
 #[test]
-fn a_list_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
+fn a_list_stored_by_data_version_2_is_upgraded_and_kept() {
     let data = TempFolder::new("repositories-version-2");
     let older = json!({ "dataVersion": 2, "data": stored(&["teal", "rose"], json!(folder(1))) })
         .to_string();
@@ -348,7 +348,32 @@ fn a_list_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
     let file: serde_json::Value =
         serde_json::from_slice(&std::fs::read(data.path().join(REPOSITORIES_FILE)).unwrap())
             .unwrap();
-    assert_eq!(file["dataVersion"], 3);
+    assert_eq!(file["dataVersion"], DATA_VERSION);
+    assert_eq!(paths(&load(data.path())), vec![folder(0), folder(1)]);
+}
+
+/// BD-010 criterion 23: the repository list stored by data version 3 is upgraded to version 4 at the start. The list,
+/// its colours and the open one stay, and a copy of the file is kept as it was.
+#[test]
+fn a_list_stored_by_data_version_3_is_upgraded_to_version_4_and_kept() {
+    let data = TempFolder::new("repositories-version-3");
+    let older = json!({ "dataVersion": 3, "data": stored(&["olive", "cobalt"], json!(folder(0))) })
+        .to_string();
+    std::fs::write(data.path().join(REPOSITORIES_FILE), &older).unwrap();
+
+    let list = load(data.path());
+    assert_eq!(paths(&list), vec![folder(0), folder(1)]);
+    assert_eq!(colours(&list), vec![Olive, Cobalt]);
+    assert_eq!(list.open(), Some(0));
+    let copy = data
+        .path()
+        .join(SET_ASIDE_FOLDER)
+        .join("repositories-version-3-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(data.path().join(REPOSITORIES_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(file["dataVersion"], 4);
     assert_eq!(paths(&load(data.path())), vec![folder(0), folder(1)]);
 }
 
