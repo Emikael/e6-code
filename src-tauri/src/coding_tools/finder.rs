@@ -438,12 +438,14 @@ mod tests {
     use crate::coding_tools::changeable::{Changeable, Facts, Judge, Reader, Why};
     use crate::coding_tools::folders::{Searched, Skipped};
     use crate::coding_tools::mac::Users;
-    use crate::coding_tools::testing::{Below, Folder};
+    use crate::coding_tools::testing::{Below, Folder, fifo, free_fifo};
     use std::ffi::{OsStr, OsString};
     use std::io;
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     fn program(path: &Path, text: &str, mode: u32) -> PathBuf {
         std::fs::write(path, text).unwrap();
@@ -870,6 +872,37 @@ mod tests {
             assert_eq!(judged(&top, &[&safe, &bin], &tool), blocked, "{line}");
         }
         assert_eq!(judged(&top, &[], &written), blocked);
+    }
+
+    /// Security's M2 on `4675bed`: an interpreter that is a FIFO can't be told, and reading the script's first line
+    /// doesn't wait for a writer, as nothing else bounds that wait.
+    #[test]
+    fn an_interpreter_that_is_a_fifo_is_cant_tell_without_waiting_for_a_writer() {
+        let top = Folder::new("fifo-interpreter");
+        let bin = top.folder("bin");
+        let pipe = bin.join("pipe");
+        fifo(&pipe);
+        let tool = program(
+            &bin.join("codex"),
+            &format!("#!{}\n", pipe.display()),
+            0o755,
+        );
+        let (sent, got) = mpsc::channel();
+        std::thread::spawn(move || {
+            let started = started(&top, &[&bin], &tool);
+            drop(sent.send(started));
+        });
+        let started = got.recv_timeout(Duration::from_secs(5));
+        if started.is_err() {
+            free_fifo(&pipe);
+        }
+        assert!(
+            matches!(
+                &started,
+                Ok(Err(Blocked::Changeable(Changeable { path, why: Why::CantTell }))) if *path == pipe
+            ),
+            "{started:?}"
+        );
     }
 
     /// A reader for which `folder` is a link, as `Below` reads it, on the first read, and a real folder after: another

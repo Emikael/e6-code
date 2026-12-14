@@ -178,8 +178,8 @@ impl Drop for Busy<'_> {
 mod tests {
     use super::CodingTools;
     use crate::coding_tools::finder::Launch;
-    use crate::coding_tools::look::{Reason, Started};
-    use crate::coding_tools::testing::{Bench, Opened};
+    use crate::coding_tools::look::{Reason, SHELL_LIMIT, Started, TOOL_LIMIT};
+    use crate::coding_tools::testing::{Bench, Opened, fifo, free_fifo};
     use crate::coding_tools::view::{RowView, Shown};
     use crate::coding_tools::{Runs, Tool};
     use std::ffi::OsString;
@@ -213,6 +213,32 @@ mod tests {
         assert_eq!(*bench.looks.lock().unwrap(), 0);
         assert!(told.lock().unwrap().is_empty());
         assert!(!bench.sign_in_folder().exists());
+    }
+
+    /// Security's M2 on `4675bed`: a tool whose interpreter is a FIFO holds up neither a look, which ends within its
+    /// limits, nor Sign in, which judges the program again after it and opens nothing.
+    #[test]
+    fn a_fifo_interpreter_holds_up_neither_a_look_nor_sign_in() {
+        let bench = Bench::new("service-fifo");
+        let pipe = bench.bin().join("pipe");
+        fifo(&pipe);
+        let codex = bench.bin().join("codex");
+        std::fs::write(&codex, format!("#!{}\n", pipe.display())).unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        let (sent, got) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let looked = tools.look(Reason::AppStart);
+            tools.sign_in_at(Runs::Codex, Instant::now());
+            drop(sent.send((looked, state(&tools, Tool::Codex))));
+        });
+        let ended = got.recv_timeout(SHELL_LIMIT + TOOL_LIMIT);
+        if ended.is_err() {
+            free_fifo(&pipe);
+        }
+        assert_eq!(ended, Ok((true, Shown::Changeable)));
+        assert_eq!(bench.opened(), []);
     }
 
     #[test]

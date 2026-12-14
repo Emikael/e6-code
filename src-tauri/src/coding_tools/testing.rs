@@ -425,3 +425,24 @@ pub fn script(path: &Path, body: &str) {
     std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
+
+/// Makes a FIFO at `path` that anyone may run, as a program would be: opening it to read waits for a writer.
+pub fn fifo(path: &Path) {
+    use std::os::unix::ffi::OsStrExt;
+    let text = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+    // SAFETY: `text` is a NUL-ended path.
+    assert_eq!(unsafe { libc::mkfifo(text.as_ptr(), 0o755) }, 0);
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// Lets a read of the FIFO at `path` that waits for a writer end: opens it to write, when a reader waits, and closes
+/// it, so the reader reads the end of the file.
+pub fn free_fifo(path: &Path) {
+    use std::os::unix::fs::OpenOptionsExt;
+    drop(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(path),
+    );
+}
