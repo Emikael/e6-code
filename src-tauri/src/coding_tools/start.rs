@@ -208,7 +208,6 @@ pub(super) fn run(
         match change {
             Change::Clear => command.env_clear(),
             Change::Remove(name) => command.env_remove(name),
-            Change::Set(name, value) => command.env(name, value),
         };
     }
     command

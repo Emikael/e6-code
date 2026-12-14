@@ -58,14 +58,14 @@ pub struct Judged {
 
 /// How a judged program starts. The real path that was judged starts, so that no link can be changed between the
 /// judgement and the start, and the program gets the name as it is written, as version-manager shims pick their
-/// program by it. For a script, what starts is its interpreter, with the interpreter's words and then the script.
+/// program by it. For a script, what starts is its interpreter, then the script.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     /// The real path that was judged.
     pub path: PathBuf,
     /// The name the program gets as its first argument: the tool's path, or the interpreter as the script names it.
     pub name: OsString,
-    /// Its words, before the tool's own arguments.
+    /// Its words, before the tool's own arguments: the path of each script that starts through it.
     pub words: Vec<OsString>,
     /// What the words after `env` on a script's first line do to the variables, in order. E6 Code applies them
     /// itself, after it sets the basic variables and the folder list, and doesn't start `env`.
@@ -79,8 +79,6 @@ pub enum Change {
     Clear,
     /// `-u NAME`.
     Remove(OsString),
-    /// `NAME=value`.
-    Set(OsString, OsString),
 }
 
 /// Judges `program` and, when it is a script, its interpreter, and each script that `env` finds after it.
@@ -129,8 +127,10 @@ fn launch(
 
 /// How the script whose first line has `words` starts, all judged, before the script's own path, and the program that
 /// `env` finds through the cleaned list, when it does. The first word is `env` when its name or the name of its real
-/// file is `env`. The program that `env` starts may be a script in turn: its words come before the words that `env`
-/// gives it, and what its own `env` changes comes after what this `env` changes, as they run in that order.
+/// file is `env`. Any word after an interpreter other than `env`, or after the program that `env` starts, blocks: the
+/// program could read it as a program or file to find, unjudged, as a copy of `env` under another name reads `-Sname`.
+/// The program that `env` starts may be a script in turn: what its own `env` changes comes after what this `env`
+/// changes, as they run in that order.
 fn interpreter(
     words: &[&str],
     cleaned: &Cleaned,
@@ -148,7 +148,7 @@ fn interpreter(
         .iter()
         .any(|path| path.file_name().is_some_and(|name| name == "env"));
     if !is_env {
-        if !plain_options(words) {
+        if !words.is_empty() {
             return Err(Blocked::NoInterpreter);
         }
         // The kernel would start a script here by its own first line, which isn't judged.
@@ -158,15 +158,12 @@ fn interpreter(
         let start = Launch {
             path: real,
             name: OsString::from(first),
-            words: words.iter().map(OsString::from).collect(),
+            words: Vec::new(),
             changes: Vec::new(),
         };
         return Ok((start, None));
     }
     let line = env_line(words)?;
-    if !plain_options(&line.after) {
-        return Err(Blocked::NoInterpreter);
-    }
     let (path, found) = if line.program.contains('/') {
         let path = Path::new(line.program);
         if !path.is_absolute() {
@@ -183,18 +180,8 @@ fn interpreter(
         (real.clone(), Some(real))
     };
     let (mut start, _) = launch(path, OsString::from(line.program), cleaned, judge, scripts)?;
-    start.words.extend(line.after.iter().map(OsString::from));
     start.changes.splice(0..0, line.changes);
     Ok((start, found))
-}
-
-/// Whether each word is an option that names no file: it starts with `-` and holds no `/` or `=`. Any other word after
-/// an interpreter, or after the program that `env` starts, could be found through the folder list, or read as a file,
-/// unjudged.
-fn plain_options(words: &[&str]) -> bool {
-    words
-        .iter()
-        .all(|word| word.starts_with('-') && !word.contains(['/', '=']))
 }
 
 /// The most of a script's first line that E6 Code reads.
@@ -247,74 +234,51 @@ fn words(line: &[u8]) -> Result<Vec<&str>, Blocked> {
 
 /// The words after `env` on a first line, read as `env` reads them.
 struct EnvLine<'a> {
-    /// What the options and settings do to the variables, in order.
+    /// What the options do to the variables, in order.
     changes: Vec<Change>,
     /// The program that `env` runs, as the line names it.
     program: &'a str,
-    /// The program's own words.
-    after: Vec<&'a str>,
 }
 
 /// Reads the words after `env` on a first line. Only the forms whose meaning is plain are read, and anything else gives
-/// no interpreter: `-i`, `-`, `-u NAME`, a `NAME=value` setting of a variable other than `PATH`, and `-S` text without
-/// quotes, backslashes or `$`, which is dropped and whose text is read as more words. Other
-/// options, such as `-P` and `-C`, could name folders that E6 Code doesn't judge. `env` reads no option after the first
-/// setting, so a word that starts with `-` there gives no interpreter either.
+/// no interpreter: `-i`, `-`, `-u NAME`, and `-S` text without quotes, backslashes or `$`, which is dropped and whose
+/// text is read as more words. Other options, such as `-P` and `-C`, could name folders that E6 Code doesn't judge. A
+/// `NAME=value` setting gives no interpreter either: it could make the program load a file that E6 Code never judged,
+/// such as `BASH_ENV`, or `NODE_OPTIONS` with `--require`. Then comes the program, and no word after it.
 fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
     let mut words: std::collections::VecDeque<&'a str> = words.iter().copied().collect();
     let mut changes = Vec::new();
-    let mut options = true;
     while let Some(word) = words.pop_front() {
-        if options {
-            if word == "-i" || word == "-" {
-                changes.push(Change::Clear);
-                continue;
-            }
-            if word == "-u" {
-                let name = words.pop_front().ok_or(Blocked::NoInterpreter)?;
-                changes.push(Change::Remove(OsString::from(name)));
-                continue;
-            }
-            if let Some(text) = word.strip_prefix("-S") {
-                let text = match text {
-                    "" => words.pop_front().ok_or(Blocked::NoInterpreter)?,
-                    text => text,
-                };
-                let plain = |word: &&str| !word.contains(['\'', '"', '\\', '$']);
-                if !plain(&text) || !words.iter().all(plain) {
-                    return Err(Blocked::NoInterpreter);
-                }
-                words.push_front(text);
-                continue;
-            }
+        if word == "-i" || word == "-" {
+            changes.push(Change::Clear);
+            continue;
         }
-        if word.starts_with('-') {
-            return Err(Blocked::NoInterpreter);
+        if word == "-u" {
+            let name = words.pop_front().ok_or(Blocked::NoInterpreter)?;
+            changes.push(Change::Remove(OsString::from(name)));
+            continue;
         }
-        if let Some((name, value)) = word.split_once('=') {
-            if name == "PATH" || !is_name(name) {
+        if let Some(text) = word.strip_prefix("-S") {
+            let text = match text {
+                "" => words.pop_front().ok_or(Blocked::NoInterpreter)?,
+                text => text,
+            };
+            let plain = |word: &&str| !word.contains(['\'', '"', '\\', '$']);
+            if !plain(&text) || !words.iter().all(plain) {
                 return Err(Blocked::NoInterpreter);
             }
-            changes.push(Change::Set(OsString::from(name), OsString::from(value)));
-            options = false;
+            words.push_front(text);
             continue;
+        }
+        if word.starts_with('-') || word.contains('=') || !words.is_empty() {
+            return Err(Blocked::NoInterpreter);
         }
         return Ok(EnvLine {
             changes,
             program: word,
-            after: words.into(),
         });
     }
     Err(Blocked::NoInterpreter)
-}
-
-/// Whether `name` is a variable name: a letter or `_`, then letters, digits or `_`.
-fn is_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && chars.all(|rest| rest.is_ascii_alphanumeric() || rest == '_')
 }
 
 #[cfg(test)]
