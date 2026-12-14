@@ -1,6 +1,6 @@
 # BD-015: steer a task
 
-Version 2.2, final (2026-12-13). The maintainer ruled on the three open items of version 1, and that a Claude Code run
+Version 2.3, final (2026-12-13). The maintainer ruled on the three open items of version 1, and that a Claude Code run
 and a Codex run are never up at the same time (BD-013). Spec: [Core
 flows](../SPEC.md#core-flows-release-1) 3, feature RUN-2. Design: [direction A](../design/DIRECTION.md) §3 (keyboard),
 §4 (screen 2 and "Phase 3 build"), §6 (Steer box), §8 (accessibility) and §9 (copy). Decision: 0010, running coding
@@ -255,6 +255,7 @@ maintainer's tools in or out for a check.
     the same session. The turn reads as stopped, and the task keeps its place and folder.
 13. (test) With a stand-in that ignores the request to stop its turn, the run and its processes end after 5 seconds. A
     new run continues the session and gets each message once.
+    With a run of the other tool up when the new run is due, the new run starts only after that run is no longer up.
 14. (test) **Stop** while a turn is stopping leaves the task Stopped and the messages in the field.
 15. (test) **Send** on a Finished, a Failed and a Stopped task starts a turn that continues the session, in the same
     folder, without the setup script.
@@ -285,7 +286,8 @@ maintainer's tools in or out for a check.
 27. (live) With each real tool, a message after Finished, after a **Stop** during the first turn and after a restart
     starts a turn that remembers the earlier ones.
 28. (live) QA records what each real tool does with a message that starts with "/". A tool that treats it as its own
-    command goes to the Manager.
+    command goes to the Manager. That tool also blocks the release until E6 Code sends such a message so that the tool
+    reads it as text, or until the guarantee "A message gives no permission" names the exception.
 29. (live) The pull request has screenshots of the box while a turn runs, with a waiting message, after Finished and
     before the first turn, at 1440 × 900 in dark and in light and at the minimum size. They may use stand-in tools.
 30. (live) VoiceOver reads the box and a waiting message.
