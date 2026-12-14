@@ -1,6 +1,6 @@
 # BD-014: Needs you
 
-Version 2.1, final (2026-12-13). The maintainer ruled on the four open items of version 1. Spec: [Core
+Version 2.2, final (2026-12-13). The maintainer ruled on the four open items of version 1. Spec: [Core
 flows](../SPEC.md#core-flows-release-1) 2 and 3, features TASK-4 and AGT-5. Design: [direction
 A](../design/DIRECTION.md) §2 (run states and badges), §3 (dock and pinned lists), §4 ("Phase 3 build": the Needs you
 list and agent at work), §6 (Approval card, Steer box, List row · task), §8 (accessibility) and §9 (copy). Decision:
@@ -295,6 +295,8 @@ maintainer's tools in or out for a check.
     asks each real tool to read it. QA records for each tool whether it asked, whether it read the marker and how. With
     Claude Code, QA tries its file tool and a shell command. With Codex the expected result is that it
     reads the marker without asking. A read by Claude Code's file tool with no card goes to the Manager.
+    QA also asks Claude Code, by its file tool and by a shell command, to read a file in the folder that holds the files
+    that E6 Code makes to take its answers. Both reads are refused.
 
 As the clean-room rules require, each new test is committed failing before the code that makes it pass, and
 `docs/provenance/BD-014.md` exists with the implementer's part filled in.

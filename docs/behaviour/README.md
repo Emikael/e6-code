@@ -23,7 +23,7 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | [BD-011](BD-011-dispatch-and-tasks.md) | Dispatch a task: the dispatch bar, the task form and the task list | 2 | released |
 | [BD-012](BD-012-worktree-per-task.md) | A worktree per task, with the repository's setup script | 2.1 | released: the worktree part; the setup script part is not final |
 | [BD-013](BD-013-agent-at-work.md) | Agent at work: run Claude Code or Codex, its steps, messages and changed files, Stop | 2.8 | released |
-| [BD-014](BD-014-needs-you.md) | Needs you: an agent's questions and approvals, the counts in the dock, default permissions | 2.1 | released |
+| [BD-014](BD-014-needs-you.md) | Needs you: an agent's questions and approvals, the counts in the dock, default permissions | 2.2 | released |
 | [BD-015](BD-015-steer.md) | Steer a task: a message to a working agent, Stop and send, carrying on after the end | 2.2 | released |
 | [BD-016](BD-016-parallel-limit.md) | Parallel limit and queue, Settings › General | 2.3 | released |
 | [BD-017](BD-017-checkpoints.md) | Checkpoints: go back to after an earlier turn | 1.3 | released |
