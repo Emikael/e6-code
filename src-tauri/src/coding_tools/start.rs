@@ -767,10 +767,10 @@ mod tests {
     #[test]
     fn the_output_is_no_longer_read_after_the_tool_ends_and_its_answer_is_taken() {
         let bench = Bench::new("detached-writer");
-        // The helper leaves the group before the stand-in answers, waits until the answer is taken, then writes until its
-        // output is closed.
+        // The helper leaves the group before the stand-in answers, waits until the test has the answer, then writes until
+        // its output is closed.
         let body = "/usr/bin/perl -MPOSIX -e 'setsid(); $| = 1; open(my $f, \">\", $ARGV[0]); close($f); \
-                    select(undef, undef, undef, 1); while (1) { print \"x\" x 4096; select(undef, undef, undef, 0.02) }' \"$R/detached\" &\n\
+                    until (-e $ARGV[1]) { select(undef, undef, undef, 0.05) } while (1) { print \"x\" x 4096; select(undef, undef, undef, 0.02) }' \"$R/detached\" \"$R/taken\" &\n\
                     echo $! > \"$R/helper\"\n\
                     while [ ! -f \"$R/detached\" ]; do /bin/sleep 0.05; done\n\
                     echo 1.2.3";
@@ -785,6 +785,7 @@ mod tests {
             )
         });
         let helper = bench.recorded("helper").unwrap();
+        std::fs::write(bench.record.join("taken"), "").unwrap();
         let cut_off = gone(&helper);
         let pid: libc::pid_t = helper.trim().parse().unwrap();
         // SAFETY: the helper is this test's own; SIGKILL only ends it.
