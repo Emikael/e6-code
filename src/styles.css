@@ -1342,7 +1342,7 @@ button {
   font-size: var(--e6-type-meta-size);
 }
 
-/* §8: every target is at least 24 × 24 px. */
+/* BD-009: every target is at least 24 × 24 px. */
 .tool-button {
   display: inline-flex;
   align-items: center;
