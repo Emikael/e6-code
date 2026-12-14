@@ -467,6 +467,7 @@ mod tests {
     use std::io;
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn program(path: &Path, text: &str, mode: u32) -> PathBuf {
         std::fs::write(path, text).unwrap();
@@ -893,6 +894,93 @@ mod tests {
             assert_eq!(judged(&top, &[&safe, &bin], &tool), blocked, "{line}");
         }
         assert_eq!(judged(&top, &[], &written), blocked);
+    }
+
+    /// A reader for which `folder` is a link, as `Below` reads it, on the first read, and a real folder after: another
+    /// user swapped the link for a folder between two reads.
+    struct LinkThenFolder<'a> {
+        below: &'a Below,
+        folder: &'a Path,
+        reads: AtomicUsize,
+    }
+
+    impl Reader for LinkThenFolder<'_> {
+        fn facts(&self, path: &Path) -> io::Result<Facts> {
+            self.below.facts(path)
+        }
+        fn real(&self, path: &Path) -> io::Result<PathBuf> {
+            if path == self.folder && self.reads.fetch_add(1, Ordering::SeqCst) > 0 {
+                return Ok(path.to_owned());
+            }
+            self.below.real(path)
+        }
+    }
+
+    /// What E6 Code starts for `path`, judged from `top` down while the link `folder` turns into a folder after the
+    /// first read of it.
+    fn started_while_swapped(
+        top: &Folder,
+        folder: &Path,
+        folders: &[&Path],
+        path: &Path,
+    ) -> Result<Launch, Blocked> {
+        let below = Below::new(top.path());
+        let reader = LinkThenFolder {
+            below: &below,
+            folder,
+            reads: AtomicUsize::new(0),
+        };
+        let users = Users::this_mac();
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        let judge = Judge {
+            user,
+            accounts: &users,
+            reader: &reader,
+        };
+        let cleaned = searched(folders, &below).cleaned(&judge);
+        may_start(&Program::at(path), &cleaned, &Skipped::default(), &judge)
+            .map(|judged| judged.start)
+    }
+
+    /// Security's M1 on `4675bed`: a folder link that another user swaps for a real folder between two reads is judged
+    /// all the same. No read decides whether the folder of a part of the written path is judged, so the folder that
+    /// held the link, open to everyone, blocks a program named by its own path.
+    #[test]
+    fn a_folder_link_swapped_for_a_folder_while_judged_still_blocks_a_program_named_by_its_path() {
+        let top = Folder::new("swap-own-path");
+        let [shared, safe] = ["shared", "safe"].map(|name| top.folder(name));
+        program(&safe.join("e6-test-node"), "binary", 0o755);
+        symlink(&safe, shared.join("d")).unwrap();
+        open_to_all(&shared);
+        let written = shared.join("d").join("e6-test-node");
+        let started = started_while_swapped(&top, &shared.join("d"), &[], &written);
+        assert!(
+            matches!(started, Err(Blocked::Changeable(_))),
+            "{started:?}"
+        );
+    }
+
+    /// Security's M1 on `4675bed`, through a script's first line: the interpreter named through the swapped link is
+    /// blocked too.
+    #[test]
+    fn a_folder_link_swapped_for_a_folder_while_judged_still_blocks_an_interpreter() {
+        let top = Folder::new("swap-interpreter");
+        let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
+        program(&safe.join("e6-test-node"), "binary", 0o755);
+        symlink(&safe, shared.join("d")).unwrap();
+        open_to_all(&shared);
+        let written = shared.join("d").join("e6-test-node");
+        let tool = program(
+            &bin.join("codex"),
+            &format!("#!{}\n", written.display()),
+            0o755,
+        );
+        let started = started_while_swapped(&top, &shared.join("d"), &[&safe, &bin], &tool);
+        assert!(
+            matches!(started, Err(Blocked::Changeable(_))),
+            "{started:?}"
+        );
     }
 
     /// Nothing inside a skipped folder starts, by the path as written or the real path, whether it is the program, its
