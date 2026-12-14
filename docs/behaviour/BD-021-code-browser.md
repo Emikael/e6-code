@@ -1,10 +1,11 @@
 # BD-021: code browser
 
-Version 1.5, final (2026-12-13): ENG-450, phase 4. The maintainer's picks, Security's conditions and the Designer's
-words are in. Spec: [Core flows](../SPEC.md#core-flows-release-1) 4, feature CODE-1. Design: [direction
-A](../design/DIRECTION.md) §2 (screen 3), §3 (places, keyboard and narrow windows), §4 (screen 3 and "Phase 4 build"),
-§6 (Code block, List row · history), the drawing `3-code`, §8 (accessibility) and §9 (copy). Feature: reading a
-repository's code and seeing what agents changed in it.
+Version 1.6, final (2026-12-14): ENG-450, phase 4. The maintainer's picks, Security's conditions and the Designer's
+words are in. Version 1.6 adds control characters to the characters that show as marks. Spec: [Core
+flows](../SPEC.md#core-flows-release-1) 4, feature CODE-1. Design: [direction A](../design/DIRECTION.md) §2 (screen 3),
+§3 (places, keyboard and narrow windows), §4 (screen 3 and "Phase 4 build"), §6 (Code block, List row · history), the
+drawing `3-code`, §8 (accessibility) and §9 (copy). Feature: reading a repository's code and seeing what agents changed
+in it.
 
 ## Goal
 
@@ -98,9 +99,12 @@ The layout and words of this place are in design §4, under screen 3 and "Phase 
 - A file that a task on the shown branch deleted reads "Deleted on this branch". When the open file isn't
   on a newly chosen branch for another reason, the view reads "This file isn't on this branch."
 - A character that can't be seen, or that changes the order in which text reads, shows as a visible mark with its
-  Unicode number, as in "U+202E", and VoiceOver reads the number. These are the characters that BD-018 lists for a paste
-  (category Cf, and U+2028 and U+2029). A copy holds the character itself and never the text of its mark, so the copy is
-  the code as it is. File names, branch names, the path and **History** rows show such characters the same way.
+  Unicode number, as in "U+202E", and VoiceOver reads the number. These are the characters that BD-018 lists for a
+  paste: category Cf, U+2028, U+2029 and control characters other than tab and line end, including DEL (U+007F) and
+  U+0080 to U+009F. A line end here is a line feed that ends a line of a file, with or without a carriage return before
+  it. A copy holds the character itself and never the text of its mark, so the copy is the code as it is. File names,
+  branch names, the path and **History** rows show such characters the same way. Where a name or path would be cut, one
+  that holds such a character wraps instead, so each mark shows (a proposal).
 - **Copy path** copies the file's path from the repository's top folder. The button then reads "Copied" for 2 s, and
   VoiceOver says "Path copied".
 - **Open in editor** hands the file to the Mac's text editor. The button's label has the app's name (a proposal), as in
@@ -202,9 +206,9 @@ it reads "No agent changed this file in the last 7 days."
   number, "changed by Builder", with the agent's name, and its text.
 - Colour is never alone. The legend, the tooltips and the headers name the agents.
 - Below 1280 px, the column about the file becomes a drawer. The header's controls stay in the header.
-- When the header above the file is short of room, the path is cut first and then the language and line count leave.
-  Then **Copy path** and **Open in editor** show only their icons. Each keeps its whole label in its tooltip and as its
-  VoiceOver name. The file name never shrinks.
+- When the header above the file is short of room, the path is cut first, or wraps if it holds a mark. Then the language
+  and line count leave. Then **Copy path** and **Open in editor** show only their icons. Each keeps its whole label in
+  its tooltip and as its VoiceOver name. The file name never shrinks.
 
 ## What the app guarantees
 
@@ -293,8 +297,10 @@ criteria, QA may use the maintainer's signed-in Claude Code and Codex, as the ma
     visible plain text. A character that can't be seen and one that reorders text each show as a mark with its Unicode
     number, which VoiceOver reads. A copy of their line puts the characters themselves on the clipboard, with no text of
     a mark and no line number.
-    A tag character and a soft hyphen show as marks too. A file name and a branch name with such a character show the
-    mark.
+    A tag character, a soft hyphen and an escape character, U+001B, show as marks too, and a tab and a CR LF line end
+    show no mark. A carriage return with no line feed after it shows a mark. A file name and a branch name with a tag
+    character or a soft hyphen show the mark, and so does a file name with an escape character. A path with a mark wraps
+    and isn't cut when the header is short of room.
 19. (test) Browsing every view leaves files and git data unchanged and makes no network request. A repository that sets
     a hook, a file watcher, a file filter, a text conversion program and an external diff program runs none. No log
     holds file contents.
