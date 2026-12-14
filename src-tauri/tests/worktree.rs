@@ -679,6 +679,23 @@ impl Held {
     }
 }
 
+/// Makes a worktree for `ask` with `worktrees`, held up by the filter `held`, and stops it once the filter has started.
+/// How making ended, the filter's process ID and its `sleep`'s.
+fn make_and_stop(
+    worktrees: &Worktrees,
+    ask: &Request,
+    agreed: &[Filter],
+    held: &Held,
+) -> (Made, i32, i32) {
+    let stop = Stop::new();
+    std::thread::scope(|scope| {
+        let making = scope.spawn(|| worktrees.make(ask, agreed, &stop));
+        let (filter, background) = held.started(&making);
+        stop.stop();
+        (making.join().unwrap(), filter, background)
+    })
+}
+
 /// Fails unless the process `pid` has ended and is gone.
 fn assert_ended(pid: i32) {
     // SAFETY: signal 0 only asks whether the process is there, and sends nothing.
@@ -730,14 +747,8 @@ fn a_stop_while_the_worktree_is_made_ends_its_processes_and_leaves_nothing_new()
     let ask = request("task-1", &repository, "feature", "main");
     let before = snapshot(&repository);
     let listed = mac.branches_and_worktrees(&repository);
-    let stop = Stop::new();
 
-    let (made, filter, background) = std::thread::scope(|scope| {
-        let making = scope.spawn(|| worktrees.make(&ask, &agreed, &stop));
-        let (filter, background) = held.started(&making);
-        stop.stop();
-        (making.join().unwrap(), filter, background)
-    });
+    let (made, filter, background) = make_and_stop(&worktrees, &ask, &agreed, &held);
 
     assert_eq!(made, Made::Stopped);
     assert_ended(filter);
@@ -774,4 +785,128 @@ fn quitting_while_the_worktree_is_made_ends_its_processes_and_leaves_nothing_new
 
     assert_eq!(made, Made::Stopped);
     assert_eq!(worktrees.find("task-1"), None);
+}
+
+/// Criterion 6: hooks and a file watcher that leave a mark when git runs them. One repository has hooks in its hooks
+/// folder and in its settings, and a file watcher; another has its hooks in a folder that its settings name; the user's
+/// settings have a hook too. A Stop, which cleans up what was made, and a worktree made in full leave no mark. Then
+/// plain git, making a worktree the same way, leaves each mark.
+#[test]
+fn making_a_worktree_runs_no_hook_and_no_file_watcher() {
+    let mac = Mac::new("worktree-no-mark");
+    let marks = mac.folder("marks");
+    let mark = |name: &str| format!("echo x >> '{}'", marks.join(name).display());
+    let events = ["post-checkout", "reference-transaction"];
+    let in_settings = |folder: &Path, file: Option<&Path>, name: &str| {
+        let mut config = vec!["config".to_owned()];
+        if let Some(file) = file {
+            config.extend(["--file".to_owned(), file.display().to_string()]);
+        }
+        let set = |key: &str, value: &str| {
+            let mut args = config.clone();
+            args.extend(["--add".to_owned(), key.to_owned(), value.to_owned()]);
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            mac.run_git(folder, &args);
+        };
+        set(&format!("hook.{name}.command"), &mark(name));
+        for event in events {
+            set(&format!("hook.{name}.event"), event);
+        }
+    };
+    let held = Held::new(mac.folder("filter-in-folder"));
+    let (in_folder, in_folder_agreed) = mac.filtered("in-folder", &held.script);
+    for event in events {
+        script(
+            &in_folder.join(".git/hooks").join(event),
+            &format!("#!/bin/sh\n{}\n", mark(&format!("hooks-folder-{event}"))),
+        );
+    }
+    in_settings(&in_folder, None, "repository-settings");
+    let watcher = mac.folder("watcher").join("fsmonitor.sh");
+    script(&watcher, &format!("#!/bin/sh\n{}\n", mark("file-watcher")));
+    mac.run_git(
+        &in_folder,
+        &["config", "core.fsmonitor", watcher.to_str().unwrap()],
+    );
+
+    let held_by_path = Held::new(mac.folder("filter-by-path"));
+    let (by_path, by_path_agreed) = mac.filtered("by-path", &held_by_path.script);
+    let hooks = mac.folder("hooks");
+    for event in events {
+        script(
+            &hooks.join(event),
+            &format!("#!/bin/sh\n{}\n", mark(&format!("hooks-path-{event}"))),
+        );
+    }
+    mac.run_git(
+        &by_path,
+        &["config", "core.hooksPath", hooks.to_str().unwrap()],
+    );
+
+    // Last, as git would run the user's hook for the commits above.
+    in_settings(
+        &mac.home,
+        Some(&mac.home.join(".gitconfig")),
+        "home-settings",
+    );
+
+    let worktrees = mac.worktrees();
+    let cases = [
+        (
+            &in_folder,
+            &in_folder_agreed,
+            &held,
+            &[
+                "file-watcher",
+                "home-settings",
+                "hooks-folder-post-checkout",
+                "hooks-folder-reference-transaction",
+                "repository-settings",
+            ][..],
+        ),
+        (
+            &by_path,
+            &by_path_agreed,
+            &held_by_path,
+            &[
+                "home-settings",
+                "hooks-path-post-checkout",
+                "hooks-path-reference-transaction",
+            ][..],
+        ),
+    ];
+    for (repository, agreed, held, marked) in cases {
+        let name = repository.file_name().unwrap().to_str().unwrap();
+        let ask = request(&format!("task-{name}"), repository, "feature", "main");
+        let (made, _, _) = make_and_stop(&worktrees, &ask, agreed, held);
+        assert_eq!(made, Made::Stopped);
+        std::fs::remove_file(held.folder.join("HOLD")).unwrap();
+        ready(worktrees.make(&ask, agreed, &Stop::new()));
+        assert_eq!(
+            files(&marks),
+            BTreeMap::new(),
+            "making a worktree of {} left a mark",
+            repository.display()
+        );
+
+        let plain = mac.root.path().join(format!("plain-{name}"));
+        mac.run_git(
+            repository,
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "-b",
+                "plain",
+                plain.to_str().unwrap(),
+                "main",
+            ],
+        );
+        let left: Vec<PathBuf> = files(&marks).into_keys().collect();
+        let marked: Vec<PathBuf> = marked.iter().map(PathBuf::from).collect();
+        assert_eq!(left, marked, "plain git leaves each mark");
+        for path in left {
+            std::fs::remove_file(marks.join(path)).unwrap();
+        }
+    }
 }
