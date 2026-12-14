@@ -903,7 +903,8 @@ mod tests {
             .judge(|judge| looks.before_start(Runs::Codex, judge))
             .unwrap()
             .unwrap();
-        assert_eq!(judged.start, ["/bin/sh".into(), codex.into_os_string()]);
+        assert_eq!(judged.start.path, Path::new("/bin/sh"));
+        assert_eq!(judged.start.words, [codex.into_os_string()]);
         assert_eq!(cleaned.folders(), std::slice::from_ref(&bench.bin));
         assert!(
             bench
@@ -933,6 +934,7 @@ mod tests {
             .judge(|judge| looks.before_start(Runs::Codex, judge))
             .unwrap()
             .unwrap();
-        assert_eq!(judged.start, ["/bin/sh".into(), other.into_os_string()]);
+        assert_eq!(judged.start.path, Path::new("/bin/sh"));
+        assert_eq!(judged.start.words, [other.into_os_string()]);
     }
 }

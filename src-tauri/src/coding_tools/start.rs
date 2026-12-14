@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use super::Runs;
 use super::account::{Account, login_shell};
 use super::changeable::Judge;
-use super::finder::{Blocked, Judged, may_start};
+use super::finder::{Blocked, Change, Judged, Launch, may_start};
 use super::folders::{Cleaned, Searched};
 
 /// The basic variables that a started tool gets, besides the cleaned folder list.
@@ -190,22 +190,28 @@ pub(super) enum Ended {
 /// Starts `what`, a judged program and its own words, with `arguments` and the cleaned folder list, cleanly, and ends
 /// its whole process group once it ends or the limit passes.
 pub(super) fn run(
-    what: &[OsString],
+    what: &Launch,
     arguments: &[&str],
     cleaned: &Cleaned,
     start: &Start,
     keep: Keep,
 ) -> Ended {
-    let Some((program, words)) = what.split_first() else {
-        return Ended::NotStarted;
-    };
-    let mut command = crate::program::command(program);
+    let mut command = crate::program::command(&what.path);
     command
-        .args(words)
+        .arg0(&what.name)
+        .args(&what.words)
         .args(arguments)
         .env_clear()
         .envs(start.basics.variables())
-        .env("PATH", cleaned.to_path())
+        .env("PATH", cleaned.to_path());
+    for change in &what.changes {
+        match change {
+            Change::Clear => command.env_clear(),
+            Change::Remove(name) => command.env_remove(name),
+            Change::Set(name, value) => command.env(name, value),
+        };
+    }
+    command
         .current_dir(start.folder)
         .stdin(Stdio::null())
         .stderr(Stdio::null())

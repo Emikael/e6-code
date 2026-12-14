@@ -46,20 +46,56 @@ pub struct Judged {
     pub program: PathBuf,
     /// The interpreter that a script finds through the cleaned list, judged too, when there is one.
     pub interpreter: Option<PathBuf>,
-    /// What E6 Code starts, before the tool's own arguments: a real path that was judged, then its arguments. For a
-    /// script, that is its interpreter, the interpreter's words and the script, so that no link named on the first
-    /// line can be changed between the judgement and the start.
-    pub start: Vec<OsString>,
+    /// What E6 Code starts, before the tool's own arguments.
+    pub start: Launch,
+}
+
+/// How a judged program starts. The real path that was judged starts, so that no link can be changed between the
+/// judgement and the start, and the program gets the name as it is written, as version-manager shims pick their
+/// program by it. For a script, what starts is its interpreter, with the interpreter's words and then the script.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launch {
+    /// The real path that was judged.
+    pub path: PathBuf,
+    /// The name the program gets as its first argument: the tool's path, or the interpreter as the script names it.
+    pub name: OsString,
+    /// Its words, before the tool's own arguments.
+    pub words: Vec<OsString>,
+    /// What the words after `env` on a script's first line do to the variables, in order. E6 Code applies them
+    /// itself, after it sets the basic variables and the folder list, and doesn't start `env`.
+    pub changes: Vec<Change>,
+}
+
+/// A change that a word after `env` makes to the variables.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// `-i` or `-`: none of the variables so far.
+    Clear,
+    /// `-u NAME`.
+    Remove(OsString),
+    /// `NAME=value`.
+    Set(OsString, OsString),
 }
 
 /// Judges `program` and, when it is a script, its interpreter.
 pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
     let real = judge.judge(program).map_err(Blocked::Changeable)?;
-    let (mut start, interpreter) = match first_line(&real) {
-        None => (Vec::new(), None),
-        Some(line) => interpreter(&words(&line)?, cleaned, judge)?,
+    let (start, interpreter) = match first_line(&real) {
+        None => (
+            Launch {
+                path: real.clone(),
+                name: program.as_os_str().to_owned(),
+                words: Vec::new(),
+                changes: Vec::new(),
+            },
+            None,
+        ),
+        Some(line) => {
+            let (mut start, interpreter) = interpreter(&words(&line)?, cleaned, judge)?;
+            start.words.push(real.clone().into_os_string());
+            (start, interpreter)
+        }
     };
-    start.push(real.clone().into_os_string());
     Ok(Judged {
         program: real,
         interpreter,
@@ -67,13 +103,13 @@ pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Jud
     })
 }
 
-/// What starts the script whose first line has `words`, all judged, and the interpreter that `env` finds through the
+/// How the script whose first line has `words` starts, all judged, and the interpreter that `env` finds through the
 /// cleaned list, when it does. `env` is told by the real path of the first word, not by the name the script gives it.
 fn interpreter(
     words: &[&str],
     cleaned: &Cleaned,
     judge: &Judge,
-) -> Result<(Vec<OsString>, Option<PathBuf>), Blocked> {
+) -> Result<(Launch, Option<PathBuf>), Blocked> {
     let (first, words) = words.split_first().ok_or(Blocked::NoInterpreter)?;
     let named = Path::new(first);
     if !named.is_absolute() {
@@ -81,14 +117,17 @@ fn interpreter(
     }
     let real = judge.judge(named).map_err(Blocked::Changeable)?;
     let is_env = real.file_name().is_some_and(|name| name == "env");
-    let mut start = vec![real.into_os_string()];
     if !is_env {
-        start.extend(words.iter().map(OsString::from));
+        let start = Launch {
+            path: real,
+            name: OsString::from(first),
+            words: words.iter().map(OsString::from).collect(),
+            changes: Vec::new(),
+        };
         return Ok((start, None));
     }
     let line = env_line(words)?;
-    start.extend(line.kept.iter().map(OsString::from));
-    let (program, found) = if line.program.contains('/') {
+    let (path, found) = if line.program.contains('/') {
         let path = Path::new(line.program);
         if !path.is_absolute() {
             return Err(Blocked::NoInterpreter);
@@ -103,12 +142,12 @@ fn interpreter(
         let real = judge.judge(&found).map_err(Blocked::Changeable)?;
         (real.clone(), Some(real))
     };
-    // env would read a path that holds `=` as a setting, and start the next word instead.
-    if program.as_os_str().as_encoded_bytes().contains(&b'=') {
-        return Err(Blocked::NoInterpreter);
-    }
-    start.push(program.into_os_string());
-    start.extend(line.after.iter().map(OsString::from));
+    let start = Launch {
+        path,
+        name: OsString::from(line.program),
+        words: line.after.iter().map(OsString::from).collect(),
+        changes: line.changes,
+    };
     Ok((start, found))
 }
 
@@ -151,8 +190,8 @@ fn words(line: &[u8]) -> Result<Vec<&str>, Blocked> {
 
 /// The words after `env` on a first line, read as `env` reads them.
 struct EnvLine<'a> {
-    /// The options and settings, which E6 Code passes on to `env` as they are.
-    kept: Vec<&'a str>,
+    /// What the options and settings do to the variables, in order.
+    changes: Vec<Change>,
     /// The program that `env` runs, as the line names it.
     program: &'a str,
     /// The program's own words.
@@ -161,22 +200,22 @@ struct EnvLine<'a> {
 
 /// Reads the words after `env` on a first line. Only the forms whose meaning is plain are read, and anything else gives
 /// no interpreter: `-i`, `-`, `-u NAME`, a `NAME=value` setting of a variable other than `PATH`, and `-S` text without
-/// quotes, backslashes, `$` or a word that starts with `#`, whose words are read as more words. Other options, such as
-/// `-P` and `-C`, could name folders that E6 Code doesn't judge. `env` reads no option after the first setting, so a
-/// word that starts with `-` there gives no interpreter either.
+/// quotes, backslashes, `$` or a word that starts with `#`, which is dropped and whose text is read as more words. Other
+/// options, such as `-P` and `-C`, could name folders that E6 Code doesn't judge. `env` reads no option after the first
+/// setting, so a word that starts with `-` there gives no interpreter either.
 fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
     let mut words: std::collections::VecDeque<&'a str> = words.iter().copied().collect();
-    let mut kept = Vec::new();
+    let mut changes = Vec::new();
     let mut options = true;
     while let Some(word) = words.pop_front() {
         if options {
             if word == "-i" || word == "-" {
-                kept.push(word);
+                changes.push(Change::Clear);
                 continue;
             }
             if word == "-u" {
-                kept.push(word);
-                kept.push(words.pop_front().ok_or(Blocked::NoInterpreter)?);
+                let name = words.pop_front().ok_or(Blocked::NoInterpreter)?;
+                changes.push(Change::Remove(OsString::from(name)));
                 continue;
             }
             if let Some(text) = word.strip_prefix("-S") {
@@ -196,16 +235,16 @@ fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
         if word.starts_with('-') {
             return Err(Blocked::NoInterpreter);
         }
-        if let Some((name, _)) = word.split_once('=') {
+        if let Some((name, value)) = word.split_once('=') {
             if name == "PATH" || !is_name(name) {
                 return Err(Blocked::NoInterpreter);
             }
-            kept.push(word);
+            changes.push(Change::Set(OsString::from(name), OsString::from(value)));
             options = false;
             continue;
         }
         return Ok(EnvLine {
-            kept,
+            changes,
             program: word,
             after: words.into(),
         });
@@ -224,7 +263,7 @@ fn is_name(name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Blocked, find, may_start};
+    use super::{Blocked, Change, Launch, find, may_start};
     use crate::coding_tools::Tool;
     use crate::coding_tools::changeable::{Changeable, Judge, Why};
     use crate::coding_tools::folders::Searched;
@@ -255,7 +294,7 @@ mod tests {
     }
 
     /// What E6 Code starts for `path`, as judged with this Mac's accounts from `top` down.
-    fn started(top: &Folder, folders: &[&Path], path: &Path) -> Result<Vec<OsString>, Blocked> {
+    fn started(top: &Folder, folders: &[&Path], path: &Path) -> Result<Launch, Blocked> {
         judged_whole(top, folders, path).map(|judged| judged.start)
     }
 
@@ -281,9 +320,24 @@ mod tests {
         words.iter().map(|word| word.as_ref().to_owned()).collect()
     }
 
+    fn launch(
+        path: &dyn AsRef<Path>,
+        name: &dyn AsRef<OsStr>,
+        words: Vec<OsString>,
+        changes: Vec<Change>,
+    ) -> Launch {
+        Launch {
+            path: path.as_ref().to_owned(),
+            name: name.as_ref().to_owned(),
+            words,
+            changes,
+        }
+    }
+
     /// The kernel and `env` start the interpreter and the program by the paths that the script names, which a link can
-    /// change after the judgement. E6 Code starts the real paths that were judged instead, and tells `env` by the real
-    /// path of the file, not by the name that the script gives it.
+    /// change after the judgement. E6 Code starts the real paths that were judged instead, under the names as written,
+    /// tells `env` by the real path of the file, not by the name that the script gives it, and applies `env`'s words
+    /// itself.
     #[test]
     fn what_starts_is_what_was_judged_the_real_interpreter_and_for_env_the_real_program() {
         let top = Folder::new("judged-start");
@@ -294,7 +348,10 @@ mod tests {
         let list: [&Path; 3] = [&shared, &safe, &bin];
 
         let binary = program(&bin.join("claude"), "binary", 0o755);
-        assert_eq!(started(&top, &list, &binary), Ok(words(&[&binary])));
+        assert_eq!(
+            started(&top, &list, &binary),
+            Ok(launch(&binary, &binary, vec![], vec![]))
+        );
 
         let sh = safe.join("sh");
         symlink("/bin/sh", &sh).unwrap();
@@ -305,27 +362,41 @@ mod tests {
         );
         assert_eq!(
             started(&top, &list, &script),
-            Ok(words(&[&"/bin/sh", &"-e", &script]))
+            Ok(launch(&"/bin/sh", &sh, words(&[&"-e", &script]), vec![]))
         );
 
         let env = |line: &str| {
             let script = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
-            started(&top, &list, &script).map(|start| {
-                assert_eq!(start.last(), Some(&script.clone().into_os_string()));
-                start[..start.len() - 1].to_vec()
+            started(&top, &list, &script).map(|mut start| {
+                assert_eq!(start.words.pop(), Some(script.clone().into_os_string()));
+                start
             })
         };
         assert_eq!(
             env("/usr/bin/env -i A=b e6-test-node --flag"),
-            Ok(words(&[&"/usr/bin/env", &"-i", &"A=b", &node, &"--flag"]))
+            Ok(launch(
+                &node,
+                &"e6-test-node",
+                words(&[&"--flag"]),
+                vec![Change::Clear, Change::Set("A".into(), "b".into())]
+            ))
+        );
+        assert_eq!(
+            env("/usr/bin/env -u HOME e6-test-node"),
+            Ok(launch(
+                &node,
+                &"e6-test-node",
+                vec![],
+                vec![Change::Remove("HOME".into())]
+            ))
         );
         assert_eq!(
             env("/usr/bin/env -S e6-test-node --flag"),
-            Ok(words(&[&"/usr/bin/env", &node, &"--flag"]))
+            Ok(launch(&node, &"e6-test-node", words(&[&"--flag"]), vec![]))
         );
         assert_eq!(
             env(&format!("/usr/bin/env {}", node.display())),
-            Ok(words(&[&"/usr/bin/env", &node]))
+            Ok(launch(&node, &node, vec![], vec![]))
         );
 
         // A link with another name that leads to env is env.
@@ -333,14 +404,13 @@ mod tests {
         symlink("/usr/bin/env", &renamed).unwrap();
         assert_eq!(
             env(&format!("{} e6-test-node", renamed.display())),
-            Ok(words(&[&"/usr/bin/env", &node]))
+            Ok(launch(&node, &"e6-test-node", vec![], vec![]))
         );
     }
 
-    /// `env` reads a word that holds `=` as a setting, so a program whose real path holds one can't be passed to it:
-    /// `env` would start the next word instead.
+    /// E6 Code doesn't start `env`, so a program whose real path holds `=` starts as any other.
     #[test]
-    fn a_program_for_env_whose_real_path_holds_an_equals_sign_blocks() {
+    fn a_program_for_env_whose_real_path_holds_an_equals_sign_starts() {
         let top = Folder::new("env-equals");
         let [safe, odd, bin] = ["safe", "a=b", "bin"].map(|name| top.folder(name));
         let inside = program(&odd.join("e6-test-node"), "#!/bin/sh\n", 0o755);
@@ -351,8 +421,8 @@ mod tests {
         ] {
             let script = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
             assert_eq!(
-                started(&top, &[&odd, &bin], &script),
-                Err(Blocked::NoInterpreter),
+                started(&top, &[&odd, &bin], &script).map(|start| start.path),
+                Ok(inside.clone()),
                 "{line}"
             );
         }
