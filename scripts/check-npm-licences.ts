@@ -4,6 +4,7 @@
 
 import { execFileSync } from "node:child_process";
 
+import { isMain } from "./is-main.ts";
 import {
   findViolations,
   parseLicenceReport,
@@ -42,4 +43,4 @@ export function checkNpmLicences(): number {
   return failed ? 1 : 0;
 }
 
-if (import.meta.main) process.exitCode = checkNpmLicences();
+if (isMain(import.meta, process.argv[1])) process.exitCode = checkNpmLicences();

@@ -18,6 +18,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import parseSpdx from "spdx-expression-parse";
 
+import { isMain } from "./is-main.ts";
+
 const TARGET = "aarch64-apple-darwin";
 const BUNDLE_FEATURES = "tauri/custom-protocol";
 /** Vite builds the page with Rolldown, whose own helpers end up in it. */
@@ -671,4 +673,5 @@ export function notices(args: string[]): number {
   }
 }
 
-if (import.meta.main) process.exitCode = notices(process.argv.slice(2));
+if (isMain(import.meta, process.argv[1]))
+  process.exitCode = notices(process.argv.slice(2));
