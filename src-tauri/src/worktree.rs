@@ -168,7 +168,7 @@ impl FilterKey {
     }
 }
 
-/// A filter whose program E6 Code can't find: the filter, and its program as the command names it.
+/// A filter whose program E6 Code can't find: the filter, and its program as the command names it, without quotes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissingProgram {
     pub filter: Filter,
@@ -1196,32 +1196,229 @@ fn missing_programs(
     missing
 }
 
-/// The program that a filter's `command` runs first, as the shell reads it, when E6 Code can't find it. `None` when
-/// the command runs nothing, or its program is a file that can run. A name with no `/` is looked for in `folders`, in
-/// order, as the shell looks in `PATH`. A path must start at `/`. A program that the shell would change, through a
-/// variable or quotes for example, can't be found. `home` is the home folder that the shell gets, if any.
+/// The program that a filter's `command` runs first, when E6 Code can't find it. `None` when the command runs nothing,
+/// when its program is a file that can run, and when E6 Code can't tell the program without running the shell.
+///
+/// The command is read as the shell reads it: blanks part its words, settings (`NAME=value`) and an `exec` with no
+/// option may come before the program, and quotes are taken off. A name with no `/` is looked for in `folders`, in
+/// order, as the shell looks in `PATH`. A path must start at `/`, or at `~/` for the home folder `home` that the shell
+/// gets. Anything else that the shell would change or run itself makes the program unclear: see `next_word`, a setting
+/// for `PATH`, a word in `SHELL_WORDS`, and a second command, which may run when the first one's program is missing.
 fn missing_program(command: &str, folders: &[PathBuf], home: Option<&Path>) -> Option<String> {
-    // A sketch: the home folder isn't used yet.
-    let _ = home;
-    let blank = |character: char| matches!(character, ' ' | '\t' | '\n');
-    let program = command.trim_start_matches(blank).split(blank).next()?;
-    if program.is_empty() {
+    let (program, rest) = first_program(command).ok()??;
+    if rest
+        .trim_end_matches(BLANKS)
+        .contains([';', '&', '|', '\n'])
+        || rest.trim_start_matches(BLANKS).starts_with('(')
+    {
         return None;
     }
-    let plain = program.chars().all(|character| {
-        !character.is_ascii()
-            || character.is_ascii_alphanumeric()
-            || matches!(character, '-' | '_' | '.' | '/' | '+' | ',' | ':' | '@')
-    });
-    let found = plain
-        && if program.contains('/') {
-            program.starts_with('/') && git::runnable(Path::new(program))
-        } else {
-            folders
-                .iter()
-                .any(|folder| git::runnable(&folder.join(program)))
-        };
-    (!found).then(|| program.to_owned())
+    let path = if program.written.starts_with('~') {
+        home?.join(program.text.strip_prefix("~/")?)
+    } else {
+        PathBuf::from(&program.text)
+    };
+    let found = if program.text.contains('/') {
+        // A path from the folder git runs the command in, which git is filling.
+        if !path.is_absolute() {
+            return None;
+        }
+        git::runnable(&path)
+    } else {
+        folders
+            .iter()
+            .any(|folder| git::runnable(&folder.join(&program.text)))
+    };
+    (!found).then_some(program.text)
+}
+
+/// The words that the shell runs itself, with no file: its keywords, and its builtins but `exec`.
+const SHELL_WORDS: &[&str] = &[
+    "!",
+    ".",
+    ":",
+    "[",
+    "[[",
+    "]]",
+    "alias",
+    "bg",
+    "bind",
+    "break",
+    "builtin",
+    "caller",
+    "case",
+    "cd",
+    "command",
+    "compgen",
+    "complete",
+    "compopt",
+    "continue",
+    "coproc",
+    "declare",
+    "dirs",
+    "disown",
+    "do",
+    "done",
+    "echo",
+    "elif",
+    "else",
+    "enable",
+    "esac",
+    "eval",
+    "exit",
+    "export",
+    "false",
+    "fc",
+    "fg",
+    "fi",
+    "for",
+    "function",
+    "getopts",
+    "hash",
+    "help",
+    "history",
+    "if",
+    "in",
+    "jobs",
+    "kill",
+    "let",
+    "local",
+    "logout",
+    "mapfile",
+    "popd",
+    "printf",
+    "pushd",
+    "pwd",
+    "read",
+    "readarray",
+    "readonly",
+    "return",
+    "select",
+    "set",
+    "shift",
+    "shopt",
+    "source",
+    "suspend",
+    "test",
+    "then",
+    "time",
+    "times",
+    "trap",
+    "true",
+    "type",
+    "typeset",
+    "ulimit",
+    "umask",
+    "unalias",
+    "unset",
+    "until",
+    "wait",
+    "while",
+    "{",
+    "}",
+];
+
+/// The blanks that part a command's words.
+const BLANKS: [char; 3] = [' ', '\t', '\n'];
+
+/// A command whose program E6 Code can't tell without running the shell.
+struct Unclear;
+
+/// A word of a command: as written, and as the shell passes it on, with its quotes taken off.
+struct Word<'c> {
+    written: &'c str,
+    text: String,
+}
+
+/// The program word of `command`, after any settings and an `exec`, and the rest of the command after it. `Ok(None)`
+/// when the command runs nothing.
+fn first_program(command: &str) -> Result<Option<(Word<'_>, &str)>, Unclear> {
+    let mut rest = command;
+    let mut exec = false;
+    while let Some((word, after)) = next_word(rest)? {
+        rest = after;
+        if exec {
+            if word.text.starts_with('-') {
+                return Err(Unclear);
+            }
+        } else if let Some((name, _)) = word.written.split_once('=')
+            && is_name(name)
+        {
+            if name == "PATH" {
+                return Err(Unclear);
+            }
+            continue;
+        } else if word.text == "exec" {
+            exec = true;
+            continue;
+        }
+        if word.text.is_empty() || SHELL_WORDS.contains(&word.text.as_str()) {
+            return Err(Unclear);
+        }
+        return Ok(Some((word, rest)));
+    }
+    Ok(None)
+}
+
+/// Whether `name` can name a shell variable.
+fn is_name(name: &str) -> bool {
+    name.starts_with(|character: char| character.is_ascii_alphabetic() || character == '_')
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+/// The first word of `command` and the rest of the command after it, or `Ok(None)` when there is no word. The word is
+/// unclear when the shell would change it or take it as more than a word: a character outside quotes other than a
+/// letter, a digit, a character that isn't ASCII or one of `-_./+,:@=`; a `~` other than `~/` at its start; `$`, a
+/// backtick or `\` in double quotes; a quote that isn't closed; and a `%` anywhere, which git may fill in.
+fn next_word(command: &str) -> Result<Option<(Word<'_>, &str)>, Unclear> {
+    let start = command.trim_start_matches(BLANKS);
+    if start.is_empty() {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    let mut characters = start.char_indices();
+    if start.starts_with('~') {
+        if !start.starts_with("~/") {
+            return Err(Unclear);
+        }
+        text.push('~');
+        characters.next();
+    }
+    let mut end = start.len();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            character if BLANKS.contains(&character) => {
+                end = at;
+                break;
+            }
+            '\'' | '"' => loop {
+                match characters.next() {
+                    Some((_, inside)) if inside == character => break,
+                    None | Some((_, '%')) => return Err(Unclear),
+                    Some((_, '$' | '`' | '\\')) if character == '"' => return Err(Unclear),
+                    Some((_, inside)) => text.push(inside),
+                }
+            },
+            character
+                if !character.is_ascii()
+                    || character.is_ascii_alphanumeric()
+                    || matches!(
+                        character,
+                        '-' | '_' | '.' | '/' | '+' | ',' | ':' | '@' | '='
+                    ) =>
+            {
+                text.push(character);
+            }
+            _ => return Err(Unclear),
+        }
+    }
+    let word = Word {
+        written: &start[..end],
+        text,
+    };
+    Ok(Some((word, &start[end..])))
 }
 
 /// Settings that turn off each hook the settings define by name.
