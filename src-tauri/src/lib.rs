@@ -693,6 +693,13 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(10));
         };
+        if let Some(adding::Prompt::Failed { message, .. }) = &view.prompt {
+            assert!(
+                !message.starts_with("git stopped with signal"),
+                "git was stopped from outside E6 Code ({message}). E6 Code stops git only after the time limit, \
+                 saying that git gave no answer, so this run can't tell whether adding works"
+            );
+        }
         let real = std::fs::canonicalize(&folder).unwrap();
         let added: Vec<&str> = view
             .repositories
