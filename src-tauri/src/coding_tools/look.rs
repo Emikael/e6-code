@@ -270,12 +270,12 @@ impl Looks {
 #[cfg(test)]
 mod tests {
     use super::{Finding, Looks, Reason, Row, Setup, State, look};
-    use crate::coding_tools::changeable::{Accounts, Acl, Changeable, Facts, Judge, Why};
+    use crate::coding_tools::changeable::{Accounts, Acl, Changeable, Facts, Judge, Reader, Why};
     use crate::coding_tools::finder::Blocked;
     use crate::coding_tools::mac::{Directory, Users};
     use crate::coding_tools::start::{Answer, Basics, SignedIn};
     use crate::coding_tools::start::{Ended, Keep, Start, run};
-    use crate::coding_tools::testing::{Below, Folder, name_printer};
+    use crate::coding_tools::testing::{Below, Folder, name_printer, shell_runner};
     use crate::coding_tools::{Runs, Tool};
     use std::ffi::OsString;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -350,7 +350,12 @@ mod tests {
         }
 
         fn write(&self, path: &Path, body: &str) {
-            let text = format!("#!/bin/sh\nR='{}'\n{body}\n", self.record.display());
+            self.write_from(path, "#!/bin/sh", body);
+        }
+
+        /// A script at `path` whose first line is `line`, where `$R` is the record folder.
+        fn write_from(&self, path: &Path, line: &str, body: &str) {
+            let text = format!("{line}\nR='{}'\n{body}\n", self.record.display());
             std::fs::write(path, text).unwrap();
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
@@ -358,12 +363,24 @@ mod tests {
         /// A stand-in for Claude Code or Codex that records its runs, answers `version`, and ends its check with
         /// `check`.
         fn tool(&self, folder: &Path, name: &str, version: &str, check: i32) -> PathBuf {
+            self.tool_from(folder, name, "#!/bin/sh", version, check)
+        }
+
+        /// As `tool`, with `line` as the script's first line.
+        fn tool_from(
+            &self,
+            folder: &Path,
+            name: &str,
+            line: &str,
+            version: &str,
+            check: i32,
+        ) -> PathBuf {
             let path = folder.join(name);
             let body = format!(
                 "echo \"$(/usr/bin/basename \"$0\") $*\" >> \"$R/runs\"\n\
                  case \"$1\" in --version) echo '{version}';; *) exit {check};; esac"
             );
-            self.write(&path, &body);
+            self.write_from(&path, line, &body);
             path
         }
 
@@ -576,6 +593,47 @@ mod tests {
         );
         assert!(bench.runs().iter().all(|run| !run.contains("9.9.9")));
         assert_eq!(bench.runs(), ["claude --version", "claude auth status"]);
+    }
+
+    /// A tool found through a link whose real file lies inside a skipped folder is passed over, as a copy there would
+    /// be: it isn't counted and never runs.
+    #[test]
+    fn a_tool_whose_link_leads_into_a_skipped_folder_is_neither_counted_nor_run() {
+        let mut bench = Bench::new("look-repository-link");
+        let repository = bench.top.folder("repository");
+        let inside = bench.tool(&repository, "claude", "9.9.9", 0);
+        std::os::unix::fs::symlink(&inside, bench.bin.join("claude")).unwrap();
+        bench.skipped = vec![repository];
+        assert_eq!(bench.rows()[0], Finding::NotFound);
+        assert_eq!(bench.runs(), Vec::<String>::new());
+    }
+
+    /// A script whose first line names an interpreter inside a skipped folder is found, but neither it nor the
+    /// interpreter runs.
+    #[test]
+    fn a_tool_whose_interpreter_lies_inside_a_skipped_folder_is_found_but_never_run() {
+        let mut bench = Bench::new("look-repository-interpreter");
+        let repository = bench.top.folder("repository");
+        let interpreter = shell_runner(&repository.join("interp"));
+        let line = format!("#!{}", interpreter.display());
+        let claude = bench.tool_from(&bench.bin, "claude", &line, "9.9.9", 0);
+        bench.skipped = vec![repository];
+        assert_eq!(bench.rows()[0], asked(claude, None, SignedIn::CantTell));
+        assert_eq!(bench.runs(), Vec::<String>::new());
+    }
+
+    /// The program that `env` finds in the cleaned list is judged at its real path, which a link there can lead into a
+    /// skipped folder.
+    #[test]
+    fn a_tool_whose_env_program_leads_into_a_skipped_folder_is_found_but_never_run() {
+        let mut bench = Bench::new("look-repository-env");
+        let repository = bench.top.folder("repository");
+        let interpreter = shell_runner(&repository.join("e6interp"));
+        std::os::unix::fs::symlink(&interpreter, bench.bin.join("e6interp")).unwrap();
+        let claude = bench.tool_from(&bench.bin, "claude", "#!/usr/bin/env e6interp", "9.9.9", 0);
+        bench.skipped = vec![repository];
+        assert_eq!(bench.rows()[0], asked(claude, None, SignedIn::CantTell));
+        assert_eq!(bench.runs(), Vec::<String>::new());
     }
 
     #[test]
@@ -946,6 +1004,67 @@ mod tests {
             .unwrap();
         assert_eq!(judged.start.path(), Path::new("/bin/sh"));
         assert_eq!(judged.start.words(), [other.into_os_string()]);
+    }
+
+    /// A repository added after the look counts at the next start: a settled program inside it is refused, and a
+    /// searched folder inside it is left out of the cleaned list.
+    #[test]
+    fn a_repository_added_after_a_look_counts_at_the_next_start() {
+        let mut bench = Bench::new("looks-added");
+        let later = bench.top.folder("later");
+        let extra = bench.top.folder("extra");
+        let inside = bench.tool(&later, "codex", "0.98.0", 1);
+        std::os::unix::fs::symlink(&inside, bench.bin.join("codex")).unwrap();
+        let bin = bench.bin.clone();
+        bench.shell_lists(&[&bin, &extra]);
+        let looks = Looks::default();
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        let (_, cleaned) = bench
+            .judge(|judge| looks.before_start(Runs::Codex, judge, &[]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(cleaned.folders(), [bin.clone(), extra.clone()]);
+
+        let refused = bench.judge(|judge| looks.before_start(Runs::Codex, judge, &[later]));
+        assert!(matches!(refused, Some(Err(_))), "{refused:?}");
+
+        let (_, cleaned) = bench
+            .judge(|judge| looks.before_start(Runs::Codex, judge, &[extra]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(cleaned.folders(), [bin]);
+    }
+
+    /// A panic inside a look leaves no look running, so the next one starts.
+    #[test]
+    fn a_look_that_panics_lets_the_next_one_start() {
+        struct Panicking;
+        impl Reader for Panicking {
+            fn facts(&self, _: &Path) -> std::io::Result<Facts> {
+                panic!("a stand-in reader that fails");
+            }
+            fn real(&self, _: &Path) -> std::io::Result<PathBuf> {
+                panic!("a stand-in reader that fails");
+            }
+        }
+        let bench = Bench::new("looks-panic");
+        let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        let looks = Looks::default();
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            bench.setup(|setup| {
+                let setup = Setup {
+                    reader: &Panicking,
+                    ..*setup
+                };
+                looks.run(Reason::AppStart, Instant::now(), &setup)
+            })
+        }));
+        assert!(panicked.is_err());
+        assert!(bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup)));
+        assert_eq!(
+            looks.rows()[0],
+            Row::Done(asked(claude, Some("2.1.89"), SignedIn::Yes))
+        );
     }
 
     /// A tool reached through a link in a searched folder settles at its real path, which is judged and starts, and

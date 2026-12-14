@@ -665,6 +665,59 @@ mod tests {
         );
     }
 
+    /// The check gets only what the version question left of the one limit.
+    #[test]
+    fn the_check_is_cut_at_what_the_version_question_left_of_the_limit() {
+        let bench = Bench::new("limit-left");
+        let tool = bench.stand_in(
+            &bench.bin,
+            "claude",
+            "case \"$1\" in --version) /bin/sleep 2; echo 1.2.3;; *) /bin/sleep 30;; esac",
+        );
+        let began = Instant::now();
+        let answer = bench.ask(
+            &[&bench.bin],
+            Duration::from_millis(3000),
+            |searched, judge, start| {
+                ask(
+                    Runs::ClaudeCode,
+                    &Program::at(&tool),
+                    searched,
+                    judge,
+                    start,
+                )
+            },
+        );
+        assert_eq!(
+            answer,
+            Ok(Answer {
+                version: Some("1.2.3".to_owned()),
+                signed_in: SignedIn::CantTell
+            })
+        );
+        // The check alone would take the whole 3 seconds if it got the full limit again.
+        assert!(
+            began.elapsed() < Duration::from_millis(4500),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    /// A tool that prints far more than E6 Code keeps still gets to write it all and end well, so its version counts.
+    #[test]
+    fn a_long_answer_is_read_to_its_end_and_its_version_still_counts() {
+        let bench = Bench::new("long-answer");
+        let tool = bench.stand_in(
+            &bench.bin,
+            "codex",
+            "echo 'codex-cli 0.98.0'\nexec /usr/bin/perl -e 'print \"x\" x 300000'",
+        );
+        let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
+            version(Runs::Codex, &Program::at(&tool), searched, judge, start)
+        });
+        assert_eq!(answer, Ok(Some("0.98.0".to_owned())));
+    }
+
     #[test]
     fn an_answer_counts_even_when_something_outside_the_group_keeps_the_output_open() {
         let bench = Bench::new("detached");
@@ -730,7 +783,7 @@ mod tests {
         let bench = Bench::new("clean-start");
         let extra = bench.top.folder("extra");
         let body = "/usr/bin/env > \"$R/env\"\n/bin/pwd -P > \"$R/pwd\"\n\
-                    if read line; then echo input > \"$R/stdin\"; else echo none > \"$R/stdin\"; fi\n\
+                    if [ /dev/stdin -ef /dev/null ]; then echo none > \"$R/stdin\"; else echo other > \"$R/stdin\"; fi\n\
                     echo '2.1.89 (Claude Code)'";
         let tool = bench.stand_in(&bench.bin, "claude", body);
         let answer = bench.ask(&[&bench.bin, &extra], LIMIT, |searched, judge, start| {

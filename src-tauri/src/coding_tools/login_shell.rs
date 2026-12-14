@@ -85,7 +85,7 @@ mod tests {
     use crate::coding_tools::folders::Skipped;
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::start::{Basics, Start};
-    use crate::coding_tools::testing::{Below, Folder};
+    use crate::coding_tools::testing::{Below, Folder, word_recorder};
     use std::collections::BTreeSet;
     use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
@@ -148,8 +148,17 @@ mod tests {
         }
 
         fn ask(&self, shell: &Path, limit: Duration) -> Option<OsString> {
+            self.ask_skipping(shell, &[], limit)
+        }
+
+        fn ask_skipping(
+            &self,
+            shell: &Path,
+            skipped: &[PathBuf],
+            limit: Duration,
+        ) -> Option<OsString> {
             self.judged(limit, |start, judge| {
-                ask(shell, &Skipped::default(), start, judge)
+                ask(shell, &Skipped::new(skipped, judge.reader), start, judge)
             })
         }
 
@@ -282,6 +291,64 @@ mod tests {
             bench.recorded("zero"),
             Some(format!("{}\n", shell.display()))
         );
+    }
+
+    /// tcsh and csh take `-l` only as their sole word, so they start as login shells by a name that begins with `-`.
+    /// The other shells take `-i -l -c`.
+    #[test]
+    fn each_shell_starts_as_a_login_shell_in_the_way_it_takes() {
+        let bench = Bench::new("shell-words");
+        let shells = bench.top.folder("shells");
+        let record = bench.record.join("words");
+        let recorder = word_recorder(&shells.join("recorder"), &record);
+        let mut expected = Vec::new();
+        for name in ["zsh", "bash", "sh", "ksh", "dash", "fish", "tcsh", "csh"] {
+            let shell = shells.join(name);
+            std::fs::hard_link(&recorder, &shell).unwrap();
+            assert_eq!(bench.ask(&shell, LIMIT), None);
+            expected.push(match name {
+                "tcsh" | "csh" => format!("-{name} -i -c"),
+                _ => format!("{} -i -l -c", shell.display()),
+            });
+        }
+        // A link with another name counts by the shell it leads to.
+        let linked = shells.join("myshell");
+        std::os::unix::fs::symlink(shells.join("tcsh"), &linked).unwrap();
+        assert_eq!(bench.ask(&linked, LIMIT), None);
+        expected.push("-myshell -i -c".to_owned());
+        let recorded = std::fs::read_to_string(&record).unwrap();
+        assert_eq!(recorded.lines().collect::<Vec<_>>(), expected);
+    }
+
+    /// The real tcsh and csh, with a home folder of the test's own, read their login files and answer.
+    #[test]
+    fn tcsh_and_csh_read_their_login_files() {
+        let bench = Bench::new("shell-csh");
+        std::fs::write(
+            bench.basics.home.join(".login"),
+            "setenv PATH /e6-test/login:${PATH}\n",
+        )
+        .unwrap();
+        for shell in ["/bin/tcsh", "/bin/csh"] {
+            let list = bench.ask(Path::new(shell), LIMIT);
+            let list = list.as_deref().map(|list| list.to_string_lossy());
+            assert!(
+                list.as_deref()
+                    .is_some_and(|list| list.starts_with("/e6-test/login:")),
+                "{shell}: {list:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_shell_inside_a_skipped_folder_isnt_started() {
+        let bench = Bench::new("shell-skipped");
+        let shell = bench.shell("echo ran > \"$R/ran\"\n/bin/sh -c \"$4\"");
+        assert!(bench.ask(&shell, LIMIT).is_some());
+        std::fs::remove_file(bench.record.join("ran")).unwrap();
+        let skipped = [bench.top.path().to_owned()];
+        assert_eq!(bench.ask_skipping(&shell, &skipped, LIMIT), None);
+        assert_eq!(bench.recorded("ran"), None);
     }
 
     #[test]

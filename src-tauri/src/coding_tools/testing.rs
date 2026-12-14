@@ -62,14 +62,47 @@ impl Below {
 /// A compiled stand-in at `path` that prints the name it was started by, then each of its variables, one a line. A
 /// script can't stand in: the kernel gives a script's interpreter the script's path, not its name.
 pub fn name_printer(path: &Path) -> PathBuf {
-    let source = path.with_extension("c");
-    std::fs::write(
-        &source,
+    compiled(
+        path,
         "#include <stdio.h>\nextern char **environ;\nint main(int count, char **words) {\n\
          printf(\"%s\\n\", words[0]);\n\
          for (char **each = environ; *each; each++) printf(\"%s\\n\", *each);\nreturn 0;\n}\n",
     )
-    .unwrap();
+}
+
+/// A compiled interpreter at `path` that runs its words in /bin/sh, so that a script whose first line names it runs.
+/// A copy of /bin/sh can't stand in: macOS ends a copy of a system program.
+pub fn shell_runner(path: &Path) -> PathBuf {
+    compiled(
+        path,
+        "#include <unistd.h>\nint main(int count, char **words) {\n\
+         words[0] = \"sh\";\nexecv(\"/bin/sh\", words);\nreturn 127;\n}\n",
+    )
+}
+
+/// A compiled stand-in at `path` that adds a line to `record` with the name it was started by and each of its words
+/// but the last, then ends with 1.
+pub fn word_recorder(path: &Path, record: &Path) -> PathBuf {
+    let record = record
+        .to_str()
+        .unwrap()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    compiled(
+        path,
+        &format!(
+            "#include <stdio.h>\nint main(int count, char **words) {{\n\
+             FILE *out = fopen(\"{record}\", \"a\");\nif (!out) return 2;\n\
+             for (int each = 0; each < count - 1; each++) fprintf(out, each ? \" %s\" : \"%s\", words[each]);\n\
+             fprintf(out, \"\\n\");\nfclose(out);\nreturn 1;\n}}\n"
+        ),
+    )
+}
+
+/// The C program `text` built at `path`.
+fn compiled(path: &Path, text: &str) -> PathBuf {
+    let source = path.with_extension("c");
+    std::fs::write(&source, text).unwrap();
     let built = std::process::Command::new("/usr/bin/cc")
         .arg(&source)
         .arg("-o")

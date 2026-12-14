@@ -787,6 +787,73 @@ mod tests {
         );
     }
 
+    /// Decision 0011, the link-folder rule for interpreters: an interpreter that a first line names by a link starts
+    /// under that path, so the folder that holds the link must be safe too, for the interpreter itself, for `env`, and
+    /// for the program that `env` starts when the line names it by its path.
+    #[test]
+    fn an_interpreter_named_by_a_link_in_a_folder_another_user_can_change_is_blocked() {
+        let top = Folder::new("interpreter-link-folder");
+        let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
+        symlink(&node, shared.join("e6-test-node")).unwrap();
+        symlink("/usr/bin/env", shared.join("env")).unwrap();
+        open_to_all(&shared);
+        let blocked = Err(Blocked::Changeable(Changeable {
+            path: shared.clone(),
+            why: Why::Everyone,
+        }));
+        for line in [
+            format!("#!{}\n", shared.join("e6-test-node").display()),
+            format!("#!{} e6-test-node\n", shared.join("env").display()),
+            format!("#!/usr/bin/env {}\n", shared.join("e6-test-node").display()),
+        ] {
+            let tool = program(&bin.join("codex"), &line, 0o755);
+            assert_eq!(judged(&top, &[&safe, &bin], &tool), blocked, "{line}");
+        }
+    }
+
+    /// Nothing inside a skipped folder starts, by the path as written or the real path, whether it is the program, its
+    /// interpreter, `env`, or the program that `env` starts. That reason comes first, before another user's changes.
+    #[test]
+    fn nothing_inside_a_skipped_folder_starts_by_its_path_as_written_or_its_real_path() {
+        let top = Folder::new("skipped-start");
+        let [repository, safe, bin] = ["repository", "safe", "bin"].map(|name| top.folder(name));
+        let reader = Below::new(top.path());
+        let users = Users::this_mac();
+        let judge = Judge {
+            // SAFETY: getuid can't fail.
+            user: unsafe { libc::getuid() },
+            accounts: &users,
+            reader: &reader,
+        };
+        let skipped = Skipped::new(std::slice::from_ref(&repository), &reader);
+        let list = searched(&[&safe, &bin], &reader);
+        let start = |path: &Path| {
+            may_start(&Program::at(path), &list.cleaned(&judge), &skipped, &judge)
+                .map(|judged| judged.start)
+        };
+        let inside = program(&repository.join("e6-test-node"), "binary", 0o755);
+        let linked = safe.join("e6-test-node");
+        symlink(&inside, &linked).unwrap();
+        symlink("/bin/sh", repository.join("sh")).unwrap();
+        symlink("/usr/bin/env", repository.join("env")).unwrap();
+        for line in [
+            format!("#!{}\n", inside.display()),
+            format!("#!{}\n", linked.display()),
+            format!("#!{}\n", repository.join("sh").display()),
+            format!("#!{} sh\n", repository.join("env").display()),
+            "#!/usr/bin/env e6-test-node\n".to_owned(),
+            format!("#!/usr/bin/env {}\n", linked.display()),
+        ] {
+            let tool = program(&bin.join("codex"), &line, 0o755);
+            assert_eq!(start(&tool), Err(Blocked::Skipped), "{line}");
+        }
+        assert_eq!(start(&inside), Err(Blocked::Skipped));
+        assert_eq!(start(&linked), Err(Blocked::Skipped));
+        open_to_all(&repository);
+        assert_eq!(start(&inside), Err(Blocked::Skipped));
+    }
+
     /// `env -u` with a name that holds `=` fails, so E6 Code doesn't read it as a removal.
     #[test]
     fn a_removal_of_a_name_with_an_equals_sign_blocks() {
