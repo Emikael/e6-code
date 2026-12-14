@@ -365,7 +365,7 @@ mod tests {
         let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
         program(&shared.join("e6-test-node"), "#!/bin/sh\n", 0o755);
         open_to_all(&shared);
-        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
         let list: [&Path; 3] = [&shared, &safe, &bin];
 
         let binary = program(&bin.join("claude"), "binary", 0o755);
@@ -443,7 +443,7 @@ mod tests {
     fn a_program_for_env_whose_real_path_holds_an_equals_sign_starts() {
         let top = Folder::new("env-equals");
         let [safe, odd, bin] = ["safe", "a=b", "bin"].map(|name| top.folder(name));
-        let inside = program(&odd.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let inside = program(&odd.join("e6-test-node"), "binary", 0o755);
         symlink(&inside, safe.join("linked-node")).unwrap();
         for line in [
             "/usr/bin/env e6-test-node".to_owned(),
@@ -493,7 +493,7 @@ mod tests {
     fn a_first_line_ends_at_its_first_hash_and_one_with_no_end_in_512_bytes_blocks() {
         let top = Folder::new("line-end");
         let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
-        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
         let tool = bin.join("codex");
         let line = |text: &str| {
             program(&tool, &format!("#!{text}"), 0o755);
@@ -741,6 +741,66 @@ mod tests {
         );
         let through_env = program(&bin.join("claude"), "#!/usr/bin/env e6-test-node\n", 0o755);
         assert_eq!(judged(&top, &[&safe, &bin], &through_env), Ok(Some(node)));
+    }
+
+    /// The kernel starts a script that `env` finds by that script's own first line, so each level is judged too, and
+    /// starts from judged real paths with the words of every level applied in order.
+    #[test]
+    fn every_level_of_scripts_that_env_finds_is_judged_down_to_four() {
+        let top = Folder::new("levels");
+        let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
+        let changeable = program(&shared.join("e6-test-node"), "binary", 0o755);
+        open_to_all(&shared);
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
+        let list: [&Path; 2] = [&safe, &bin];
+        let tool = |line: &str| program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+        let wrapper =
+            |name: &str, line: &str| program(&safe.join(name), &format!("#!{line}\n"), 0o755);
+
+        wrapper(
+            "e6-wrap-shared",
+            &format!("/usr/bin/env {}", changeable.display()),
+        );
+        assert_eq!(
+            judged(&top, &list, &tool("/usr/bin/env e6-wrap-shared")),
+            Err(Blocked::Changeable(Changeable {
+                path: shared.clone(),
+                why: Why::Everyone
+            }))
+        );
+
+        let wrap = wrapper("e6-wrap", "/usr/bin/env -u HOME e6-test-node --inner");
+        let codex = tool("/usr/bin/env -i e6-wrap --outer");
+        assert_eq!(
+            started(&top, &list, &codex),
+            Ok(launch(
+                &node,
+                &"e6-test-node",
+                words(&[&"--inner", &wrap, &"--outer", &codex]),
+                vec![Change::Clear, Change::Remove("HOME".into())]
+            ))
+        );
+
+        wrapper("e6-loop-a", "/usr/bin/env e6-loop-b");
+        wrapper("e6-loop-b", "/usr/bin/env e6-loop-a");
+        assert_eq!(
+            judged(&top, &list, &tool("/usr/bin/env e6-loop-a")),
+            Err(Blocked::NoInterpreter)
+        );
+
+        // The tool and three wrappers are four levels of scripts; a fourth wrapper is one too many.
+        wrapper("e6-level-1", "/usr/bin/env e6-test-node");
+        wrapper("e6-level-2", "/usr/bin/env e6-level-1");
+        wrapper("e6-level-3", "/usr/bin/env e6-level-2");
+        wrapper("e6-level-4", "/usr/bin/env e6-level-3");
+        assert_eq!(
+            started(&top, &list, &tool("/usr/bin/env e6-level-3")).map(|start| start.path),
+            Ok(node.clone())
+        );
+        assert_eq!(
+            judged(&top, &list, &tool("/usr/bin/env e6-level-4")),
+            Err(Blocked::NoInterpreter)
+        );
     }
 
     /// An interpreter other than `env` could find a word of the first line through the folder list, unjudged, so
