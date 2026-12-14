@@ -168,12 +168,18 @@ impl Setup<'_> {
 /// A look that may run: no other starts until this is dropped, whether it ran or not.
 pub struct Started<'a> {
     looks: &'a Looks,
+    reason: Reason,
 }
 
 impl Started<'_> {
-    /// Runs the look with `setup`, telling each row as it settles.
+    /// Runs the look with `setup`, telling each row as it settles. For Check again, every row first reads "Checking…".
     pub fn run(self, setup: &Setup) {
         let looks = self.looks;
+        if self.reason == Reason::CheckAgain {
+            let mut inner = looks.lock();
+            inner.rows = std::array::from_fn(|_| Row::Checking);
+            looks.told_of(&inner);
+        }
         let (searched, programs) = look(setup, &|tool, finding| {
             let mut inner = looks.lock();
             inner.rows[tool.index()] = Row::Done(finding);
@@ -264,7 +270,8 @@ impl Looks {
     }
 
     /// Starts a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
-    /// last one. The look runs when the start is given its setup; until the start is dropped, no other look starts.
+    /// last one. The look runs when the start is given its setup; until the start is dropped, no other look starts. A
+    /// start that gets no setup leaves the rows as they are.
     pub fn start(&self, reason: Reason, now: Instant) -> Option<Started<'_>> {
         let mut inner = self.lock();
         let too_soon = reason == Reason::Focus
@@ -275,11 +282,10 @@ impl Looks {
             return None;
         }
         inner.running = true;
-        if reason == Reason::CheckAgain {
-            inner.rows = std::array::from_fn(|_| Row::Checking);
-            self.told_of(&inner);
-        }
-        Some(Started { looks: self })
+        Some(Started {
+            looks: self,
+            reason,
+        })
     }
 
     /// Starts and runs a look at once. Gives whether it ran.
