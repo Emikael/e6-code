@@ -97,12 +97,21 @@ impl Mac for RealMac {
         });
     }
 
-    fn judge(&self, using: &mut dyn FnMut(&Judge)) {
-        using(&Judge {
-            user: user(),
-            accounts: &Users::this_mac(),
-            reader: &Files,
-        });
+    /// Without this user's account, E6 Code can't tell its own folders, so nothing starts.
+    fn judge(&self, using: &mut dyn FnMut(&Judge, &[PathBuf])) {
+        let Some(account) = Account::this_user() else {
+            eprintln!("E6 Code could not read this user's account, so it starts no coding tool");
+            return;
+        };
+        let own = own_folders(&account.home, &self.identifier, self.exe.as_deref());
+        using(
+            &Judge {
+                user: user(),
+                accounts: &Users::this_mac(),
+                reader: &Files,
+            },
+            &skipped(&own, (self.added)()),
+        );
     }
 
     fn open_page(&self, url: &str) {

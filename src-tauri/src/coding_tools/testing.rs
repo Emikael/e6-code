@@ -280,14 +280,17 @@ impl Mac for Fake {
         self.with(|setup| using(setup));
     }
 
-    fn judge(&self, using: &mut dyn FnMut(&Judge)) {
+    fn judge(&self, using: &mut dyn FnMut(&Judge, &[PathBuf])) {
         let _held = self.held.lock().unwrap();
         self.with(|setup| {
-            using(&Judge {
-                user: setup.user,
-                accounts: setup.accounts,
-                reader: setup.reader,
-            })
+            using(
+                &Judge {
+                    user: setup.user,
+                    accounts: setup.accounts,
+                    reader: setup.reader,
+                },
+                setup.skipped,
+            )
         });
     }
 

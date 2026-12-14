@@ -1,7 +1,7 @@
 //! The coding tools of a running app: its looks, the rows they leave, **Get** and **Sign in**. What it needs from this
 //! Mac comes from a `Mac`, which the app makes in `run()` and tests replace.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -15,8 +15,8 @@ use super::{Runs, Tool};
 pub trait Mac: Send + Sync {
     /// Gives `using` what a look needs now.
     fn look(&self, using: &mut dyn FnMut(&Setup));
-    /// Gives `using` the judge, right before a start.
-    fn judge(&self, using: &mut dyn FnMut(&Judge));
+    /// Gives `using` the judge and the skipped folders as they are now, right before a start.
+    fn judge(&self, using: &mut dyn FnMut(&Judge, &[PathBuf]));
     /// Opens a web page in the default browser.
     fn open_page(&self, url: &str);
     /// Opens a file of E6 Code's own in Terminal.
@@ -98,7 +98,7 @@ impl CodingTools {
         }
         let mut judged = None;
         self.mac
-            .judge(&mut |judge| judged = self.looks.before_start(tool, judge, &[]));
+            .judge(&mut |judge, skipped| judged = self.looks.before_start(tool, judge, skipped));
         let Some(Ok((judged, cleaned))) = judged else {
             return;
         };
