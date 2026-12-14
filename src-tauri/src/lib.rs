@@ -38,6 +38,7 @@ use tauri::{
 
 use adding::{Flow, Tools};
 use dock::{Clock, Dock, MainWindow, SystemClock};
+use git::{Git, Search};
 use one_copy::{Claim, FirstCopy};
 use repositories::Repositories;
 use session::{
@@ -46,6 +47,7 @@ use session::{
 use shell::Shell;
 use theme::Theme;
 use window_place::{Place, Rect, Size};
+use worktree::Worktrees;
 
 /// The label of the app's one window.
 pub(crate) const MAIN_WINDOW: &str = "main";
@@ -82,6 +84,14 @@ pub fn run() {
         .invoke_handler(commands())
         .setup(move |app| {
             if let Some(folder) = folder.as_deref() {
+                if let Some(home) = std::env::home_dir() {
+                    let finder = home.clone();
+                    let worktrees =
+                        Worktrees::new(&home, cfg!(debug_assertions), folder, move || {
+                            Git::find(&Search::this_mac(), Some(finder.clone()))
+                        });
+                    app.manage(Arc::new(worktrees));
+                }
                 let flow = Flow::new(Repositories::load(folder, fresh));
                 let window = MainWindow(app.handle().clone());
                 start_dock(
@@ -104,7 +114,10 @@ pub fn run() {
         .build(context)
         .expect("could not set up the E6 Code window and event loop")
         .run(|app, event| match event {
-            RunEvent::Exit => save(app),
+            RunEvent::Exit => {
+                quit_worktrees(app);
+                save(app);
+            }
             // The app was opened again from the Finder or the Dock while it runs.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => bring_to_front(app),
@@ -327,6 +340,13 @@ fn place_of<R: Runtime>(window: &Window<R>) -> tauri::Result<Option<Place>> {
         width: size.width,
         height: size.height,
     }))
+}
+
+/// Stops each worktree being made, and returns once what was made of it is cleaned up (BD-012).
+fn quit_worktrees<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(worktrees) = app.try_state::<Arc<Worktrees>>() {
+        worktrees.quit();
+    }
 }
 
 /// Saves the window's place, unless it is the place last read from the file or saved (see `Session::save`).

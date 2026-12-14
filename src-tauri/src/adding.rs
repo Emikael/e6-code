@@ -105,6 +105,9 @@ pub struct Item {
     pub branch: Option<String>,
     /// What the header's second line shows for the repository's remote, when it has one and its folder is there.
     pub remote: Option<Remote>,
+    /// Whether a worktree is being made in it (BD-012). Only the menus show it, by Remove from E6 Code… being off.
+    #[serde(skip)]
+    pub making_worktree: bool,
 }
 
 /// The folder being added.
@@ -312,6 +315,8 @@ pub struct Flow {
     /// What was last read of each listed repository that git could read: kept while its folder isn't there.
     git: HashMap<PathBuf, Info>,
     removed: Option<Removed>,
+    /// For each repository folder, how many worktrees are being made in it now.
+    making: HashMap<PathBuf, usize>,
 }
 
 impl Flow {
@@ -326,6 +331,7 @@ impl Flow {
             presence: HashMap::new(),
             git: HashMap::new(),
             removed: None,
+            making: HashMap::new(),
         }
     }
 
@@ -348,6 +354,7 @@ impl Flow {
                         folder,
                         branch: git.map(|git| git.branch.clone()),
                         remote: git.and_then(|git| git.remote.clone()),
+                        making_worktree: self.making.contains_key(&item.path),
                     }
                 })
                 .collect(),
@@ -430,10 +437,14 @@ impl Flow {
         }
     }
 
-    /// The name of the repository of `folder`, when it can be removed now: the list holds it, and no folder is being
-    /// added, the chooser is closed and no prompt shows.
+    /// The name of the repository of `folder`, when it can be removed now: the list holds it, no folder is being
+    /// added, the chooser is closed, no prompt shows and no worktree is being made in it.
     pub fn removable(&self, folder: &Path) -> Option<String> {
-        if self.choosing || self.busy.is_some() || self.prompt.is_some() {
+        if self.choosing
+            || self.busy.is_some()
+            || self.prompt.is_some()
+            || self.making.contains_key(folder)
+        {
             return None;
         }
         let item = self
@@ -468,6 +479,21 @@ impl Flow {
     /// Records a yes for `filters` in the repository of `folder` (see `Repositories::agree`).
     pub fn agree(&mut self, folder: &Path, filters: Vec<Filter>) -> Result<bool, NotSaved> {
         self.repositories.agree(folder, filters)
+    }
+
+    /// A worktree is being made in the repository of `folder`, until `worktree_ended`.
+    pub fn worktree_started(&mut self, folder: &Path) {
+        *self.making.entry(folder.to_path_buf()).or_default() += 1;
+    }
+
+    /// A worktree that `worktree_started` noted for the repository of `folder` is made, refused, failed or stopped.
+    pub fn worktree_ended(&mut self, folder: &Path) {
+        if let Some(count) = self.making.get_mut(folder) {
+            *count -= 1;
+            if *count == 0 {
+                self.making.remove(folder);
+            }
+        }
     }
 
     /// Whether the folder chooser may open now: not while it is open or a folder is being added. An offer that shows

@@ -68,8 +68,8 @@ pub type Chosen = Box<dyn FnOnce(Choice) + Send>;
 pub type Confirmed = Box<dyn FnOnce(bool) + Send>;
 
 /// Which of a repository's actions are on: Show in Finder, which says "Folder not found" while its folder is missing,
-/// and Remove from E6 Code…, which waits while a folder is being added, the chooser is open or a prompt shows. With no
-/// repository, all are off.
+/// and Remove from E6 Code…, which waits while a folder is being added, the chooser is open, a prompt shows or a
+/// worktree is being made in the repository. With no repository, all are off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Actions {
     pub show_in_finder: bool,
@@ -86,7 +86,10 @@ pub fn actions(view: &View, index: Option<usize>) -> Actions {
     Actions {
         show_in_finder: !missing,
         folder_not_found: missing,
-        remove: view.prompt.is_none() && view.busy.is_none() && !view.choosing,
+        remove: view.prompt.is_none()
+            && view.busy.is_none()
+            && !view.choosing
+            && !item.making_worktree,
     }
 }
 
@@ -711,11 +714,17 @@ impl Dock {
     /// so callers run it off the window's thread.
     pub fn make_worktree(
         &self,
-        _worktrees: &Worktrees,
-        _request: &WorktreeRequest,
-        _stop: &Stop,
+        worktrees: &Worktrees,
+        request: &WorktreeRequest,
+        stop: &Stop,
     ) -> Made {
-        todo!()
+        let folder = request.repository.clone();
+        let agreed = self.change(|flow| {
+            flow.worktree_started(&folder);
+            flow.agreed(&folder)
+        });
+        let _making = Making { dock: self, folder };
+        worktrees.make(request, &agreed, stop)
     }
 
     /// Records a yes for `filters` in the repository of `folder`. Nothing the window sends calls this: the window can
@@ -758,6 +767,18 @@ impl Dock {
 
     fn lock(&self) -> MutexGuard<'_, Revised> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A worktree being made in the repository of `folder`, until it is dropped, also by a panic.
+struct Making<'a> {
+    dock: &'a Dock,
+    folder: PathBuf,
+}
+
+impl Drop for Making<'_> {
+    fn drop(&mut self) {
+        self.dock.change(|flow| flow.worktree_ended(&self.folder));
     }
 }
 
