@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use common::{TempFolder, snapshot};
 use e6_code::git::{Git, Search};
 use e6_code::worktree::{
-    Base, Filter, FilterKey, Found, MARKER_FILE, Made, Refusal, Request, Stop, WORKTREES_FOLDER,
-    Worktree, Worktrees,
+    Base, DEV_WORKTREES_FOLDER, Filter, FilterKey, Found, MARKER_FILE, Made, Refusal, Request,
+    Stop, WORKTREES_FOLDER, Worktree, Worktrees,
 };
 
 /// A home folder and the app's data folder, in a temporary folder.
@@ -1036,4 +1036,80 @@ fn submodule_folders_stay_empty_and_nothing_is_fetched() {
         &["submodule", "update", "--init", "--quiet"],
     );
     assert!(lib.join("README.md").is_file(), "git can fill the folder");
+}
+
+/// Criterion 24: only the user can open the worktrees folder, which E6 Code marks as its own. Branch names with slashes,
+/// and repository names with a space or a leading dot, give folders directly in it, named by E6 Code with no space and
+/// no leading dot. Git allows no branch name with a leading dot.
+#[test]
+fn the_worktrees_folder_is_the_users_alone_and_e6_code_names_each_folder_in_it() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let mac = Mac::new("worktree-names");
+    let worktrees = mac.worktrees();
+    assert_eq!(worktrees.folder(), mac.worktrees_folder());
+    let mut names = Vec::new();
+    for (repository, branch) in [
+        ("factory-app", "feature/login"),
+        ("factory-app", "a/b/c"),
+        ("factory-app", "feature-login"),
+        ("my repo", "plain"),
+        (".dotfiles", "feature/login"),
+    ] {
+        let top = mac.folder(repository);
+        if !top.join(".git").exists() {
+            mac.repository(repository);
+        }
+        let task = format!("task-{}", names.len());
+        let worktree =
+            ready(worktrees.make(&request(&task, &top, branch, "main"), &[], &Stop::new()));
+        assert_eq!(
+            worktree.folder.parent(),
+            Some(mac.worktrees_folder().as_path())
+        );
+        let name = worktree
+            .folder
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            name.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)),
+            "{name:?} holds a character E6 Code doesn't use"
+        );
+        assert!(!name.starts_with('.'), "{name:?} starts with a dot");
+        assert_ne!(name, branch);
+        names.push(name);
+    }
+    let mut distinct = names.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), names.len(), "{names:?}");
+
+    let folder = std::fs::symlink_metadata(mac.worktrees_folder()).unwrap();
+    assert!(folder.is_dir());
+    assert_eq!(folder.permissions().mode() & 0o777, 0o700);
+    assert_eq!(folder.uid(), std::fs::metadata(&mac.home).unwrap().uid());
+    assert!(mac.worktrees_folder().join(MARKER_FILE).is_file());
+
+    let top = mac.folder("factory-app");
+    assert_eq!(
+        worktrees.make(
+            &request("task-dot", &top, ".hidden", "main"),
+            &[],
+            &Stop::new()
+        ),
+        Made::Refused(Refusal::NameNotAllowed)
+    );
+
+    let home = mac.home.clone();
+    let development = Worktrees::new(&mac.home, true, &mac.folder("data-dev"), move || {
+        Git::find(&Search::this_mac(), Some(home.clone()))
+    });
+    assert_eq!(development.folder(), mac.home.join(DEV_WORKTREES_FOLDER));
+    let worktree =
+        ready(development.make(&request("task-dev", &top, "dev", "main"), &[], &Stop::new()));
+    assert_eq!(worktree.folder.parent(), Some(development.folder()));
 }
