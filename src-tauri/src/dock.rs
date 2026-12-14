@@ -41,6 +41,8 @@ use crate::menu::{
     self, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, Effect, FOLDER_NOT_FOUND, Place, REMOVE_REPOSITORY,
     SHOW_IN_FINDER,
 };
+use crate::repositories::NotSaved;
+use crate::worktree::{Filter, Made, Request as WorktreeRequest, Stop, Worktrees};
 
 /// The event that carries each change to the window.
 pub const REPOSITORIES_EVENT: &str = "repositories";
@@ -702,6 +704,24 @@ impl Dock {
             eprintln!("E6 Code could not start checking the folder: {err}");
             self.change(|flow| flow.finish(not_started));
         }
+    }
+
+    /// Makes a worktree in `worktrees` for `request`, with the yes recorded for the repository's filters (BD-012).
+    /// Remove from E6 Code… is off in that repository meanwhile. Waits until it is made, refused, failed or stopped,
+    /// so callers run it off the window's thread.
+    pub fn make_worktree(
+        &self,
+        _worktrees: &Worktrees,
+        _request: &WorktreeRequest,
+        _stop: &Stop,
+    ) -> Made {
+        todo!()
+    }
+
+    /// Records a yes for `filters` in the repository of `folder`. Nothing the window sends calls this: the window can
+    /// record a yes only after ENG-444 (BD-012, "File filters").
+    pub fn agree(&self, _folder: &Path, _filters: Vec<Filter>) -> Result<bool, NotSaved> {
+        todo!()
     }
 
     /// Changes the flow, then shows the change, with the flow locked so that changes show in order.

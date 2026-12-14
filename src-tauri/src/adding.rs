@@ -20,6 +20,7 @@ use crate::branch::{self, Info, Reading, Remote, Seen};
 use crate::folder::{self, InitFailure, Kind, Places, Presence, Refusal};
 use crate::git::{self, Git, Search};
 use crate::repositories::{Added, Colour, NotSaved, Repositories, folder_name};
+use crate::worktree::Filter;
 
 /// What adding needs from the Mac: where git is looked for, how long one git command may take, and the folders that
 /// are never added.
@@ -457,6 +458,16 @@ impl Flow {
         let serial = self.removed.as_ref().map_or(0, |removed| removed.serial) + 1;
         self.removed = Some(Removed { serial, name });
         Ok(true)
+    }
+
+    /// The filters of the repository of `folder` that the user said yes to.
+    pub fn agreed(&self, _folder: &Path) -> Vec<Filter> {
+        todo!()
+    }
+
+    /// Records a yes for `filters` in the repository of `folder` (see `Repositories::agree`).
+    pub fn agree(&mut self, _folder: &Path, _filters: Vec<Filter>) -> Result<bool, NotSaved> {
+        todo!()
     }
 
     /// Whether the folder chooser may open now: not while it is open or a folder is being added. An offer that shows

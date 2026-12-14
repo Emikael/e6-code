@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::folder::position_among;
 use crate::store::{Found, Store, Upgrade};
+use crate::worktree::Filter;
 
 /// The stored file that holds the repository list.
 pub const REPOSITORIES_FILE: &str = "repositories.json";
@@ -242,6 +243,18 @@ impl Repositories {
         self.list = list;
         self.open = open;
         Ok(true)
+    }
+
+    /// The filters of the repository of `path` that the user said yes to, with their commands. None for a repository
+    /// the list doesn't hold.
+    pub fn agreed(&self, _path: &Path) -> Vec<Filter> {
+        todo!()
+    }
+
+    /// Records a yes for `filters` in the repository of `path`, saved first: when the save fails nothing changes.
+    /// False, with nothing saved, when the list doesn't hold `path`.
+    pub fn agree(&mut self, _path: &Path, _filters: Vec<Filter>) -> Result<bool, NotSaved> {
+        todo!()
     }
 
     fn save(&self, list: &[Repository], open: Option<usize>) -> Result<(), NotSaved> {

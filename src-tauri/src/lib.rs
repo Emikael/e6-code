@@ -9,6 +9,7 @@ pub mod dock;
 pub mod folder;
 pub mod front;
 pub mod git;
+mod group;
 pub mod menu;
 pub mod navigation;
 pub mod one_copy;
@@ -22,6 +23,7 @@ pub mod theme;
 pub mod title_bar;
 pub mod transparency;
 pub mod window_place;
+pub mod worktree;
 
 use std::error::Error;
 use std::path::Path;
