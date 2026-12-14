@@ -333,6 +333,27 @@ mod tests {
         );
     }
 
+    /// `env` reads a word that holds `=` as a setting, so a program whose real path holds one can't be passed to it:
+    /// `env` would start the next word instead.
+    #[test]
+    fn a_program_for_env_whose_real_path_holds_an_equals_sign_blocks() {
+        let top = Folder::new("env-equals");
+        let [safe, odd, bin] = ["safe", "a=b", "bin"].map(|name| top.folder(name));
+        let inside = program(&odd.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        symlink(&inside, safe.join("linked-node")).unwrap();
+        for line in [
+            "/usr/bin/env e6-test-node".to_owned(),
+            format!("/usr/bin/env {}", safe.join("linked-node").display()),
+        ] {
+            let script = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+            assert_eq!(
+                started(&top, &[&odd, &bin], &script),
+                Err(Blocked::NoInterpreter),
+                "{line}"
+            );
+        }
+    }
+
     /// The kernel and `env` split a first line only at spaces and tabs. A line with any other byte that isn't
     /// printable ASCII can't start.
     #[test]
@@ -511,6 +532,8 @@ mod tests {
         let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
         open_to_all(&shared);
         let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        // env would drop this name as a comment, so it mustn't be judged as the program.
+        program(&safe.join("#e6-test-node"), "#!/bin/sh\n", 0o755);
         let (shared, safe_text) = (shared.display(), safe.display());
         let outcome = |words: &str| {
             let tool = program(
