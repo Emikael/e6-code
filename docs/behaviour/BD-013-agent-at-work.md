@@ -1,6 +1,6 @@
 # BD-013: agent at work
 
-Version 2.7, final (2026-12-13): the maintainer's pick on the order of waiting tasks, Security's follow-up conditions
+Version 2.8, final (2026-12-13): the maintainer's pick on the order of waiting tasks, Security's follow-up conditions
 and the Designer's words for a wait on the other tool are in. Spec:
 [Core flows](../SPEC.md#core-flows-release-1) 2 and 3, feature RUN-1. Design: [direction A](../design/DIRECTION.md) §2
 (run states), §4 (screen 2 and "Phase 3 build"), §6 (List row · step, List row · task), the drawings `2-agent-at-work`
@@ -330,6 +330,7 @@ text. Known kinds of keys and tokens read "[key hidden]". **Retry** or **Retry t
 - **The tool's text is only text.** Messages, commands, output and errors show as plain text. Nothing in them is read
   as a web page, loads an image, opens a link or writes to the clipboard by itself.
 - **Nothing left running.** After Stop, quit or the end of a run, every process in the run's process group has ended.
+  A program that left the group is handled as in "One coding tool at a time".
 - **Kept safe.** Tasks and their turns are stored under BD-001's guarantees, readable by the user alone. No sign-in
   state, key or token is stored by E6 Code. No request, message, command or output goes into a log or a crash report.
 - **The tools keep their own record** of each session in the user's home folder. E6 Code never copies it into a
@@ -465,6 +466,9 @@ otherwise, its tasks all use one tool.
     alive, or while E6 Code can't tell. A record of a run from before the Mac's last start holds
     nothing back. A clock that is set forward releases no run that is up. A process that has an earlier process's number
     and another start time holds nothing back.
+    Criterion 44's stand-in and its setup script are tested here too. The program that each one starts is left
+    alive when the app ends without a quit. After the next start, that program keeps a task of the other tool waiting.
+    The task starts when the program ends.
 46. (test) **Retry turn** waits in the same way while the other tool is up. So does each later way to start a run, and
     the slice that adds the way adds that test.
 47. (test) Two tasks of different tools, dispatched at the same moment with free places, give one run. The other task
