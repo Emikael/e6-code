@@ -160,7 +160,7 @@ fn judged_again(
     judge: &Judge,
 ) -> Result<(Judged, Cleaned), Blocked> {
     let cleaned = searched.cleaned(judge);
-    let judged = may_start(program, &cleaned, judge)?;
+    let judged = may_start(program, &cleaned, searched.skipped(), judge)?;
     Ok((judged, cleaned))
 }
 
@@ -345,7 +345,7 @@ mod tests {
     use crate::coding_tools::account::Account;
     use crate::coding_tools::changeable::{Facts, Judge, Reader, Why};
     use crate::coding_tools::finder::{Blocked, Program, may_start};
-    use crate::coding_tools::folders::Searched;
+    use crate::coding_tools::folders::{Searched, Skipped};
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder, name_printer};
     use std::collections::BTreeSet;
@@ -420,7 +420,7 @@ mod tests {
                 reader,
             };
             let list = std::env::join_paths(folders).unwrap();
-            let searched = Searched::new(&list, &[], reader);
+            let searched = Searched::new(&list, &Skipped::default(), reader);
             let start = Start {
                 basics: &self.basics,
                 folder: &self.empty,
@@ -479,7 +479,8 @@ mod tests {
         let printed = |tool: &Path| -> Vec<String> {
             bench.ask(&[&safe, &bench.bin], LIMIT, |searched, judge, start| {
                 let cleaned = searched.cleaned(judge);
-                let judged = may_start(&Program::at(tool), &cleaned, judge).unwrap();
+                let judged =
+                    may_start(&Program::at(tool), &cleaned, searched.skipped(), judge).unwrap();
                 match run(&judged.start, &[], &cleaned, start, Keep::Answer(4096)) {
                     Ended::Exited(0, answer) => String::from_utf8(answer)
                         .unwrap()

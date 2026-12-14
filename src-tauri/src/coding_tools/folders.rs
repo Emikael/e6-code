@@ -7,60 +7,86 @@ use std::path::{Path, PathBuf};
 
 use super::changeable::{Judge, Reader};
 
-/// The folders E6 Code searches for a tool, in order: each a full path after links are followed, each once.
+/// The folders E6 Code searches for a tool, in order: each a full path after links are followed, each once. It keeps
+/// the skipped folders that it left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Searched(Vec<PathBuf>);
+pub struct Searched {
+    folders: Vec<PathBuf>,
+    skipped: Skipped,
+}
 
 /// The folders a tool gets as its `PATH`: the searched folders that no other user can change, judged from `/` down.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cleaned(Vec<PathBuf>);
+
+/// The folders that nothing E6 Code starts may come from: the added repositories, their worktrees, and E6 Code's own
+/// folders, each by its path, its real path, and its device and file number.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Skipped {
+    paths: Vec<PathBuf>,
+    same: Vec<(u64, u64)>,
+}
+
+impl Skipped {
+    pub fn new(folders: &[PathBuf], reader: &dyn Reader) -> Skipped {
+        let paths: Vec<PathBuf> = folders
+            .iter()
+            .flat_map(|folder| [Some(folder.clone()), reader.real(folder).ok()])
+            .flatten()
+            .collect();
+        let same = paths.iter().filter_map(|folder| identity(folder)).collect();
+        Skipped { paths, same }
+    }
+
+    /// Whether `path` is one of the folders or lies inside one, by path or by the device and file number of the path
+    /// or of a folder above it.
+    pub fn holds(&self, path: &Path) -> bool {
+        self.paths.iter().any(|folder| inside(path, folder))
+            || path
+                .ancestors()
+                .filter_map(identity)
+                .any(|found| self.same.contains(&found))
+    }
+}
 
 impl Searched {
     /// The folders of `list`, a `PATH`-style list, without the entries that are empty or not full paths, that can't be
     /// followed, that lie inside one of `skipped` (an added repository, a worktree, or a folder of E6 Code's own) by
     /// path or by device and file number, or whose path holds a colon, as the `PATH` that a tool gets would split it
     /// into two folders.
-    pub fn new(list: &OsStr, skipped: &[PathBuf], reader: &dyn Reader) -> Searched {
-        let skipped: Vec<PathBuf> = skipped
-            .iter()
-            .flat_map(|folder| [Some(folder.clone()), reader.real(folder).ok()])
-            .flatten()
-            .collect();
-        let same: Vec<(u64, u64)> = skipped
-            .iter()
-            .filter_map(|folder| identity(folder))
-            .collect();
-        let is_skipped = |path: &Path| {
-            skipped.iter().any(|folder| inside(path, folder))
-                || path
-                    .ancestors()
-                    .filter_map(identity)
-                    .any(|found| same.contains(&found))
-        };
+    pub fn new(list: &OsStr, skipped: &Skipped, reader: &dyn Reader) -> Searched {
         let mut folders: Vec<PathBuf> = Vec::new();
         for entry in std::env::split_paths(list) {
-            if !entry.is_absolute() || is_skipped(&entry) {
+            if !entry.is_absolute() || skipped.holds(&entry) {
                 continue;
             }
             let Ok(real) = reader.real(&entry) else {
                 continue;
             };
-            if is_skipped(&real) || holds_colon(&real) || folders.contains(&real) {
+            if skipped.holds(&real) || holds_colon(&real) || folders.contains(&real) {
                 continue;
             }
             folders.push(real);
         }
-        Searched(folders)
+        Searched {
+            folders,
+            skipped: skipped.clone(),
+        }
     }
 
     pub fn folders(&self) -> &[PathBuf] {
-        &self.0
+        &self.folders
+    }
+
+    /// The skipped folders that the list was made without.
+    pub fn skipped(&self) -> &Skipped {
+        &self.skipped
     }
 
     /// The searched folders that no other user can change, judged now.
     pub fn cleaned(&self, judge: &Judge) -> Cleaned {
         Cleaned(
-            self.0
+            self.folders
                 .iter()
                 .filter(|folder| judge.judge(folder).is_ok())
                 .cloned()
@@ -106,7 +132,7 @@ pub fn inside(path: &Path, folder: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cleaned, Searched};
+    use super::{Cleaned, Searched, Skipped};
     use crate::coding_tools::changeable::Judge;
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder};
@@ -141,7 +167,7 @@ mod tests {
         let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
         let searched = Searched::new(
             &list(&entries),
-            &[repo.clone(), own.clone()],
+            &Skipped::new(&[repo.clone(), own.clone()], &Below::new(top.path())),
             &Below::new(top.path()),
         );
         assert_eq!(searched.folders(), [bin, tools]);
@@ -156,7 +182,7 @@ mod tests {
         let entry = top.path().join("innocent");
         let searched = Searched::new(
             &list(&[entry.to_str().unwrap()]),
-            &[repo],
+            &Skipped::new(&[repo], &Below::new(top.path())),
             &Below::new(top.path()),
         );
         assert_eq!(searched.folders(), [] as [PathBuf; 0]);
@@ -172,7 +198,7 @@ mod tests {
         assert_eq!(std::fs::canonicalize(&data).unwrap(), data);
         let searched = Searched::new(
             &list(&[data.to_str().unwrap()]),
-            &[repo],
+            &Skipped::new(&[repo], &Below::new(top.path())),
             &Below::new(top.path()),
         );
         assert_eq!(searched.folders(), [] as [PathBuf; 0]);
@@ -186,7 +212,7 @@ mod tests {
         let reader = Below::new(top.path());
         let entries = [&shared, &under, &safe].map(|folder| folder.to_str().unwrap().to_owned());
         let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
-        let searched = Searched::new(&list(&entries), &[], &reader);
+        let searched = Searched::new(&list(&entries), &Skipped::default(), &reader);
         assert_eq!(
             searched.folders(),
             [shared.clone(), under.clone(), safe.clone()]
@@ -218,7 +244,11 @@ mod tests {
         let link = top.path().join("link");
         symlink(&colon, &link).unwrap();
         let reader = Below::new(top.path());
-        let searched = Searched::new(&list(&[link.to_str().unwrap()]), &[], &reader);
+        let searched = Searched::new(
+            &list(&[link.to_str().unwrap()]),
+            &Skipped::default(),
+            &reader,
+        );
         let users = Users::this_mac();
         let judge = Judge {
             // SAFETY: getuid can't fail.

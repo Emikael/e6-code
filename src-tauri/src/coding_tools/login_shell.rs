@@ -7,7 +7,7 @@ use std::path::Path;
 
 use super::changeable::Judge;
 use super::finder::{Program, may_start};
-use super::folders::{Cleaned, Searched};
+use super::folders::{Cleaned, Searched, Skipped};
 use super::start::{Ended, Keep, Start, run};
 
 /// The folders that the install pages name, or that the installers they name use, searched when the shell gives no
@@ -20,9 +20,9 @@ pub const FALLBACK: [&str; 4] = [
 ];
 
 /// The folder list that `shell` sets up when it starts as a login shell, or none when it gives no answer within the
-/// limit. Only the list is taken from what the shell prints.
-pub fn ask(shell: &Path, start: &Start, judge: &Judge) -> Option<OsString> {
-    let shell = may_start(&Program::at(shell), &Cleaned::default(), judge)
+/// limit, or when the shell lies inside one of `skipped`. Only the list is taken from what the shell prints.
+pub fn ask(shell: &Path, skipped: &Skipped, start: &Start, judge: &Judge) -> Option<OsString> {
+    let shell = may_start(&Program::at(shell), &Cleaned::default(), skipped, judge)
         .ok()?
         .start;
     let mark = mark();
@@ -30,7 +30,7 @@ pub fn ask(shell: &Path, start: &Start, judge: &Judge) -> Option<OsString> {
     let answer = match run(
         &shell,
         &["-i", "-l", "-c", &script],
-        &Searched::new(OsStr::new(BASE_PATH), &[], judge.reader).cleaned(judge),
+        &Searched::new(OsStr::new(BASE_PATH), &Skipped::default(), judge.reader).cleaned(judge),
         start,
         Keep::Answer(ANSWER_CAP),
     ) {
@@ -74,14 +74,15 @@ pub fn fallback(home: &Path) -> OsString {
 }
 
 /// The folder list that a look searches: the shell's, else the fallback.
-pub fn search_list(shell: &Path, start: &Start, judge: &Judge) -> OsString {
-    ask(shell, start, judge).unwrap_or_else(|| fallback(&start.basics.home))
+pub fn search_list(shell: &Path, skipped: &Skipped, start: &Start, judge: &Judge) -> OsString {
+    ask(shell, skipped, start, judge).unwrap_or_else(|| fallback(&start.basics.home))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{ask, fallback, search_list};
     use crate::coding_tools::changeable::Judge;
+    use crate::coding_tools::folders::Skipped;
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::start::{Basics, Start};
     use crate::coding_tools::testing::{Below, Folder};
@@ -147,11 +148,15 @@ mod tests {
         }
 
         fn ask(&self, shell: &Path, limit: Duration) -> Option<OsString> {
-            self.judged(limit, |start, judge| ask(shell, start, judge))
+            self.judged(limit, |start, judge| {
+                ask(shell, &Skipped::default(), start, judge)
+            })
         }
 
         fn search_list(&self, shell: &Path, limit: Duration) -> OsString {
-            self.judged(limit, |start, judge| search_list(shell, start, judge))
+            self.judged(limit, |start, judge| {
+                search_list(shell, &Skipped::default(), start, judge)
+            })
         }
 
         fn recorded(&self, name: &str) -> Option<String> {

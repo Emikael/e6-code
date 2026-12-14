@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::changeable::{Accounts, Changeable, Judge, Reader};
 use super::finder::{Blocked, Judged, Program, find, may_start};
-use super::folders::{Cleaned, Searched};
+use super::folders::{Cleaned, Searched, Skipped};
 use super::login_shell;
 use super::start::{self, Answer, Basics, SignedIn, Start};
 use super::{Runs, Tool};
@@ -90,9 +90,10 @@ pub fn look(
         folder: setup.folder,
         limit: setup.shell_limit,
     };
-    let list =
-        login_shell::ask(setup.shell, &shell, &judge).unwrap_or_else(|| setup.fallback.to_owned());
-    let searched = Searched::new(&list, setup.skipped, setup.reader);
+    let skipped = Skipped::new(setup.skipped, setup.reader);
+    let list = login_shell::ask(setup.shell, &Skipped::default(), &shell, &judge)
+        .unwrap_or_else(|| setup.fallback.to_owned());
+    let searched = Searched::new(&list, &skipped, setup.reader);
     let cleaned = searched.cleaned(&judge);
     let mut asks = Vec::new();
     let programs = Tool::ALL.map(|tool| find(tool, &searched, setup.reader));
@@ -111,7 +112,7 @@ pub fn look(
             );
             continue;
         };
-        match may_start(program, &cleaned, &judge) {
+        match may_start(program, &cleaned, searched.skipped(), &judge) {
             Ok(_) => asks.push((tool, runs, program)),
             Err(blocked) => report(tool, blocked_finding(program, blocked)),
         }
@@ -143,7 +144,7 @@ pub fn look(
 fn blocked_finding(program: &Program, blocked: Blocked) -> Finding {
     let state = match blocked {
         Blocked::Changeable(changeable) => State::Changeable(changeable),
-        Blocked::NoInterpreter => State::Asked(Answer {
+        Blocked::NoInterpreter | Blocked::Skipped => State::Asked(Answer {
             version: None,
             signed_in: SignedIn::CantTell,
         }),
@@ -243,12 +244,13 @@ impl Looks {
     }
 
     /// Right before a later start of `tool` (**Sign in**, a run): the program that the last look settled, judged again,
-    /// with the folders of that look judged again into a cleaned list. What starts is the judged `start`. None when no
-    /// program is settled.
+    /// with the folders of that look judged again into a cleaned list. `skipped` is the list of skipped folders as it is
+    /// now. What starts is the judged `start`. None when no program is settled.
     pub fn before_start(
         &self,
         tool: Runs,
         judge: &Judge,
+        _skipped: &[PathBuf],
     ) -> Option<Result<(Judged, Cleaned), Blocked>> {
         let (program, searched) = {
             let inner = self.lock();
@@ -258,7 +260,10 @@ impl Looks {
             )
         };
         let cleaned = searched.cleaned(judge);
-        Some(may_start(&program, &cleaned, judge).map(|judged| (judged, cleaned)))
+        Some(
+            may_start(&program, &cleaned, searched.skipped(), judge)
+                .map(|judged| (judged, cleaned)),
+        )
     }
 }
 
@@ -900,12 +905,12 @@ mod tests {
         let looks = Looks::default();
         assert!(
             bench
-                .judge(|judge| looks.before_start(Runs::Codex, judge))
+                .judge(|judge| looks.before_start(Runs::Codex, judge, &[]))
                 .is_none()
         );
         assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
         let (judged, cleaned) = bench
-            .judge(|judge| looks.before_start(Runs::Codex, judge))
+            .judge(|judge| looks.before_start(Runs::Codex, judge, &[]))
             .unwrap()
             .unwrap();
         assert_eq!(judged.start.path(), Path::new("/bin/sh"));
@@ -913,12 +918,12 @@ mod tests {
         assert_eq!(cleaned.folders(), std::slice::from_ref(&bench.bin));
         assert!(
             bench
-                .judge(|judge| looks.before_start(Runs::ClaudeCode, judge))
+                .judge(|judge| looks.before_start(Runs::ClaudeCode, judge, &[]))
                 .is_none()
         );
 
         open_to_all(&bench.bin);
-        match bench.judge(|judge| looks.before_start(Runs::Codex, judge)) {
+        match bench.judge(|judge| looks.before_start(Runs::Codex, judge, &[])) {
             Some(Err(Blocked::Changeable(changeable))) => assert_eq!(changeable.path, bench.bin),
             other => panic!("{other:?}"),
         }
@@ -936,7 +941,7 @@ mod tests {
         std::fs::remove_file(&codex).unwrap();
         std::os::unix::fs::symlink(&other, &codex).unwrap();
         let (judged, _) = bench
-            .judge(|judge| looks.before_start(Runs::Codex, judge))
+            .judge(|judge| looks.before_start(Runs::Codex, judge, &[]))
             .unwrap()
             .unwrap();
         assert_eq!(judged.start.path(), Path::new("/bin/sh"));
@@ -959,7 +964,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         let (judged, cleaned) = bench
-            .judge(|judge| looks.before_start(Runs::Codex, judge))
+            .judge(|judge| looks.before_start(Runs::Codex, judge, &[]))
             .unwrap()
             .unwrap();
         let start = Start {

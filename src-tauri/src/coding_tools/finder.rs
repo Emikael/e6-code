@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::Tool;
 use super::changeable::{Changeable, Judge, Reader, Why};
-use super::folders::{Cleaned, Searched};
+use super::folders::{Cleaned, Searched, Skipped};
 
 /// Why E6 Code may not start a program.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,6 +16,9 @@ pub enum Blocked {
     /// The program is a script whose first line E6 Code won't start: its interpreter isn't named by a full path or
     /// found in the cleaned folder list, or its words could start something that isn't judged.
     NoInterpreter,
+    /// The program, its interpreter, or the program that `env` starts lies inside an added repository, a worktree, or a
+    /// folder of E6 Code's own.
+    Skipped,
 }
 
 /// A program to judge: the path that is judged, after links are followed, and the name it gets as its first argument.
@@ -158,7 +161,12 @@ pub enum Change {
 /// doesn't reach. For a tool that was found, that folder must be in the cleaned list; for a program named by its own
 /// path, such as the login shell, it must pass the judge. Otherwise the program is blocked as a file planted there
 /// would be.
-pub fn may_start(program: &Program, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
+pub fn may_start(
+    program: &Program,
+    cleaned: &Cleaned,
+    _skipped: &Skipped,
+    judge: &Judge,
+) -> Result<Judged, Blocked> {
     let folder = program.name.parent().unwrap_or(Path::new("/"));
     if program.name != program.path {
         if !cleaned.folders().iter().any(|clean| clean == folder) {
@@ -395,7 +403,7 @@ mod tests {
     use super::{Blocked, Change, Launch, Program, find, may_start};
     use crate::coding_tools::Tool;
     use crate::coding_tools::changeable::{Changeable, Judge, Why};
-    use crate::coding_tools::folders::Searched;
+    use crate::coding_tools::folders::{Searched, Skipped};
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder};
     use std::ffi::{OsStr, OsString};
@@ -414,7 +422,7 @@ mod tests {
 
     fn searched(folders: &[&Path], reader: &Below) -> Searched {
         let list = std::env::join_paths(folders).unwrap_or_else(|_| OsString::new());
-        Searched::new(&list, &[], reader)
+        Searched::new(&list, &Skipped::default(), reader)
     }
 
     /// The real path that starts for `path`, as judged with this Mac's accounts from `top` down: the program itself,
@@ -435,7 +443,8 @@ mod tests {
             reader: &reader,
         };
         let cleaned = searched(folders, &reader).cleaned(&judge);
-        may_start(&Program::at(path), &cleaned, &judge).map(|judged| judged.start)
+        may_start(&Program::at(path), &cleaned, &Skipped::default(), &judge)
+            .map(|judged| judged.start)
     }
 
     fn words(words: &[&dyn AsRef<OsStr>]) -> Vec<OsString> {
@@ -770,7 +779,7 @@ mod tests {
             }
         );
         assert_eq!(
-            may_start(&found, &list.cleaned(&judge), &judge),
+            may_start(&found, &list.cleaned(&judge), list.skipped(), &judge),
             Err(Blocked::Changeable(Changeable {
                 path: shared,
                 why: Why::Everyone
