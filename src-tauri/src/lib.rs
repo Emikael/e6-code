@@ -1,6 +1,7 @@
 //! The Rust core of E6 Code.
 
 pub mod adding;
+pub mod agents;
 #[cfg(target_os = "macos")]
 pub mod alert;
 pub mod appearance;
