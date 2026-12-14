@@ -161,6 +161,8 @@ pub struct Bench {
     pub looks: Arc<Mutex<usize>>,
     /// Each look and each judgement before a start waits while a test holds this.
     pub held: Arc<Mutex<()>>,
+    /// While set, a look is asked for but gets no setup, as when the real Mac can't make its empty folder.
+    pub gives_no_setup: Arc<Mutex<bool>>,
 }
 
 impl Bench {
@@ -180,6 +182,7 @@ impl Bench {
             opened: Arc::default(),
             looks: Arc::default(),
             held: Arc::default(),
+            gives_no_setup: Arc::default(),
         }
     }
 
@@ -212,6 +215,7 @@ impl Bench {
             opened: Arc::clone(&self.opened),
             looks: Arc::clone(&self.looks),
             held: Arc::clone(&self.held),
+            gives_no_setup: Arc::clone(&self.gives_no_setup),
         })
     }
 
@@ -227,6 +231,7 @@ struct Fake {
     opened: Arc<Mutex<Vec<Opened>>>,
     looks: Arc<Mutex<usize>>,
     held: Arc<Mutex<()>>,
+    gives_no_setup: Arc<Mutex<bool>>,
 }
 
 impl Fake {
@@ -263,6 +268,9 @@ impl Mac for Fake {
     fn look(&self, using: &mut dyn FnMut(&Setup)) {
         *self.looks.lock().unwrap() += 1;
         let _held = self.held.lock().unwrap();
+        if *self.gives_no_setup.lock().unwrap() {
+            return;
+        }
         self.with(|setup| using(setup));
     }
 

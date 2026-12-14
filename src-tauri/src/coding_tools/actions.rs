@@ -451,6 +451,38 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
     }
 
+    thread_local! {
+        /// The folder that `name_after_an_entry` gives an inherited access list entry.
+        static GIVEN_AN_ENTRY: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+    }
+
+    /// A name, given after the folder passed its check and before the file is made: the folder gets an entry that
+    /// passes to the files made in it, as if another program added it in between.
+    fn name_after_an_entry() -> String {
+        GIVEN_AN_ENTRY.with(|folder| {
+            add_entry(
+                folder.borrow().as_ref().unwrap(),
+                "everyone allow read,write,append,file_inherit",
+            )
+        });
+        "given".to_owned()
+    }
+
+    #[test]
+    fn a_new_file_that_takes_an_access_list_entry_is_removed_and_nothing_opens() {
+        let top = Folder::new("sign-in-file-entry");
+        let folder = top.path().join("sign-in");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+        GIVEN_AN_ENTRY.with(|given| *given.borrow_mut() = Some(folder.clone()));
+        let files = SignInFiles::named(folder.clone(), name_after_an_entry);
+        let err = files
+            .write(Runs::Codex, &echo(), &OsString::from("/bin"))
+            .unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::PermissionDenied, "{err}");
+        assert_eq!(names_in(&folder), Vec::<OsString>::new());
+    }
+
     #[test]
     fn a_sweep_removes_nothing_through_a_linked_sign_in_folder() {
         let top = Folder::new("sign-in-sweep-link");

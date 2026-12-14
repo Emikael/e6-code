@@ -222,6 +222,30 @@ mod tests {
         assert!(file.exists(), "a refused focus removed the Sign in file");
     }
 
+    /// The real Mac gives no setup when it can't make its empty folder: Check again then leaves the rows as they were,
+    /// and the next look still starts.
+    #[test]
+    fn a_look_that_gets_no_setup_leaves_the_rows_and_lets_the_next_look_start() {
+        let bench = Bench::new("service-no-setup");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        let settled = tools.rows();
+        assert_eq!(state(&tools, Tool::Codex), Shown::SignedOut);
+        let times_told = told.lock().unwrap().len();
+
+        *bench.gives_no_setup.lock().unwrap() = true;
+        tools.look(Reason::CheckAgain);
+        assert_eq!(tools.rows(), settled);
+        assert_eq!(told.lock().unwrap().len(), times_told);
+
+        *bench.gives_no_setup.lock().unwrap() = false;
+        assert!(tools.look(Reason::CheckAgain));
+        assert_eq!(*bench.looks.lock().unwrap(), 3);
+        assert_eq!(state(&tools, Tool::Codex), Shown::SignedOut);
+    }
+
     #[test]
     fn a_second_sign_in_for_the_same_tool_within_two_seconds_opens_nothing() {
         let bench = Bench::new("service-twice");
