@@ -523,6 +523,49 @@ mod tests {
                 reader: &self.reader,
             })
         }
+
+        /// As `judge`, with a reader that runs `first` the first time the judgement reads a file.
+        fn judge_racing<'a, T>(
+            &'a self,
+            first: impl FnOnce() + 'a,
+            using: impl FnOnce(&Judge) -> T,
+        ) -> T {
+            let racing = Racing {
+                reader: &self.reader,
+                first: std::cell::Cell::new(Some(Box::new(first))),
+            };
+            using(&Judge {
+                // SAFETY: getuid can't fail.
+                user: unsafe { libc::getuid() },
+                accounts: &*self.users,
+                reader: &racing,
+            })
+        }
+    }
+
+    /// A reader that runs something, such as a whole look, before its first answer.
+    struct Racing<'a> {
+        reader: &'a Below,
+        first: std::cell::Cell<Option<Box<dyn FnOnce() + 'a>>>,
+    }
+
+    impl Racing<'_> {
+        fn first(&self) {
+            if let Some(first) = self.first.take() {
+                first();
+            }
+        }
+    }
+
+    impl Reader for Racing<'_> {
+        fn facts(&self, path: &Path) -> std::io::Result<Facts> {
+            self.first();
+            self.reader.facts(path)
+        }
+        fn real(&self, path: &Path) -> std::io::Result<PathBuf> {
+            self.first();
+            self.reader.real(path)
+        }
     }
 
     fn asked(program: PathBuf, version: Option<&str>, signed_in: SignedIn) -> Finding {
@@ -1209,5 +1252,70 @@ mod tests {
         );
         assert_eq!(told.lock().unwrap().len(), 1);
         assert_eq!(last(), Some(looks.rows()));
+    }
+
+    /// A Mac where the last look settled Codex in `bin`, and whose login shell now lists only a folder `other` with
+    /// another Codex, which is given.
+    fn moved_on(label: &str) -> (Bench, Looks, PathBuf) {
+        let mut bench = Bench::new(label);
+        bench.tool(&bench.bin, "codex", "0.98.0", 1);
+        let looks = Looks::default();
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        let other = bench.top.folder("other");
+        let moved = bench.tool(&other, "codex", "0.99.0", 1);
+        bench.shell_lists(&[&other]);
+        (bench, looks, moved)
+    }
+
+    fn codex_row(looks: &Looks) -> (PathBuf, State) {
+        match &looks.rows()[Tool::Codex.index()] {
+            Row::Done(Finding::Found { program, state }) => (program.clone(), state.clone()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A look that starts and ends while a start is judged settles another program: the start judged against the
+    /// look before starts nothing, and the next one gets the program that the row shows.
+    #[test]
+    fn a_look_that_starts_and_ends_while_a_start_is_judged_leaves_that_start_nothing() {
+        let (bench, looks, moved) = moved_on("looks-race");
+        let raced = bench.judge_racing(
+            || assert!(bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup))),
+            |judge| looks.before_start(Runs::Codex, judge, &[]),
+        );
+        assert!(raced.is_none(), "{raced:?}");
+        assert_eq!(codex_row(&looks).0, moved);
+        let (judged, _) = bench
+            .judge(|judge| looks.before_start(Runs::Codex, judge, &[]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(judged.start.words(), [moved.into_os_string()]);
+    }
+
+    /// A refusal judged against the look before doesn't overwrite the row of a look that ran meanwhile.
+    #[test]
+    fn a_refusal_judged_while_a_look_starts_and_ends_leaves_that_looks_row() {
+        let (bench, looks, moved) = moved_on("looks-race-row");
+        open_to_all(&bench.bin);
+        let raced = bench.judge_racing(
+            || assert!(bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup))),
+            |judge| looks.before_start(Runs::Codex, judge, &[]),
+        );
+        assert!(raced.is_none(), "{raced:?}");
+        let (program, state) = codex_row(&looks);
+        assert_eq!(program, moved);
+        assert!(matches!(state, State::Asked(_)), "{state:?}");
+    }
+
+    /// A start asked for while a look runs is left to that look, even when the look ends before the judgement would.
+    #[test]
+    fn a_start_asked_for_while_a_look_runs_is_left_to_that_look() {
+        let (bench, looks, _) = moved_on("looks-race-running");
+        let running = looks.start(Reason::CheckAgain, Instant::now()).unwrap();
+        let raced = bench.judge_racing(
+            || bench.setup(|setup| running.run(setup)),
+            |judge| looks.before_start(Runs::Codex, judge, &[]),
+        );
+        assert!(raced.is_none(), "{raced:?}");
     }
 }

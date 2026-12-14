@@ -124,7 +124,7 @@ impl CodingTools {
 mod tests {
     use super::CodingTools;
     use crate::coding_tools::finder::Launch;
-    use crate::coding_tools::look::Reason;
+    use crate::coding_tools::look::{Reason, Started};
     use crate::coding_tools::testing::{Bench, Opened};
     use crate::coding_tools::view::{RowView, Shown};
     use crate::coding_tools::{Runs, Tool};
@@ -316,26 +316,51 @@ mod tests {
         assert_ne!(state(&tools, Tool::Codex), Shown::SignedOut);
     }
 
-    /// While a look runs, the last look's program is no longer the settled one: Sign in starts nothing.
+    /// Runs a look that a test started and held, with the stand-in Mac's setup.
+    fn run_held(tools: &CodingTools, started: Started) {
+        let mut started = Some(started);
+        tools.mac.look(&mut |setup| {
+            if let Some(started) = started.take() {
+                started.run(setup);
+            }
+        });
+    }
+
+    /// How long a test lets a press that should wait run before it looks.
+    const SETTLE: Duration = Duration::from_millis(300);
+
+    /// A press while a look runs waits for that look to end, then opens the program that the look settled.
     #[test]
-    fn sign_in_while_a_look_runs_starts_nothing() {
+    fn sign_in_while_a_look_runs_waits_for_it_and_opens_the_program_it_settled() {
         let bench = Bench::new("service-running-start");
-        bench.tool("codex", 1);
         let told = Arc::default();
         let tools = tools(&bench, &told);
         assert!(tools.look(Reason::AppStart));
+        assert_eq!(state(&tools, Tool::Codex), Shown::NotFound);
         let running = tools
             .looks
             .start(Reason::CheckAgain, Instant::now())
             .unwrap();
-        tools.sign_in(Runs::Codex);
-        assert_eq!(bench.opened(), []);
-        drop(running);
+        let codex = bench.tool("codex", 1);
+        std::thread::scope(|scope| {
+            let press = scope.spawn(|| tools.sign_in(Runs::Codex));
+            std::thread::sleep(SETTLE);
+            assert!(!press.is_finished(), "Sign in didn't wait for the look");
+            assert_eq!(bench.opened(), []);
+            run_held(&tools, running);
+            press.join().unwrap();
+        });
+        let opened = bench.opened();
+        let [Opened::Terminal(file)] = &opened[..] else {
+            panic!("{opened:?}");
+        };
+        let text = std::fs::read_to_string(file).unwrap();
+        assert!(text.contains(&codex.display().to_string()), "{text}");
     }
 
-    /// A refusal while a look runs would overwrite the row that the running look gives: the row is left.
+    /// A press while a look runs leaves the row to that look, then shows why the program that look settled is refused.
     #[test]
-    fn sign_in_while_a_look_runs_leaves_the_row() {
+    fn sign_in_while_a_look_runs_leaves_the_row_to_it_then_shows_the_refusal() {
         let bench = Bench::new("service-running-row");
         bench.tool("codex", 1);
         let told: Arc<Mutex<Vec<Vec<RowView>>>> = Arc::default();
@@ -348,10 +373,69 @@ mod tests {
         let rows = tools.rows();
         let times_told = told.lock().unwrap().len();
         std::fs::set_permissions(bench.bin(), std::fs::Permissions::from_mode(0o777)).unwrap();
-        tools.sign_in(Runs::Codex);
-        assert_eq!(tools.rows(), rows);
-        assert_eq!(told.lock().unwrap().len(), times_told);
-        drop(running);
+        std::thread::scope(|scope| {
+            let press = scope.spawn(|| tools.sign_in(Runs::Codex));
+            std::thread::sleep(SETTLE);
+            assert!(!press.is_finished(), "Sign in didn't wait for the look");
+            assert_eq!(tools.rows(), rows);
+            assert_eq!(told.lock().unwrap().len(), times_told);
+            run_held(&tools, running);
+            press.join().unwrap();
+        });
+        assert_eq!(bench.opened(), []);
+        assert_eq!(state(&tools, Tool::Codex), Shown::Changeable);
+        assert_eq!(told.lock().unwrap().last().unwrap(), &tools.rows());
+    }
+
+    /// A press that opens no window doesn't hold up the next one: a retry right after a look, or after the refusal is
+    /// mended, opens the window.
+    #[test]
+    fn a_sign_in_that_opens_nothing_lets_a_retry_right_after_it_open_the_window() {
+        let bench = Bench::new("service-retry");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        let pressed = Instant::now();
+        tools.sign_in_at(Runs::Codex, pressed);
+        assert_eq!(bench.opened(), []);
+        assert!(tools.look(Reason::AppStart));
+        tools.sign_in_at(Runs::Codex, pressed + Duration::from_millis(500));
+        assert_eq!(bench.opened().len(), 1);
+
+        let later = pressed + Duration::from_secs(5);
+        std::fs::set_permissions(bench.bin(), std::fs::Permissions::from_mode(0o777)).unwrap();
+        tools.sign_in_at(Runs::Codex, later);
+        assert_eq!(bench.opened(), []);
+        std::fs::set_permissions(bench.bin(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        tools.sign_in_at(Runs::Codex, later + Duration::from_millis(500));
+        assert_eq!(bench.opened().len(), 1);
+    }
+
+    /// A second press while the first still waits for a look opens no second window, however much later it comes.
+    #[test]
+    fn a_second_sign_in_while_the_first_waits_opens_no_second_window() {
+        let bench = Bench::new("service-busy");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        let running = tools
+            .looks
+            .start(Reason::CheckAgain, Instant::now())
+            .unwrap();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| tools.sign_in(Runs::Codex));
+            std::thread::sleep(SETTLE);
+            let second = scope.spawn(|| {
+                tools.sign_in_at(Runs::Codex, Instant::now() + Duration::from_secs(3));
+            });
+            std::thread::sleep(SETTLE);
+            assert!(second.is_finished(), "the second press waited too");
+            run_held(&tools, running);
+            first.join().unwrap();
+            second.join().unwrap();
+        });
+        assert_eq!(bench.opened().len(), 1);
     }
 
     #[test]
