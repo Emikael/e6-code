@@ -308,22 +308,14 @@ impl Looks {
         self.lock().ended = None;
     }
 
-    /// Waits until no look runs. Gives what a later `ran_since` compares with, and how long it waited.
+    /// Waits until no look runs. Gives what a later `ran_since` compares with.
     pub fn when_idle(&self) -> Idle {
-        let inner = self.lock();
-        let began = Instant::now();
-        let running = inner.running;
         let inner = self
             .idle
-            .wait_while(inner, |inner| inner.running)
+            .wait_while(self.lock(), |inner| inner.running)
             .unwrap_or_else(PoisonError::into_inner);
         Idle {
             started: inner.started,
-            waited: if running {
-                began.elapsed()
-            } else {
-                Duration::ZERO
-            },
         }
     }
 
@@ -373,14 +365,6 @@ impl Looks {
 /// When the looks were last idle, as `Looks::when_idle` gives it.
 pub struct Idle {
     started: u64,
-    waited: Duration,
-}
-
-impl Idle {
-    /// How long `when_idle` waited for a look to end.
-    pub fn waited(&self) -> Duration {
-        self.waited
-    }
 }
 
 #[cfg(test)]

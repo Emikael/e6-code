@@ -96,8 +96,9 @@ impl CodingTools {
     }
 
     /// **Sign in**, pressed at `now`. A press for the same tool while another waits or judges does nothing, and so does
-    /// one within two seconds of a press that opened a window.
+    /// one within two seconds of a window opening.
     fn sign_in_at(&self, tool: Runs, now: Instant) {
+        let began = Instant::now();
         {
             let mut pressed = self.pressed();
             let press = &mut pressed[tool as usize];
@@ -111,36 +112,34 @@ impl CodingTools {
             press.busy = true;
         }
         let _busy = Busy { tools: self, tool };
-        let (judged, waited) = self.judged(tool);
-        let Some((judged, cleaned)) = judged else {
+        let Some((judged, cleaned)) = self.judged(tool) else {
             return;
         };
         match self.files.write(tool, &judged.start, &cleaned.to_path()) {
             Ok(file) => {
                 self.mac.open_in_terminal(&file);
-                self.pressed()[tool as usize].opened = Some(now + waited);
+                // The time of the opening, on the clock of `now`: after any wait for a look and the judgement.
+                self.pressed()[tool as usize].opened = Some(now + began.elapsed());
             }
             Err(err) => eprintln!("E6 Code could not make the file that opens Sign in: {err}"),
         }
     }
 
-    /// The program that the last look settled for `tool`, judged after any look that runs, and how long that took. A
-    /// look that starts while the program is judged is waited for in turn. A look ends within its limits for the
-    /// login shell and the tools, so the wait is bounded.
-    fn judged(&self, tool: Runs) -> (Option<(Judged, Cleaned)>, Duration) {
-        let mut waited = Duration::ZERO;
+    /// The program that the last look settled for `tool`, judged after any look that runs. A look that starts while
+    /// the program is judged is waited for in turn. A look ends within its limits for the login shell and the tools, so
+    /// the wait is bounded.
+    fn judged(&self, tool: Runs) -> Option<(Judged, Cleaned)> {
         loop {
             // Waited for outside the Mac's judgement, so that the skipped folders are read after the look.
             let idle = self.looks.when_idle();
-            waited += idle.waited();
             let mut judged = None;
             self.mac.judge(&mut |judge, skipped| {
                 judged = self.looks.before_start(tool, judge, skipped)
             });
             match judged {
-                Some(judged) => return (judged.ok(), waited),
+                Some(judged) => return judged.ok(),
                 None if self.looks.ran_since(&idle) => continue,
-                None => return (None, waited),
+                None => return None,
             }
         }
     }
