@@ -67,8 +67,25 @@ pub fn sign_in_tool(tools: State<'_, Arc<CodingTools>>, tool: Runs) {
     in_background(&tools, move |tools| tools.sign_in(tool));
 }
 
-/// Runs `work` on another thread. When no thread can start, `work` runs here.
+/// Runs `work` on another thread.
 fn in_background<T>(
+    tools: &Arc<CodingTools>,
+    work: impl FnOnce(&CodingTools) -> T + Send + 'static,
+) {
+    off_thread(new_thread, tools, work);
+}
+
+/// Starts `run` on a new thread of its own.
+fn new_thread(run: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+    std::thread::Builder::new()
+        .name("looking for the coding tools".to_owned())
+        .spawn(run)
+        .map(drop)
+}
+
+/// Runs `work` on the thread that `spawn` starts. When no thread can start, `work` runs here.
+fn off_thread<T>(
+    spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
     tools: &Arc<CodingTools>,
     work: impl FnOnce(&CodingTools) -> T + Send + 'static,
 ) {
@@ -76,9 +93,7 @@ fn in_background<T>(
     let work = std::sync::Mutex::new(Some(work));
     let work = Arc::new(work);
     let unstarted = Arc::clone(&work);
-    let started = std::thread::Builder::new()
-        .name("looking for the coding tools".to_owned())
-        .spawn(move || run_once(&work, &moved));
+    let started = spawn(Box::new(move || run_once(&work, &moved)));
     if let Err(err) = started {
         eprintln!("E6 Code could not look for the coding tools on another thread: {err}");
         run_once(&unstarted, tools);

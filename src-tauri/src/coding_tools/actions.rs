@@ -3,9 +3,10 @@
 
 use std::ffi::OsStr;
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;
 
+use super::alone;
 use super::finder::{Change, Launch};
 use super::{Runs, Tool};
 
@@ -32,18 +33,28 @@ fn sign_in_words(tool: Runs) -> &'static [&'static str] {
 /// read it or anything in it.
 pub struct SignInFiles {
     folder: PathBuf,
+    name: fn() -> String,
 }
 
 impl SignInFiles {
     pub fn new(folder: PathBuf) -> SignInFiles {
-        SignInFiles { folder }
+        SignInFiles {
+            folder,
+            name: random_name,
+        }
+    }
+
+    /// Files whose names come from `name`, so that a test can put something at the next one first.
+    #[cfg(test)]
+    pub fn named(folder: PathBuf, name: fn() -> String) -> SignInFiles {
+        SignInFiles { folder, name }
     }
 
     /// Writes a new file that, opened in Terminal, starts what was judged with `tool`'s own sign-in in the home
     /// folder, with `path` as its folder list. Gives where it is.
     pub fn write(&self, tool: Runs, start: &Launch, path: &OsStr) -> io::Result<PathBuf> {
         self.own_folder()?;
-        let file = self.folder.join(format!("{}.{EXTENSION}", random_name()));
+        let file = self.folder.join(format!("{}.{EXTENSION}", (self.name)()));
         let mut text = Vec::new();
         // zsh, because `sh` can't start a program under another name; `-f` reads none of the user's start files.
         // The file removes itself first; `cd` alone goes to the home folder of the window's shell.
@@ -110,16 +121,7 @@ impl SignInFiles {
             Err(err) if err.kind() != io::ErrorKind::AlreadyExists => return Err(err),
             _ => {}
         }
-        let meta = std::fs::symlink_metadata(&self.folder)?;
-        // SAFETY: getuid can't fail.
-        let user = unsafe { libc::getuid() };
-        if !meta.is_dir() || meta.uid() != user || meta.mode() & 0o077 != 0 {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "the sign-in folder isn't the user's alone",
-            ));
-        }
-        Ok(())
+        alone::folder(&self.folder)
     }
 }
 

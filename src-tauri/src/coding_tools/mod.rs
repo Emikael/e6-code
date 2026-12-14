@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod actions;
+pub mod alone;
 pub mod app;
 pub mod changeable;
 pub mod finder;

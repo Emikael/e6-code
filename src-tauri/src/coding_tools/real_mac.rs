@@ -3,12 +3,13 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use super::account::{Account, etc_shells, language, user_temp_dir};
 use super::actions::SignInFiles;
+use super::alone;
 use super::changeable::Judge;
 use super::login_shell;
 use super::look::{SHELL_LIMIT, Setup, TOOL_LIMIT};
@@ -198,16 +199,7 @@ pub fn made_for_user(folder: &Path) -> io::Result<()> {
         .recursive(true)
         .mode(0o700)
         .create(folder)?;
-    let meta = std::fs::symlink_metadata(folder)?;
-    // SAFETY: getuid can't fail.
-    let user = unsafe { libc::getuid() };
-    if !meta.is_dir() || meta.uid() != user || meta.mode() & 0o077 != 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "the folder isn't the user's alone",
-        ));
-    }
-    Ok(())
+    alone::folder(folder)
 }
 
 #[cfg(test)]

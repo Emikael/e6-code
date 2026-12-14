@@ -67,6 +67,11 @@ impl CodingTools {
     /// **Sign in**: judges the program that the last look settled again, and when it may start, opens a Terminal
     /// window that runs the tool's own sign-in with it. A program that is refused shows the reason in its row.
     pub fn sign_in(&self, tool: Runs) {
+        self.sign_in_at(tool, Instant::now());
+    }
+
+    /// **Sign in**, pressed at `_now`.
+    fn sign_in_at(&self, tool: Runs, _now: Instant) {
         let mut judged = None;
         self.mac
             .judge(&mut |judge| judged = self.looks.before_start(tool, judge, &[]));
