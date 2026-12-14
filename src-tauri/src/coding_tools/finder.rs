@@ -35,9 +35,9 @@ impl Program {
     }
 }
 
-/// The first program of `tool` in the searched folders that can be run: its real path, after links are followed, named
-/// by its path in the folder list, as a new Terminal window would start it. In each folder, the tool's first program
-/// name comes first.
+/// The first program of `tool` in the searched folders that can be run, as a new Terminal window would find it: its
+/// real path, after links are followed, and its path in the folder list, which becomes its name. In each folder, the
+/// tool's first program name comes first.
 pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<Program> {
     searched.folders().iter().find_map(|folder| {
         tool.programs().iter().find_map(|name| {
@@ -197,10 +197,10 @@ fn launch(
 
 /// How the script whose first line has `words` starts, all judged, before the script's own path. The first word is
 /// `env` when its name or the name of its real file is `env`, and the program that `env` starts can't be `env` in turn,
-/// as that `env` would read the script's path as its own words. Any word after an interpreter other than `env`, or after the program that `env` starts, blocks: the
-/// program could read it as a program or file to find, unjudged, as a copy of `env` under another name reads `-Sname`.
-/// The program that `env` starts may be a script in turn: what its own `env` changes comes after what this `env`
-/// changes, as they run in that order.
+/// as that `env` would read the script's path as its own words. Any word after an interpreter other than `env`, or
+/// after the program that `env` starts, blocks: the program could read it as a program or file to find, unjudged, as a
+/// copy of `env` under another name reads `-Sname`. The program that `env` starts may be a script in turn: what its own
+/// `env` changes comes after what this `env` changes, as they run in that order.
 fn interpreter(
     words: &[&str],
     cleaned: &Cleaned,
@@ -263,8 +263,9 @@ fn is_env(named: &Path, real: &Path) -> bool {
 const LINE_CAP: usize = 512;
 
 /// The bytes after `#!` on the first line of `path`, when the file is a script, read as the kernel reads them: up to
-/// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks. A file that can't be
-/// read counts as changeable with the reason "can't tell", as the kernel reads it all the same.
+/// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks, which is stricter than
+/// the kernel: it also runs such a line when a `#` comes within those bytes. A file that can't be read counts as
+/// changeable with the reason "can't tell", as the kernel reads it all the same.
 fn first_line(path: &Path) -> Result<Option<Vec<u8>>, Blocked> {
     use std::io::Read;
     let mut head = Vec::with_capacity(LINE_CAP);
@@ -545,7 +546,8 @@ mod tests {
         }
     }
 
-    /// The kernel reads a first line up to its first `#` or its end, and only when the line ends within 512 bytes.
+    /// The kernel reads a first line up to its first `#` or its end. E6 Code also blocks a line with no end within 512
+    /// bytes, even when a `#` comes within them, which is stricter than the kernel.
     #[test]
     fn a_first_line_ends_at_its_first_hash_and_one_with_no_end_in_512_bytes_blocks() {
         let top = Folder::new("line-end");
