@@ -250,6 +250,12 @@ mod tests {
         let facts = Files.facts(&closed).unwrap();
         assert!(matches!(facts.acl, Acl::Text(_)), "{facts:?}");
         assert_eq!(why(&facts, user(), &Users::this_mac()), None);
+
+        drop(folder);
+        assert!(
+            std::fs::symlink_metadata(closed.parent().unwrap()).is_err(),
+            "the folder with access-list entries is left behind"
+        );
     }
 
     #[test]
