@@ -126,6 +126,22 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_others_may_read_is_refused() {
+        let top = Folder::new("alone-file-mode");
+        let path = top.path().join("file");
+        let made = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o700)
+            .open(&path)
+            .unwrap();
+        made.set_permissions(std::fs::Permissions::from_mode(0o744))
+            .unwrap();
+        let err = file(&made).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::PermissionDenied, "{err}");
+    }
+
+    #[test]
     fn a_folder_with_an_access_list_entry_is_refused_even_one_only_for_what_is_made_inside() {
         for entry in [
             "everyone allow list",
