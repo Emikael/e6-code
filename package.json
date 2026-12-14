@@ -9,7 +9,7 @@
     "dev:fresh": "E6_CODE_FRESH_START=1 tauri dev --config src-tauri/tauri.dev.conf.json",
     "test": "cargo test --workspace --locked && vitest run",
     "check": "pnpm check:format && pnpm check:lint && pnpm check:types && pnpm check:notices && pnpm check:licences && pnpm check:private",
-    "check:format": "prettier --check . && cargo fmt --all --check",
+    "check:format": "prettier --check . && cargo fmt --all --check && rustfmt --edition 2024 --check src-tauri/commands.rs",
     "check:lint": "eslint --max-warnings 0 . && cargo clippy --workspace --lib --bins --locked -- -D warnings && cargo clippy --workspace --all-targets --locked -- -D warnings -A clippy::disallowed_methods",
     "check:types": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "check:notices": "node scripts/notices.ts --check",
