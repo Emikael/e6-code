@@ -66,7 +66,7 @@ impl Tool {
 }
 
 /// The tools that E6 Code starts in this phase.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Runs {
     ClaudeCode,
