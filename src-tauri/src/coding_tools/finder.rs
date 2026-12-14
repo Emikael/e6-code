@@ -49,8 +49,6 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
-    /// The program's real path.
-    pub program: PathBuf,
     /// The interpreter that a script finds through the cleaned list, judged too, when there is one.
     pub interpreter: Option<PathBuf>,
     /// What E6 Code starts, before the tool's own arguments.
@@ -104,7 +102,6 @@ pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Jud
         }
     };
     Ok(Judged {
-        program: real,
         interpreter,
         start,
     })
