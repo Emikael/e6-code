@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use common::{TempFolder, snapshot};
 use e6_code::git::{Git, Search};
 use e6_code::worktree::{
-    Base, DEV_WORKTREES_FOLDER, Filter, FilterKey, Found, MARKER_FILE, Made, Refusal, Request,
-    Stop, WORKTREES_FOLDER, Worktree, Worktrees,
+    Base, Checked, DEV_WORKTREES_FOLDER, Filter, FilterKey, Found, MARKER_FILE, Made, Refusal,
+    Request, Stop, WORKTREES_FOLDER, Worktree, Worktrees,
 };
 
 /// A home folder and the app's data folder, in a temporary folder.
@@ -1112,4 +1112,177 @@ fn the_worktrees_folder_is_the_users_alone_and_e6_code_names_each_folder_in_it()
     let worktree =
         ready(development.make(&request("task-dev", &top, "dev", "main"), &[], &Stop::new()));
     assert_eq!(worktree.folder.parent(), Some(development.folder()));
+}
+
+/// A filter script at `path` that adds a line to the file `mark` each time it runs, and passes the file through.
+fn marking_filter(path: &Path, mark: &Path) {
+    script(
+        path,
+        &format!("#!/bin/sh\necho x >> '{}'\nexec /bin/cat\n", mark.display()),
+    );
+}
+
+/// How many times the filter that adds to `mark` ran.
+fn runs(mark: &Path) -> usize {
+    std::fs::read_to_string(mark).map_or(0, |text| text.lines().count())
+}
+
+/// Criterion 23: a filter that the repository's own settings define runs only with a yes for its command's text, and
+/// the caller gets each such filter's name and command. A changed command asks again, also in a worktree that exists,
+/// where the check runs nothing.
+#[test]
+fn a_filter_of_the_repository_runs_only_with_a_yes_for_its_command() {
+    let mac = Mac::new("worktree-filter-yes");
+    let filters = mac.folder("filters");
+    let mark = mac.root.path().join("mark");
+    marking_filter(&filters.join("smudge.sh"), &mark);
+    let (repository, agreed) = mac.filtered("factory-app", &filters.join("smudge.sh"));
+    let worktrees = mac.worktrees();
+    let ask = request("task-1", &repository, "feature", "main");
+
+    let before = snapshot(mac.root.path());
+    assert_eq!(
+        worktrees.make(&ask, &[], &Stop::new()),
+        Made::NeedsYes(agreed.clone())
+    );
+    assert_eq!(
+        worktrees.make(&ask, &agreed[..1], &Stop::new()),
+        Made::NeedsYes(agreed[1..].to_vec())
+    );
+    assert_eq!(snapshot(mac.root.path()), before, "nothing changes");
+    assert_eq!(runs(&mark), 0);
+
+    let worktree = ready(worktrees.make(&ask, &agreed, &Stop::new()));
+    assert_eq!(runs(&mark), 1, "with the yes, the filter runs");
+    assert_eq!(
+        worktrees.check_filters(&worktree.folder, &agreed),
+        Checked::Agreed
+    );
+
+    let changed = filters.join("changed.sh");
+    marking_filter(&changed, &mark);
+    mac.run_git(
+        &repository,
+        &["config", "filter.slow.smudge", changed.to_str().unwrap()],
+    );
+    let asked = vec![filter("slow", FilterKey::Smudge, changed.to_str().unwrap())];
+    let in_worktree = snapshot(&worktree.folder);
+    assert_eq!(
+        worktrees.check_filters(&worktree.folder, &agreed),
+        Checked::NeedsYes(asked.clone())
+    );
+    assert_eq!(snapshot(&worktree.folder), in_worktree);
+    let other = request("task-2", &repository, "other", "main");
+    assert_eq!(
+        worktrees.make(&other, &agreed, &Stop::new()),
+        Made::NeedsYes(asked.clone())
+    );
+    assert_eq!(runs(&mark), 1, "a changed command runs only after a yes");
+
+    let both = [agreed[..1].to_vec(), asked].concat();
+    assert_eq!(
+        worktrees.check_filters(&worktree.folder, &both),
+        Checked::Agreed
+    );
+    ready(worktrees.make(&other, &both, &Stop::new()));
+    assert_eq!(runs(&mark), 2);
+}
+
+/// Criterion 23: the yes covers the command's text, not the file it runs, which can change with the base.
+#[test]
+fn the_yes_holds_when_the_file_a_command_runs_changes() {
+    let mac = Mac::new("worktree-filter-file");
+    let filters = mac.folder("filters");
+    let mark = mac.root.path().join("mark");
+    marking_filter(&filters.join("smudge.sh"), &mark);
+    let (repository, agreed) = mac.filtered("factory-app", &filters.join("smudge.sh"));
+    let worktrees = mac.worktrees();
+    ready(worktrees.make(
+        &request("task-1", &repository, "feature", "main"),
+        &agreed,
+        &Stop::new(),
+    ));
+
+    let other_mark = mac.root.path().join("other-mark");
+    marking_filter(&filters.join("smudge.sh"), &other_mark);
+    ready(worktrees.make(
+        &request("task-2", &repository, "other", "main"),
+        &agreed,
+        &Stop::new(),
+    ));
+    assert_eq!((runs(&mark), runs(&other_mark)), (1, 1));
+}
+
+/// Criterion 23: filters that the user's own settings define run as in the user's own checkout, with no question.
+#[test]
+fn a_filter_of_the_users_settings_runs_without_a_question() {
+    let mac = Mac::new("worktree-filter-user");
+    let mark = mac.root.path().join("mark");
+    let smudge = mac.folder("filters").join("smudge.sh");
+    marking_filter(&smudge, &mark);
+    mac.settings(&format!(
+        "[filter \"user\"]\n\tclean = /bin/cat\n\tsmudge = {}\n\trequired = true\n",
+        smudge.display()
+    ));
+    let repository = mac.repository("factory-app");
+    write(
+        &repository.join(".gitattributes"),
+        b"filtered.txt filter=user\n",
+    );
+    write(&repository.join("filtered.txt"), b"filtered\n");
+    mac.run_git(&repository, &["add", "--all"]);
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
+    let before = runs(&mark);
+
+    let worktree = ready(mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+
+    assert_eq!(runs(&mark), before + 1, "the user's filter ran");
+    assert_eq!(
+        mac.worktrees().check_filters(&worktree.folder, &[]),
+        Checked::Agreed
+    );
+}
+
+/// Criterion 23: a filter in a file that the repository's settings include is the repository's own, and needs a yes.
+#[test]
+fn a_filter_in_a_file_the_repository_includes_needs_a_yes() {
+    let mac = Mac::new("worktree-filter-include");
+    let mark = mac.root.path().join("mark");
+    let smudge = mac.folder("filters").join("smudge.sh");
+    marking_filter(&smudge, &mark);
+    let repository = mac.repository("factory-app");
+    write(
+        &repository.join(".gitattributes"),
+        b"filtered.txt filter=kept\n",
+    );
+    write(&repository.join("filtered.txt"), b"filtered\n");
+    mac.run_git(&repository, &["add", "--all"]);
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
+    let included = mac.root.path().join("included.gitconfig");
+    write(
+        &included,
+        format!("[filter \"kept\"]\n\tsmudge = {}\n", smudge.display()).as_bytes(),
+    );
+    mac.run_git(
+        &repository,
+        &["config", "include.path", included.to_str().unwrap()],
+    );
+
+    assert_eq!(
+        mac.worktrees().make(
+            &request("task-1", &repository, "feature", "main"),
+            &[],
+            &Stop::new(),
+        ),
+        Made::NeedsYes(vec![filter(
+            "kept",
+            FilterKey::Smudge,
+            smudge.to_str().unwrap()
+        )])
+    );
+    assert_eq!(runs(&mark), 0);
 }
