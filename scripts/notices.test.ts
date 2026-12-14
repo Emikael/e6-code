@@ -361,20 +361,22 @@ function runAt(at: string, args: string[], { asProcess = false } = {}) {
   }
   const stdout: string[] = [];
   const stderr: string[] = [];
-  vi.stubEnv("PATH", PATH);
   const log = vi.spyOn(console, "log").mockImplementation((...line) => {
     stdout.push(`${format(...line)}\n`);
   });
   const error = vi.spyOn(console, "error").mockImplementation((...line) => {
     stderr.push(`${format(...line)}\n`);
   });
+  const pathBefore = process.env.PATH;
+  process.env.PATH = PATH;
   try {
     const status = notices(["--root", at, ...args]);
     return { status, stdout: stdout.join(""), stderr: stderr.join("") };
   } finally {
     log.mockRestore();
     error.mockRestore();
-    vi.unstubAllEnvs();
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
   }
 }
 
