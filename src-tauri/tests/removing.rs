@@ -21,7 +21,7 @@ use e6_code::menu::{
     Action, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, NEXT_REPOSITORY, PREVIOUS_REPOSITORY, Place,
     REMOVE_REPOSITORY, SHOW_IN_FINDER,
 };
-use e6_code::repositories::{Colour, Repositories};
+use e6_code::repositories::{Colour, REPOSITORIES_FILE, Repositories};
 use e6_code::worktree::{Base, Filter, FilterKey, Made, Request, Stop, Worktrees};
 
 /// What the stand-in window was asked to do.
@@ -1106,34 +1106,40 @@ fn two_quick_presses_of_previous_repository_go_two_rows_up_while_the_disk_is_slo
     );
 }
 
+/// Runs git in `folder` for a test's setup or check, with the home folder `home` and a fixed author, which must
+/// succeed. Its output, trimmed.
+fn run_git(folder: &Path, home: &Path, args: &[&str]) -> String {
+    let git = Git::find(&Search::this_mac(), Some(home.to_path_buf())).expect("the test needs git");
+    let output = Command::new(git.program())
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .env("HOME", home)
+        .env("PATH", "/usr/bin:/bin")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "maintenance.auto")
+        .env("GIT_CONFIG_VALUE_0", "false")
+        .env("GIT_AUTHOR_NAME", "Test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+        .env("GIT_COMMITTER_NAME", "Test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
 /// A git repository in `folder`, with a home folder of its own, whose committed `filtered.txt` goes through the filter
 /// `slow` of its own settings. The smudge command adds a line to `STARTED` and waits while `HOLD` is there, beside it.
 /// The filters, which the test says yes to.
 fn held_repository(folder: &Path, home: &Path, held: &Path) -> Vec<Filter> {
     let git = |args: &[&str]| {
-        let git =
-            Git::find(&Search::this_mac(), Some(home.to_path_buf())).expect("the test needs git");
-        let output = Command::new(git.program())
-            .args(args)
-            .current_dir(folder)
-            .env_clear()
-            .env("HOME", home)
-            .env("PATH", "/usr/bin:/bin")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("GIT_CONFIG_COUNT", "1")
-            .env("GIT_CONFIG_KEY_0", "maintenance.auto")
-            .env("GIT_CONFIG_VALUE_0", "false")
-            .env("GIT_AUTHOR_NAME", "Test")
-            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
-            .env("GIT_COMMITTER_NAME", "Test")
-            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
-            .output()
-            .unwrap();
-        assert!(
-            output.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        run_git(folder, home, args);
     };
     let smudge = held.join("smudge.sh");
     std::fs::write(
@@ -1286,4 +1292,71 @@ fn remove_is_off_in_a_repository_while_a_worktree_is_made_there() {
     bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
     bench.window.answer(true);
     assert_eq!(bench.names(), ["notes"]);
+}
+
+/// BD-012 criterion 25: removing a repository leaves its worktrees and their branches, and forgets the yes for its
+/// filters.
+#[test]
+fn removing_a_repository_leaves_its_worktrees_and_branches_and_forgets_its_yes() {
+    let bench = Bench::new("removing-keeps-worktrees", &["notes", "factory-app"]);
+    let home = TempFolder::new("removing-keeps-worktrees-home");
+    let home = std::fs::canonicalize(home.path()).unwrap();
+    let held = TempFolder::new("removing-keeps-worktrees-held");
+    let held = std::fs::canonicalize(held.path()).unwrap();
+    let repository = bench.folder("factory-app");
+    let filters = held_repository(&repository, &home, &held);
+    std::fs::remove_file(held.join("HOLD")).unwrap();
+    let smudge = filters[1].command.clone();
+    bench.dock.agree(&repository, filters).unwrap();
+    let finder = home.clone();
+    let worktrees = Worktrees::new(&home, false, bench.data.path(), move || {
+        Git::find(&Search::this_mac(), Some(finder.clone()))
+    });
+    let request = Request {
+        task: "task-1".to_owned(),
+        repository: repository.clone(),
+        branch: "feature".to_owned(),
+        base: Base::Branch("main".to_owned()),
+    };
+    let Made::Ready(worktree) = bench.dock.make_worktree(&worktrees, &request, &Stop::new()) else {
+        panic!("the worktree wasn't made");
+    };
+    let branches = run_git(
+        &repository,
+        &home,
+        &["for-each-ref", "--format=%(refname) %(objectname)"],
+    );
+    let listed = run_git(&repository, &home, &["worktree", "list", "--porcelain"]);
+
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    bench.window.answer(true);
+    assert_eq!(bench.names(), ["notes"]);
+    assert_eq!(bench.restarted(), ["notes"]);
+
+    assert_eq!(
+        std::fs::read_to_string(worktree.folder.join("filtered.txt")).unwrap(),
+        "filtered\n"
+    );
+    let found = worktrees
+        .find("task-1")
+        .expect("the worktree's record is gone");
+    assert_eq!(found.worktree, worktree);
+    assert!(found.present);
+    assert_eq!(
+        run_git(
+            &repository,
+            &home,
+            &["for-each-ref", "--format=%(refname) %(objectname)"]
+        ),
+        branches
+    );
+    assert_eq!(
+        run_git(&repository, &home, &["worktree", "list", "--porcelain"]),
+        listed
+    );
+    let stored = std::fs::read_to_string(bench.data.path().join(REPOSITORIES_FILE)).unwrap();
+    assert!(
+        !stored.contains(&smudge),
+        "the yes for the filters is still stored"
+    );
 }

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use common::{TempFolder, snapshot};
 use e6_code::repositories::{Added, Colour, REPOSITORIES_FILE, Repositories};
 use e6_code::store::{DATA_VERSION, SET_ASIDE_FOLDER};
+use e6_code::worktree::{Filter, FilterKey};
 use serde_json::json;
 
 use Colour::{Bronze, Cobalt, Copper, Ocean, Olive, Orchid, Rose, Teal};
@@ -327,10 +328,10 @@ fn a_repository_is_shown_under_its_folder_name() {
     assert_eq!(list.list()[0].name(), "factory-app");
 }
 
-/// BD-005, "Shared pieces": the repository list stored by BD-003's data version 2 is upgraded to version 3 at the
-/// start. The list, its colours and the open one stay, and a copy of the file is kept as it was.
+/// BD-005, "Shared pieces": the repository list stored by BD-003's data version 2 is upgraded to this data version at
+/// the start. The list, its colours and the open one stay, and a copy of the file is kept as it was.
 #[test]
-fn a_list_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
+fn a_list_stored_by_data_version_2_is_upgraded_and_kept() {
     let data = TempFolder::new("repositories-version-2");
     let older = json!({ "dataVersion": 2, "data": stored(&["teal", "rose"], json!(folder(1))) })
         .to_string();
@@ -348,7 +349,7 @@ fn a_list_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
     let file: serde_json::Value =
         serde_json::from_slice(&std::fs::read(data.path().join(REPOSITORIES_FILE)).unwrap())
             .unwrap();
-    assert_eq!(file["dataVersion"], 3);
+    assert_eq!(file["dataVersion"], DATA_VERSION);
     assert_eq!(paths(&load(data.path())), vec![folder(0), folder(1)]);
 }
 
@@ -462,4 +463,129 @@ fn a_repository_whose_removal_cannot_be_saved_stays_also_after_a_restart() {
     assert_eq!(snapshot(data.path()), before);
     drop(list);
     assert_eq!(paths(&load(data.path())), [folder(0), folder(1)]);
+}
+
+/// A filter of the driver `tool`.
+fn filter(key: FilterKey, command: &str) -> Filter {
+    Filter {
+        driver: "tool".to_owned(),
+        key,
+        command: command.to_owned(),
+    }
+}
+
+/// BD-012, "File filters": a yes for a repository's filters is kept with the list, each with its filter's name, kind
+/// and command. A yes for a filter's new command takes the place of the one for its old command.
+#[test]
+fn a_yes_for_a_repositorys_filters_is_kept_with_their_commands() {
+    let data = TempFolder::new("repositories-agree");
+    let mut list = load(data.path());
+    add_all(&mut list, 2);
+    assert!(list.agreed(&folder(0)).is_empty());
+    let clean = filter(FilterKey::Clean, "/usr/local/bin/tool clean %f");
+    let smudge = filter(FilterKey::Smudge, "/usr/local/bin/tool smudge %f");
+    assert!(list.agree(&folder(0), vec![clean.clone()]).unwrap());
+    assert!(list.agree(&folder(0), vec![smudge.clone()]).unwrap());
+    assert_eq!(list.agreed(&folder(0)), [clean.clone(), smudge.clone()]);
+    assert_eq!(
+        load(data.path()).agreed(&folder(0)),
+        [clean.clone(), smudge.clone()]
+    );
+    assert!(load(data.path()).agreed(&folder(1)).is_empty());
+
+    let before = snapshot(data.path());
+    assert!(
+        !list.agree(&folder(0), vec![smudge.clone()]).unwrap(),
+        "the same yes again"
+    );
+    assert!(
+        !list.agree(&folder(2), vec![clean.clone()]).unwrap(),
+        "a repository the list doesn't hold"
+    );
+    assert_eq!(
+        snapshot(data.path()),
+        before,
+        "a yes that changes nothing saved"
+    );
+
+    let changed = filter(FilterKey::Smudge, "/usr/local/bin/tool smudge --fast %f");
+    assert!(list.agree(&folder(0), vec![changed.clone()]).unwrap());
+    assert_eq!(
+        load(data.path()).agreed(&folder(0)),
+        [clean.clone(), changed.clone()]
+    );
+}
+
+/// A yes that can't be saved changes nothing.
+#[test]
+fn a_yes_that_cannot_be_saved_changes_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let data = TempFolder::new("repositories-agree-not-saved");
+    let mut list = load(data.path());
+    add_all(&mut list, 1);
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+    let agreed = list.agree(&folder(0), vec![filter(FilterKey::Clean, "/bin/cat")]);
+    std::fs::set_permissions(data.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(agreed.is_err());
+    assert!(list.agreed(&folder(0)).is_empty());
+    assert!(load(data.path()).agreed(&folder(0)).is_empty());
+}
+
+/// BD-012 criterion 25: removing a repository forgets the yes for its filters. Added again, it has none, and the
+/// other repositories keep theirs.
+#[test]
+fn removing_a_repository_forgets_the_yes_for_its_filters() {
+    let data = TempFolder::new("repositories-agree-remove");
+    let mut list = load(data.path());
+    add_all(&mut list, 2);
+    let command = "/usr/local/bin/tool smudge %f";
+    assert!(
+        list.agree(&folder(1), vec![filter(FilterKey::Smudge, command)])
+            .unwrap()
+    );
+    assert!(
+        list.agree(&folder(0), vec![filter(FilterKey::Clean, "/bin/cat")])
+            .unwrap()
+    );
+    remove(&mut list, 1);
+    let file = std::fs::read_to_string(data.path().join(REPOSITORIES_FILE)).unwrap();
+    assert!(
+        !file.contains(command),
+        "the removed repository's yes is still stored"
+    );
+    list.add(folder(1)).unwrap();
+    assert!(list.agreed(&folder(1)).is_empty());
+    assert!(load(data.path()).agreed(&folder(1)).is_empty());
+    assert_eq!(
+        load(data.path()).agreed(&folder(0)),
+        [filter(FilterKey::Clean, "/bin/cat")]
+    );
+}
+
+/// BD-012 criterion 25: this slice takes data version 4, after BD-005's 3. The list stored by version 3 is upgraded at
+/// the start: the list, its colours and the open one stay, no repository has a yes yet, and a copy of the file is kept
+/// as it was.
+#[test]
+fn a_list_stored_by_data_version_3_is_upgraded_and_kept() {
+    let data = TempFolder::new("repositories-version-3");
+    let older = json!({ "dataVersion": 3, "data": stored(&["teal", "rose"], json!(folder(1))) })
+        .to_string();
+    std::fs::write(data.path().join(REPOSITORIES_FILE), &older).unwrap();
+
+    let list = load(data.path());
+    assert_eq!(paths(&list), vec![folder(0), folder(1)]);
+    assert_eq!(colours(&list), vec![Teal, Rose]);
+    assert_eq!(list.open(), Some(1));
+    assert!(list.agreed(&folder(0)).is_empty() && list.agreed(&folder(1)).is_empty());
+    let copy = data
+        .path()
+        .join(SET_ASIDE_FOLDER)
+        .join("repositories-version-3-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let file: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(data.path().join(REPOSITORIES_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(file["dataVersion"], DATA_VERSION);
+    assert_eq!(paths(&load(data.path())), vec![folder(0), folder(1)]);
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
 }
