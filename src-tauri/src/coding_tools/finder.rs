@@ -690,6 +690,61 @@ mod tests {
         );
     }
 
+    /// Manager's ruling on the review of `641ae71`: a tool found through a link in a folder that another user can change
+    /// is blocked as a file planted there would be, as that folder's path becomes its name. The first copy in the list
+    /// stays the one found, so a later safe copy isn't started instead.
+    #[test]
+    fn a_tool_found_through_a_link_in_a_folder_another_user_can_change_is_blocked() {
+        let top = Folder::new("link-folder");
+        let [shared, safe] = ["shared", "safe"].map(|name| top.folder(name));
+        let real = program(&safe.join("real"), "binary", 0o755);
+        program(&safe.join("codex"), "binary", 0o755);
+        symlink(&real, shared.join("codex")).unwrap();
+        open_to_all(&shared);
+        let reader = Below::new(top.path());
+        let users = Users::this_mac();
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        let judge = Judge {
+            user,
+            accounts: &users,
+            reader: &reader,
+        };
+        let list = searched(&[&shared, &safe], &reader);
+        let found = find(Tool::Codex, &list, &reader).unwrap();
+        assert_eq!(
+            found,
+            Program {
+                path: real,
+                name: shared.join("codex")
+            }
+        );
+        assert_eq!(
+            may_start(&found, &list.cleaned(&judge), &judge),
+            Err(Blocked::Changeable(Changeable {
+                path: shared,
+                why: Why::Everyone
+            }))
+        );
+    }
+
+    /// `env -u` with a name that holds `=` fails, so E6 Code doesn't read it as a removal.
+    #[test]
+    fn a_removal_of_a_name_with_an_equals_sign_blocks() {
+        let top = Folder::new("unset-equals");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        program(&safe.join("e6-test-node"), "binary", 0o755);
+        let tool = program(
+            &bin.join("codex"),
+            "#!/usr/bin/env -u A=b e6-test-node\n",
+            0o755,
+        );
+        assert_eq!(
+            judged(&top, &[&safe, &bin], &tool),
+            Err(Blocked::NoInterpreter)
+        );
+    }
+
     #[test]
     fn a_script_finding_its_interpreter_through_the_list_never_gets_a_planted_one() {
         let top = Folder::new("planted");
