@@ -105,6 +105,11 @@ impl Git {
         &self.program
     }
 
+    /// The home folder that git and the programs it runs get, when there is one.
+    pub(crate) fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+
     /// How long one command may take.
     pub(crate) fn time_limit(&self) -> Duration {
         self.time_limit

@@ -591,7 +591,7 @@ impl Worktrees {
         let folders: Vec<PathBuf> = std::iter::once(path(&exec_path.stdout))
             .chain(git::SYSTEM_PATH.split(':').map(PathBuf::from))
             .collect();
-        let missing = missing_programs(&filters, &folders);
+        let missing = missing_programs(&filters, &folders, git.home());
         if !missing.is_empty() {
             return Err(Made::ProgramMissing(missing));
         }
@@ -1165,7 +1165,11 @@ fn filters_as_checked(defined: &[Defined]) -> Vec<(String, String)> {
 /// The filters in `defined` that git would run and whose program isn't in `folders`, or can't be told. Git runs a
 /// driver's process in place of its clean and smudge when the process is set, and a command set to nothing runs
 /// nothing.
-fn missing_programs(defined: &[Defined], folders: &[PathBuf]) -> Vec<MissingProgram> {
+fn missing_programs(
+    defined: &[Defined],
+    folders: &[PathBuf],
+    home: Option<&Path>,
+) -> Vec<MissingProgram> {
     let mut missing = Vec::new();
     for driver in drivers(defined) {
         let commands: Vec<&Filter> = defined
@@ -1181,7 +1185,7 @@ fn missing_programs(defined: &[Defined], folders: &[PathBuf]) -> Vec<MissingProg
             None => commands,
         };
         for filter in run {
-            if let Some(program) = missing_program(&filter.command, folders) {
+            if let Some(program) = missing_program(&filter.command, folders, home) {
                 missing.push(MissingProgram {
                     filter: filter.clone(),
                     program,
@@ -1195,8 +1199,10 @@ fn missing_programs(defined: &[Defined], folders: &[PathBuf]) -> Vec<MissingProg
 /// The program that a filter's `command` runs first, as the shell reads it, when E6 Code can't find it. `None` when
 /// the command runs nothing, or its program is a file that can run. A name with no `/` is looked for in `folders`, in
 /// order, as the shell looks in `PATH`. A path must start at `/`. A program that the shell would change, through a
-/// variable or quotes for example, can't be found.
-fn missing_program(command: &str, folders: &[PathBuf]) -> Option<String> {
+/// variable or quotes for example, can't be found. `home` is the home folder that the shell gets, if any.
+fn missing_program(command: &str, folders: &[PathBuf], home: Option<&Path>) -> Option<String> {
+    // A sketch: the home folder isn't used yet.
+    let _ = home;
     let blank = |character: char| matches!(character, ' ' | '\t' | '\n');
     let program = command.trim_start_matches(blank).split(blank).next()?;
     if program.is_empty() {
@@ -1364,7 +1370,7 @@ mod tests {
         ];
         for (command, program) in rows {
             assert_eq!(
-                missing_program(command, &folders),
+                missing_program(command, &folders, None),
                 program.map(str::to_owned),
                 "for {command:?}"
             );
