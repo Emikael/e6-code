@@ -67,8 +67,10 @@ impl SignInFiles {
                 Change::Clear => text.extend_from_slice(
                     b"for name in ${(k)parameters[(R)*export*]}; do unset -- $name; done\ntypeset +x SHLVL\n",
                 ),
-                // zsh passes on no variable whose name it can't hold, so such a name is gone already.
-                Change::Remove(name) if !shell_name(name) => {}
+                // zsh passes on no variable whose name it can't hold, so such a name is gone already. The names zsh
+                // ties to another or keeps read-only are its own, never one passed on: unsetting `path` would clear
+                // PATH, and unsetting a read-only one would stop the file.
+                Change::Remove(name) if !shell_name(name) || ZSH_OWN.iter().any(|own| name == *own) => {}
                 Change::Remove(name) => {
                     text.extend_from_slice(b"unset -- ");
                     quoted(&mut text, name);
@@ -94,12 +96,20 @@ impl SignInFiles {
             .create_new(true)
             .mode(0o700)
             .open(&file)?;
-        out.write_all(&text)?;
+        // A file made in the folder takes the folder's inherited access list entries, so it is checked as made.
+        if let Err(err) = alone::file(&out).and_then(|()| out.write_all(&text)) {
+            drop(out);
+            let _ = std::fs::remove_file(&file);
+            return Err(err);
+        }
         Ok(file)
     }
 
-    /// Removes every file that **Sign in** left.
+    /// Removes every file that **Sign in** left, from the folder only while it is the user's alone, never through a link.
     pub fn sweep(&self) {
+        if alone::folder(&self.folder).is_err() {
+            return;
+        }
         let Ok(entries) = std::fs::read_dir(&self.folder) else {
             return;
         };
@@ -126,6 +136,53 @@ impl SignInFiles {
 }
 
 const EXTENSION: &str = "command";
+
+/// zsh 5.9's lower-case arrays tied to a variable, and its read-only names that a variable could have.
+const ZSH_OWN: &[&str] = &[
+    "cdpath",
+    "fignore",
+    "fpath",
+    "mailpath",
+    "manpath",
+    "module_path",
+    "path",
+    "psvar",
+    "ARGC",
+    "HISTCMD",
+    "LINENO",
+    "PPID",
+    "TTYIDLE",
+    "ZSH_EVAL_CONTEXT",
+    "ZSH_SUBSHELL",
+    "builtins",
+    "dis_builtins",
+    "dis_functions_source",
+    "dis_patchars",
+    "dis_reswords",
+    "funcfiletrace",
+    "funcsourcetrace",
+    "funcstack",
+    "functions_source",
+    "functrace",
+    "history",
+    "historywords",
+    "jobdirs",
+    "jobstates",
+    "jobtexts",
+    "keymaps",
+    "modules",
+    "parameters",
+    "patchars",
+    "reswords",
+    "status",
+    "termcap",
+    "terminfo",
+    "userdirs",
+    "usergroups",
+    "widgets",
+    "zsh_eval_context",
+    "zsh_scheduled_events",
+];
 
 /// 32 hex digits from the system's random source, so that no one can guess the file's name.
 fn random_name() -> String {
