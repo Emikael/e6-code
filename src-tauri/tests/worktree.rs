@@ -1390,6 +1390,16 @@ fn a_filter_whose_process_program_is_not_found_is_refused() {
     );
 }
 
+/// The bytes of `filtered.txt` in a worktree of `repository` that `mac` makes, which must be ready.
+fn filtered_in_worktree(mac: &Mac, repository: &Path) -> Vec<u8> {
+    let worktree = ready(mac.worktrees().make(
+        &request("task-1", repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    std::fs::read(worktree.folder.join("filtered.txt")).unwrap()
+}
+
 /// The control for the two tests above: a filter's program named with no folder is found where git looks for it,
 /// and runs.
 #[test]
@@ -1398,15 +1408,98 @@ fn a_filter_whose_program_git_finds_by_name_runs() {
         "worktree-filter-found",
         "\tclean = cat\n\tsmudge = tr a-z A-Z\n\trequired = true\n",
     );
-    let worktree = ready(mac.worktrees().make(
+    assert_eq!(filtered_in_worktree(&mac, &repository), b"FILTERED\n");
+}
+
+/// Decision 0013: only the filters that the base's files use are looked up. The one used, with only a smudge, runs.
+#[test]
+fn a_filter_that_no_file_of_the_base_uses_is_not_looked_up() {
+    let (mac, repository) = user_filtered(
+        "worktree-filter-unused",
+        &format!(
+            "\tsmudge = tr a-z A-Z\n[filter \"unused\"]\n\tsmudge = {NO_SUCH_PROGRAM} %f\n\trequired = true\n"
+        ),
+    );
+    assert_eq!(filtered_in_worktree(&mac, &repository), b"FILTERED\n");
+}
+
+/// Decision 0013: a filter's program given from the home folder, with `~/`, is found there, and runs.
+#[test]
+fn a_filters_program_in_the_home_folder_is_found_and_runs() {
+    let (mac, repository) = user_filtered(
+        "worktree-filter-home",
+        "\tclean = /bin/cat\n\tsmudge = ~/bin/upper.sh\n\trequired = true\n",
+    );
+    script(
+        &mac.home.join("bin").join("upper.sh"),
+        "#!/bin/sh\nexec tr a-z A-Z\n",
+    );
+    assert_eq!(filtered_in_worktree(&mac, &repository), b"FILTERED\n");
+}
+
+/// Decision 0013: a filter that the check lets through, because its program is found, and that then fails, fails the
+/// make, though it isn't required: E6 Code makes it required. The failed make leaves no worktree and no branch.
+#[test]
+fn a_filter_not_required_that_fails_after_the_check_fails_the_make_and_leaves_nothing_new() {
+    let (mac, repository) = user_filtered(
+        "worktree-filter-pinned",
+        &format!("\tclean = /bin/cat\n\tsmudge = sh -c {NO_SUCH_PROGRAM}\n"),
+    );
+    let worktrees = mac.worktrees();
+    let before = snapshot(&repository);
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = worktrees.make(
         &request("task-1", &repository, "feature", "main"),
         &[],
         &Stop::new(),
-    ));
-    assert_eq!(
-        std::fs::read(worktree.folder.join("filtered.txt")).unwrap(),
-        b"FILTERED\n"
     );
+
+    assert!(matches!(made, Made::Failed(_)), "{made:?}");
+    assert_eq!(mac.in_worktrees_folder(), [MARKER_FILE]);
+    assert_eq!(mac.branches_and_worktrees(&repository), listed);
+    assert_eq!(snapshot(&repository), before);
+    assert_eq!(worktrees.find("task-1"), None);
+}
+
+/// Decision 0013: a missing clean program is refused too. Git runs the clean when a file is added, so work committed
+/// from the worktree would store the file without its filter.
+#[test]
+fn a_filter_whose_clean_program_is_not_found_is_refused() {
+    let (mac, repository) = user_filtered(
+        "worktree-filter-clean",
+        &format!("\tclean = {NO_SUCH_PROGRAM}\n\tsmudge = cat\n"),
+    );
+    assert_nothing_made(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &repository, "feature", "main"),
+        Made::ProgramMissing(vec![MissingProgram {
+            filter: filter("user", FilterKey::Clean, NO_SUCH_PROGRAM),
+            program: NO_SUCH_PROGRAM.to_owned(),
+        }]),
+    );
+}
+
+/// Decision 0013: a filter with only a clean isn't made required. Git, when making the worktree, would find no smudge
+/// to run, and fail a required filter.
+#[test]
+fn a_filter_with_only_a_clean_is_not_made_required() {
+    let (mac, repository) = user_filtered("worktree-filter-clean-only", "\tclean = tr a-z A-Z\n");
+    assert_eq!(filtered_in_worktree(&mac, &repository), b"filtered\n");
+}
+
+/// Decision 0013: a process set to nothing turns its driver's clean and smudge off, so their programs aren't looked
+/// up, and the driver isn't made required.
+#[test]
+fn a_filters_empty_process_turns_its_clean_and_smudge_off() {
+    let (mac, repository) = user_filtered(
+        "worktree-filter-empty-process",
+        &format!(
+            "\tclean = {NO_SUCH_PROGRAM}\n\tsmudge = {NO_SUCH_PROGRAM} %f\n\tprocess = \"\"\n"
+        ),
+    );
+    assert_eq!(filtered_in_worktree(&mac, &repository), b"filtered\n");
 }
 
 /// The variable that starts `a_make_until_killed`, with the folder of the forced-quit test's Mac.

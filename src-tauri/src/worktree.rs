@@ -1331,13 +1331,16 @@ fn text(stdout: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{missing_program, slug};
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     /// Decision 0013: the program a filter's command runs first, as the shell finds it, with the folders to look in
-    /// given. `/usr/bin` isn't one of them here.
+    /// and the home folder given. `/usr/bin` isn't one of the folders here, and the home folder is `/bin`. A command
+    /// whose program can't be told without running the shell, or that runs more than one command, isn't looked up.
     #[test]
     fn a_filters_program_is_found_as_the_shell_finds_it() {
         let folders = [PathBuf::from("/usr/sbin"), PathBuf::from("/bin")];
+        let home = Path::new("/bin");
+        let missing = "e6-code-test-no-such-program";
         let rows = [
             // Runs nothing.
             ("", None),
@@ -1346,10 +1349,7 @@ mod tests {
             ("cat", None),
             (" \tcat %f", None),
             ("tr a-z A-Z", Some("tr")),
-            (
-                "e6-code-test-no-such-program %f",
-                Some("e6-code-test-no-such-program"),
-            ),
+            ("e6-code-test-no-such-program %f", Some(missing)),
             // A path: a file that can run, from `/`.
             ("/bin/cat --", None),
             (
@@ -1358,23 +1358,83 @@ mod tests {
             ),
             ("/etc/hosts", Some("/etc/hosts")),
             ("/bin", Some("/bin")),
-            ("bin/cat", Some("bin/cat")),
-            ("./cat", Some("./cat")),
-            // Shell syntax that changes the program.
-            ("$HOME/bin/filter", Some("$HOME/bin/filter")),
-            ("`which cat`", Some("`which")),
-            ("cat;cat", Some("cat;cat")),
-            // Only the first program is looked for.
+            // Quotes with nothing in them that the shell changes.
+            ("'/bin/cat' %f", None),
+            ("\"/bin/cat\"", None),
+            ("/bin/'c'at", None),
+            ("'e6-code-test-no-such-program' %f", Some(missing)),
+            (
+                "'/bin/e6-code-test-no-such-program'",
+                Some("/bin/e6-code-test-no-such-program"),
+            ),
+            ("'/bin/no such program' %f", Some("/bin/no such program")),
+            // The home folder, when `~` isn't quoted.
+            ("~/cat %f", None),
+            (
+                "~/e6-code-test-no-such-program",
+                Some("~/e6-code-test-no-such-program"),
+            ),
+            ("'~/e6-code-test-no-such-program'", None),
+            ("\"~/cat\"", None),
+            // Settings for the program, and `exec`.
+            ("X=1 cat", None),
+            ("X=1 Y='a b' e6-code-test-no-such-program %f", Some(missing)),
+            ("exec cat", None),
+            ("exec e6-code-test-no-such-program", Some(missing)),
+            ("X=1 exec e6-code-test-no-such-program", Some(missing)),
+            ("X=1", None),
+            ("exec", None),
+            // Shell syntax that changes the program, or a path from the folder git runs it in, which is being filled.
+            ("$HOME/bin/filter", None),
+            ("\"$X\"", None),
+            ("`which cat`", None),
+            ("$(which cat)", None),
+            ("(e6-code-test-no-such-program)", None),
+            ("e6-code-test-no-such-program;cat", None),
+            ("e6-code-test-no-such-program\\ x", None),
+            ("'e6-code-test-no-such-program", None),
+            ("2>/dev/null e6-code-test-no-such-program", None),
+            ("bin/e6-code-test-no-such-program", None),
+            ("./e6-code-test-no-such-program", None),
+            ("~root/e6-code-test-no-such-program", None),
+            ("PATH=/usr/sbin e6-code-test-no-such-program", None),
+            ("X=$Y e6-code-test-no-such-program", None),
+            ("exec -a name e6-code-test-no-such-program", None),
+            ("/bin/c?t", None),
+            ("e6-code-test-no-such-prog*", None),
+            // Words the shell runs itself.
+            ("eval e6-code-test-no-such-program", None),
+            (". ./filter", None),
+            (": ; e6-code-test-no-such-program", None),
+            ("command e6-code-test-no-such-program", None),
+            ("if true; then e6-code-test-no-such-program; fi", None),
+            ("{ e6-code-test-no-such-program; }", None),
+            ("e6-code-test-no-such-program () (cat)", None),
+            // More than one command: the others may run when the first one's program is missing.
             ("cat | e6-code-test-no-such-program", None),
+            ("e6-code-test-no-such-program | cat", None),
+            ("e6-code-test-no-such-program || cat", None),
+            ("e6-code-test-no-such-program && cat", None),
+            ("e6-code-test-no-such-program ; cat", None),
+            ("e6-code-test-no-such-program &", None),
+            ("e6-code-test-no-such-program %f\ncat", None),
+            // A program that runs others is found itself.
             ("sh -c e6-code-test-no-such-program", None),
         ];
-        for (command, program) in rows {
-            assert_eq!(
-                missing_program(command, &folders, None),
-                program.map(str::to_owned),
-                "for {command:?}"
-            );
-        }
+        let wrong: Vec<String> = rows
+            .into_iter()
+            .filter_map(|(command, program)| {
+                let found = missing_program(command, &folders, Some(home));
+                (found.as_deref() != program)
+                    .then(|| format!("{command:?} gives {found:?}, not {program:?}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert_eq!(
+            missing_program("~/e6-code-test-no-such-program", &folders, None),
+            None,
+            "with no home folder"
+        );
     }
 
     #[test]
