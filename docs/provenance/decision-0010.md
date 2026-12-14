@@ -94,6 +94,10 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   (question 8 checks the record folder for each tool, E7's row, question 4's passing result and test build, D10's
   limit marked proposed, and the Manager's ruling that the version is read before the start and a failed start removes
   its record) and nine nits. It contains no code. No page was read for it.
+- **Round 13 task message:** the Manager's message of 2026-12-14 passing on the Factory Reviewer's findings on
+  `0547283` (two should, four nits: the test build's gates and the stand-in's versions, a fifth condition for
+  `init`, which version decides the floor, Codex's single version read, question 4's calls, and the record's wording).
+  It contains no code. No page was read for it.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.

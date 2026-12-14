@@ -65,7 +65,7 @@ What each tool does not report:
 | R6 | Approvals: how a request reaches E6 and the answer goes back. **Amended by D1, D3, D4, D5 and D8:** a request waits for the user, each answer covers one request, and E6 never answers a question by itself; Codex's command requests are always declined (D5), and so are its file-change requests (D1) | `--permission-prompt-tool mcp__e6__approve`, a tool on a small MCP server E6 ships, passed with `--mcp-config` and `--strict-mcp-config`. Claude calls the tool with the request; E6 shows it; the tool answers with one text block `{"behavior":"allow"}` (optionally `updatedInput`) or `{"behavior":"deny","message":…}` ([errors, prompt tool](https://code.claude.com/docs/en/errors#permission-prompt-tool-returned-an-invalid-result)). Claude waits up to `MCP_TIMEOUT` (30 s) for the server to start, and up to `MCP_TOOL_TIMEOUT` (about 28 hours) per call, with a 30-minute idle limit for stdio servers unless the server sends progress ([env-vars](https://code.claude.com/docs/en/env-vars)). **Docs.** `AskUserQuestion` answers: the SDK's callback returns them as `updatedInput` with `questions` and `answers` ([user input](https://code.claude.com/docs/en/agent-sdk/user-input)); that the prompt tool takes the same shape is **Inferred**. | Server requests on the same pipe: E6 always declines `item/commandExecution/requestApproval` (D5) and `item/fileChange/requestApproval` (D1), answers the permissions request with an empty grant (D5), and answers user-input requests one at a time (S2, D3); it never sends `acceptForSession`; `serverRequest/resolved` confirms ([app-server, approvals](https://learn.chatgpt.com/docs/app-server)). **Docs.** | Codex's channel is part of the protocol R1 picks. For Claude, the prompt tool is the documented way for a host that isn't the Agent SDK. Cost: E6 ships an MCP server and a local channel from it to the app, set out in S1. Codex is answered one request at a time (S2). | **Claude `control_request`/`control_response` on stdio:** the Agent SDK's wire, described for SDK hosts; the pages read don't name the CLI flag that turns it on for another host. **A `PermissionRequest` hook** (it could ride in E6's `--settings`): it runs alongside the prompt tool and whichever decides first wins, a command hook times out after 600 s by default, it needs a program E6 ships, and R7's `disableAllHooks` would switch it off ([hooks](https://code.claude.com/docs/en/hooks)). **Codex `exec`:** no approval channel. |
 | R7 | Leaving out the user's own settings, plugins, hooks and MCP servers. **Amended by S5 and D5:** no project source either, and repository files need consent; Codex's sandbox, network and web search don't depend on the user's `config.toml`, and E6 checks the effective config after each app-server start, before any thread or turn (D5) | Round 1 (S5 replaces `--setting-sources project`): `--setting-sources project` (leaves out user and local settings, and with them user hooks and user-enabled plugins), `--strict-mcp-config` with E6's `--mcp-config` only, `--disable-slash-commands` (no skills or commands), and in the environment `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` and `ENABLE_CLAUDEAI_MCP_SERVERS=false` ([agent SDK, what settingSources does not control](https://code.claude.com/docs/en/agent-sdk/claude-code-features#what-settingsources-does-not-control)). Still read: managed policy, `~/.claude.json`, the project's own `.claude/settings.json` and hooks, `sandbox.credentials` deny entries. Project hooks would run in a `-p` run, so E6 also passes `--settings` with `"disableAllHooks": true`, which wins over project and local settings but can't turn off managed hooks ([hooks, disable](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks)). One `--settings` object carries this and R4's key. **Docs**, except that user plugins fall with user settings, which is **Inferred**. | No app-server switch skips `config.toml` (`--ignore-user-config` is listed for `exec` only). Proposed: global `-c` overrides before `app-server`: `-c features.hooks=false`, `-c plugins._default.enabled=false`, and `-c mcp_servers.<id>.enabled=false` for each of the user's servers. `config/read` lists them only from a running app-server, which has already loaded them, so this takes two starts, or E6 reads the server names some other way; still open in question 2 ([config reference](https://learn.chatgpt.com/docs/config-file/config-reference), [developer-commands, global flags](https://learn.chatgpt.com/docs/developer-commands?surface=cli)). The docs say of global flags that "Most propagate", with exceptions; whether these reach `app-server` is a **Real run.** Skills (`skills.config`) have no documented all-off switch. | Keeps the user's sign-in (R8) and leaves out what the user added. Both gaps go to the maintainer (questions 1 and 2). | **Claude `--bare`:** drops the subscription sign-in ([headless, bare mode](https://code.claude.com/docs/en/headless#start-faster-with-bare-mode)). **`CLAUDE_CONFIG_DIR` / `CODEX_HOME`:** move the sign-in too ([authentication](https://code.claude.com/docs/en/authentication), [environment variables](https://learn.chatgpt.com/docs/config-file/environment-variables)). **Claude `--safe-mode`:** keeps sign-in and turns off customisations, but also "MCP servers", which may include E6's own (R6), and it is a troubleshooting flag ([debug your config](https://code.claude.com/docs/en/debug-your-config#test-against-a-clean-configuration)). **Claude `--restricted`:** rejected in round 1 because it removes Bash unless named in `--tools` and the pages don't say whether sign-in survives; S5 now proposes it, with `--tools`. Both are question 1. **Codex `exec --ignore-user-config`:** the right switch, on the shape R1 rejects. |
 | R8 | Keeping the user's sign-in | Nothing to do: sign-in lives in the macOS Keychain (or `~/.claude/.credentials.json`), not in the settings R7 leaves out ([authentication](https://code.claude.com/docs/en/authentication)). **Inferred** from the pages; **Real run** to confirm with R7's flags. Exception: a user who signs in through `apiKeyHelper` in user settings ([settings](https://code.claude.com/docs/en/settings)) may lose it once user settings are left out (R7, S5). **Real run.** | Same: `auth.json` or the keyring under `CODEX_HOME`, which E6 leaves alone ([auth](https://learn.chatgpt.com/docs/auth)). | The user signs in once, in the tool, as SPEC.md expects. | E6 storing a key: E6 would hold the user's secrets. |
-| R9 | Which binary | `claude` found on the user's `PATH` as phase 3 finds it. E6 reads `claude_code_version` from the `system`/`init` event ([TypeScript](https://code.claude.com/docs/en/agent-sdk/typescript)) and refuses versions below the gates under Smaller choices. The version is recorded on every run, with a warning outside the tested range (S12). | `codex` found the same way. The pages read name no version field in `initialize`; E6 reads `codex --version` (S12, S13), and the version source is part of question 3. | One install, the user's. | Bundling a copy: a second install to update. |
+| R9 | Which binary | `claude` found on the user's `PATH` as phase 3 finds it. E6 refuses versions below the gates under Smaller choices by the version that `claude --version` gives before the start, and also reads `claude_code_version` from the `system`/`init` event ([TypeScript](https://code.claude.com/docs/en/agent-sdk/typescript)), which must be the same (S12). The version is recorded on every run, with a warning outside the tested range (S12). | `codex` found the same way. The pages read name no version field in `initialize`; E6 reads `codex --version` (S12, S13), and the version source is part of question 3. | One install, the user's. | Bundling a copy: a second install to update. |
 
 ## Safety rules
 
@@ -394,19 +394,25 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
 
 ### S12: Versions (amends R9 and Smaller choices)
 
-- E6 records the tool's version on every run. Below the floor the run is refused; above the tested top it warns.
+- E6 records the tool's version on every run. The version that S13's `--version` gives before the start decides: below
+  the floor, or when `--version` gives no version that S13 keeps, the run is refused before the run's first process
+  starts, and no record is written; above the tested top it warns.
 - **Claude Code:** `claude_code_version` from the `init` event. A `--settings` key the tool doesn't know may be
   ignored without a word, which would leave the sandbox off or `failIfUnavailable` unset. So the floor is the lowest
   version the maintainer's QA has shown to honour every key and flag E6 relies on (S3, S4, S5), each with a check
   that fails when the key is ignored. It can't be lower than v2.1.314 (R4's key; S5's `--restricted` needs
   v2.1.248); the pages read give no version for the sandbox keys of S3. The top of the range is the newest version
-  the maintainer's QA has run. D10's record keeps the version that S13's `--version` gives before the start, and E6
-  also writes the version that `init` reports. Neither one wins: if the two differ, or `init` never arrives, the run
-  reads unknown and holds the other tool back (D10, "The record"). A different version means the tool's file changed
-  between the check and the start.
+  the maintainer's QA has run. Whether `init` comes before or after E6 writes the first prompt in R1's stream-json
+  input, the pages read don't say: **Real run** (question 6). E6 doesn't wait for `init` before writing the first
+  prompt, so under either order `init` never refuses a run before it starts. D10's record keeps
+  the `--version` one, and E6 also writes the version that `init` reports. Neither one wins: if the two differ, or
+  `init` never arrives, the run reads unknown and holds the other tool back (D10, "The record"). A different version
+  means the tool's file changed between the check and the start.
 - **Codex:** `codex --version` (S13). The `initialize` response returns the user-agent string the server presents
   ([app-server](https://learn.chatgpt.com/docs/app-server)); that it holds the version is **Inferred**. The range
-  comes from the maintainer's QA (question 3).
+  comes from the maintainer's QA (question 3). Codex has no second version read: E6 reads no version after the start,
+  so a tool file that changes between `--version` and the start isn't caught, and the run is recorded with the
+  `--version` one.
 
 ### S13: Starting a tool outside a run
 
@@ -418,7 +424,7 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   start), as the leader of their own process group, stdin from `/dev/null`, signals at their default action with an
   empty mask (S8), and a 10-second limit, then R3's stop.
 - From `--version`, E6 keeps only a version matching a strict short pattern (digits and dots with an optional short
-  suffix, at most 32 characters) on the first line; anything else shows as unknown.
+  suffix, at most 32 characters) on the first line; anything else shows as unknown, and a run isn't started (S12).
 - From the two sign-in commands, E6 reads the exit status only, never the output.
 - Before each run, E6 starts `--version` this way for D10's record. For Claude Code, the version that `init` then
   reports must be the same (S12); otherwise the run reads unknown.
@@ -777,10 +783,10 @@ the ruling wins. The facts they rest on carry the labels above.
     process. That holds only when E6 can read the current boot session's id and it differs from the one recorded with
     the run. E6 compares boot session ids, never clock times; a group id from an earlier boot session is never checked,
     since it can be reused. Where macOS reports a boot session id is **Inferred** and checked in question 4.
-  - **The checks, for a tool version that passed.** All four hold: no live process in the recorded group; the pipe
-    reads end-of-file; the record and the pipe are E6's own (owner, mode, no link, device and inode as recorded); and
-    question 4 has passed for that tool at the version recorded with the run, and the maintainer has accepted the
-    residual above.
+  - **The checks, for a tool version that passed.** All five hold: no live process in the recorded group; the pipe
+    reads end-of-file; the record and the pipe are E6's own (owner, mode, no link, device and inode as recorded);
+    question 4 has passed for that tool at the version recorded before the start (the one `--version` gave), and the
+    maintainer has accepted the residual above; and, for Claude Code, `init` arrived with the same version.
 - **Before question 4 passes.** For a tool version that question 4 hasn't passed, a run's end never reads clear by the
   checks: a live process in the group or an open write end reads up, and anything else reads unknown until the boot
   session changes. That covers every version until the first QA run, any version above the tested top, which S12 warns
@@ -790,7 +796,7 @@ the ruling wins. The facts they rest on carry the labels above.
 - **Up.** A live process in the recorded group, or a write end still open, means up, including after a stop
   (question 4).
 - **Unknown.** Anything else, including: the record or the pipe is missing, changed or unreadable; a check returns an
-  error; the record has no group id; the tool version is unknown or hasn't passed question 4; or, for Claude Code,
+  error; the record has no group id; the recorded version hasn't passed question 4; or, for Claude Code,
   the `init` version differs from the `--version` one or `init` never arrived. Unknown counts as up.
 - **An unreadable boot session id.** Then the later-boot case can't apply, and the record is judged by the checks
   alone. A restart doesn't clear a run that they leave unknown, so while the id stays unreadable, the other tool's
@@ -816,14 +822,14 @@ the ruling wins. The facts they rest on carry the labels above.
   a program outside both sandboxes can make either.
 - **The record.** E6 reads the tool's version before the start, from the `--version` start that S13 already makes, and
   writes the record in two steps. Before the tool's first process starts: the tool, the task, the boot session id, the
-  version, and the pipe's device and inode. A version that `--version` doesn't give is recorded as unknown, and reads as
-  a version that hasn't passed question 4. Right after the start returns: the group id. It is the first process's id,
-  since that process leads a new process group (R3). For Claude Code, E6 also writes the version that the `init` event
-  reports (S12). Neither version wins: if the two differ, or `init` never arrives, the run reads unknown and holds the
-  other tool back, as any unknown run does. A different version means the tool's file changed between the check and the
-  start. A start that fails before any process exists removes its record and its pipe. A record without a group id reads
-  unknown. At start-up E6 checks every record it finds; a run that isn't clear keeps holding the other tool back. The
-  record and the pipe are removed only when the run is clear.
+  version, and the pipe's device and inode. A start whose `--version` gives no version never gets this far (S12), so
+  every record holds a version. Right after the start returns: the group id. It is the first process's id, since that
+  process leads a new process group (R3). For Claude Code, E6 also writes the version that the `init` event reports
+  (S12). Neither version wins: if the two differ, or `init` never arrives, the run reads unknown and holds the other
+  tool back, as any unknown run does. A different version means the tool's file changed between the check and the start.
+  Codex has no second version read, so for Codex such a change isn't caught (S12). A start that returns an error removes
+  its record and its pipe. A record without a group id reads unknown. At start-up E6 checks every record it finds; a run
+  that isn't clear keeps holding the other tool back. The record and the pipe are removed only when the run is clear.
 - **The wait.** A run that can't start waits. Its step names the other tool and the task, and says whether that run is
   up or unknown. It lists only what E6 recorded. It names no process to end: E6 can't tell which processes hold the
   write end, and within one boot a group id can be reused by an unrelated process after the run's group has ended. A
@@ -837,11 +843,11 @@ the ruling wins. The facts they rest on carry the labels above.
   maintainer to confirm).
 - **The cost.** Runs of the two tools are serialised across all tasks: a Codex run waiting up to 24 hours on a card
   (D3) holds back every Claude Code run, and the other way round. Until question 4 passes for a tool version, the end
-  of its run can hold the other tool back until the Mac is restarted ("Before question 4 passes"). What is still
-  left of the record's steps: when E6 is killed after the first process starts and before it writes the group id,
-  the record has no group id, reads unknown, and holds the other tool back until the Mac is restarted. The same holds
-  for a Claude Code run whose `init` version differs from its `--version` one, or whose `init` never arrives
-  ("The record").
+  of its run can hold the other tool back until the Mac is restarted ("Before question 4 passes"). When E6 is killed
+  between the record's two steps, the record has no group id, reads unknown, and holds the other tool back until the
+  Mac is restarted. That can happen in two windows: after the first step is written and before the tool's first
+  process starts, and after that process starts and before E6 writes the group id. The same holds for a Claude Code
+  run whose `init` version differs from its `--version` one, or whose `init` never arrives ("The record").
 - **Why QA alone can't lift it.** Codex commands read what the user can read (D6), and app-server's read access is
   `fullAccess` by default ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.** A passing QA run shows
   that one attempt failed, not that none can succeed. The rule lifts only with a design change and QA proof of it,
@@ -992,9 +998,15 @@ handed the descriptor, unless `stdio` names it.
    - A real run of each tool that starts a dev server, then a stop: whether anything outlives R3, whether any
      process leaves the run's group, and whether each survivor still has the run signal's write end (D10). Whether a
      tool passes the descriptor on is shown here for each tool, not assumed.
-   - QA runs the stand-ins below in a test build of E6 that lists the stand-in's version as passed, so that a
-     stand-in's run can read clear by the checks: that is how the residual's stand-ins reading clear, and a waiting run
-     starting once the stand-in is gone, can be seen.
+   - QA runs the stand-ins below in a test build of E6 that lists the stand-in's version as passed and treats the
+     residual as accepted, so that both gates of D10's checks hold and a stand-in's run can read clear by them: that is
+     how the residual's stand-ins reading clear, and a waiting run starting once the stand-in is gone, can be seen. As
+     Claude Code's run, the stand-in answers `--version` with that version and sends an `init` with the same
+     `claude_code_version`; E1's `init` line has no version, so the stand-in adds it.
+   - Versions, with a stand-in as Claude Code's run: one whose `init` reports a version other than its `--version`
+     answer, and one that sends no `init`. Each run, once stopped, reads unknown, and a run of the other tool waits
+     until the Mac restarts. Then a stand-in, as either tool, whose `--version` answer isn't a version S13 keeps: the
+     run is refused before the run's first process starts, and no record is written.
    - Stand-ins (the fake tool of E1 to E8), each run as one tool's run while a run of the other tool is asked for.
      Each keeps the other run waiting, after the stop and after E6 is killed and started again, until the stand-in's
      processes are gone:
@@ -1014,13 +1026,16 @@ handed the descriptor, unless `stdio` names it.
    - The maintainer's calls. First: accept the residual, so that a run of a tool version that passed can read clear
      by the checks, or rule that runs clear only by a Mac restart. Without that ruling, every switch from one tool to
      the other can need a Mac restart. Second: confirm that no override marks a run clear (D10, "The wait"). An
-     override would let a user break the one-tool rule on a guess.
+     override would let a user break the one-tool rule on a guess. Third: accept the cost of D10, "Before question 4
+     passes": until question 4 passes for a tool version, the end of its run can hold the other tool back until the
+     Mac is restarted; or rule otherwise.
 5. **Worktrees and Codex's protected `.git`:** in a worktree, `.git` is a pointer file and Codex keeps the resolved
    git folder read-only, so (**Inferred**) the tool can't commit there; S4 does the same for Claude. Proposed answer:
    E6 commits, not the runs.
 6. **Claude's `SIGINT` in a streaming session (R3, D9):** the docs say it ends the turn, not which event reports it
    or whether the process stays up for the next prompt. A real run settles it; if it exits, or the turn hasn't
-   stopped after 5 s, "stop the turn" becomes stop plus `--resume` (D9 b).
+   stopped after 5 s, "stop the turn" becomes stop plus `--resume` (D9 b). The same run shows whether `init` comes
+   before or after the first prompt (S12).
 7. **Planted-marker checks (S5, S7):** the maintainer's QA runs them with the real tools, with the scratch repository
    trusted, before the first slice that starts a tool ships.
 8. **Round 4 real runs (D1 to D10, S1):** whether the sandbox refuses a rename of the `e6` folder (S1); the shape of a
