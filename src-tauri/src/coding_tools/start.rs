@@ -6,6 +6,7 @@ use std::io::{self, Read};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
@@ -231,15 +232,22 @@ pub(super) fn run(
     // What has arrived so far, read as it comes: a process outside the group can keep the output open after the tool
     // ends.
     let answer = Arc::new(Mutex::new(Vec::new()));
+    // Set once the answer is taken: what comes after it is no longer read, and the output is closed.
+    let taken = Arc::new(AtomicBool::new(false));
     let read_all = child.stdout.take().map(|out| {
         let (sender, receiver) = mpsc::channel();
         let answer = Arc::clone(&answer);
+        let taken = Arc::clone(&taken);
         std::thread::spawn(move || {
             // Read to the end, so that a long answer never fills the pipe and holds the tool up, and keep only the
-            // first `cap` bytes.
+            // first `cap` bytes. Stop at the first read after the answer is taken: closing the output ends a process
+            // outside the group that still writes to it (a write to a closed pipe ends the writer).
             let mut out = out;
             let mut chunk = [0_u8; 1024];
             while let Ok(count @ 1..) = out.read(&mut chunk) {
+                if taken.load(Ordering::Acquire) {
+                    break;
+                }
                 let mut answer = answer.lock().unwrap_or_else(PoisonError::into_inner);
                 let room = usize::try_from(cap)
                     .unwrap_or(usize::MAX)
@@ -273,6 +281,7 @@ pub(super) fn run(
         let _ = receiver.recv_timeout(DRAIN);
     }
     let answer = std::mem::take(&mut *answer.lock().unwrap_or_else(PoisonError::into_inner));
+    taken.store(true, Ordering::Release);
     match status.ok().and_then(|status| status.code()) {
         Some(code) if in_time => Ended::Exited(code, answer),
         _ => Ended::Other,
