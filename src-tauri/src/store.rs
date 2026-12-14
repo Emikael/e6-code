@@ -51,7 +51,9 @@ mod tests;
 /// - 1: BD-001, the window's place.
 /// - 2: BD-003, the repository list. The window's place is unchanged.
 /// - 3: BD-005, the theme choice. The window's place and the repository list are unchanged.
-pub const DATA_VERSION: u64 = 3;
+/// - 4: BD-012, a repository's yes for the filters of its own git settings, and the worktrees made. The window's place,
+///   the repository list and the theme choice are unchanged.
+pub const DATA_VERSION: u64 = 4;
 
 /// The folder, beside the stored files, that holds the copies set aside.
 pub const SET_ASIDE_FOLDER: &str = "set-aside";

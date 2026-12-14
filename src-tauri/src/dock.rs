@@ -720,8 +720,9 @@ impl Dock {
 
     /// Records a yes for `filters` in the repository of `folder`. Nothing the window sends calls this: the window can
     /// record a yes only after ENG-444 (BD-012, "File filters").
-    pub fn agree(&self, _folder: &Path, _filters: Vec<Filter>) -> Result<bool, NotSaved> {
-        todo!()
+    pub fn agree(&self, folder: &Path, filters: Vec<Filter>) -> Result<bool, NotSaved> {
+        // A yes isn't shown, so the window isn't told.
+        self.lock().flow.agree(folder, filters)
     }
 
     /// Changes the flow, then shows the change, with the flow locked so that changes show in order.

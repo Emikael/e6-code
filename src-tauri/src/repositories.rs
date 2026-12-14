@@ -3,7 +3,7 @@
 //!
 //! ```json
 //! {
-//!   "dataVersion": 3,
+//!   "dataVersion": 4,
 //!   "data": {
 //!     "repositories": [{ "path": "/Users/someone/code/factory-app", "colour": "ocean" }],
 //!     "open": "/Users/someone/code/factory-app"
@@ -26,12 +26,18 @@ use crate::worktree::Filter;
 /// The stored file that holds the repository list.
 pub const REPOSITORIES_FILE: &str = "repositories.json";
 
-/// How the list is upgraded from each older data version. The list is new in version 2, and version 3 keeps it as it
-/// is.
-const REPOSITORY_UPGRADES: &[Upgrade] = &[Upgrade {
-    from: 2,
-    step: Some,
-}];
+/// How the list is upgraded from each older data version. The list is new in version 2, and versions 3 and 4 keep it as
+/// it is: no repository of an older list has a yes for a filter.
+const REPOSITORY_UPGRADES: &[Upgrade] = &[
+    Upgrade {
+        from: 2,
+        step: Some,
+    },
+    Upgrade {
+        from: 3,
+        step: Some,
+    },
+];
 
 /// The 8 repository colours of design §5.2, in the order they are given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,11 +79,14 @@ impl Colour {
     }
 }
 
-/// One repository: its folder, as it was added, and its colour, which never changes.
+/// One repository: its folder, as it was added, its colour, which never changes, and the filters of its own git
+/// settings that the user said yes to, each with its command (BD-012).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Repository {
     pub path: PathBuf,
     pub colour: Colour,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub agreed: Vec<Filter>,
 }
 
 impl Repository {
@@ -197,7 +206,11 @@ impl Repositories {
         }
         let colour = Colour::next(self.list.iter().map(|item| item.colour));
         let mut list = self.list.clone();
-        list.push(Repository { path, colour });
+        list.push(Repository {
+            path,
+            colour,
+            agreed: Vec::new(),
+        });
         let index = list.len() - 1;
         self.save(&list, Some(index))?;
         self.list = list;
@@ -247,14 +260,38 @@ impl Repositories {
 
     /// The filters of the repository of `path` that the user said yes to, with their commands. None for a repository
     /// the list doesn't hold.
-    pub fn agreed(&self, _path: &Path) -> Vec<Filter> {
-        todo!()
+    pub fn agreed(&self, path: &Path) -> Vec<Filter> {
+        self.list
+            .iter()
+            .find(|item| item.path == path)
+            .map_or_else(Vec::new, |item| item.agreed.clone())
     }
 
-    /// Records a yes for `filters` in the repository of `path`, saved first: when the save fails nothing changes.
-    /// False, with nothing saved, when the list doesn't hold `path`.
-    pub fn agree(&mut self, _path: &Path, _filters: Vec<Filter>) -> Result<bool, NotSaved> {
-        todo!()
+    /// Records a yes for `filters` in the repository of `path`, saved first: when the save fails nothing changes. A yes
+    /// for a filter's command takes the place of the one for its earlier command. False, with nothing saved, when the
+    /// list doesn't hold `path` or each yes is already recorded.
+    pub fn agree(&mut self, path: &Path, filters: Vec<Filter>) -> Result<bool, NotSaved> {
+        let Some(index) = self.list.iter().position(|item| item.path == path) else {
+            return Ok(false);
+        };
+        let mut agreed = self.list[index].agreed.clone();
+        for filter in filters {
+            match agreed
+                .iter_mut()
+                .find(|known| known.driver == filter.driver && known.key == filter.key)
+            {
+                Some(known) => *known = filter,
+                None => agreed.push(filter),
+            }
+        }
+        if agreed == self.list[index].agreed {
+            return Ok(false);
+        }
+        let mut list = self.list.clone();
+        list[index].agreed = agreed;
+        self.save(&list, self.open)?;
+        self.list = list;
+        Ok(true)
     }
 
     fn save(&self, list: &[Repository], open: Option<usize>) -> Result<(), NotSaved> {

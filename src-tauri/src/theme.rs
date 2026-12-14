@@ -18,11 +18,17 @@ use crate::store::{Found, Store, Upgrade};
 pub const SETTINGS_FILE: &str = "settings.json";
 
 /// How the settings are upgraded from each older data version. They are new in version 3; builds of this slice made
-/// before BD-003 took version 2 kept them under 2, in the same form.
-const SETTINGS_UPGRADES: &[Upgrade] = &[Upgrade {
-    from: 2,
-    step: Some,
-}];
+/// before BD-003 took version 2 kept them under 2, in the same form. Version 4 keeps them as they are.
+const SETTINGS_UPGRADES: &[Upgrade] = &[
+    Upgrade {
+        from: 2,
+        step: Some,
+    },
+    Upgrade {
+        from: 3,
+        step: Some,
+    },
+];
 
 /// The theme the user chose.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

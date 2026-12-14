@@ -461,13 +461,13 @@ impl Flow {
     }
 
     /// The filters of the repository of `folder` that the user said yes to.
-    pub fn agreed(&self, _folder: &Path) -> Vec<Filter> {
-        todo!()
+    pub fn agreed(&self, folder: &Path) -> Vec<Filter> {
+        self.repositories.agreed(folder)
     }
 
     /// Records a yes for `filters` in the repository of `folder` (see `Repositories::agree`).
-    pub fn agree(&mut self, _folder: &Path, _filters: Vec<Filter>) -> Result<bool, NotSaved> {
-        todo!()
+    pub fn agree(&mut self, folder: &Path, filters: Vec<Filter>) -> Result<bool, NotSaved> {
+        self.repositories.agree(folder, filters)
     }
 
     /// Whether the folder chooser may open now: not while it is open or a folder is being added. An offer that shows
