@@ -442,6 +442,39 @@ mod tests {
         assert_eq!(told.lock().unwrap().last().unwrap(), &tools.rows());
     }
 
+    /// A whole look that starts and ends while Sign in judges the program may settle another one: Sign in judges again,
+    /// and opens the program that look settled.
+    #[test]
+    fn a_look_that_runs_inside_sign_ins_judgement_is_judged_again_and_its_program_opens() {
+        let bench = Bench::new("service-look-in-judgement");
+        let first = bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = Arc::new(tools(&bench, &told));
+        assert!(tools.look(Reason::AppStart));
+        assert_eq!(state(&tools, Tool::Codex), Shown::SignedOut);
+
+        // From the next look on, the shell finds another Codex first. That look runs inside the judgement.
+        let other = bench.first_on_path("other");
+        let second = bench.tool_in(&other, "codex", 1);
+        let racing = Arc::clone(&tools);
+        *bench.during_judge.lock().unwrap() = Some(Box::new(move |setup| {
+            assert!(racing.looks.run(Reason::CheckAgain, Instant::now(), setup));
+        }));
+        tools.sign_in(Runs::Codex);
+        assert!(bench.during_judge.lock().unwrap().is_none(), "nothing was judged");
+
+        let opened = bench.opened();
+        let [Opened::Terminal(file)] = &opened[..] else {
+            panic!("{opened:?}");
+        };
+        let text = std::fs::read_to_string(file).unwrap();
+        assert!(
+            text.contains(&format!("'{}' login", second.display())),
+            "{text}"
+        );
+        assert!(!text.contains(&first.display().to_string()), "{text}");
+    }
+
     /// A press that opens no window doesn't hold up the next one: a retry right after a look, or after the refusal is
     /// mended, opens the window.
     #[test]

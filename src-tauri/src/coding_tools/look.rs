@@ -391,7 +391,7 @@ mod tests {
     use crate::coding_tools::mac::{Directory, Users};
     use crate::coding_tools::start::{Answer, Basics, SignedIn};
     use crate::coding_tools::start::{Ended, Keep, Start, run};
-    use crate::coding_tools::testing::{Below, Folder, name_printer, shell_runner};
+    use crate::coding_tools::testing::{Below, Folder, Racing, name_printer, shell_runner};
     use crate::coding_tools::{Runs, Tool};
     use std::ffi::OsString;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -575,41 +575,13 @@ mod tests {
             first: impl FnOnce() + 'a,
             using: impl FnOnce(&Judge) -> T,
         ) -> T {
-            let racing = Racing {
-                reader: &self.reader,
-                first: std::cell::Cell::new(Some(Box::new(first))),
-            };
+            let racing = Racing::new(&self.reader, Some(Box::new(first)));
             using(&Judge {
                 // SAFETY: getuid can't fail.
                 user: unsafe { libc::getuid() },
                 accounts: &*self.users,
                 reader: &racing,
             })
-        }
-    }
-
-    /// A reader that runs something, such as a whole look, before its first answer.
-    struct Racing<'a> {
-        reader: &'a Below,
-        first: std::cell::Cell<Option<Box<dyn FnOnce() + 'a>>>,
-    }
-
-    impl Racing<'_> {
-        fn first(&self) {
-            if let Some(first) = self.first.take() {
-                first();
-            }
-        }
-    }
-
-    impl Reader for Racing<'_> {
-        fn facts(&self, path: &Path) -> std::io::Result<Facts> {
-            self.first();
-            self.reader.facts(path)
-        }
-        fn real(&self, path: &Path) -> std::io::Result<PathBuf> {
-            self.first();
-            self.reader.real(path)
         }
     }
 

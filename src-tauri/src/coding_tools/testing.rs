@@ -1,6 +1,7 @@
 //! What the tests of this module share: temporary folders, a reader that judges only from a test's own folder down,
 //! and a stand-in Mac.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io;
@@ -143,6 +144,41 @@ impl Reader for Below {
     }
 }
 
+/// A reader that runs something, such as a whole look, before its first answer.
+pub struct Racing<'a> {
+    reader: &'a dyn Reader,
+    first: Cell<Option<Box<dyn FnOnce() + 'a>>>,
+}
+
+impl<'a> Racing<'a> {
+    pub fn new(reader: &'a dyn Reader, first: Option<Box<dyn FnOnce() + 'a>>) -> Racing<'a> {
+        Racing {
+            reader,
+            first: Cell::new(first),
+        }
+    }
+
+    fn first(&self) {
+        if let Some(first) = self.first.take() {
+            first();
+        }
+    }
+}
+
+impl Reader for Racing<'_> {
+    fn facts(&self, path: &Path) -> io::Result<Facts> {
+        self.first();
+        self.reader.facts(path)
+    }
+    fn real(&self, path: &Path) -> io::Result<PathBuf> {
+        self.first();
+        self.reader.real(path)
+    }
+}
+
+/// Something a test runs inside the next judgement before a start, with the stand-in Mac's setup.
+pub type DuringJudge = Box<dyn FnOnce(&Setup) + Send>;
+
 /// What a stand-in Mac was asked to open.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Opened {
@@ -165,6 +201,8 @@ pub struct Bench {
     pub gives_no_setup: Arc<Mutex<bool>>,
     /// The skipped folders as they are now, such as a repository added after a look.
     pub skipped: Arc<Mutex<Vec<PathBuf>>>,
+    /// Runs once, at the first read of the next judgement before a start, while that judgement holds `held`.
+    pub during_judge: Arc<Mutex<Option<DuringJudge>>>,
 }
 
 impl Bench {
@@ -186,6 +224,7 @@ impl Bench {
             held: Arc::default(),
             gives_no_setup: Arc::default(),
             skipped: Arc::default(),
+            during_judge: Arc::default(),
         }
     }
 
@@ -195,12 +234,31 @@ impl Bench {
 
     /// A stand-in for Claude Code or Codex whose check ends with `check`.
     pub fn tool(&self, name: &str, check: i32) -> PathBuf {
-        let path = self.bin.join(name);
+        self.tool_in(&self.bin, name, check)
+    }
+
+    /// As `tool`, in `folder`.
+    pub fn tool_in(&self, folder: &Path, name: &str, check: i32) -> PathBuf {
+        let path = folder.join(name);
         script(
             &path,
             &format!("case \"$1\" in --version) echo '1.2.3';; *) exit {check};; esac"),
         );
         path
+    }
+
+    /// A new folder that the login shell lists before the stand-in tools' folder from the next look on.
+    pub fn first_on_path(&self, name: &str) -> PathBuf {
+        let folder = self.top.folder(name);
+        script(
+            &self.top.path().join("shell"),
+            &format!(
+                "PATH='{}:{}'; export PATH\n/bin/sh -c \"$4\"",
+                folder.display(),
+                self.bin.display()
+            ),
+        );
+        folder
     }
 
     pub fn sign_in_folder(&self) -> PathBuf {
@@ -220,6 +278,7 @@ impl Bench {
             held: Arc::clone(&self.held),
             gives_no_setup: Arc::clone(&self.gives_no_setup),
             skipped: Arc::clone(&self.skipped),
+            during_judge: Arc::clone(&self.during_judge),
         })
     }
 
@@ -237,6 +296,7 @@ struct Fake {
     held: Arc<Mutex<()>>,
     gives_no_setup: Arc<Mutex<bool>>,
     skipped: Arc<Mutex<Vec<PathBuf>>>,
+    during_judge: Arc<Mutex<Option<DuringJudge>>>,
 }
 
 impl Fake {
@@ -282,12 +342,17 @@ impl Mac for Fake {
 
     fn judge(&self, using: &mut dyn FnMut(&Judge, &[PathBuf])) {
         let _held = self.held.lock().unwrap();
+        let during = self.during_judge.lock().unwrap().take();
         self.with(|setup| {
+            let first = during.map(|during| -> Box<dyn FnOnce() + '_> {
+                Box::new(move || during(setup))
+            });
+            let reader = Racing::new(setup.reader, first);
             using(
                 &Judge {
                     user: setup.user,
                     accounts: setup.accounts,
-                    reader: setup.reader,
+                    reader: &reader,
                 },
                 setup.skipped,
             )
