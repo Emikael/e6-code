@@ -667,6 +667,26 @@ mod tests {
         assert_eq!(plain, expected);
     }
 
+    /// The kernel would start an interpreter that is itself a script by that script's own first line, which E6 Code
+    /// doesn't judge. Through `env`, the program may be a script: it is judged as a file only.
+    #[test]
+    fn an_interpreter_named_by_full_path_that_is_itself_a_script_blocks() {
+        let top = Folder::new("interpreter-script");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let direct = program(
+            &bin.join("codex"),
+            &format!("#!{} --flag\n", node.display()),
+            0o755,
+        );
+        assert_eq!(
+            judged(&top, &[&safe, &bin], &direct),
+            Err(Blocked::NoInterpreter)
+        );
+        let through_env = program(&bin.join("claude"), "#!/usr/bin/env e6-test-node\n", 0o755);
+        assert_eq!(judged(&top, &[&safe, &bin], &through_env), Ok(Some(node)));
+    }
+
     #[test]
     fn a_script_naming_an_interpreter_others_can_change_by_full_path_may_not_start() {
         let top = Folder::new("interpreter");
