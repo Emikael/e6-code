@@ -173,6 +173,8 @@ describe("the main window's permissions", () => {
       "allow-check-tools-again",
       "allow-get-tool",
       "allow-sign-in-tool",
+      "allow-agents",
+      "allow-start-agents",
     ]);
   });
 });
