@@ -7,6 +7,9 @@
 //! by a forced quit for example, leaves the record. The next start for that task waits until that group is gone, then
 //! cleans up. Cleaning up runs no hook and no filter, and removes the branch only while it is at the commit it was made
 //! at.
+//!
+//! Git reads the data that a repository's worktrees share without a lock of its own, and can fail on a file that
+//! another git is writing there. So the gits of this app that change or list a repository's worktrees take turns.
 
 use std::ffi::OsStr;
 use std::fmt;
@@ -196,6 +199,9 @@ pub struct Found {
 /// How long a start waits for the programs of an earlier run that ended part way to be gone.
 const GONE_LIMIT: Duration = Duration::from_secs(10);
 
+/// How often a make that waits for its repository's turn looks whether it was stopped.
+const TURN_CHECK: Duration = Duration::from_millis(50);
+
 /// The most characters of a repository's or a branch's name that a folder name keeps.
 const NAME_LIMIT: usize = 40;
 
@@ -262,6 +268,69 @@ pub struct Worktrees {
     shared: Mutex<Shared>,
     /// Told each time a make ends.
     ended: Condvar,
+    busy: Busy,
+}
+
+/// The repositories whose worktrees a git of this app changes or lists, by their git common folder, which holds the
+/// data that a repository's worktrees share.
+#[derive(Default)]
+struct Busy {
+    repositories: Mutex<Vec<PathBuf>>,
+    /// Told each time a repository's turn ends.
+    freed: Condvar,
+}
+
+impl Busy {
+    /// Waits for the turn of the repository whose git common folder is `common`. `None` when `stop` is asked for
+    /// first.
+    fn take(&self, common: &Path, stop: &Stop) -> Option<Turn<'_>> {
+        let mut busy = self
+            .repositories
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        loop {
+            if stop.stopped() {
+                return None;
+            }
+            if !busy.iter().any(|taken| taken == common) {
+                busy.push(common.to_path_buf());
+                return Some(Turn {
+                    busy: self,
+                    common: common.to_path_buf(),
+                });
+            }
+            // A Stop doesn't tell `freed`, so this looks again after a while.
+            busy = self
+                .freed
+                .wait_timeout(busy, TURN_CHECK)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
+/// A repository's turn, until it is dropped.
+struct Turn<'a> {
+    busy: &'a Busy,
+    common: PathBuf,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        let mut busy = self
+            .busy
+            .repositories
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        busy.retain(|taken| *taken != self.common);
+        self.busy.freed.notify_all();
+    }
+}
+
+/// Git in a repository, during the repository's turn.
+struct InTurn<'a> {
+    repository: &'a InRepository<'a>,
+    turn: &'a Turn<'a>,
 }
 
 /// A make that runs, until it is dropped.
@@ -281,6 +350,8 @@ impl Drop for Running<'_> {
 /// What the checks found, for making the worktree.
 struct Plan<'a> {
     repository: InRepository<'a>,
+    /// The repository's git common folder, real path.
+    common: PathBuf,
     /// The commit the branch starts at.
     base: String,
     /// The settings git gets over every other one.
@@ -317,6 +388,7 @@ impl Worktrees {
                 running: Vec::new(),
             }),
             ended: Condvar::new(),
+            busy: Busy::default(),
         }
     }
 
@@ -438,7 +510,7 @@ impl Worktrees {
             if let Some(group) = record.group {
                 wait_gone(group).map_err(Made::Failed)?;
             }
-            self.clean_up(&git, &record, true).map_err(Made::Failed)?;
+            self.recover(&git, &record, stop)?;
         }
         let plan = self.check(&git, request, agreed)?;
         if !self.store.can_save() {
@@ -496,6 +568,7 @@ impl Worktrees {
         if top.as_ref() != Some(&repository.folder) {
             return refused(Refusal::RepositoryGone);
         }
+        let common = common_folder(&repository).map_err(Made::Failed)?;
 
         let branch = &request.branch;
         if !branch_allowed(branch)
@@ -606,6 +679,7 @@ impl Worktrees {
         pins.extend(fixed());
         Ok(Plan {
             repository,
+            common,
             base,
             pins,
         })
@@ -715,11 +789,20 @@ impl Worktrees {
         ))
     }
 
-    /// Makes the branch at the base and fills the worktree's folder from it. Cleans up when either fails or is
-    /// stopped.
+    /// Waits for the repository's turn, then makes the branch at the base and fills the worktree's folder from it.
+    /// Cleans up when either fails or is stopped. The turn lasts until the worktree is recorded or cleaned up.
     fn fill(&self, plan: &Plan, record: &Record, stop: &Stop) -> Result<Worktree, Made> {
         let repository = &plan.repository;
         let worktree = &record.worktree;
+        let Some(turn) = self.busy.take(&plan.common, stop) else {
+            // Git hasn't run: only the empty folder is there.
+            return Err(self.undo(record, None, Made::Stopped));
+        };
+        let in_turn = Some(InTurn {
+            repository,
+            turn: &turn,
+        });
+        let in_turn = in_turn.as_ref();
         let branch = format!("refs/heads/{}", worktree.branch);
         let limit = Some(repository.git.time_limit());
         // An empty old value: only a branch that isn't there is made.
@@ -741,16 +824,12 @@ impl Worktrees {
                 } else {
                     Made::Failed(git::message(&output))
                 };
-                return Err(self.undo(repository.git, record, false, made));
+                // Git refused, and changed nothing.
+                return Err(self.undo(record, None, made));
             }
-            Ok(None) => return Err(self.undo(repository.git, record, true, Made::Stopped)),
+            Ok(None) => return Err(self.undo(record, in_turn, Made::Stopped)),
             Err(error) => {
-                return Err(self.undo(
-                    repository.git,
-                    record,
-                    true,
-                    Made::Failed(error.to_string()),
-                ));
+                return Err(self.undo(record, in_turn, Made::Failed(error.to_string())));
             }
         }
 
@@ -772,7 +851,7 @@ impl Worktrees {
             Err(error) => Some(Made::Failed(error.to_string())),
         };
         if let Some(made) = failed {
-            return Err(self.undo(repository.git, record, true, made));
+            return Err(self.undo(record, in_turn, made));
         }
 
         let mut shared = self.lock();
@@ -783,12 +862,7 @@ impl Worktrees {
         let saved = self.save(&shared);
         drop(shared);
         if let Err(error) = saved {
-            return Err(self.undo(
-                repository.git,
-                record,
-                true,
-                Made::Failed(error.to_string()),
-            ));
+            return Err(self.undo(record, in_turn, Made::Failed(error.to_string())));
         }
         Ok(worktree.clone())
     }
@@ -805,9 +879,9 @@ impl Worktrees {
     }
 
     /// Cleans up after making the worktree of `record` ended with `made`, which it returns, or a failure when the
-    /// cleanup fails. The branch is removed only when `branch` says it may have been made.
-    fn undo(&self, git: &Git, record: &Record, branch: bool, made: Made) -> Made {
-        match self.clean_up(git, record, branch) {
+    /// cleanup fails. `in_turn` is git in the repository during its turn, when git may have changed the repository.
+    fn undo(&self, record: &Record, in_turn: Option<&InTurn>, made: Made) -> Made {
+        match self.clean_up(record, in_turn) {
             Ok(()) => made,
             Err(error) => Made::Failed(match made {
                 Made::Failed(reason) => format!("{reason}. {error}"),
@@ -816,11 +890,33 @@ impl Worktrees {
         }
     }
 
-    /// Removes the worktree of `record` and its folder and, when `branch` says it may have been made, its branch while
-    /// it is at its base. Then removes the record. When a step fails, the record stays, as being made, so that the next
-    /// start for the task cleans up again.
-    fn clean_up(&self, git: &Git, record: &Record, branch: bool) -> Result<(), String> {
-        let removed = remove(git, &self.folder, record, branch)
+    /// Cleans up what a make that an earlier run of the app left part way may have left in the repository, during the
+    /// repository's turn. Stopped when `stop` is asked for while it waits for the turn.
+    fn recover(&self, git: &Git, record: &Record, stop: &Stop) -> Result<(), Made> {
+        let repository = fs::canonicalize(&record.worktree.repository)
+            .ok()
+            .filter(|folder| folder.is_dir())
+            .map(|folder| InRepository::new(git, folder));
+        let Some(repository) = repository else {
+            // A repository folder that is gone took the worktree's git data with it.
+            return self.clean_up(record, None).map_err(Made::Failed);
+        };
+        let common = common_folder(&repository).map_err(|error| {
+            Made::Failed(format!("E6 Code couldn't clean up the worktree: {error}"))
+        })?;
+        let turn = self.busy.take(&common, stop).ok_or(Made::Stopped)?;
+        let in_turn = InTurn {
+            repository: &repository,
+            turn: &turn,
+        };
+        self.clean_up(record, Some(&in_turn)).map_err(Made::Failed)
+    }
+
+    /// Removes the folder of `record`'s worktree and, with `in_turn`, when git may have changed the repository, the
+    /// worktree and the branch while it is at its base. Then removes the record. When a step fails, the record stays,
+    /// as being made, so that the next start for the task cleans up again.
+    fn clean_up(&self, record: &Record, in_turn: Option<&InTurn>) -> Result<(), String> {
+        let removed = remove(&self.folder, record, in_turn)
             .map_err(|error| format!("E6 Code couldn't clean up the worktree: {error}"));
         let mut shared = self.lock();
         match &removed {
@@ -937,34 +1033,27 @@ impl<'a> InRepository<'a> {
     }
 }
 
-/// Removes the worktree of `record`, which is in `root`, and its folder, and its branch when `branch` says it may have
-/// been made and it is at its base. Git runs no hook and no filter, and isn't stopped. A repository folder that is gone
-/// took the worktree's git data with it. Returns the repository's folder for its worktrees' data, when it has one.
+/// Removes the folder of `record`'s worktree, which is in `root`. With `in_turn`, when git may have changed the
+/// repository, also removes the worktree, and the branch while it is at its base. Git runs no hook and no filter, and
+/// isn't stopped. Returns the folder that holds the data of the repository's worktrees, when git ran.
 fn remove(
-    git: &Git,
     root: &Path,
     record: &Record,
-    branch: bool,
+    in_turn: Option<&InTurn>,
 ) -> Result<Option<PathBuf>, String> {
     let worktree = &record.worktree;
-    let repository = fs::canonicalize(&worktree.repository)
-        .ok()
-        .filter(|folder| folder.is_dir())
-        .map(|folder| InRepository::new(git, folder));
-    let data = repository.as_ref().and_then(worktrees_data);
     let stop = Stop::new();
-    let limit = Some(git.time_limit());
     let unstopped = |ran: io::Result<Option<Output>>| match ran {
         Ok(Some(output)) => Ok(output),
         Ok(None) => Err("git was stopped".to_owned()),
         Err(error) => Err(error.to_string()),
     };
-    let pins = match &repository {
-        Some(repository) => cleanup_pins(repository)?,
+    let pins = match in_turn {
+        Some(in_turn) => cleanup_pins(in_turn.repository)?,
         None => Vec::new(),
     };
 
-    if let Some(repository) = &repository {
+    if let Some(InTurn { repository, .. }) = in_turn {
         // Twice: also a worktree that is locked, as one is while git fills it.
         let args = [
             OsStr::new("worktree"),
@@ -973,6 +1062,7 @@ fn remove(
             OsStr::new("-f"),
             worktree.folder.as_os_str(),
         ];
+        let limit = Some(repository.git.time_limit());
         let removed = unstopped(repository.change(&pins, &args, &stop, limit, &mut |_| {}))?;
         if !removed.status.success() && repository.lists(&worktree.folder)? {
             return Err(git::message(&removed));
@@ -985,30 +1075,31 @@ fn remove(
         fs::remove_dir_all(&worktree.folder).map_err(|error| error.to_string())?;
     }
 
-    if let (true, Some(repository)) = (branch, &repository) {
-        let name = format!("refs/heads/{}", worktree.branch);
-        let args = ["update-ref", "-d", &name, &record.base];
-        let deleted = unstopped(repository.change(&pins, &args, &stop, limit, &mut |_| {}))?;
-        if !deleted.status.success() {
-            let at = repository.read(&["show-ref", "--verify", "--hash", &name])?;
-            if at.status.success() && text(&at.stdout) == record.base {
-                return Err(git::message(&deleted));
-            }
+    let Some(InTurn { repository, turn }) = in_turn else {
+        return Ok(None);
+    };
+    let name = format!("refs/heads/{}", worktree.branch);
+    let args = ["update-ref", "-d", &name, &record.base];
+    let limit = Some(repository.git.time_limit());
+    let deleted = unstopped(repository.change(&pins, &args, &stop, limit, &mut |_| {}))?;
+    if !deleted.status.success() {
+        let at = repository.read(&["show-ref", "--verify", "--hash", &name])?;
+        if at.status.success() && text(&at.stdout) == record.base {
+            return Err(git::message(&deleted));
         }
     }
-    Ok(data)
+    Ok(Some(turn.common.join("worktrees")))
 }
 
-/// The folder of `repository`'s git data that holds its worktrees' data.
-fn worktrees_data(repository: &InRepository) -> Option<PathBuf> {
-    let found = repository.read(&["rev-parse", "--git-common-dir"]).ok()?;
-    found.status.success().then(|| {
-        // Relative to the repository folder, unless it is elsewhere.
-        repository
-            .folder
-            .join(path(&found.stdout))
-            .join("worktrees")
-    })
+/// The real path of `repository`'s git common folder, which holds the data that its worktrees share. One path for one
+/// repository, however it is reached, so that its makes take turns.
+fn common_folder(repository: &InRepository) -> Result<PathBuf, String> {
+    let found = repository.read(&["rev-parse", "--git-common-dir"])?;
+    if !found.status.success() {
+        return Err(git::message(&found));
+    }
+    // Relative to the repository folder, unless it is elsewhere.
+    fs::canonicalize(repository.folder.join(path(&found.stdout))).map_err(|error| error.to_string())
 }
 
 /// The settings for cleaning up in `repository`: no hook and no filter.
