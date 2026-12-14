@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use common::{TempFolder, snapshot};
 use e6_code::git::{Git, Search};
 use e6_code::worktree::{
-    Base, Filter, FilterKey, MARKER_FILE, Made, Refusal, Request, Stop, WORKTREES_FOLDER, Worktree,
-    Worktrees,
+    Base, Filter, FilterKey, Found, MARKER_FILE, Made, Refusal, Request, Stop, WORKTREES_FOLDER,
+    Worktree, Worktrees,
 };
 
 /// A home folder and the app's data folder, in a temporary folder.
@@ -952,4 +952,43 @@ fn two_worktrees_made_at_the_same_time_in_one_repository_both_succeed() {
             assert_eq!(found, first_commit(), "round {round}");
         }
     }
+}
+
+/// Criterion 17: a worktree folder deleted by hand is reported as missing, and isn't made again, also in a later run of
+/// the app. Until then the task gets its worktree back, made once.
+#[test]
+fn a_worktree_folder_deleted_by_hand_is_missing_and_is_not_made_again() {
+    let mac = Mac::new("worktree-missing");
+    let repository = mac.repository("factory-app");
+    let worktrees = mac.worktrees();
+    let ask = request("task-1", &repository, "feature", "main");
+    let worktree = ready(worktrees.make(&ask, &[], &Stop::new()));
+    let found = |present| {
+        Some(Found {
+            worktree: worktree.clone(),
+            present,
+        })
+    };
+
+    assert_eq!(
+        worktrees.make(&ask, &[], &Stop::new()),
+        Made::Ready(worktree.clone())
+    );
+    assert_eq!(worktrees.find("task-1"), found(true));
+    assert_eq!(
+        mac.worktrees().make(&ask, &[], &Stop::new()),
+        Made::Ready(worktree.clone())
+    );
+
+    std::fs::remove_dir_all(&worktree.folder).unwrap();
+
+    for app in [worktrees, mac.worktrees()] {
+        assert_eq!(app.find("task-1"), found(false));
+        assert_eq!(
+            app.make(&ask, &[], &Stop::new()),
+            Made::Missing(worktree.clone())
+        );
+        assert!(!worktree.folder.exists(), "the folder is made again");
+    }
+    assert_eq!(mac.worktrees().find("task-2"), None);
 }
