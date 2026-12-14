@@ -943,8 +943,8 @@ mod tests {
         assert_eq!(judged.start.words(), [other.into_os_string()]);
     }
 
-    /// A tool reached through a link in the folder list settles at its real path, which is judged and starts, and gets
-    /// the link's path, as the list names it, as its first argument, from the look to the start.
+    /// A tool reached through a link in a searched folder settles at its real path, which is judged and starts, and
+    /// gets the link's path in that folder as its first argument, from the look to the start.
     #[test]
     fn a_tool_reached_through_a_link_gets_the_name_as_written_from_the_look_to_the_start() {
         let bench = Bench::new("looks-name");

@@ -36,8 +36,8 @@ impl Program {
 }
 
 /// The first program of `tool` in the searched folders that can be run, as a new Terminal window would find it: its
-/// real path, after links are followed, and its path in the folder list, which becomes its name. In each folder, the
-/// tool's first program name comes first.
+/// real path, after links are followed, and the searched folder, whose links are already followed, joined with the
+/// tool's name, which becomes its name. In each folder, the tool's first program name comes first.
 pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<Program> {
     searched.folders().iter().find_map(|folder| {
         tool.programs().iter().find_map(|name| {
@@ -110,8 +110,8 @@ impl Launch {
         &self.path
     }
 
-    /// The name the program gets as its first argument: the tool's path in the folder list, or the interpreter as the
-    /// script names it.
+    /// The name the program gets as its first argument: the searched folder joined with the tool's name, or the
+    /// interpreter as the script names it.
     pub fn name(&self) -> &OsStr {
         &self.name
     }
@@ -153,8 +153,21 @@ pub enum Change {
     Remove(OsString),
 }
 
-/// Judges `program` and, when it is a script, its interpreter, and each script that `env` finds after it.
+/// Judges `program` and, when it is a script, its interpreter, and each script that `env` finds after it. A program
+/// found through a link starts under its name in the folder that holds the link, which the judgement of the real path
+/// doesn't reach, so that folder must be in the cleaned list: when it isn't, the program is blocked as a file planted
+/// there would be.
 pub fn may_start(program: &Program, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
+    if program.name != program.path {
+        let folder = program.name.parent().unwrap_or(Path::new("/"));
+        if !cleaned.folders().iter().any(|clean| clean == folder) {
+            let why = judge.judge(folder).err().unwrap_or(Changeable {
+                path: folder.to_owned(),
+                why: Why::CantTell,
+            });
+            return Err(Blocked::Changeable(why));
+        }
+    }
     let real = judge.judge(&program.path).map_err(Blocked::Changeable)?;
     let start = launch(
         real,
@@ -331,6 +344,10 @@ fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
         }
         if word == "-u" {
             let name = words.pop_front().ok_or(Blocked::NoInterpreter)?;
+            // env fails on a name that holds `=`.
+            if name.contains('=') {
+                return Err(Blocked::NoInterpreter);
+            }
             changes.push(Change::Remove(OsString::from(name)));
             continue;
         }
