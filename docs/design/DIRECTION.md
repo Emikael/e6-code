@@ -591,9 +591,9 @@ finish. Several tasks run at once, with a queue. Code, diffs and pull requests c
     "File filters need your yes" or "Repository files need your yes". A task whose agent asks shows the request
     line without the agent's name ("Asks to run a command"), or "Asks you:" and the question's first line. No
     progress bar: nothing measures progress yet.
-  - A Queued row says why it waits in place of the live step, in its header's words after "Queued ·": "Codex waits
-    while a Claude Code task is running" (a proposal). When the row is short of room, the line is cut with an
-    ellipsis, and its tooltip gives it whole.
+  - A Queued row says why it waits in place of the live step, in its header's words after "Queued ·": "Codex waits while
+    a Claude Code task is running" (a proposal). If the row lacks space, the line ends in an ellipsis, and its tooltip
+    shows it in full.
   - Empty: "No tasks yet", with the dispatch bar highlighted.
   - The row's parts are in §6, "List row · task", and drawn in `8-task-list`. It draws phase 3's first slice: rows
     open nothing and have no live step yet, tasks are only Queued or Stopped, and the dock and header have no
@@ -804,8 +804,8 @@ started by itself, is decided by the maintainer, 2026-12-13). The examples use B
     - A busy folder comes next: the line names the folder also when no place is free, since a higher limit
       wouldn't start the task.
   - Waiting for a yes before its start: "Waiting for you · file filters" or "Waiting for you · repository files".
-  - Waiting for the agent's request or question: "Waiting for you · asks to run a command" or "Waiting for you ·
-    asks you a question", with the request lines of the approval card (Needs you and steer, below).
+  - Held for the tool's request or question: "Waiting for you · asks to run a command" or "Waiting for you · asks
+    you a question", with the request lines of the approval card (Needs you and steer, below).
   - "Stopping…" while Stop ends the processes (§2).
   - "Going back to after Turn 1…" while the task goes back, and "Stopped · went back to Start" after it went back to
     Start (Checkpoints, below).
@@ -895,7 +895,7 @@ started by itself, is decided by the maintainer, 2026-12-13). The examples use B
 | Too many files to check | "factory-app has more than 100,000 files, too many for E6 Code to check before a run." | Retry |
 | Codex can't take the folder's path | "Codex can't work in a folder with this path." | Retry |
 | Codex's own protection for commands can't start | "Codex couldn't start its sandbox for commands, so nothing ran." | Retry |
-| The turn: the tool's error | "Codex stopped with an error. Its message is below." | Retry turn |
+| The turn: the tool's error | "Codex ended the turn on an error. Its message is below." | Retry turn |
 | The turn: a failed sign-in | "Codex couldn't sign in. Sign in from Settings › Coding tools, then retry the turn." | Retry turn |
 | The turn: the tool ended without a report of success | "Codex ended the turn without reporting success." | Retry turn |
 | The turn: a line over 8 MiB | "Codex sent a line over 8 MiB, so E6 Code ended the turn." | Retry turn |
@@ -1009,8 +1009,8 @@ started by itself, is decided by the maintainer, 2026-12-13). The examples use B
   - Send: "You answered" in place of the time. Opened, the step shows each question and its answer.
   - The tool stopped waiting: the failed glyph and "Claude Code stopped waiting at 14:20" in place of the time, in
     the card's time format ("stopped waiting yesterday at 23:40"). Opened:
-    "Claude Code stopped waiting for your answer, so nothing ran.", or for a question, "Claude Code stopped waiting
-    for your answer, so no answer was sent."
+    "Claude Code gave up on your reply, so nothing ran.", or for a question, "Claude Code gave up on your reply, so
+    no answer was sent."
 - **A click that comes too late:** where the card was, `info` (14 px) and "This request no longer waits. Your answer
   wasn't sent." ("This question no longer waits." for a question). It stays until the next step, and VoiceOver reads
   it once.
