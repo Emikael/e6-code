@@ -1,6 +1,6 @@
 # BD-019: alerts
 
-Version 1.1, final (2026-12-13): the maintainer's choices for all eight open items (card bd019-open-items) and the
+Version 1.2, final (2026-12-13): the maintainer's choices for all eight open items (card bd019-open-items) and the
 Designer's words are in. Spec: [Core flows](../SPEC.md#core-flows-release-1) 3, feature RUN-5. Design: [direction
 A](../design/DIRECTION.md) §2 (run states and badges), §3 (dock and pinned lists), §4 ("Phase 3 build": "Settings ›
 Alerts", "Settings sections" and the Alerts states) and §8 (accessibility). Feature: telling the user that something
@@ -268,5 +268,5 @@ Each choice must pass the licence policy. Prefer tools that are widely used and 
 | Settings for one repository, agent or task | not planned |
 | Quiet hours and a choice of sound | not planned |
 | Buttons or a reply field on a notification | not planned (G4) |
-| Alerts while E6 Code is not running | not planned |
+| Alerts when E6 Code is closed | not planned |
 | A menu bar icon | not planned |
