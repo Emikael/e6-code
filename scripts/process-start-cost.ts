@@ -1,5 +1,5 @@
 // Times the processes the script tests start, to tell how much of a slow test is starting processes and how much is
-// their work. For finding why tests fail on a busy Mac; neither `pnpm test` nor CI runs it.
+// their work. For finding why tests fail on a busy Mac; `pnpm test` and CI start it only from its own tests.
 //
 // Usage: node scripts/process-start-cost.ts [--runs N]
 //

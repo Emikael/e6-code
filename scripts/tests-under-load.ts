@@ -1,6 +1,6 @@
 // Runs `vitest run` several times, optionally slowed down, on every test file vitest finds or on those the arguments
 // after `--` pick, and prints how long each test file and each test took, and which failed. For finding tests that fail
-// on a busy Mac; neither `pnpm test` nor CI runs it.
+// on a busy Mac; `pnpm test` and CI start it only from its own tests, on two small test files.
 //
 // Usage: node scripts/tests-under-load.ts [--paused=FRACTION] [--taskpolicy=ARGS] [--runs N] [--limit-minutes M]
 //          [-- <vitest arguments>]
@@ -17,8 +17,8 @@
 // vitest's JSON report and its own output of each run, and a summary.json. It stops vitest and every process vitest
 // started when a run passes --limit-minutes (default 30), and on Ctrl-C, SIGTERM, SIGHUP, SIGQUIT or SIGALRM.
 //
-// It exits 1 when a run had a failure: vitest exited with another code than 0, a test or a file failed, or a file vitest
-// lists didn't report. Otherwise it exits 0.
+// It exits 1 when a run had a failure: vitest exited with another code than 0, a test or a file failed, or a file
+// vitest lists didn't report. Otherwise it exits 0.
 
 import { execFileSync, spawn } from "node:child_process";
 import {
