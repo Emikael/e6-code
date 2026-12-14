@@ -55,15 +55,17 @@ impl CodingTools {
     }
 
     /// Looks for `reason`, unless a look runs or focus came too soon after the last one; such a look asks the Mac
-    /// nothing. A look that starts first removes what an earlier **Sign in** left. Gives whether it started.
+    /// nothing. A look that runs first removes what an earlier **Sign in** left; one that gets no setup removes nothing.
+    /// Gives whether it started.
     pub fn look(&self, reason: Reason) -> bool {
         let Some(started) = self.looks.start(reason, Instant::now()) else {
             return false;
         };
-        self.files.sweep();
         let mut started = Some(started);
         self.mac.look(&mut |setup| {
             if let Some(started) = started.take() {
+                // Only a look that runs removes what Sign in left, before the tools answer.
+                self.files.sweep();
                 started.run(setup);
             }
         });
