@@ -6,8 +6,9 @@ where a rule and a choice differ, the rule wins. Round 4 adds the [maintainer's 
 2026-12-13](#the-maintainers-rulings-of-2026-12-13) D1 to D9 (D10 from round 6), which change rules and choices by
 ID and win over them, and [what a run guarantees](#what-a-run-guarantees-in-this-release). Round 5 refuses writes
 outside the folder (D1), pins Codex's sandbox on the protocol (D5) and gives Codex runs their own temp folder (S1).
-Round 6 adds the maintainer's ruling D10 (a Claude Code run and a Codex run are never up at the same time),
-tightens D5's rules-folder and config checks by ruling, and adds questions 10 to 12.
+Round 6 adds the maintainer's ruling D10 (a Claude Code run and a Codex run are never up at the same time, as far as
+D10's checks can see; that limit is proposed and waits for the maintainer's acceptance), tightens D5's rules-folder
+and config checks by ruling, and adds questions 10 to 12.
 
 This record decides how E6 Code starts, reads, steers and stops the two coding tools it runs: Claude Code (`claude`)
 and the Codex CLI (`codex`). It adds no code and no dependency. Gemini, Grok and OpenCode are out of scope: phase 3
@@ -143,9 +144,11 @@ confirm.
     that the tools a task uses would still break under it is **Inferred**, so E6 doesn't use it in this release, and
     question 8 asks for the run that settles it. Whether Codex's sandbox lets a command connect to a Unix socket is a
     **Real run** (question 8). Ruling D10 narrows this gap: E6 starts a run of one tool only when every recorded run of
-    the other reads clear, with the limits D10 sets out.
-  - **Check, maintainer's QA (D10).** While a run of one tool is up, including a leftover process after E6 is killed
-    and started again, starting a run of the other tool in any task waits, and its step names the tool and the task.
+    the other reads clear. What D10 covers is what its checks can see; that limit is proposed and waits for the
+    maintainer's acceptance (question 4).
+  - **Check, maintainer's QA (D10).** While a run of one tool reads up or unknown, including a leftover process in
+    the run's group or holding the run signal after E6 is killed and started again, starting a run of the other tool
+    in any task waits, and its step names the tool and the task.
     It starts only once the first run reads clear (D10). The read and socket check is in question 10, as the QA proof
     that either design change there needs.
 - **The limit.** Another program
@@ -725,13 +728,14 @@ the ruling wins. The facts they rest on carry the labels above.
   session: in the same run if it is still up, otherwise in a new run that continues the session after the start
   checks.
 
-### D10: A Claude Code run and a Codex run are never up at the same time (ruled in round 6; changes S1)
+### D10: A Claude Code run and a Codex run are never up at the same time (round 6; changes S1; limit proposed)
 
 - **The rule.** In this release E6 starts a run of one tool only when every run of the other tool that it has
   recorded reads clear. It holds across all tasks and repositories, for a new run, for a run that continues a session
-  (D9 b and e), and for a turn a tool starts on its own (D9 d). No setting, page request or agent text lifts it. What
-  the rule covers is what D10's checks can see: a process that leaves its run's group and drops the run signal is
-  outside them ("What the signal can't see").
+  (D9 b and e), and for a turn a tool starts on its own (D9 d). No setting, page request or agent text lifts it.
+- **Its limit (proposed, waits for the maintainer's acceptance).** What the rule covers is what D10's checks can see:
+  a process that leaves its run's group and drops the run signal is outside them ("What the signal can't see").
+  Question 4 asks the maintainer to accept that.
 - **Three states.** Each run E6 has recorded is **up**, **clear** or **unknown**. Only clear lets a run of the other
   tool start; up and unknown both hold it back. E6 never moves a run to clear on missing evidence: what it can't
   check stays unknown, never gone.
@@ -834,8 +838,9 @@ the ruling wins. The facts they rest on carry the labels above.
 - **One tool at a time.** E6 starts a run of one tool only when every recorded run of the other tool reads clear
   (D10). A run whose state E6 can't establish counts as up, and before question 4 passes for a tool version, a run of
   that version never reads clear until the Mac restarts. A process that leaves its run's group and drops the run
-  signal is outside what D10 can see. The two tools' runs wait for each other across all tasks: a Codex run waiting
-  up to 24 hours on a card (D3) holds back every Claude Code run, and the other way round.
+  signal is outside what D10 can see; that limit is proposed and waits for the maintainer's acceptance. The two
+  tools' runs wait for each other across all tasks: a Codex run waiting up to 24 hours on a card (D3) holds back every
+  Claude Code run, and the other way round.
 - **Network.** Claude Code asks before a web fetch or search and before a command reaches a new host (D7, S3); if QA
   shows the `domain:*` ask rule widens the sandbox's hosts, D7's per-domain rules take its place. A Codex run starts
   only when D5's check reads back every key as E6 set it: network off for its commands, web search off, apps,
