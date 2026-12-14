@@ -304,7 +304,8 @@ impl Looks {
 
     /// Right before a later start of `tool` (**Sign in**, a run): the program that the last look settled, judged again,
     /// with the folders of that look judged again into a cleaned list. `skipped` is the list of skipped folders as it is
-    /// now. What starts is the judged `start`. None when no program is settled.
+    /// now. What starts is the judged `start`. None when no program is settled, or while a look runs, which may settle
+    /// another: the rows are then left to that look.
     pub fn before_start(
         &self,
         tool: Runs,
@@ -313,6 +314,9 @@ impl Looks {
     ) -> Option<Result<(Judged, Cleaned), Blocked>> {
         let (program, settled) = {
             let inner = self.lock();
+            if inner.running {
+                return None;
+            }
             (
                 inner.programs[tool.tool().index()].clone()?,
                 inner.settled.clone()?,
@@ -321,8 +325,12 @@ impl Looks {
         let searched = settled.without(Skipped::new(skipped, judge.reader));
         let cleaned = searched.cleaned(judge);
         let judged = may_start(&program, &cleaned, searched.skipped(), judge);
+        // A look may have started while the program was judged.
+        let mut inner = self.lock();
+        if inner.running {
+            return None;
+        }
         if let Err(blocked) = &judged {
-            let mut inner = self.lock();
             inner.rows[tool.tool().index()] = Row::Done(blocked_finding(&program, blocked.clone()));
             self.told_of(&inner);
         }
