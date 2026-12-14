@@ -61,6 +61,126 @@ export function listed(
   return { path, name, colour, folder: "found", branch: null, remote: null };
 }
 
+/** A coding tool, by the core's name for it (BD-009). */
+export type ToolId = "claudeCode" | "codex" | "gemini" | "grok" | "openCode";
+
+/** What one of the five tools' chips shows, as the core sends it (BD-009). */
+export type ToolState =
+  | "checking"
+  | "ready"
+  | "signedOut"
+  | "found"
+  | "changeable"
+  | "cantRunYet"
+  | "notFound";
+
+/** An agent, or one that a start would create, as the core sends it (BD-010). */
+export interface AgentSent {
+  name: string;
+  role: string;
+  tool: "claudeCode" | "codex" | null;
+  look: { character: number; colour: string };
+}
+
+/** What the core sends the page about the agents (src-tauri/src/agents/app.rs, `AgentsView`). */
+export interface AgentsSent {
+  chosen: boolean;
+  agents: AgentSent[];
+  offer:
+    | { kind: "waiting" }
+    | { kind: "nothing" }
+    | { kind: "table" }
+    | { kind: "every"; tool: "claudeCode" | "codex" };
+  tools: { tool: ToolId; state: ToolState; version: string | null }[];
+  team: AgentSent[];
+  one: AgentSent[];
+}
+
+/** The head colours in look order (src-tauri/src/agents/looks.rs). */
+const HUES = [
+  "hue-250",
+  "hue-325",
+  "hue-50",
+  "hue-130",
+  "hue-175",
+  "hue-85",
+  "hue-215",
+  "hue-15",
+];
+
+/** Look `number` of the design's table: that row's character in that row's colour. */
+export const look = (number: number) => ({
+  character: number,
+  colour: HUES[number - 1] ?? "hue-250",
+});
+
+/** The five tools in BD-009's order, each in the state `states` gives it, else "ready" for Claude Code and Codex. */
+export function tools(
+  states: Partial<Record<ToolId, ToolState>> = {},
+): AgentsSent["tools"] {
+  const order: ToolId[] = ["claudeCode", "codex", "gemini", "grok", "openCode"];
+  return order.map((tool) => ({
+    tool,
+    state:
+      states[tool] ??
+      (tool === "claudeCode" || tool === "codex" ? "ready" : "notFound"),
+    version: null,
+  }));
+}
+
+/** The ready-made team with the tools of the team table (BD-010). */
+export const TEAM: AgentSent[] = [
+  { name: "Builder", role: "Builds features", tool: "codex", look: look(1) },
+  {
+    name: "Reviewer",
+    role: "Reviews pull requests",
+    tool: "claudeCode",
+    look: look(2),
+  },
+  { name: "Fixer", role: "Fixes bugs", tool: "codex", look: look(3) },
+  {
+    name: "Ops",
+    role: "Dependencies and CI",
+    tool: "claudeCode",
+    look: look(4),
+  },
+  {
+    name: "Scout",
+    role: "Explores and plans",
+    tool: "claudeCode",
+    look: look(5),
+  },
+];
+
+/** Builder alone, as **Start with Builder** would create it. */
+export const ALONE: AgentSent[] = [
+  {
+    name: "Builder",
+    role: "Builds, fixes and reviews",
+    tool: "codex",
+    look: look(1),
+  },
+];
+
+/**
+ * The agents' view with no choice made, both tools ready and the team table offered, changed by `parts`. Tests that
+ * aren't about BD-010 get one with the choice made, so the open repository's space shows.
+ */
+export function agentsView(parts: Partial<AgentsSent> = {}): AgentsSent {
+  return {
+    chosen: false,
+    agents: [],
+    offer: { kind: "table" },
+    tools: tools(),
+    team: TEAM,
+    one: ALONE,
+    ...parts,
+  };
+}
+
+/** The choice made, with the team. */
+export const CHOSEN: AgentsSent = agentsView({ chosen: true, agents: TEAM });
+
 /** A view as the core sends it, with every field. */
 const asSent = (shown: View): View => ({ removed: null, ...shown });
 
@@ -71,14 +191,29 @@ export interface Sent {
 }
 
 /** The commands that keep the page up to date with the core: they aren't the user's. */
-const UPDATES = new Set(["repositories"]);
+const UPDATES = new Set(["repositories", "agents"]);
+
+/** How the stand-in answers the agents (BD-010); each part is left out for the default. */
+export interface AgentsCore {
+  /**
+   * The answer to the page's ask for the agents: a view, a promise of one, "never" to give no answer, or "refuse" for
+   * an error. By default the choice is made.
+   */
+  agents?: AgentsSent | Promise<AgentsSent> | "never" | "refuse";
+  /** The answer to `start_agents`, or a promise of it: "created" by default. */
+  started?: string | Promise<string>;
+}
 
 /**
  * Stands in for the core: the window is "main", events go between the page and the test, and the core answers the
  * page's first ask for the repositories with `first`, which can be a promise the test settles later. With "never" it
- * doesn't answer, and with "refuse" it answers with an error. Every other command is recorded.
+ * doesn't answer, and with "refuse" it answers with an error. It answers the ask for the agents as the second argument
+ * says. Every other command is recorded.
  */
-export function fakeCore(first: View | Promise<View> | "never" | "refuse") {
+export function fakeCore(
+  first: View | Promise<View> | "never" | "refuse",
+  { agents = CHOSEN, started = "created" }: AgentsCore = {},
+) {
   const sent: Sent[] = [];
   mockWindows("main");
   mockIPC(
@@ -87,6 +222,15 @@ export function fakeCore(first: View | Promise<View> | "never" | "refuse") {
         if (first === "refuse") throw new Error("the core gave no view");
         if (first === "never") return new Promise(() => {});
         return Promise.resolve(first).then(asSent);
+      }
+      if (command === "agents") {
+        if (agents === "refuse") throw new Error("the core gave no agents");
+        if (agents === "never") return new Promise(() => {});
+        return Promise.resolve(agents);
+      }
+      if (command === "start_agents") {
+        sent.push({ command, args });
+        return Promise.resolve(started);
       }
       // Settings asks for the menu's shortcuts; these tests don't look at them.
       if (command === "shortcuts") return [];
@@ -103,6 +247,11 @@ export function fakeCore(first: View | Promise<View> | "never" | "refuse") {
     show: (shown: View) =>
       act(async () => {
         await emit("repositories", asSent(shown));
+      }),
+    /** The core tells the page the agents changed, as it does after each change and each answer of a tool's check. */
+    tellAgents: (told: AgentsSent) =>
+      act(async () => {
+        await emit("agents", told);
       }),
     /**
      * The core sends the page to a place of the open repository, as the Repository menu's items and ⌘1 to ⌘5 make it
