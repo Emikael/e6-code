@@ -1,10 +1,11 @@
 # BD-020: review changes
 
-Version 1.6, final (2026-12-13): ENG-449, phase 4. The maintainer's picks, Security's conditions and the Designer's
-words are in. Spec: [Core flows](../SPEC.md#core-flows-release-1) 4, feature CODE-2. Design: [direction
-A](../design/DIRECTION.md) §2 (screen 2), §3 (keyboard and narrow windows), §4 (screen 1, screen 2, "Phase 3 build" and
-"Phase 4 build"), §6 (List row · file, Code block, Inline note), the drawings `1-pr-review` and `2-agent-at-work`, §8
-(accessibility) and §9 (copy). Feature: reading what a task changed and telling the agent what to fix.
+Version 1.7, final (2026-12-14): ENG-449, phase 4. The maintainer's picks, Security's conditions and the Designer's
+words are in. Version 1.7 adds control characters to the hidden characters. Spec: [Core
+flows](../SPEC.md#core-flows-release-1) 4, feature CODE-2. Design: [direction A](../design/DIRECTION.md) §2 (screen 2),
+§3 (keyboard and narrow windows), §4 (screen 1, screen 2, "Phase 3 build" and "Phase 4 build"), §6 (List row · file,
+Code block, Inline note), the drawings `1-pr-review` and `2-agent-at-work`, §8 (accessibility) and §9 (copy). Feature:
+reading what a task changed and telling the agent what to fix.
 
 ## Goal
 
@@ -144,11 +145,13 @@ now". The review opens on **Whole task**, unless the user came from a turn.
 - With many files, each loads as the user reaches it.
 - The diff is text. HTML and Markdown show as source, and nothing in a file is a link or runs.
 - A hidden character is one that can't be seen, or that changes the order in which text reads. These are the characters
-  that BD-018 lists for a paste (category Cf, and U+2028 and U+2029). Each one shows as a visible mark with its Unicode
-  number, as in "U+202E". It shows so in the diff, and wherever a note's code or path shows: **Your notes**, the
-  question before a send, the sent message in the task and a note shown as plain text. VoiceOver reads the number. Code
-  can then not look different from what it does. A path that holds a hidden character is never cut in the middle. It
-  wraps, so each mark shows (a proposal).
+  that BD-018 lists for a paste: category Cf, U+2028, U+2029 and control characters other than tab and line end,
+  including DEL (U+007F) and U+0080 to U+009F. A line end here is a line feed that ends a line of a file, with or
+  without a carriage return before it. Each hidden character shows as a visible mark with its Unicode number, as in
+  "U+202E". It shows so in the diff, and wherever a note's code or path shows: **Your notes**, the question before a
+  send, the sent message in the task and a note shown as plain text. VoiceOver reads the number. Code can then not look
+  different from what it does. A path that holds a hidden character is never cut in the middle. It wraps, so each mark
+  shows (a proposal).
 - The user can select and copy code, in the diff and in **Your notes**. Line numbers and signs aren't copied. A copy
   holds a hidden character itself and never the text of its mark, such as "U+202E", so the copy is the code as it is. A
   send carries the character itself too. A paste into **Your shell** follows BD-018's rules for such a character.
@@ -363,9 +366,12 @@ maintainer's tools in or out for a check.
     a line with a note, each show as a mark with its Unicode number, in the diff and in **Your notes**, and VoiceOver
     reads the number. A copy of the line, from each place, puts the characters themselves on the clipboard, with no text
     of a mark, line number or sign. A send gives the stand-in the characters themselves.
-    A tag character and a soft hyphen show as marks too. The marks also show in the question before a send, in the sent
-    message in the task, in a note shown as plain text and in a note's path, which wraps and isn't cut. A folded note
-    with a hidden character below the fold reads "Hidden characters below", and an open one doesn't.
+    A tag character and a soft hyphen show as marks too. So does the escape character, U+001B, that starts each escape
+    code. The characters after it show as text. The marks also show in the question before a send, in the sent message
+    in the task, in a note shown as plain text and in a note's path, which wraps and isn't cut. A folded note with a
+    hidden character below the fold reads "Hidden characters below", and an open one doesn't. A tab and a CR LF line end
+    show no mark, and a note on a line with them sends without the question. A carriage return with no line feed after
+    it shows a mark.
 14. (test) **Unified** and **Split** show the same lines, and the choice is kept after a restart.
 15. (test) Checking **Viewed** folds the file and raises the count. A click or ↵ on its header opens it again, and it
     stays viewed. When the file changes, the mark goes and the count drops. A turn has no checkboxes.
