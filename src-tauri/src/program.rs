@@ -2,13 +2,22 @@
 //!
 //! A program keeps the signals that the process starting it ignores, and the signals that the starting thread blocks
 //! (exec(2)). The app ignores SIGUSR1 (`one_copy`), so every program the core starts is made by `command`, which gives
-//! it SIGUSR1 at its default action and no blocked signal.
+//! it SIGUSR1 at its default action and no blocked signal. Each start holds `starting`.
 
 use std::ffi::OsStr;
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::Command;
 use std::ptr;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// Held while the core starts a program, and while it makes a pipe that only one program may get. macOS makes a pipe
+/// in two steps: the pipe, then the flag that keeps it out of programs started later. A program started in between
+/// would keep the pipe open.
+pub(crate) fn starting() -> MutexGuard<'static, ()> {
+    static STARTING: Mutex<()> = Mutex::new(());
+    STARTING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A command that runs `program` with SIGUSR1 at its default action and no signal blocked.
 pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {

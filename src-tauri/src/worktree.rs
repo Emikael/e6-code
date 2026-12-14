@@ -1,14 +1,30 @@
 //! A worktree per task (BD-012, first pull request): a second working folder of a repository, on a new branch, made in
 //! E6 Code's own worktrees folder in the home folder. Making one runs no hook, no file watcher and no filter that the
 //! repository defines without the user's yes, fetches nothing, and leaves the repository folder as it was.
+//!
+//! Each worktree is recorded in the app's data folder from before git changes anything until it is cleaned up, with the
+//! process group of the git that fills its folder while that git runs. A run of the app that ends while it makes one,
+//! by a forced quit for example, leaves the record. The next start for that task waits until that group is gone, then
+//! cleans up. Cleaning up runs no hook and no filter, and removes the branch only while it is at the commit it was made
+//! at.
 
+use std::ffi::OsStr;
 use std::fmt;
+use std::fs::{self, DirBuilder, OpenOptions};
+use std::io;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::process::Output;
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::git::Git;
+use crate::git::{self, Git};
 pub use crate::group::Stop;
+use crate::group::{self, Ran};
+use crate::store::{self, Store};
 
 /// The worktrees folder in the home folder.
 pub const WORKTREES_FOLDER: &str = "E6CodeWorktrees";
@@ -103,7 +119,9 @@ impl Refusal {
             Refusal::RepositoryGone => "The repository folder is gone",
             Refusal::BaseGone => "The base is gone",
             Refusal::FilesMissing => "Files of the base aren't on this Mac",
-            Refusal::NotOurFolder => "The worktrees folder in the home folder isn't one that E6 Code made",
+            Refusal::NotOurFolder => {
+                "The worktrees folder in the home folder isn't one that E6 Code made"
+            }
             Refusal::SpaceInHome => "The home folder's path holds a space",
             Refusal::NoGit => "E6 Code can't find git on this Mac",
         }
@@ -134,6 +152,19 @@ pub enum FilterKey {
     Process,
 }
 
+impl FilterKey {
+    const ALL: [FilterKey; 3] = [FilterKey::Clean, FilterKey::Smudge, FilterKey::Process];
+
+    /// Its name in git's settings.
+    fn name(self) -> &'static str {
+        match self {
+            FilterKey::Clean => "clean",
+            FilterKey::Smudge => "smudge",
+            FilterKey::Process => "process",
+        }
+    }
+}
+
 /// What the filter check found in a worktree that exists.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Checked {
@@ -152,49 +183,1078 @@ pub struct Found {
     pub present: bool,
 }
 
+/// How long a start waits for the programs of an earlier run that ended part way to be gone.
+const GONE_LIMIT: Duration = Duration::from_secs(10);
+
+/// The most characters of a repository's or a branch's name that a folder name keeps.
+const NAME_LIMIT: usize = 40;
+
+/// The most folders with one name, numbered, that the worktrees folder can hold.
+const NUMBER_LIMIT: u32 = 1000;
+
+/// Settings that every git which changes a repository gets: no submodule is filled, the paths git writes are the ones
+/// it has always written, so the repository's settings stay as they are, and no maintenance starts in the background.
+const FIXED: [(&str, &str); 4] = [
+    ("submodule.recurse", "false"),
+    ("worktree.useRelativePaths", "false"),
+    ("maintenance.auto", "false"),
+    ("gc.auto", "0"),
+];
+
+/// The settings that define a hook, by name.
+const HOOK_SETTINGS: &str = r"^hook\..*\.(command|event)$";
+
+/// The settings that define a filter's commands.
+const FILTER_SETTINGS: &str = r"^filter\..*\.(clean|smudge|process)$";
+
+/// What the records file holds.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Records {
+    worktrees: Vec<Record>,
+}
+
+/// A worktree made or being made, as recorded.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Record {
+    #[serde(flatten)]
+    worktree: Worktree,
+    /// The commit its branch was made at.
+    base: String,
+    state: State,
+    /// The process group of the git that fills its folder, while that git runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    group: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum State {
+    /// Being made, or left part way by a run that ended or by a cleanup that failed.
+    Making,
+    Ready,
+}
+
+/// What the makes of this run share.
+struct Shared {
+    records: Vec<Record>,
+    /// Set by `quit`: nothing more is made.
+    quitting: bool,
+    /// The tasks whose worktree is being made, with their Stop.
+    running: Vec<(String, Stop)>,
+}
+
 /// The worktrees of this run of the app.
 pub struct Worktrees {
-    _git: Box<dyn Fn() -> Option<Git> + Send + Sync>,
+    home: PathBuf,
+    folder: PathBuf,
+    git: Box<dyn Fn() -> Option<Git> + Send + Sync>,
+    store: Store,
+    shared: Mutex<Shared>,
+    /// Told each time a make ends.
+    ended: Condvar,
+}
+
+/// A make that runs, until it is dropped.
+struct Running<'a> {
+    worktrees: &'a Worktrees,
+    task: String,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        let mut shared = self.worktrees.lock();
+        shared.running.retain(|(task, _)| *task != self.task);
+        self.worktrees.ended.notify_all();
+    }
+}
+
+/// What the checks found, for making the worktree.
+struct Plan<'a> {
+    repository: InRepository<'a>,
+    /// The commit the branch starts at.
+    base: String,
+    /// The settings git gets over every other one.
+    pins: Vec<(String, String)>,
 }
 
 impl Worktrees {
     /// The worktrees in `home`'s worktrees folder, the development one with `development`, recorded in `data`, made
     /// with the git that `git` finds, looked for again each time.
     pub fn new(
-        _home: &Path,
-        _development: bool,
-        _data: &Path,
+        home: &Path,
+        development: bool,
+        data: &Path,
         git: impl Fn() -> Option<Git> + Send + Sync + 'static,
     ) -> Worktrees {
+        let (store, found) = Store::open::<Records>(data, RECORDS_FILE);
+        let records = match found {
+            store::Found::Data(records) => records.worktrees,
+            _ => Vec::new(),
+        };
+        let name = if development {
+            DEV_WORKTREES_FOLDER
+        } else {
+            WORKTREES_FOLDER
+        };
         Worktrees {
-            _git: Box::new(git),
+            home: home.to_path_buf(),
+            folder: home.join(name),
+            git: Box::new(git),
+            store,
+            shared: Mutex::new(Shared {
+                records,
+                quitting: false,
+                running: Vec::new(),
+            }),
+            ended: Condvar::new(),
         }
     }
 
     /// The worktrees folder.
     pub fn folder(&self) -> &Path {
-        todo!()
+        &self.folder
     }
 
     /// Makes a worktree for `request`, with a yes for the filters in `agreed`. Waits until it is made, refused,
     /// failed or stopped. A task that has a worktree gets it back, made once.
-    pub fn make(&self, _request: &Request, _agreed: &[Filter], _stop: &Stop) -> Made {
-        todo!()
+    pub fn make(&self, request: &Request, agreed: &[Filter], stop: &Stop) -> Made {
+        let _running = match self.start(&request.task, stop) {
+            Ok(running) => running,
+            Err(made) => return made,
+        };
+        match self.record(&request.task) {
+            Some(record) if record.state == State::Ready => {
+                if is_folder(&record.worktree.folder) {
+                    Made::Ready(record.worktree)
+                } else {
+                    Made::Missing(record.worktree)
+                }
+            }
+            recorded => match self.make_new(request, agreed, stop, recorded) {
+                Ok(worktree) => Made::Ready(worktree),
+                Err(made) => made,
+            },
+        }
     }
 
     /// The worktree recorded for `task`, and whether its folder is there.
-    pub fn find(&self, _task: &str) -> Option<Found> {
-        todo!()
+    pub fn find(&self, task: &str) -> Option<Found> {
+        let record = self
+            .record(task)
+            .filter(|record| record.state == State::Ready)?;
+        Some(Found {
+            present: is_folder(&record.worktree.folder),
+            worktree: record.worktree,
+        })
     }
 
     /// Checks the filters of the repository again, for a git command in the worktree in `folder`, against a yes for
     /// those in `agreed`. Runs no filter.
-    pub fn check_filters(&self, _folder: &Path, _agreed: &[Filter]) -> Checked {
-        todo!()
+    pub fn check_filters(&self, folder: &Path, agreed: &[Filter]) -> Checked {
+        let Some(git) = (self.git)() else {
+            return Checked::Failed(Refusal::NoGit.reason().to_owned());
+        };
+        match read_filters(&InRepository::new(&git, folder.to_path_buf())) {
+            Ok(defined) => {
+                let asked = needing_yes(&defined, agreed);
+                if asked.is_empty() {
+                    Checked::Agreed
+                } else {
+                    Checked::NeedsYes(asked)
+                }
+            }
+            Err(error) => Checked::Failed(error),
+        }
     }
 
     /// Stops every worktree being made, and returns once each is cleaned up: for quitting the app.
     pub fn quit(&self) {
-        todo!()
+        let mut shared = self.lock();
+        shared.quitting = true;
+        for (_, stop) in &shared.running {
+            stop.stop();
+        }
+        let _ended = self
+            .ended
+            .wait_while(shared, |shared| !shared.running.is_empty())
+            .unwrap_or_else(PoisonError::into_inner);
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn record(&self, task: &str) -> Option<Record> {
+        self.lock()
+            .records
+            .iter()
+            .find(|record| record.worktree.task == task)
+            .cloned()
+    }
+
+    /// Notes that `task`'s worktree is being made, so that `quit` can stop it and wait for it. Stopped when the app
+    /// quits or `stop` was asked for, and failed while the task's worktree is being made already.
+    fn start(&self, task: &str, stop: &Stop) -> Result<Running<'_>, Made> {
+        let mut shared = self.lock();
+        if shared.quitting || stop.stopped() {
+            return Err(Made::Stopped);
+        }
+        if shared.running.iter().any(|(running, _)| running == task) {
+            return Err(Made::Failed(
+                "This task's worktree is being made".to_owned(),
+            ));
+        }
+        shared.running.push((task.to_owned(), stop.clone()));
+        Ok(Running {
+            worktrees: self,
+            task: task.to_owned(),
+        })
+    }
+
+    /// Makes the worktree of a task that has none. `recorded` is the record an earlier make left part way, if any.
+    fn make_new(
+        &self,
+        request: &Request,
+        agreed: &[Filter],
+        stop: &Stop,
+        recorded: Option<Record>,
+    ) -> Result<Worktree, Made> {
+        if self.home.as_os_str().as_bytes().contains(&b' ') {
+            return Err(Made::Refused(Refusal::SpaceInHome));
+        }
+        self.check_folder()?;
+        let git = (self.git)().ok_or(Made::Refused(Refusal::NoGit))?;
+        if let Some(record) = recorded {
+            if let Some(group) = record.group {
+                wait_gone(group).map_err(Made::Failed)?;
+            }
+            self.clean_up(&git, &record, true).map_err(Made::Failed)?;
+        }
+        let plan = self.check(&git, request, agreed)?;
+        if !self.store.can_save() {
+            return Err(Made::Failed(
+                "E6 Code can't save its list of worktrees".to_owned(),
+            ));
+        }
+        let record = self.begin(request, &plan, stop)?;
+        self.fill(&plan, &record, stop)
+    }
+
+    /// Whether the worktrees folder is there. Refused when something is there that E6 Code didn't make: a folder that
+    /// isn't the user's alone or has no mark, a file, or a link.
+    fn check_folder(&self) -> Result<bool, Made> {
+        let metadata = match fs::symlink_metadata(&self.folder) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(_) => return Err(Made::Refused(Refusal::NotOurFolder)),
+        };
+        let marked = fs::symlink_metadata(self.folder.join(MARKER_FILE))
+            .is_ok_and(|marker| marker.is_file());
+        // SAFETY: geteuid only returns a number.
+        let user = unsafe { libc::geteuid() };
+        if metadata.is_dir() && metadata.uid() == user && metadata.mode() & 0o777 == 0o700 && marked
+        {
+            Ok(true)
+        } else {
+            Err(Made::Refused(Refusal::NotOurFolder))
+        }
+    }
+
+    /// Checks `request` against the repository, and finds what git needs to make the worktree. Changes nothing.
+    fn check<'a>(
+        &self,
+        git: &'a Git,
+        request: &Request,
+        agreed: &[Filter],
+    ) -> Result<Plan<'a>, Made> {
+        let refused = |refusal| Err(Made::Refused(refusal));
+        let Some(folder) = fs::canonicalize(&request.repository)
+            .ok()
+            .filter(|folder| folder.is_dir())
+        else {
+            return refused(Refusal::RepositoryGone);
+        };
+        let repository = InRepository::new(git, folder);
+        let read = |args: &[&str]| repository.read(args).map_err(Made::Failed);
+
+        let top = read(&["rev-parse", "--show-toplevel"])?;
+        let top = top
+            .status
+            .success()
+            .then(|| fs::canonicalize(path(&top.stdout)).ok())
+            .flatten();
+        if top.as_ref() != Some(&repository.folder) {
+            return refused(Refusal::RepositoryGone);
+        }
+
+        let branch = &request.branch;
+        if !branch_allowed(branch)
+            || !read(&["check-ref-format", &format!("refs/heads/{branch}")])?
+                .status
+                .success()
+        {
+            return refused(Refusal::NameNotAllowed);
+        }
+
+        if !read(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?
+            .status
+            .success()
+        {
+            let refs = read(&["for-each-ref", "--count=1"])?;
+            if !refs.status.success() {
+                return Err(Made::Failed(git::message(&refs)));
+            }
+            if refs.stdout.trim_ascii().is_empty() {
+                return refused(Refusal::NoCommit);
+            }
+        }
+
+        if taken(&self.lock().records, request, &repository.folder) {
+            return refused(Refusal::Taken);
+        }
+
+        let exists = read(&[
+            "show-ref",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ])?;
+        match exists.status.code() {
+            Some(0) => return refused(Refusal::BranchExists),
+            Some(1) => {}
+            _ => return Err(Made::Failed(git::message(&exists))),
+        }
+
+        let commit = |revision: &str| -> Result<Option<String>, Made> {
+            let found = read(&[
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                &format!("{revision}^{{commit}}"),
+            ])?;
+            Ok(found.status.success().then(|| text(&found.stdout)))
+        };
+        let base = match &request.base {
+            Base::Branch(base) => {
+                let name = format!("refs/heads/{base}");
+                if !name_allowed(base) || !read(&["check-ref-format", &name])?.status.success() {
+                    return refused(Refusal::BaseGone);
+                }
+                let found = read(&["show-ref", "--verify", "--hash", &name])?;
+                if found.status.success() {
+                    commit(&text(&found.stdout))?
+                } else {
+                    None
+                }
+            }
+            Base::CurrentCommit => commit("HEAD")?,
+        };
+        let Some(base) = base else {
+            return refused(Refusal::BaseGone);
+        };
+
+        let objects = read(&[
+            "rev-list",
+            "--objects",
+            "--no-walk",
+            "--missing=print",
+            &base,
+        ])?;
+        if !objects.status.success() {
+            return Err(Made::Failed(git::message(&objects)));
+        }
+        if objects
+            .stdout
+            .split(|byte| *byte == b'\n')
+            .any(|line| line.starts_with(b"?"))
+        {
+            return refused(Refusal::FilesMissing);
+        }
+
+        let hooks = read_settings(&repository, HOOK_SETTINGS).map_err(Made::Failed)?;
+        let filters = read_filters(&repository).map_err(Made::Failed)?;
+        let asked = needing_yes(&filters, agreed);
+        if !asked.is_empty() {
+            return Err(Made::NeedsYes(asked));
+        }
+        let mut pins = hooks_off(&hooks);
+        pins.extend(filters_as_checked(&filters));
+        pins.extend(fixed());
+        Ok(Plan {
+            repository,
+            base,
+            pins,
+        })
+    }
+
+    /// Makes the worktrees folder if it isn't there, picks the worktree's folder and makes it, and records the worktree
+    /// as being made. All under the lock, so two makes can't pick one folder or one branch name.
+    fn begin(&self, request: &Request, plan: &Plan, stop: &Stop) -> Result<Record, Made> {
+        let mut shared = self.lock();
+        if shared.quitting || stop.stopped() {
+            return Err(Made::Stopped);
+        }
+        if taken(&shared.records, request, &plan.repository.folder) {
+            return Err(Made::Refused(Refusal::Taken));
+        }
+        self.make_folder()?;
+        let folder = self.pick_folder(&shared.records, &plan.repository.folder, &request.branch)?;
+        let record = Record {
+            worktree: Worktree {
+                task: request.task.clone(),
+                repository: request.repository.clone(),
+                branch: request.branch.clone(),
+                folder,
+            },
+            base: plan.base.clone(),
+            state: State::Making,
+            group: None,
+        };
+        shared.records.push(record.clone());
+        if let Err(error) = self.save(&shared) {
+            shared.records.pop();
+            // Empty: it was made just now.
+            let _ = fs::remove_dir(&record.worktree.folder);
+            return Err(Made::Failed(error.to_string()));
+        }
+        Ok(record)
+    }
+
+    /// Makes the worktrees folder, the user's alone and marked as E6 Code's, unless it is there.
+    fn make_folder(&self) -> Result<(), Made> {
+        if self.check_folder()? {
+            return Ok(());
+        }
+        if let Err(error) = DirBuilder::new().mode(0o700).create(&self.folder) {
+            return Err(if error.kind() == io::ErrorKind::AlreadyExists {
+                Made::Refused(Refusal::NotOurFolder)
+            } else {
+                Made::Failed(error.to_string())
+            });
+        }
+        // The mode the folder was made with lost what the process's file mode mask takes away.
+        let marked =
+            fs::set_permissions(&self.folder, fs::Permissions::from_mode(0o700)).and_then(|()| {
+                OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .open(self.folder.join(MARKER_FILE))
+                    .map(drop)
+            });
+        if let Err(error) = marked {
+            // At most the mark is in it: it was made just now.
+            let _ = fs::remove_file(self.folder.join(MARKER_FILE));
+            let _ = fs::remove_dir(&self.folder);
+            return Err(Made::Failed(error.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Makes the worktree's folder in the worktrees folder, named after the repository's folder and the branch, with
+    /// the first number that no record and no folder there has.
+    fn pick_folder(
+        &self,
+        records: &[Record],
+        repository: &Path,
+        branch: &str,
+    ) -> Result<PathBuf, Made> {
+        let repository_name = repository
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = format!(
+            "{}-{}",
+            slug(&repository_name, "repository"),
+            slug(branch, "branch")
+        );
+        for number in 1..=NUMBER_LIMIT {
+            let folder = if number == 1 {
+                self.folder.join(&name)
+            } else {
+                self.folder.join(format!("{name}-{number}"))
+            };
+            if records
+                .iter()
+                .any(|record| record.worktree.folder == folder)
+            {
+                continue;
+            }
+            match fs::create_dir(&folder) {
+                Ok(()) => return Ok(folder),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(Made::Failed(error.to_string())),
+            }
+        }
+        Err(Made::Failed(
+            "The worktrees folder has no free name for this worktree".to_owned(),
+        ))
+    }
+
+    /// Makes the branch at the base and fills the worktree's folder from it. Cleans up when either fails or is
+    /// stopped.
+    fn fill(&self, plan: &Plan, record: &Record, stop: &Stop) -> Result<Worktree, Made> {
+        let repository = &plan.repository;
+        let worktree = &record.worktree;
+        let branch = format!("refs/heads/{}", worktree.branch);
+        let limit = Some(repository.git.time_limit());
+        // An empty old value: only a branch that isn't there is made.
+        let made = repository.change(
+            &plan.pins,
+            &["update-ref", &branch, &plan.base, ""],
+            stop,
+            limit,
+            &mut |_| {},
+        );
+        match made {
+            Ok(Some(output)) if output.status.success() => {}
+            Ok(Some(output)) => {
+                let exists = repository
+                    .read(&["show-ref", "--verify", "--quiet", &branch])
+                    .is_ok_and(|exists| exists.status.success());
+                let made = if exists {
+                    Made::Refused(Refusal::BranchExists)
+                } else {
+                    Made::Failed(git::message(&output))
+                };
+                return Err(self.undo(repository.git, record, false, made));
+            }
+            Ok(None) => return Err(self.undo(repository.git, record, true, Made::Stopped)),
+            Err(error) => {
+                return Err(self.undo(
+                    repository.git,
+                    record,
+                    true,
+                    Made::Failed(error.to_string()),
+                ));
+            }
+        }
+
+        let args = [
+            OsStr::new("worktree"),
+            OsStr::new("add"),
+            OsStr::new("--quiet"),
+            worktree.folder.as_os_str(),
+            OsStr::new(&worktree.branch),
+        ];
+        // No time limit: filters may take long. A Stop and quitting still end it.
+        let filled = repository.change(&plan.pins, &args, stop, None, &mut |group| {
+            self.set_group(&worktree.task, Some(group));
+        });
+        let failed = match filled {
+            Ok(Some(output)) if output.status.success() => None,
+            Ok(Some(output)) => Some(Made::Failed(git::message(&output))),
+            Ok(None) => Some(Made::Stopped),
+            Err(error) => Some(Made::Failed(error.to_string())),
+        };
+        if let Some(made) = failed {
+            return Err(self.undo(repository.git, record, true, made));
+        }
+
+        let mut shared = self.lock();
+        if let Some(made) = record_of(&mut shared.records, &worktree.task) {
+            made.state = State::Ready;
+            made.group = None;
+        }
+        let saved = self.save(&shared);
+        drop(shared);
+        if let Err(error) = saved {
+            return Err(self.undo(
+                repository.git,
+                record,
+                true,
+                Made::Failed(error.to_string()),
+            ));
+        }
+        Ok(worktree.clone())
+    }
+
+    /// Records the process group of the git that fills `task`'s worktree folder.
+    fn set_group(&self, task: &str, group: Option<i32>) {
+        let mut shared = self.lock();
+        if let Some(record) = record_of(&mut shared.records, task) {
+            record.group = group;
+        }
+        if let Err(error) = self.save(&shared) {
+            eprintln!("E6 Code could not save its list of worktrees: {error}");
+        }
+    }
+
+    /// Cleans up after making the worktree of `record` ended with `made`, which it returns, or a failure when the
+    /// cleanup fails. The branch is removed only when `branch` says it may have been made.
+    fn undo(&self, git: &Git, record: &Record, branch: bool, made: Made) -> Made {
+        match self.clean_up(git, record, branch) {
+            Ok(()) => made,
+            Err(error) => Made::Failed(match made {
+                Made::Failed(reason) => format!("{reason}. {error}"),
+                _ => error,
+            }),
+        }
+    }
+
+    /// Removes the worktree of `record` and its folder and, when `branch` says it may have been made, its branch while
+    /// it is at its base. Then removes the record. When a step fails, the record stays, as being made, so that the next
+    /// start for the task cleans up again.
+    fn clean_up(&self, git: &Git, record: &Record, branch: bool) -> Result<(), String> {
+        let removed = remove(git, &self.folder, record, branch)
+            .map_err(|error| format!("E6 Code couldn't clean up the worktree: {error}"));
+        let mut shared = self.lock();
+        match &removed {
+            Ok(data) => {
+                shared
+                    .records
+                    .retain(|recorded| recorded.worktree.task != record.worktree.task);
+                // Git leaves the folder that holds its worktrees' data, empty, when filling a worktree fails, and
+                // removes it with the last worktree otherwise. Not while another worktree is made in the
+                // repository: git makes that folder before it fills one.
+                let repository = fs::canonicalize(&record.worktree.repository);
+                if let (Some(data), Ok(repository)) = (data, repository)
+                    && !shared
+                        .records
+                        .iter()
+                        .any(|other| is_repository(&other.worktree.repository, &repository))
+                {
+                    // Only when it is empty.
+                    let _ = fs::remove_dir(data);
+                }
+            }
+            Err(_) => {
+                if let Some(recorded) = record_of(&mut shared.records, &record.worktree.task) {
+                    recorded.state = State::Making;
+                    recorded.group = None;
+                }
+            }
+        }
+        let saved = self.save(&shared);
+        removed?;
+        saved.map_err(|error| format!("E6 Code couldn't save its list of worktrees: {error}"))
+    }
+
+    fn save(&self, shared: &Shared) -> io::Result<()> {
+        let records = Records {
+            worktrees: shared.records.clone(),
+        };
+        if self.store.save(&records)? {
+            Ok(())
+        } else {
+            Err(io::Error::other("E6 Code can't save its list of worktrees"))
+        }
+    }
+}
+
+/// Git, run in a repository's folder, or a worktree's. A search for a repository stops before the folder above it.
+struct InRepository<'a> {
+    git: &'a Git,
+    folder: PathBuf,
+    ceilings: Vec<PathBuf>,
+}
+
+impl<'a> InRepository<'a> {
+    fn new(git: &'a Git, folder: PathBuf) -> InRepository<'a> {
+        let ceilings = folder.parent().map(Path::to_path_buf).into_iter().collect();
+        InRepository {
+            git,
+            folder,
+            ceilings,
+        }
+    }
+
+    /// Runs git with `args`, which only read.
+    fn read(&self, args: &[&str]) -> Result<Output, String> {
+        self.git
+            .run(&self.folder, &self.ceilings, args)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Runs git with `args`, which change the repository, in a process group of its own, with the settings in `pins`
+    /// over every other one. `None` when it was stopped.
+    fn change<A: AsRef<OsStr>>(
+        &self,
+        pins: &[(String, String)],
+        args: &[A],
+        stop: &Stop,
+        limit: Option<Duration>,
+        started: &mut dyn FnMut(i32),
+    ) -> io::Result<Option<Output>> {
+        let mut command = self.git.in_group(&self.folder, &self.ceilings, pins);
+        command.args(args);
+        match group::run(command, stop, limit, started)? {
+            Ran::Exited(output) => Ok(Some(output)),
+            Ran::Stopped => Ok(None),
+            Ran::TimedOut => Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                git::no_answer("git", limit.unwrap_or_default()),
+            )),
+        }
+    }
+
+    /// Whether git lists a worktree in `folder`.
+    fn lists(&self, folder: &Path) -> Result<bool, String> {
+        let listed = self.read(&["worktree", "list", "--porcelain", "-z"])?;
+        if !listed.status.success() {
+            return Err(git::message(&listed));
+        }
+        let real = folder
+            .parent()
+            .and_then(|parent| fs::canonicalize(parent).ok())
+            .zip(folder.file_name())
+            .map(|(parent, name)| parent.join(name));
+        Ok(listed.stdout.split(|byte| *byte == 0).any(|line| {
+            line.strip_prefix(b"worktree ").is_some_and(|listed| {
+                let listed = Path::new(OsStr::from_bytes(listed));
+                listed == folder || real.as_deref() == Some(listed)
+            })
+        }))
+    }
+}
+
+/// Removes the worktree of `record`, which is in `root`, and its folder, and its branch when `branch` says it may have
+/// been made and it is at its base. Git runs no hook and no filter, and isn't stopped. A repository folder that is gone
+/// took the worktree's git data with it. Returns the repository's folder for its worktrees' data, when it has one.
+fn remove(
+    git: &Git,
+    root: &Path,
+    record: &Record,
+    branch: bool,
+) -> Result<Option<PathBuf>, String> {
+    let worktree = &record.worktree;
+    let repository = fs::canonicalize(&worktree.repository)
+        .ok()
+        .filter(|folder| folder.is_dir())
+        .map(|folder| InRepository::new(git, folder));
+    let data = repository.as_ref().and_then(worktrees_data);
+    let stop = Stop::new();
+    let limit = Some(git.time_limit());
+    let unstopped = |ran: io::Result<Option<Output>>| match ran {
+        Ok(Some(output)) => Ok(output),
+        Ok(None) => Err("git was stopped".to_owned()),
+        Err(error) => Err(error.to_string()),
+    };
+    let pins = match &repository {
+        Some(repository) => cleanup_pins(repository)?,
+        None => Vec::new(),
+    };
+
+    if let Some(repository) = &repository {
+        // Twice: also a worktree that is locked, as one is while git fills it.
+        let args = [
+            OsStr::new("worktree"),
+            OsStr::new("remove"),
+            OsStr::new("-f"),
+            OsStr::new("-f"),
+            worktree.folder.as_os_str(),
+        ];
+        let removed = unstopped(repository.change(&pins, &args, &stop, limit, &mut |_| {}))?;
+        if !removed.status.success() && repository.lists(&worktree.folder)? {
+            return Err(git::message(&removed));
+        }
+    }
+
+    let ours = worktree.folder.parent() == Some(root)
+        && fs::symlink_metadata(&worktree.folder).is_ok_and(|metadata| metadata.is_dir());
+    if ours {
+        fs::remove_dir_all(&worktree.folder).map_err(|error| error.to_string())?;
+    }
+
+    if let (true, Some(repository)) = (branch, &repository) {
+        let name = format!("refs/heads/{}", worktree.branch);
+        let args = ["update-ref", "-d", &name, &record.base];
+        let deleted = unstopped(repository.change(&pins, &args, &stop, limit, &mut |_| {}))?;
+        if !deleted.status.success() {
+            let at = repository.read(&["show-ref", "--verify", "--hash", &name])?;
+            if at.status.success() && text(&at.stdout) == record.base {
+                return Err(git::message(&deleted));
+            }
+        }
+    }
+    Ok(data)
+}
+
+/// The folder of `repository`'s git data that holds its worktrees' data.
+fn worktrees_data(repository: &InRepository) -> Option<PathBuf> {
+    let found = repository.read(&["rev-parse", "--git-common-dir"]).ok()?;
+    found.status.success().then(|| {
+        // Relative to the repository folder, unless it is elsewhere.
+        repository
+            .folder
+            .join(path(&found.stdout))
+            .join("worktrees")
+    })
+}
+
+/// The settings for cleaning up in `repository`: no hook and no filter.
+fn cleanup_pins(repository: &InRepository) -> Result<Vec<(String, String)>, String> {
+    let mut pins = hooks_off(&read_settings(repository, HOOK_SETTINGS)?);
+    for driver in drivers(&read_filters(repository)?) {
+        for key in FilterKey::ALL {
+            pins.push((format!("filter.{driver}.{}", key.name()), String::new()));
+        }
+    }
+    pins.extend(fixed());
+    Ok(pins)
+}
+
+/// Waits until no process of the group `group` is left.
+fn wait_gone(group: i32) -> Result<(), String> {
+    // 0 and 1 would be this app's own group and launchd's: never one of a git it started.
+    if group <= 1 {
+        return Ok(());
+    }
+    let deadline = Instant::now() + GONE_LIMIT;
+    loop {
+        // SAFETY: signal 0 only asks whether the group is there, and sends nothing.
+        let there = unsafe { libc::killpg(group, 0) };
+        if there == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(
+                "A program that git started for an earlier run of E6 Code is still running"
+                    .to_owned(),
+            );
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// One setting as `git config --show-scope -z --get-regexp` gives it: where it is from, its key and its value.
+struct Setting {
+    scope: String,
+    key: String,
+    value: String,
+}
+
+/// The settings whose keys match `pattern`, in the order git reads them.
+fn read_settings(repository: &InRepository, pattern: &str) -> Result<Vec<Setting>, String> {
+    let output = repository.read(&["config", "--show-scope", "-z", "--get-regexp", pattern])?;
+    match output.status.code() {
+        Some(0) => {}
+        // No setting matches.
+        Some(1) => return Ok(Vec::new()),
+        _ => return Err(git::message(&output)),
+    }
+    let text = String::from_utf8(output.stdout)
+        .map_err(|_| "E6 Code can't read the git settings: they aren't UTF-8".to_owned())?;
+    // Each is `scope\0key\nvalue\0`; a key with no value at all has no `\n`.
+    let mut fields = text.split('\0');
+    let mut settings = Vec::new();
+    while let (Some(scope), Some(pair)) = (fields.next(), fields.next()) {
+        let (key, value) = pair.split_once('\n').unwrap_or((pair, ""));
+        settings.push(Setting {
+            scope: scope.to_owned(),
+            key: key.to_owned(),
+            value: value.to_owned(),
+        });
+    }
+    Ok(settings)
+}
+
+/// A filter's command as git's settings define it, with the value git uses and where that value is from.
+struct Defined {
+    filter: Filter,
+    scope: String,
+}
+
+impl Defined {
+    /// Whether the repository's own settings give the command, so that it needs the user's yes. An empty command
+    /// runs nothing.
+    fn repositorys_own(&self) -> bool {
+        matches!(self.scope.as_str(), "local" | "worktree") && !self.filter.command.is_empty()
+    }
+}
+
+/// The filter commands that git's settings in `repository` define, each once, in the order git first reads them.
+fn read_filters(repository: &InRepository) -> Result<Vec<Defined>, String> {
+    let mut defined: Vec<Defined> = Vec::new();
+    for setting in read_settings(repository, FILTER_SETTINGS)? {
+        let Some((driver, key)) = setting
+            .key
+            .strip_prefix("filter.")
+            .and_then(|rest| rest.rsplit_once('.'))
+        else {
+            continue;
+        };
+        let Some(key) = FilterKey::ALL.into_iter().find(|known| known.name() == key) else {
+            continue;
+        };
+        // A later value wins, as in git.
+        match defined
+            .iter_mut()
+            .find(|seen| seen.filter.driver == driver && seen.filter.key == key)
+        {
+            Some(seen) => {
+                seen.filter.command = setting.value;
+                seen.scope = setting.scope;
+            }
+            None => defined.push(Defined {
+                filter: Filter {
+                    driver: driver.to_owned(),
+                    key,
+                    command: setting.value,
+                },
+                scope: setting.scope,
+            }),
+        }
+    }
+    Ok(defined)
+}
+
+/// The repository's own filters in `defined` that have no yes in `agreed`.
+fn needing_yes(defined: &[Defined], agreed: &[Filter]) -> Vec<Filter> {
+    defined
+        .iter()
+        .filter(|defined| defined.repositorys_own() && !agreed.contains(&defined.filter))
+        .map(|defined| defined.filter.clone())
+        .collect()
+}
+
+/// The filter drivers in `defined`, each once.
+fn drivers(defined: &[Defined]) -> Vec<&str> {
+    let mut drivers: Vec<&str> = Vec::new();
+    for defined in defined {
+        if !drivers.contains(&defined.filter.driver.as_str()) {
+            drivers.push(&defined.filter.driver);
+        }
+    }
+    drivers
+}
+
+/// Settings that keep each filter's commands as checked, whatever changes in the settings while git runs. A command
+/// that isn't set is set to nothing. A filter's process isn't: an empty one turns its other commands off.
+fn filters_as_checked(defined: &[Defined]) -> Vec<(String, String)> {
+    let mut pins = Vec::new();
+    for driver in drivers(defined) {
+        for key in FilterKey::ALL {
+            let command = defined
+                .iter()
+                .find(|defined| defined.filter.driver == driver && defined.filter.key == key)
+                .map(|defined| defined.filter.command.clone());
+            if command.is_some() || key != FilterKey::Process {
+                pins.push((
+                    format!("filter.{driver}.{}", key.name()),
+                    command.unwrap_or_default(),
+                ));
+            }
+        }
+    }
+    pins
+}
+
+/// Settings that turn off each hook the settings define by name.
+fn hooks_off(settings: &[Setting]) -> Vec<(String, String)> {
+    let mut names: Vec<&str> = Vec::new();
+    for setting in settings {
+        let name = setting
+            .key
+            .strip_prefix("hook.")
+            .and_then(|rest| rest.rsplit_once('.'))
+            .map(|(name, _)| name);
+        if let Some(name) = name
+            && !names.contains(&name)
+        {
+            names.push(name);
+        }
+    }
+    names
+        .into_iter()
+        .map(|name| (format!("hook.{name}.enabled"), "false".to_owned()))
+        .collect()
+}
+
+fn fixed() -> impl Iterator<Item = (String, String)> {
+    FIXED
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+}
+
+/// Whether another task's worktree, made or being made, has the branch name `request` asks for in the repository in
+/// `repository`.
+fn taken(records: &[Record], request: &Request, repository: &Path) -> bool {
+    records.iter().any(|record| {
+        let worktree = &record.worktree;
+        worktree.task != request.task
+            && worktree.branch == request.branch
+            && is_repository(&worktree.repository, repository)
+    })
+}
+
+/// Whether the recorded repository folder `recorded` is the repository in `repository`, a real path.
+fn is_repository(recorded: &Path, repository: &Path) -> bool {
+    recorded == repository || fs::canonicalize(recorded).is_ok_and(|folder| folder == repository)
+}
+
+fn record_of<'a>(records: &'a mut [Record], task: &str) -> Option<&'a mut Record> {
+    records
+        .iter_mut()
+        .find(|record| record.worktree.task == task)
+}
+
+/// Whether `name` can be a branch's name, before git checks it: git's own checks let these through, and the empty
+/// name, `HEAD` and `@` name something else.
+fn branch_allowed(name: &str) -> bool {
+    name_allowed(name) && name != "HEAD" && name != "@"
+}
+
+/// Whether `name` can be given to git as a branch's name: not empty, not taken for an option, and no NUL.
+fn name_allowed(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('-') && !name.contains('\0')
+}
+
+/// `name` as part of a folder name: ASCII letters, digits, `.`, `_` and `-`, with one `-` for each run of other
+/// characters, no leading `.` or `-`, no trailing `-`, and at most `NAME_LIMIT` characters. `fallback` when nothing is
+/// left.
+fn slug(name: &str, fallback: &str) -> String {
+    let mut slug = String::new();
+    for character in name.chars() {
+        let character = if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+        {
+            character
+        } else {
+            '-'
+        };
+        if !(character == '-' && slug.ends_with('-')) {
+            slug.push(character);
+        }
+    }
+    let slug: String = slug
+        .trim_start_matches(['.', '-'])
+        .chars()
+        .take(NAME_LIMIT)
+        .collect();
+    match slug.trim_end_matches('-') {
+        "" => fallback.to_owned(),
+        slug => slug.to_owned(),
+    }
+}
+
+/// Whether `path` is a folder, and not a link.
+fn is_folder(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+}
+
+/// The path git printed on one line.
+fn path(stdout: &[u8]) -> PathBuf {
+    PathBuf::from(OsStr::from_bytes(
+        stdout.strip_suffix(b"\n").unwrap_or(stdout),
+    ))
+}
+
+/// What git printed, trimmed.
+fn text(stdout: &[u8]) -> String {
+    String::from_utf8_lossy(stdout).trim().to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::slug;
+
+    #[test]
+    fn slugs_keep_safe_characters_and_drop_the_rest() {
+        assert_eq!(slug("feature/login", "branch"), "feature-login");
+        assert_eq!(slug("a//b  c", "branch"), "a-b-c");
+        assert_eq!(slug(".dotfiles", "repository"), "dotfiles");
+        assert_eq!(slug("--.x-", "branch"), "x");
+        assert_eq!(slug("日本", "branch"), "branch");
+        assert_eq!(slug(&"a".repeat(60), "branch").len(), 40);
     }
 }

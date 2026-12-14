@@ -13,7 +13,7 @@ use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use crate::program;
+use crate::{group, program};
 
 /// The only `PATH` git gets: the system's own folders.
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
@@ -105,6 +105,11 @@ impl Git {
         &self.program
     }
 
+    /// How long one command may take.
+    pub(crate) fn time_limit(&self) -> Duration {
+        self.time_limit
+    }
+
     /// Runs git with `args` in `folder`. A search for a repository stops before it goes up into any of `ceilings`.
     /// Git gets no environment from the app but the home folder, so a repository's settings can't name a program for
     /// it to run, and it never waits for input. A git still running after the time limit is stopped, and gives an
@@ -116,6 +121,33 @@ impl Git {
         args: &[impl AsRef<OsStr>],
     ) -> io::Result<Output> {
         let mut command = program::command(&self.program);
+        self.set_up(&mut command, folder, ceilings);
+        command.args(args);
+        output_within(&mut command, self.time_limit)
+    }
+
+    /// A command that runs git in `folder` as `run` does, in a process group of its own (`group::run`), with the
+    /// settings in `pinned` over every other one. The caller adds git's arguments.
+    pub(crate) fn in_group(
+        &self,
+        folder: &Path,
+        ceilings: &[PathBuf],
+        pinned: &[(String, String)],
+    ) -> Command {
+        let mut command = group::command(&self.program);
+        self.set_up(&mut command, folder, ceilings);
+        // Not by `-c`: git splits that at the first `=`, and a filter's name may hold one.
+        command.env("GIT_CONFIG_COUNT", pinned.len().to_string());
+        for (number, (key, value)) in pinned.iter().enumerate() {
+            command
+                .env(format!("GIT_CONFIG_KEY_{number}"), key)
+                .env(format!("GIT_CONFIG_VALUE_{number}"), value);
+        }
+        command
+    }
+
+    /// Gives `command` git's first arguments and its whole environment.
+    fn set_up(&self, command: &mut Command, folder: &Path, ceilings: &[PathBuf]) {
         command
             .args([
                 "--no-pager",
@@ -124,7 +156,6 @@ impl Git {
                 "-c",
                 "core.hooksPath=/dev/null",
             ])
-            .args(args)
             .current_dir(folder)
             .env_clear()
             .env("PATH", SYSTEM_PATH)
@@ -148,7 +179,6 @@ impl Git {
         if !ceilings.is_empty() {
             command.env("GIT_CEILING_DIRECTORIES", ceilings.join(":"));
         }
-        output_within(&mut command, self.time_limit)
     }
 }
 
@@ -156,23 +186,18 @@ impl Git {
 /// running after `limit`. A program it started that keeps its output open is left to end on its own.
 fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
     let deadline = Instant::now() + limit;
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut child = {
+        let _starting = program::starting();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?
+    };
     let program = Path::new(command.get_program())
         .file_name()
         .map_or_else(|| "git".into(), |name| name.to_string_lossy());
-    let stopped = || {
-        io::Error::new(
-            io::ErrorKind::TimedOut,
-            format!(
-                "{program} gave no answer in {} seconds, so E6 Code stopped it",
-                limit.as_secs_f64()
-            ),
-        )
-    };
+    let stopped = || io::Error::new(io::ErrorKind::TimedOut, no_answer(&program, limit));
     let output = collect(&mut child, deadline, stopped);
     if output.is_err() {
         // It may have ended already; either way nothing more can be done about it.
@@ -180,6 +205,14 @@ fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
         let _ = child.wait();
     }
     output
+}
+
+/// Why `program` was stopped after `limit`, for the user.
+pub(crate) fn no_answer(program: &str, limit: Duration) -> String {
+    format!(
+        "{program} gave no answer in {} seconds, so E6 Code stopped it",
+        limit.as_secs_f64()
+    )
 }
 
 fn collect(
@@ -203,7 +236,7 @@ fn collect(
 }
 
 /// Reads `pipe` to its end on another thread, so that a full pipe can't hold the program up.
-fn read_away(pipe: Option<impl Read + Send + 'static>) -> io::Result<Receiver<Vec<u8>>> {
+pub(crate) fn read_away(pipe: Option<impl Read + Send + 'static>) -> io::Result<Receiver<Vec<u8>>> {
     let (sender, bytes) = mpsc::channel();
     let Some(mut pipe) = pipe else {
         let _ = sender.send(Vec::new());
