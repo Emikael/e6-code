@@ -1517,3 +1517,13 @@ button {
   align-items: center;
   gap: 6px;
 }
+
+/* 5b: a member's name in its look's colour, by the name rule (BD-010, design/art/visor/colours.json). The page sets
+   both appearances' colours on the name; the appearance picks one. */
+:root[data-appearance="dark"] .who-member-name {
+  color: var(--who-name-dark);
+}
+
+:root[data-appearance="light"] .who-member-name {
+  color: var(--who-name-light);
+}

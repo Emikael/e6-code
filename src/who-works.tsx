@@ -1,5 +1,6 @@
 import { CheckIcon } from "@phosphor-icons/react/Check";
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
@@ -11,6 +12,7 @@ import {
 
 import {
   type AgentsView,
+  type Look,
   type Member,
   type Start,
   startAgents,
@@ -22,10 +24,24 @@ import {
   type Tool,
   type ToolRow,
 } from "./coding-tools.ts";
+import { Face } from "./face.tsx";
 import { letterOf } from "./letter.ts";
+import { nameColours } from "./visor.ts";
 
 const toolName = (tool: Tool) =>
   TOOLS.find(({ id }) => id === tool)?.name ?? tool;
+
+/** A member's face on 5b, as the drawing has it (design §5.1). */
+const FACE_SIZE = 30;
+
+/** A name in its look's colour (colours.json, name_rule); the stylesheet picks the appearance's. */
+function nameStyle(look: Look): CSSProperties {
+  const { dark, light } = nameColours(look.colour);
+  return {
+    "--who-name-dark": dark,
+    "--who-name-light": light,
+  } as CSSProperties;
+}
 
 /** How VoiceOver reads an agent: its name, role and coding tool, without the face. */
 const spoken = ({ name, role, tool }: Member) =>
@@ -125,13 +141,10 @@ function Option({
       <ul className="who-members" aria-hidden="true">
         {members.map((member) => (
           <li key={member.name} className="who-member">
-            {/* The face step replaces this stand-in with the look's face (criterion 20). */}
-            <span
-              className="who-face"
-              data-character={member.look.character}
-              data-colour={member.look.colour}
-            />
-            <span className="who-member-name">{member.name}</span>
+            <Face look={member.look} size={FACE_SIZE} />
+            <span className="who-member-name" style={nameStyle(member.look)}>
+              {member.name}
+            </span>
             <span className="who-member-role">{member.role}</span>
             {member.tool !== null && (
               <span className="who-member-tool">{toolName(member.tool)}</span>
