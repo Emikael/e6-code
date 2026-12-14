@@ -205,9 +205,7 @@ function getOrder(part: Element) {
     (declaration) =>
       declaration.property === "order" &&
       declaration.blocks.length === 1 &&
-      [...part.classList].some(
-        (name) => declaration.blocks[0] === `.${name}`,
-      ),
+      [...part.classList].some((name) => declaration.blocks[0] === `.${name}`),
   );
   return Number(found?.value ?? 0);
 }
@@ -264,7 +262,9 @@ describe("looks while Settings is open (criteria 10 and 11)", () => {
   it("follows each later look while open", async () => {
     drawApp();
     await openSettings();
-    await told(rows(["ready", "signedOut", "notFound", "notFound", "notFound"]));
+    await told(
+      rows(["ready", "signedOut", "notFound", "notFound", "notFound"]),
+    );
     expect(parts(rowOf("Codex"))[1]).toBe("Signed out");
     await told(rows(["ready", "ready", "notFound", "notFound", "notFound"]));
     expect(parts(rowOf("Codex"))[1]).toBe("Ready");
@@ -325,7 +325,13 @@ describe("Get and Sign in (criteria 12 and 13)", () => {
   });
 
   it("Sign in asks the core to start that tool's own sign-in, and sends nothing else", async () => {
-    answer = rows(["signedOut", "signedOut", "notFound", "notFound", "notFound"]);
+    answer = rows([
+      "signedOut",
+      "signedOut",
+      "notFound",
+      "notFound",
+      "notFound",
+    ]);
     drawApp();
     await openSettings();
     fireEvent.click(screen.getByRole("button", { name: "Sign in to Codex" }));
@@ -411,7 +417,13 @@ describe("the section in Settings (criteria 15 and 16)", () => {
   });
 
   it("has buttons the keyboard reaches, with the spoken names of design §4", async () => {
-    answer = rows(["signedOut", "notFound", "cantRunYet", "notFound", "notFound"]);
+    answer = rows([
+      "signedOut",
+      "notFound",
+      "cantRunYet",
+      "notFound",
+      "notFound",
+    ]);
     drawApp();
     await openSettings();
     const buttons = within(section()).getAllByRole("button");
