@@ -1266,7 +1266,52 @@ fn text(stdout: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::slug;
+    use super::{missing_program, slug};
+    use std::path::PathBuf;
+
+    /// Decision 0013: the program a filter's command runs first, as the shell finds it, with the folders to look in
+    /// given. `/usr/bin` isn't one of them here.
+    #[test]
+    fn a_filters_program_is_found_as_the_shell_finds_it() {
+        let folders = [PathBuf::from("/usr/sbin"), PathBuf::from("/bin")];
+        let rows = [
+            // Runs nothing.
+            ("", None),
+            (" \t\n", None),
+            // A name, looked for in each folder in order.
+            ("cat", None),
+            (" \tcat %f", None),
+            ("tr a-z A-Z", Some("tr")),
+            (
+                "e6-code-test-no-such-program %f",
+                Some("e6-code-test-no-such-program"),
+            ),
+            // A path: a file that can run, from `/`.
+            ("/bin/cat --", None),
+            (
+                "/bin/e6-code-test-no-such-program",
+                Some("/bin/e6-code-test-no-such-program"),
+            ),
+            ("/etc/hosts", Some("/etc/hosts")),
+            ("/bin", Some("/bin")),
+            ("bin/cat", Some("bin/cat")),
+            ("./cat", Some("./cat")),
+            // Shell syntax that changes the program.
+            ("$HOME/bin/filter", Some("$HOME/bin/filter")),
+            ("`which cat`", Some("`which")),
+            ("cat;cat", Some("cat;cat")),
+            // Only the first program is looked for.
+            ("cat | e6-code-test-no-such-program", None),
+            ("sh -c e6-code-test-no-such-program", None),
+        ];
+        for (command, program) in rows {
+            assert_eq!(
+                missing_program(command, &folders),
+                program.map(str::to_owned),
+                "for {command:?}"
+            );
+        }
+    }
 
     #[test]
     fn slugs_keep_safe_characters_and_drop_the_rest() {

@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use common::{TempFolder, snapshot};
 use e6_code::git::{Git, Search};
 use e6_code::worktree::{
-    Base, Checked, DEV_WORKTREES_FOLDER, Filter, FilterKey, Found, MARKER_FILE, Made, Refusal,
-    Request, Stop, WORKTREES_FOLDER, Worktree, Worktrees,
+    Base, Checked, DEV_WORKTREES_FOLDER, Filter, FilterKey, Found, MARKER_FILE, Made,
+    MissingProgram, Refusal, Request, Stop, WORKTREES_FOLDER, Worktree, Worktrees,
 };
 
 /// A home folder and the app's data folder, in a temporary folder.
@@ -412,10 +412,16 @@ fn each_refusal_gives_its_reason() {
 /// Makes a worktree with `worktrees` for `request`, which must be refused for `refusal`, with nothing in the test's
 /// folder changed: no repository, no git data, no home folder and no data folder.
 fn assert_refused(mac: &Mac, worktrees: &Worktrees, request: &Request, refusal: Refusal) {
+    assert_nothing_made(mac, worktrees, request, Made::Refused(refusal));
+}
+
+/// Makes a worktree with `worktrees` for `request`, which must end as `made`, with nothing in the test's folder
+/// changed.
+fn assert_nothing_made(mac: &Mac, worktrees: &Worktrees, request: &Request, made: Made) {
     let before = snapshot(mac.root.path());
     assert_eq!(
         worktrees.make(request, &[], &Stop::new()),
-        Made::Refused(refusal),
+        made,
         "for {request:?}"
     );
     assert_eq!(
@@ -606,7 +612,7 @@ fn with_no_git_nothing_is_made() {
     );
 }
 
-/// A filter of the repository's own settings, by driver, which command and its text.
+/// A filter, by driver, which command and its text.
 fn filter(driver: &str, key: FilterKey, command: &str) -> Filter {
     Filter {
         driver: driver.to_owned(),
@@ -1312,6 +1318,95 @@ fn a_filter_in_a_file_the_repository_includes_needs_a_yes() {
         )])
     );
     assert_eq!(runs(&mark), 0);
+}
+
+/// A program name that no Mac has.
+const NO_SUCH_PROGRAM: &str = "e6-code-test-no-such-program";
+
+/// A Mac whose user settings define the filter `user` with the lines `lines`, and its repository `factory-app` as
+/// `Mac::repository` makes it, with a third commit on `main` whose `filtered.txt` goes through that filter. The
+/// settings are written after the commit, so the setup runs none of the filter's commands.
+fn user_filtered(label: &str, lines: &str) -> (Mac, PathBuf) {
+    let mac = Mac::new(label);
+    let repository = mac.repository("factory-app");
+    write(
+        &repository.join(".gitattributes"),
+        b"filtered.txt filter=user\n",
+    );
+    write(&repository.join("filtered.txt"), b"filtered\n");
+    mac.run_git(&repository, &["add", "--all"]);
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
+    mac.settings(&format!("[filter \"user\"]\n{lines}"));
+    (mac, repository)
+}
+
+/// Decision 0013: a filter whose smudge's program git can't find on the fixed `PATH`, and which is required or not as
+/// `required` says, is refused before anything changes, and its program named.
+fn assert_missing_smudge_refused(required: bool) {
+    let command = format!("{NO_SUCH_PROGRAM} %f");
+    let (mac, repository) = user_filtered(
+        &format!("worktree-filter-missing-{required}"),
+        &format!("\tclean = /bin/cat\n\tsmudge = {command}\n\trequired = {required}\n"),
+    );
+    assert_nothing_made(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &repository, "feature", "main"),
+        Made::ProgramMissing(vec![MissingProgram {
+            filter: filter("user", FilterKey::Smudge, &command),
+            program: NO_SUCH_PROGRAM.to_owned(),
+        }]),
+    );
+}
+
+/// Git would fail.
+#[test]
+fn a_required_filter_whose_program_is_not_found_is_refused_and_named() {
+    assert_missing_smudge_refused(true);
+}
+
+/// Git would leave the file without its filter.
+#[test]
+fn a_filter_not_required_whose_program_is_not_found_is_refused_and_named() {
+    assert_missing_smudge_refused(false);
+}
+
+/// Decision 0013: git runs a filter's process in place of its smudge, and doesn't fall back to the smudge when the
+/// process can't start. So a missing process program is refused, though the smudge's program is there.
+#[test]
+fn a_filter_whose_process_program_is_not_found_is_refused() {
+    let (mac, repository) = user_filtered(
+        "worktree-filter-process",
+        &format!("\tclean = /bin/cat\n\tsmudge = tr a-z A-Z\n\tprocess = {NO_SUCH_PROGRAM}\n"),
+    );
+    assert_nothing_made(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &repository, "feature", "main"),
+        Made::ProgramMissing(vec![MissingProgram {
+            filter: filter("user", FilterKey::Process, NO_SUCH_PROGRAM),
+            program: NO_SUCH_PROGRAM.to_owned(),
+        }]),
+    );
+}
+
+/// The control for the two tests above: a filter's program named with no folder is found where git looks for it,
+/// and runs.
+#[test]
+fn a_filter_whose_program_git_finds_by_name_runs() {
+    let (mac, repository) = user_filtered(
+        "worktree-filter-found",
+        "\tclean = cat\n\tsmudge = tr a-z A-Z\n\trequired = true\n",
+    );
+    let worktree = ready(mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    assert_eq!(
+        std::fs::read(worktree.folder.join("filtered.txt")).unwrap(),
+        b"FILTERED\n"
+    );
 }
 
 /// The variable that starts `a_make_until_killed`, with the folder of the forced-quit test's Mac.
