@@ -1,6 +1,6 @@
 # BD-017: checkpoints
 
-Version 1.3, final (2026-12-13): Security's conditions for **Go back** while the other coding tool is up, the Manager's
+Version 1.4, final (2026-12-13): Security's conditions for **Go back** while the other coding tool is up, the Manager's
 decision to turn it off in the popover and the Designer's words for both are in. Spec: [Core
 flows](../SPEC.md#core-flows-release-1) 3, feature RUN-3. Design: [direction A](../design/DIRECTION.md) §2 (screen 2),
 §4 ("Phase 3 build" and its Checkpoints states), §6 (Checkpoint track, Popover), the drawing `2-agent-at-work` and §8
@@ -198,6 +198,9 @@ Start". The track shows **Start** alone, as "now" (a proposal).
 - **Kept safe.** Checkpoints can hold copies of files that git doesn't track, so they can hold secrets. They stay on
   this Mac, readable by the user alone, and no log holds their contents. E6 Code never sends them over the network. They
   are kept until the repository is removed from E6 Code.
+  - The promise that checkpoints stay on this Mac and are never sent over the network gets one named exception with
+    **Review changes**, a later phase. The lines that the user writes a note on go to the agent when the user sends the
+    note, also when only a checkpoint still holds them.
 - **The tool's record stays.** E6 Code doesn't delete the tool's own record, which can still hold the turns that left.
 - **The window stays usable** while a large folder is saved or restored.
 - **Keyboard and VoiceOver.** Every point on the track and both buttons work from the keyboard. Each target is at least
