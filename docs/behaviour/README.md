@@ -29,3 +29,4 @@ released descriptions, under the [clean-room rules](../clean-room-rules.md).
 | [BD-017](BD-017-checkpoints.md) | Checkpoints: go back to after an earlier turn | 1.4 | released |
 | [BD-018](BD-018-your-shell.md) | Your shell in the task's folder | 1.2 | released |
 | [BD-019](BD-019-alerts.md) | Alerts: notification, Dock badge, sound, Settings › Alerts | 1.2 | released |
+| [BD-020](BD-020-review-changes.md) | Review changes: a task's diff by turn or whole, read marks, notes sent to the agent | 1.6 | released |
