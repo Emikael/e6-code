@@ -6,7 +6,7 @@ use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::PathBuf;
 
-use super::finder::Launch;
+use super::finder::{Change, Launch};
 use super::{Runs, Tool};
 
 /// The page that **Get** opens for `tool`, from the table of BD-009. Gemini's is the Antigravity page.
@@ -45,10 +45,34 @@ impl SignInFiles {
         self.own_folder()?;
         let file = self.folder.join(format!("{}.{EXTENSION}", random_name()));
         let mut text = Vec::new();
+        // zsh, because `sh` can't start a program under another name; `-f` reads none of the user's start files.
         // The file removes itself first; `cd` alone goes to the home folder of the window's shell.
-        text.extend_from_slice(b"#!/bin/sh\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
+        text.extend_from_slice(b"#!/bin/zsh -f\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
         quoted(&mut text, path);
-        text.extend_from_slice(b"\nexport PATH\nexec ");
+        text.extend_from_slice(b"\nexport PATH\n");
+        for change in &start.changes {
+            match change {
+                // Every exported variable goes, as with `env -i`; the shell's own count of levels isn't exported.
+                Change::Clear => text.extend_from_slice(
+                    b"for name in ${(k)parameters[(R)*export*]}; do unset -- $name; done\ntypeset +x SHLVL\n",
+                ),
+                Change::Remove(name) => {
+                    text.extend_from_slice(b"unset -- ");
+                    quoted(&mut text, name);
+                    text.extend_from_slice(b" || exit 1\n");
+                }
+                Change::Set(name, value) => {
+                    text.extend_from_slice(b"export ");
+                    quoted(&mut text, name);
+                    text.push(b'=');
+                    quoted(&mut text, value);
+                    text.extend_from_slice(b" || exit 1\n");
+                }
+            }
+        }
+        text.extend_from_slice(b"exec -a ");
+        quoted(&mut text, &start.name);
+        text.push(b' ');
         quoted(&mut text, start.path.as_os_str());
         for word in &start.words {
             text.push(b' ');
@@ -114,7 +138,7 @@ fn random_name() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// `text` in single quotes for `sh`, with each single quote inside closed, escaped and opened again.
+/// `text` in single quotes for `sh` or `zsh`, with each single quote inside closed, escaped and opened again.
 fn quoted(out: &mut Vec<u8>, text: &OsStr) {
     out.push(b'\'');
     for &byte in text.as_encoded_bytes() {
@@ -179,7 +203,7 @@ mod tests {
     /// Runs the file as Terminal would, from a shell whose folder list starts with a folder that holds a planted copy
     /// of each command the file might use.
     fn open_as_terminal(file: &Path, home: &Path, planted: &Path) {
-        for name in ["rm", "tool", "pwd", "sh"] {
+        for name in ["rm", "tool", "pwd", "sh", "zsh", "env"] {
             let path = planted.join(name);
             std::fs::write(&path, "#!/bin/sh\necho planted >> \"$HOME/planted\"\n").unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();

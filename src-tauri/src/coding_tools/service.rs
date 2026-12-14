@@ -150,7 +150,10 @@ mod tests {
         assert!(file.starts_with(bench.sign_in_folder()));
         let text = std::fs::read_to_string(file).unwrap();
         assert!(
-            text.contains(&format!("exec '/bin/sh' '{}' login", codex.display())),
+            text.contains(&format!(
+                "exec -a '/bin/sh' '/bin/sh' '{}' login",
+                codex.display()
+            )),
             "{text}"
         );
 
