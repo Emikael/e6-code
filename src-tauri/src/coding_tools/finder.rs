@@ -335,18 +335,29 @@ const LINE_CAP: usize = 512;
 /// The bytes after `#!` on the first line of `path`, when the file is a script, read as the kernel reads them: up to
 /// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks, which is stricter than
 /// the kernel: it also runs such a line when a `#` comes within those bytes. A file that can't be read counts as
-/// changeable with the reason "can't tell", as the kernel reads it all the same.
+/// changeable with the reason "can't tell", as the kernel reads it all the same. So does anything but a regular file:
+/// it is opened without waiting (`O_NONBLOCK`), so a FIFO can't hold up a look or **Sign in** outside their limits.
 fn first_line(path: &Path) -> Result<Option<Vec<u8>>, Blocked> {
     use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let cant_tell = || {
+        Blocked::Changeable(Changeable {
+            path: path.to_owned(),
+            why: Why::CantTell,
+        })
+    };
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| cant_tell())?;
+    if !file.metadata().map_err(|_| cant_tell())?.is_file() {
+        return Err(cant_tell());
+    }
     let mut head = Vec::with_capacity(LINE_CAP);
-    std::fs::File::open(path)
-        .and_then(|file| file.take(LINE_CAP as u64).read_to_end(&mut head))
-        .map_err(|_| {
-            Blocked::Changeable(Changeable {
-                path: path.to_owned(),
-                why: Why::CantTell,
-            })
-        })?;
+    file.take(LINE_CAP as u64)
+        .read_to_end(&mut head)
+        .map_err(|_| cant_tell())?;
     let Some(rest) = head.strip_prefix(b"#!") else {
         return Ok(None);
     };
