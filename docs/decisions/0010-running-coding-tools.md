@@ -781,7 +781,7 @@ the ruling wins. The facts they rest on carry the labels above.
 - **Up.** A live process in the recorded group, or a write end still open, means up, including after a stop
   (question 4).
 - **Unknown.** Anything else, including: the record or the pipe is missing, changed or unreadable; a check returns an
-  error; the record has no group id or no version; or the tool version hasn't passed question 4. Unknown counts as up.
+  error; the record has no group id; or the tool version is unknown or hasn't passed question 4. Unknown counts as up.
 - **An unreadable boot session id.** Then the later-boot case can't apply, and the record is judged by the checks
   alone. A restart doesn't clear a run that they leave unknown, so while the id stays unreadable, the other tool's
   runs keep waiting, and the step says the boot session can't be read.
@@ -801,11 +801,14 @@ the ruling wins. The facts they rest on carry the labels above.
   changes can clear one: removing a whole `runs/<run id>` folder makes E6 forget the run, and an edit in place of the
   boot session id or the version recorded can make the run read clear. Only a program outside both sandboxes can make
   either.
-- **The record.** E6 writes it in steps. Before the tool's first process starts: the tool, the task, the boot session
-  id, and the pipe's device and inode. Right after the start returns the first process's id, which is the group id,
-  since that process leads a new group (R3): the group id. Once E6 reads the version (S12): the version. A record
-  without a group id or a version reads unknown. At start-up E6 checks every record it finds; a run that isn't clear
-  keeps holding the other tool back. The record and the pipe are removed only when the run is clear.
+- **The record.** E6 reads the tool's version before the start, from the `--version` start that S13 already makes,
+  and writes the record in two steps. Before the tool's first process starts: the tool, the task, the boot session
+  id, the version, and the pipe's device and inode. A version that `--version` doesn't give is recorded as unknown,
+  and reads as a version that hasn't passed question 4. Right after the start returns the first process's id, which
+  is the group id, since that process leads a new group (R3): the group id. A start that fails before any process
+  exists removes its record and its pipe. A record without a group id reads unknown. At start-up E6 checks every
+  record it finds; a run that isn't clear keeps holding the other tool back. The record and the pipe are removed only
+  when the run is clear.
 - **The wait.** A run that can't start waits. Its step names the other tool and the task, and says whether that run is
   up or unknown. It lists only what E6 recorded. It names no process to end: E6 can't tell which processes hold the
   write end, and within one boot a group id can be reused by an unrelated process after the run's group has ended. A
@@ -817,7 +820,9 @@ the ruling wins. The facts they rest on carry the labels above.
   maintainer to confirm).
 - **The cost.** Runs of the two tools are serialised across all tasks: a Codex run waiting up to 24 hours on a card
   (D3) holds back every Claude Code run, and the other way round. Until question 4 passes for a tool version, the end
-  of its run can hold the other tool back until the Mac is restarted ("Before question 4 passes").
+  of its run can hold the other tool back until the Mac is restarted ("Before question 4 passes"). What is still
+  left of the record's steps: when E6 is killed after the first process starts and before it writes the group id,
+  the record has no group id, reads unknown, and holds the other tool back until the Mac is restarted.
 - **Why QA alone can't lift it.** Codex commands read what the user can read (D6), and app-server's read access is
   `fullAccess` by default ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.** A passing QA run shows
   that one attempt failed, not that none can succeed. The rule lifts only with a design change and QA proof of it,
