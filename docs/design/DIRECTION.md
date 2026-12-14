@@ -13,6 +13,14 @@ Status: draft 4 by Designer, 2026-12-03 (ENG-403), edited for release on 2026-12
   §6, §10, §12). The maintainer decided its scope and five of its rules (below). The Designer decided three details
   under those decisions, marked "decided by the Designer": the order of the Settings sections, the coding tools'
   words, and the layout and words of the file filter question. The rest are proposals.
+- 2026-12-13: the phase 4 build, what of screens 1 and 3 ships, first with no GitHub and then with it, and the words of
+  the parts with no drawing: a task's changes, the Code place, Review queue and two Settings sections (§2, §3, §4, §6,
+  §8, §10, §12). The maintainer decided its scope and seven of its rules (below); one replaces the rule of 2026-12-02 on
+  task pull requests. The Designer decided how a task's changes pick a turn and the order of the Settings sections,
+  marked "decided by the Designer". The rest are proposals.
+- 2026-12-13, later: Open PR's words, the push of a later turn and their errors (§4, §8, §10, §12), proposals inside the
+  maintainer's phase 4 rules. The points that depend on how E6 Code talks to GitHub are marked. `1-pr-review` and the
+  Overview drawings now show a task's pull request as yours, with Approve off.
 
 It goes with:
 - `directions/a/`: the high-fidelity set, 1440×900. Start with `index.html`.
@@ -25,8 +33,10 @@ behaviour descriptions.
 
 **Decided:**
 - **Icons (maintainer, 2026-12-03):** Phosphor icons, regular weight (MIT).
-- **Task pull requests (maintainer, 2026-12-02):** a task's pull request is authored by E6 Code's GitHub app and
-  labelled with the agent's name.
+- **Task pull requests (maintainer, 2026-12-02; changed 2026-12-13):** you sign in to GitHub through E6's GitHub app, so
+  a task's pull request is yours: you are its author, and its commits keep you as their author. It is labelled with the
+  agent's name. This replaces the rule that E6 Code's GitHub app authors it, so Approve is off on a task's pull request
+  (screen 1).
 - **Folders without git (maintainer, 2026-12-03):** a folder that is not a git repository gets "Initialize git"
   (screen 5).
 - **Dock (maintainer, 2026-12-03):** a status whose count is zero is hidden (§3).
@@ -45,6 +55,16 @@ behaviour descriptions.
 - **One coding tool at a time (maintainer, 2026-12-13):** a Claude Code run and a Codex run are never up at the same
   time. A task of the other tool waits in the queue and says why, up to the 24 hours that a run can wait for the
   user's answer (§2, §4, phase 3 build).
+- **Phase 4 (maintainer, 2026-12-13):** a task's changes and the Code place come first and need no GitHub. Then:
+  - E6 Code commits and pushes only after you press Open PR or say yes to the agent.
+  - Approve is off on every pull request that is yours, and agent reviews post as you.
+  - The review agent comments by itself on your task pull requests only, and on any other pull request only when you
+    press.
+  - A failing check or a review note goes back to the task's agent only when you press, and so does the next push.
+  - Merge turns on once checks pass and any approval the repository requires is in. Squash is the default, chosen per
+    repository.
+  - A pull request's description is one line that names the task, with no local paths and no agent memory.
+  - The CI failing and PRs waiting badges, the Overview, Branches and ⌘K stay out of phase 4 (§4, phase 4 build).
 
 Contents: 0 Sources · 1 Concept · 2 Objects and states · 3 Window and navigation · 4 Screens and flows · 5 Visual
 system · 6 Component inventory · 7 Motion · 8 Accessibility · 9 Copy · 10 Notes for implementers and QA · 11 Finish
@@ -94,7 +114,7 @@ gate · 12 Not verified
 | Task | One piece of work: a written request, one agent, one place to run (a new worktree with its own branch, or the repository folder, chosen every time), turns, changes, at most one pull request. Several agents on one shared task (channels) are decided but not designed. | A repository |
 | Turn | One instruction and the agent's work on it. It ends with a checkpoint. | A task |
 | Change set | The diff of one turn, of the whole task, or of a pull request | A turn, task or PR |
-| Pull request | A GitHub PR. It comes from an E6 task (authored by E6 Code's app, labelled with the agent; decided) or from elsewhere: a person or a bot. | A repository |
+| Pull request | A GitHub PR. It comes from an E6 task (yours on GitHub, labelled with the agent's name; decided) or from elsewhere: you, another person or a bot. | A repository |
 | Agent | A persistent worker: name, role, coding tool and model (Claude Code, Codex, Gemini or Antigravity, Grok, OpenCode), memory in two layers (preferences shared across repositories, notes per repository), skills, MCP servers, permissions, colour, Visor avatar | The user |
 
 **Agent permissions.** By default an agent changes files only in its task's folder or worktree, and never git data.
@@ -105,8 +125,9 @@ asking (decided by the maintainer, 2026-12-13). The user can widen this per agen
 Adding or changing an MCP server always asks.
 
 **Task status has two fields.**
-- A task keeps working after its PR opens: a failing check or a review note sends it back to the agent. So the
-  **run state** (what the agent does) and the **PR state** (what its pull request is) are separate.
+- A task keeps working after its PR opens: when you press, a failing check or a review note goes back to the agent
+  (decided by the maintainer, 2026-12-13). So the **run state** (what the agent does) and the **PR state** (what its
+  pull request is) are separate.
 - A row shows the run state word and, when there is one, the PR number with its checks ("Running · #214 · ✕ 1 check
   fails").
 - Each state has a glyph **and** a word, so it never depends on colour.
@@ -151,7 +172,7 @@ square is not the Stop button's `stop-circle`.
 |---|---|---|
 | Needs you | Agent questions and approvals, the questions before a task starts, and failures in this repository | ◆ and the count, attention colours |
 | CI failing | The latest checks on the default branch fail. A PR's own failing checks show on its row, not here. | ✕ CI, danger colours |
-| PRs waiting | Open pull requests, not drafts, that you have not approved since their last push, whoever opened them (an agent, a person or a bot). Drafts sit behind a filter. | PR icon and the count, neutral |
+| PRs waiting | Open pull requests, not drafts, that wait for you: someone else's, a person's or a bot's, that you have not approved since its last push; and yours, from a task or not, until it merges or closes (a proposal, since you can't approve your own). Drafts sit behind a filter. | PR icon and the count, neutral |
 | Agents at work | Tasks that are Setting up or Running. A task waiting for you counts under Needs you instead. | lightning and the count, neutral |
 
 No item is counted twice. A finished task is not a "needs you" item; its pull request counts as waiting once it opens.
@@ -213,8 +234,8 @@ No item is counted twice. A finished task is not a "needs you" item; its pull re
 - **Needs you:** every question, approval and failure across repositories, with the total.
 - **Review queue:** pull requests across repositories in E6's suggested order, with the total. The order
   weighs, in this order: blocks other work, ready to merge, waiting longest, small first.
-- The counts hide at zero (decided, as for the status badges). Review queue is decided but not designed yet; Needs
-  you has a proposal under the phase 3 build (§4).
+- The counts hide at zero (decided, as for the status badges). Needs you has a proposal under the phase 3 build,
+  and Review queue under the phase 4 build (§4).
 
 **Across repositories:** ⌘K finds anything in any repository; the pinned lists gather what waits; the badge rows show
 where it waits.
@@ -225,12 +246,15 @@ where it waits.
 |---|---|
 | Everywhere | ⌘K jump · ⌘N new task (focuses the dispatch bar) · ⌘O add a repository folder · ⌘1–⌘5 places · ⌃⌘↑/↓ previous/next repository · ⌘, settings |
 | Lists | ↑ ↓ move · ↵ open · Space preview |
-| Pull request | J K next/previous change · N P next/previous file · V viewed · C comment · ⌘↵ approve · ⌘⇧↵ request changes |
+| Pull request | J K next/previous change · N P next/previous file · V viewed · C comment · ⌘↵ approve · ⌘⇧↵ request changes. On a pull request that is yours, ⌘↵ presses its first button (Send notes to <agent>, or Comment) and ⌘⇧↵ does nothing (a proposal) |
+| A task's changes | ↑ ↓ line · J K, N P, V and C as in a pull request · ⌘↵ send notes to the agent · Esc close a field, a menu or the question before a send, or back to the task (a proposal, §4) |
 | Agent at work | ⌘. stop · ↵ send after this step · ⇧↵ new line · ⌘↵ stop and send · ⌘⇧R review changes. ⌘↵ and Esc never answer an approval or a question card; ↵ answers only a button that has the focus. Inside Your shell, Tab and Esc go to the shell, ⌃Tab and ⌃⇧Tab leave it, and ⌘. does nothing (a proposal, §4) |
+| Code | ⌘P go to file · in the tree, ↑ ↓ move, → ← open and close a folder, ↵ open a file (a proposal) |
 | Settings | Esc close |
 
 **Narrow windows** (structural):
-- Below 1280 px, the right-hand column of the PR review and the Code screen becomes a drawer.
+- Below 1280 px, the right-hand column of the PR review, a task's changes and the Code screen becomes a drawer. The
+  header's buttons stay in the header.
 - Below 1120 px, the dock collapses to glyphs only, and the open space's places move into the header tabs. Each glyph
   carries one corner badge: the most urgent status present (◆, ✕, or the PR or work count). Its tooltip and its
   VoiceOver label give all four.
@@ -247,7 +271,7 @@ How the seven SPEC flows map to direction A:
 | 1 | Pick a repository | `5-first-run`; then "Add a repository" in the dock (⌘O). Adding a local folder is the only way in release 1; cloning comes later. | Choose folder… |
 | 2 | Dispatch work | `4-dispatch` | Choose where it runs, then Dispatch ⌘↵ |
 | 3 | Watch and steer | `2-agent-at-work` | Stop (while running); Send in the steer box |
-| 4 | Review the code | `1-pr-review`; `3-code`; a task's changes open the same review layout | Approve; for a task: send notes to the agent |
+| 4 | Review the code | `1-pr-review`; `3-code`; a task's changes open the same review layout, without its pull request parts | Approve, or Merge on a pull request that is yours; for a task: Send notes to <agent> |
 | 5 | Open a PR | The user decides per task: Open PR on the agent screen once finished, or ask the agent. Nothing is pushed without the user. | Open PR |
 | 6 | PR queue | Overview hero and "Also waiting"; the Pull requests place; the pinned Review queue across repositories | Review changes ↵ |
 | 7 | Persistent agents | First run step "Who works for you?" (`5b-choose-agents`); avatars everywhere; an agent page (not drawn) from any avatar | Start with this team |
@@ -255,7 +279,7 @@ How the seven SPEC flows map to direction A:
 ### Screen 0 · Overview (`0-overview-dark.png`, `6-overview-light.png`)
 - **Header:** the remote (`acme/factory-app`) and the repository's badge row, as in the dock.
 - **Hero card:** "E6 suggests you review this first", with "1 of 5 waiting".
-  - The PR's author (agent with the app badge), title, number, time and branch.
+  - The PR's author (for a task's PR, its agent with the Loop badge, §6), title, number, time and branch.
   - Reason chips: what builds on it, checks, the agent review, the size.
   - The 4 largest files, with +/− bars.
   - Buttons: Review changes (↵), Merge when green, Skip for now.
@@ -276,22 +300,33 @@ How the seven SPEC flows map to direction A:
 - **Header:**
   - A link to the list of pull requests.
   - Title, number, Open state.
-  - "Builder via E6 Code app wants to merge 7 files into main from e6/add-audit-log".
-  - Request changes, Approve (⌘↵), and Merge (with the method; off until approved and green).
+  - "You want to merge 7 files into main from e6/add-audit-log", then "Builder's task", a link to the task (screen 2).
+    On someone else's pull request the line starts with their name: "jlee wants to merge…".
+  - On someone else's pull request: Request changes, Approve (⌘↵), and Merge.
+  - On a pull request that is yours: Send notes to Builder (⌘↵) on a task's pull request, or Comment on one you opened
+    yourself; then Approve, off, and Merge, which leads (that Approve is off is decided by the maintainer, 2026-12-13).
+    Approve's tooltip and VoiceOver description: "This pull request is yours. GitHub doesn't let its author approve it."
+  - Merge shows its method: Squash, unless Settings › GitHub app sets another for the repository. It is off until checks
+    pass and any approval the repository requires is in (decided by the maintainer, 2026-12-13).
 - **Files (left):** a Viewed checkbox, name, notes count in the reviewer's colour, size. "With notes" filter.
   Viewed progress at the bottom. The lockfile is folded.
 - **Diff (centre):** unified or split, with a hunk header and line numbers. Signs and tints mark changes.
-  - **E6 review notes:** the chosen review agent comments on every new PR automatically, so its notes are
-    already on GitHub. Each sits at its line: reviewer avatar, "E6 review" chip, kind (Suggestion or Risk), "line 49 ·
-    on GitHub", text, and Apply fix / Reply / Resolve.
-  - **Your comments** are drafts until you submit.
+  - **E6 review notes:** the chosen review agent comments by itself on your task pull requests when they open, and on
+    any other pull request only when you press (decided by the maintainer, 2026-12-13). Its notes post on GitHub as you.
+    Each sits at its line: reviewer avatar, "E6 review" chip, kind (Suggestion or Risk), "line 49 · on GitHub", text,
+    and Apply fix / Reply / Resolve. On a task's pull request it also has Send to Builder, which adds it to Your
+    notes (§4).
+  - **Your comments** are drafts until you submit. On a task's pull request they are notes for its agent, as in a task's
+    changes (§4, phase 4 build).
 - **Right column:**
-  - E6 review summary: notes, blocking or not, and why the PR was suggested first ("Posted on the PR when it opened.
-    Suggested first: #215 builds on it, and it can merge once you approve.").
+  - E6 review summary: notes, blocking or not, and why the PR was suggested first ("Posted on the PR as you when it
+    opened. Suggested first: #215 builds on it, and it is ready to merge.").
   - Checks, with durations.
-  - "Ready to merge?": approval, checks, conflicts, merge method.
-- **A PR you opened yourself** (not from a task): Approve is off with the reason, because GitHub does not let an
-  author approve their own PR, and Merge leads.
+  - "Ready to merge?": approval, checks, conflicts, merge method. On a pull request that is yours, the approval row says
+    "It's yours, so GitHub doesn't let you approve it."
+- **A pull request that is yours** (from a task, or opened by you): Approve is off with the reason, because GitHub does
+  not let an author approve their own pull request, and Merge leads. With a branch rule that asks for one approval, it
+  can't merge until someone else approves it.
 - **States:**
   - checks running or failing (the failing check opens its log)
   - the review agent still reviewing ("Reviewer is reading 7 files")
@@ -299,6 +334,8 @@ How the seven SPEC flows map to direction A:
   - PR merged or closed elsewhere (read-only banner)
   - submit failed (drafts kept, Retry)
   - a very large diff (files load as you reach them)
+  - Merge off, with the first reason that holds, and a repository with no checks (phase 4 words, §4)
+  - not signed in to GitHub, and the review agent queued (phase 4 words, §4)
 
 ### Screen 2 · Agent at work (`2-agent-at-work.png`)
 - **Header:**
@@ -323,18 +360,21 @@ How the seven SPEC flows map to direction A:
   - Waiting for you, an approval: the approval card (§6) with Allow once, Always for <agent> and Deny. An MCP
     server change has no "Always". The phase 3 build has Allow once and Deny only (§4).
   - Failed: the failing step expanded with its output, and Retry turn. A Failed task goes back from the track.
-  - Finished: Open PR, or the PR's state once it is open
+  - Finished: Open PR, or the PR's state once it is open, with Push changes when files aren't pushed (Open PR, phase 4
+    words, §4)
   - Stopped
 
 ### Screen 3 · Code (`3-code.png`)
 - **Header:** "Code", the legend of agents who touched files in the last 7 days (each a toggle), and Go to file (⌘P).
 - **Tree:** branch picker, file count. Each touched file has a dot in the agent's colour.
-- **File:** breadcrumb path, language and line count, Copy path, Open in editor.
+- **File:** breadcrumb path, language and line count, Copy path, and Open in editor, which names the Mac's text editor:
+  "Open in TextEdit" (§4, Code). The name takes the room that the path had, so the drawing cuts the path in the middle,
+  "src / … / csv.ts", as §4 orders. When the name isn't known, the button reads "Open in editor".
   - Lines an agent changed have a 3 px bar in its colour and a faint tint.
-  - The change header names the agent, the line range, the PR and the time, with "Show change".
+  - The change header names the agent, the line range, the task and its PR, and the time, with "Show change".
 - **Right column:**
   - Agents in this file: what each changed or noted.
-  - History: change, PR, time.
+  - History: commit, its PR, time.
   - "Hand this file to an agent".
 - **States:**
   - binary or large file (summary and "Show anyway")
@@ -480,9 +520,11 @@ Opens in the window (⌘, or the gear in the dock footer); Esc or the back butto
   section, the Designer its place in the list), Coding tools (found, signed in), Alerts (four switches: Needs you
   list, macOS notifications, Dock icon badge, Sound; on, on, on, off at the start, decided by the maintainer,
   2026-12-13).
-- **Release 1 adds** (not drawn): Review agent (which agent reviews new PRs), Updates (E6 Code checks for a new
-  version, shows "Update available", and installs only when the user clicks), GitHub app (where E6's GitHub app is
-  installed).
+- **Phase 4 adds** (not drawn; proposals under the phase 4 build, which also sets their order): Review agent (which
+  agent reviews pull requests), GitHub app (your sign-in, where E6's GitHub app is installed, and each repository's
+  merge method).
+- **Release 1 adds** (not drawn): Updates (E6 Code checks for a new version, shows "Update available", and installs only
+  when the user clicks).
 
 ### Phase 2 build
 Phase 2 builds the app shell, first run with the folder card only, adding and removing a local repository, the dock
@@ -497,7 +539,7 @@ with empty places, and Settings. What is not built is left out, never shown disa
 | Remove a repository | The dock item's right-click menu and the menu bar's Repository menu: Show in Finder, Remove from E6 Code…; the confirm alert; the states below | — |
 | Space header | Glyph, name, remote or folder path, place tabs | Status badges, New task and ⌘N |
 | Places | Each place shows an internal placeholder saying it comes in a later build (not reviewed copy) | Place content, the dispatch bar |
-| Settings | `7-settings`: Appearance, Keyboard shortcuts | The phase 3 and release 1 sections above |
+| Settings | `7-settings`: Appearance, Keyboard shortcuts | The phase 3, phase 4 and release 1 sections above |
 
 **Remove a repository** (phase 2):
 - **Decided by the maintainer (2026-12-03):** removing is in phase 2; the folder stays on the Mac; the entry point is
@@ -1398,12 +1440,357 @@ adds others when needed. The layout and the states below are proposals.
   macOS, with the switch on and off, and Open System Settings; a build that can't tell; before E6 Code has asked.
   E6 Code asks macOS for permission when the first task starts.
 
+### Phase 4 build
+Written 2026-12-13, inside the phase 4 scope the maintainer approved that day. The rules marked "decided" are the
+maintainer's, from the same day; those marked "decided by the Designer" fill in details within them. The rest are
+proposals. Phase 4 builds code and pull requests in two parts. The first needs no GitHub: a user reads what a task
+changed, sends notes on its lines to the agent, and browses the code with the lines that agents changed marked. Then
+come the GitHub parts: the user signs in, opens a pull request from a task, and works through the pull requests that
+wait for them, up to the merge.
+- **The phase 2 rule holds:** what is not built is left out, never shown off. Approve on a pull request that is yours is
+  no left-out part: it is built, and off in that state, with its reason (decided).
+- **The first part names no pull request.** Where screens 1 and 3 name one, it names the task, its branch or a commit
+  (Code, phase 4 words, below). No GitHub sign-in, Open PR, PR state or Review queue shows, and E6 Code makes no request
+  to GitHub.
+- **Phase 3's left-out parts:** Review changes, ⌘⇧R and opening a changed file ship in the first part; Open PR and the
+  PR's state in the second. ⋯ on screen 2 stays out.
+- **A repository with no GitHub remote** keeps the first part. Its pull request parts say that pull requests need a
+  GitHub remote, as screen 0 does.
+- **Out of phase 4** (decided): the CI failing and PRs waiting badges, the Overview, Branches and ⌘K.
+
+| Part | First, with no GitHub | Then, with the GitHub parts | Left out until later |
+|---|---|---|---|
+| A task's changes (screen 1's layout) | Review changes on screen 2 (its header and Changed files), Review turn, a changed file and ⌘⇧R open it; the header with the back link, the task's state, its place and the turn menu; the files column; the diff, unified or split; Viewed; notes on lines; Your notes, with each note's code; Send notes to <agent> (⌘↵) and the question before a send; on Whole task, the line for a last turn whose end wasn't saved | — | Editing a file; comparing two turns that the user picks |
+| Code (screen 3) | The Code place (⌘3): the header with the legend, its chips shown or hidden, and Go to file (⌘P); the tree with the branch picker, the file count and the dots; the file with its bars and change headers, which name the task; Agents in this file; History of commits; Copy path, Open in editor with the editor's name, Hand this file to an agent | The PR's number joins the change header, Agents in this file and History; E6 review notes join Agents in this file | — |
+| GitHub connection | — | Sign in to GitHub; Settings › GitHub app; Install on each repository | — |
+| Open PR (screen 2) | — | Open PR, its popover and its errors; the agent's request to open one or to push; Push changes after a later turn; the PR's state in the task's header and row; the second sentence of the dispatch form's Pushing line | — |
+| Pull requests and Review queue | — | The Pull requests place; the pinned Review queue item and its list, in the suggested order | The CI failing and PRs waiting badges (decided); the Overview's hero (decided) |
+| Pull request review (screen 1) | — | The header for someone else's pull request and for yours; Merge with its method and its question; Comment; the files, the diff and your comments; Checks; "Ready to merge?"; Send notes to <agent> on a task's pull request | Apply fix |
+| Agent review | — | E6 review notes and the summary: by itself on your task pull requests, on others when you press; Reply and Resolve; Settings › Review agent | Apply fix |
+| Dock | Phase 3's dock | The pinned Review queue item | Jump field and ⌘K (decided), the CI failing and PRs waiting badges (decided), Update |
+| Space header and places | The Code place replaces its placeholder | The Pull requests place replaces its placeholder | Overview and Branches keep the placeholder (decided) |
+| Settings | Phase 3's sections | Review agent and GitHub app, in the order below (decided by the Designer) | Updates |
+| Keyboard shortcuts | Phase 3's, plus ⌘⇧R, ⌘P, and J K, N P, V, C and ⌘↵ in a task's changes (§3) | ⌘↵ and ⌘⇧↵ in a pull request (§3) | ⌘K (decided) |
+
+**A task's changes, phase 4 words** (the turn menu is decided by the Designer, the rest are proposals; what each part
+does is in the behaviour description):
+- **Opening:** Review changes in screen 2's header and on Changed files, and ⌘⇧R, open the whole task. A changed file
+  opens it at that file, on Whole task. Each ended turn on the task screen gets Review turn, a small button after the
+  turn's size, which opens that turn. Review changes shows once the first turn starts.
+- **Layout:** screen 1's three columns, in the task's place (Agents at work). Its pull request parts are left out, never
+  shown off: Request changes, Approve, Merge, Checks, "Ready to merge?" and the E6 review.
+- **Header:** the back link "← <task title>", to the task where you left it (a long title is cut with an ellipsis, whole
+  in its tooltip); the task's title with its run state's glyph and word (§2); the agent's face (24 px), then "Builder ·
+  e6/add-audit-log · Own worktree", or "Builder · main · Repository folder"; the turn menu; Send notes to Builder, the
+  primary button.
+- **The turn menu** (decided by the Designer): a menu button that reads "Whole task" or the chosen turn. It lists "Whole
+  task" with its file count and size, then each turn, newest first: "Turn 3 · <name> · +40 −2", with "· now" on a
+  running one. A turn with no saved start or end is off and reads "Changes not saved"; its tooltip gives the reason in
+  the words of the Go back reasons ("This turn ended before E6 Code kept checkpoints.", "E6 Code couldn't save a
+  checkpoint here.").
+  - Weighed: a Whole task and This turn switch, which needs a second control to pick the turn; the checkpoint track as a
+    picker, which mixes reading with Go back; and a menu, which holds any number of turns in one control that VoiceOver
+    reads as a menu. The menu was chosen.
+- **Files** (left): as on screen 1, with the Viewed checkbox on Whole task only, the notes count in the neutral tint
+  (your notes, not a reviewer's), All and With notes ("No notes yet" when no file has one), and "Viewed 2 of 7" at the
+  bottom on Whole task. A lockfile is folded.
+- **Diff** (centre): the files one below the other, in the list's order. Each has a header that stays at the top while
+  its file scrolls: the path, the counts and Viewed. A viewed file folds to its header; a click on the header, or ↵ on
+  it, opens it again, and it stays viewed. When files changed after the last turn, a line under the header, with `info`
+  (14 px), reads "Files changed after the last turn. This shows them as it ended."
+  - On Whole task, when E6 Code has no saved copy of the files as the last turn ended, the line always shows, and reads
+    "The last turn's end wasn't saved. This shows the files as they are now." The words follow the turn menu's "Changes
+    not saved".
+  - A character that can't be seen, or that changes the order in which the text reads (a hidden character), shows in its
+    place as its code in a chip ("U+202E", attention-fg on attention-soft), as on an approval card, so code can't look
+    different from what it does. VoiceOver reads its code. The same chip shows wherever a note's code or file path
+    shows, as in Your notes (also a note shown as plain text), the question before a send and the sent message in the
+    task. A path that holds one is never cut in the middle; it wraps, so each chip shows (a proposal).
+- **A note:** C on a line, or the + at its number, opens the field "Note for Builder". ↵ adds the note, ⇧↵ starts a new
+  line, Esc cancels. An added note is the Inline note's draft variant (§6), with Edit and Delete. A note whose code
+  changed reads "This code has changed".
+- **Your notes** (right): the count; the field "Message (optional)", sent with the notes; then a row for each note. A
+  click on a row scrolls to its lines, and changes the turn menu's choice when it has to. Empty: "No notes yet". Below
+  1280 px it is in the drawer (§3).
+  - A row: the file (mono 11.5, cut in the middle with "…", whole in its tooltip; wrapped instead when it holds a hidden
+    character), its lines ("lines 42–49", "line 12" or "lines 42–49, removed"), the note's first line, then the code
+    that the note was written on.
+  - Only a note that you wrote on lines carries code. On a task's pull request, a row that Send to Builder added from an
+    E6 review note or a failing check has no code field, also when it is about certain lines: it shows where it came
+    from ("E6 review", or the check's name, as in "build"), its file and lines when it has them, and its first line.
+  - The code is exactly what a send carries (decided by the maintainer, 2026-12-13): the noted lines, with none around
+    them. It shows as the agent gets it, as plain text with no syntax colours, in a mono field (12 on 20 px lines,
+    bg-sunken, radius 8), wrapped and never cut sideways. Each line has its number in text-tertiary. A removed line has
+    the diff-remove tint and the − sign, so the sign tells it apart, not only the colour. A character that can't be
+    seen, or that changes the order in which the text reads, shows as its code in a chip, as in the diff. The code can
+    be selected and copied; line numbers and signs aren't copied.
+  - Up to 6 lines show. Longer code ends with "Show all 40 lines" (small ghost), which opens it in full in place; "Show
+    fewer lines" folds it again. When a line that doesn't show holds a hidden character, a line above the button reads
+    "Hidden characters below" (12.5, attention-fg, with `warning` 14 px; a proposal). It goes when the code is open,
+    where each chip shows in place. Wherever else a note's code folds, the same line shows.
+  - A note whose code changed shows "This code has changed" (12.5, text-secondary, with `info` 14 px) above its code,
+    which stays the code that the note was written on. It can be sent or deleted.
+  - The rows of a waiting send keep their code.
+  - Weighed: the code always in full; up to 6 lines with Show all; the code only on hover or on a chosen row. In full,
+    one long note pushes the rest out of view, and hover hides the code that a send carries. Six lines with Show all was
+    chosen. For a hidden character below the fold, a line above the button was chosen over longer words in the button,
+    which a narrow drawer can't fit, and over opening such code in full, which brings the long note back.
+- **Send notes to Builder** sends every note and the message as one message to the agent; ⌘↵ in a note's field adds that
+  note first. The task shows the send as your message, "2 notes", which opens to each note.
+  - Off with no note; its tooltip reads "Add a note to a line first."
+  - While the send waits, Your notes shows it as the task does: "2 notes", "Sent after this step" and Take back. A
+    Finished, Failed or Stopped task starts a new turn.
+  - The other cases follow the steer box (phase 3 build): off with "Builder is waiting for you. Answer on the task
+    first."; off while the task stops or goes back; off with "Folder not found"; for a removed agent, left out, with
+    "Builder was removed, so notes can't be sent."
+  - It asks first when a note's code is long or holds what looks like a key or token, or when its code or path holds a
+    hidden character (below).
+- **Asking before a send** (the words are proposals; when it asks follows the behaviour description): a send asks first
+  when a note's code is over the size limit, whose size the behaviour description leaves open; when a noted line holds
+  what looks like a key or token, of a kind that the failure block shows as "[key hidden]"; or when a noted line or the
+  note's path holds a hidden character. It asks for Send notes to Builder and for ⌘↵, also when the message will wait.
+  - A popover under Send notes to Builder, 320 wide, also when ⌘↵ came from a note's field. It opens with the focus on
+    Cancel, as every popover does (§6).
+  - The title: "Send this code to Builder as it is?"
+  - One row for each note that asks, in the order of the files: the file (mono, cut in the middle with "…", or wrapped
+    when it holds a hidden character), its lines and why, in text-secondary: "src/config/env.ts · line 12 · looks like a
+    key or token", "src/util/slug.ts · line 8 · holds hidden characters" or "src/export/run.ts · lines 120–460 · long
+    code". A note with more than one reason gives them in that order, joined by commas: "looks like a key or token,
+    holds hidden characters, long code". The reasons wrap and are never cut. Up to 4 rows show, then the list scrolls.
+  - A line under the rows (text-secondary) names the agent and its coding tool: "Builder gets every character, and
+    Claude Code keeps a copy, as with any message."
+  - Send (small default) and Cancel (small ghost) at the bottom right. Return, Esc and a click outside cancel; Esc
+    closes only the question, never the review. Send takes a click, or Tab and then Return or Space. While the question
+    shows, ⌘↵ does nothing.
+  - Cancel closes the question and sends nothing. The notes stay drafts, also the one that ⌘↵ just added, and "Message
+    (optional)" keeps its text. The focus returns to Send notes to Builder.
+  - Send closes the question and sends every draft, as Send notes does: the message starts a turn, or waits with "Sent
+    after this step". Each note's code goes as it is: a key isn't masked, and a hidden character goes as the character,
+    not its chip.
+  - When sending turns off while the question shows (the cases above), Send shows off, and where the case has words, its
+    reason takes the line's place, as in Go back's popover. For a removed agent the question closes.
+  - Send again and Retry turn don't ask: you already said yes to that message. Notes that Take back, Stop, a failed turn
+    or Deny made drafts again ask again at the next send.
+  - Weighed: a row for each note with its reason; only a count, as in "2 notes have code to check"; and the code itself
+    in the question. A count doesn't say where to look, and the code would show a key a second time, larger. Rows were
+    chosen. The button is Send, as the behaviour description names it; "Send anyway" reads as if something were wrong
+    with your notes.
+- **While the task runs,** the diff follows it, and the line you read stays where it is. When the agent asks something,
+  the header reads "Waiting for you", with Open task.
+- **The file filter card** (phase 3 build) takes the place of the files and the diff for Whole task and a running turn.
+  Deny leaves its line, with Ask again.
+- **States:** "No files changed yet" while a turn runs, and "No files changed" after it or for a turn that changed
+  nothing; "Folder not found"; loading, with placeholder rows; "The changes couldn't be read." with Try again; and under
+  a file's header, "Binary file" with its sizes, or Show anyway for a very large diff.
+
+**Code, phase 4 words** (proposals; what each part does is in the behaviour description):
+- **Header:** "Code", then "factory-app · files the agents touched in the last 7 days are marked"; the legend, one chip
+  for each agent, each a toggle; Go to file (⌘P).
+  - A shown chip has the agent's dot, filled in its colour, and its name. A hidden agent's chip shows the dot as a ring
+    in the agent's colour and the name in text-tertiary, and that agent's dots and marks leave the tree and the file.
+    The tooltip reads "Hide Builder's marks", or "Show Builder's marks" on a hidden chip.
+  - Weighed: a ring for the dot, a struck-through name, and an eye-slash in the dot's place. A struck-through name reads
+    as a removed agent, and the eye-slash drops the agent's colour. The ring was chosen: it keeps the colour and differs
+    in shape, not only in colour.
+- **Branch picker** (above the tree, `git-branch`): the repository folder's branch first, with "Repository folder"; then
+  the tasks' branches, each with its agent's face and its task's title; then the other local branches.
+- **Change header** above an agent's lines: "Builder · lines 42–49 · Add an audit log · 2 h ago", with Show change,
+  which opens the task's changes at that turn and file. A long task title is cut with an ellipsis, whole in its tooltip.
+  With the GitHub parts, "· #214" follows the title once the task has a pull request.
+- **Agents in this file:** for each agent and task, the face (22 px), the name, "+12 −3", the task's title, its branch,
+  the time and Show change. Empty: "No agent changed this file in the last 7 days."
+- **History:** the shown branch's commits that changed the file, newest first. A row reads the commit's first line, its
+  author, the time and the short id (mono). A row shows that commit's change to the file in the file's place, read-only,
+  under a bar with "← <file name>" and "Commit a1b2c3d". The newest 50 show, then Show more. Empty: "No commits yet".
+- **Hand this file to an agent** opens the dispatch form over the Code place, with the file's path in What on a line of
+  its own, after any draft text. Nothing is dispatched.
+- **Go to file:** a field over the place, with the matching paths below it and the matched part in bold. Empty: "No
+  files match".
+- **Copy path** copies the path from the repository's top folder. The button reads "Copied" for 2 s, and VoiceOver says
+  "Path copied".
+- **Open in editor** (`arrow-square-out`) opens the file in the Mac's text editor (decided by the maintainer,
+  2026-12-13). Its label names that editor (a proposal): "Open in TextEdit". The name is the app's name as macOS shows
+  it, as plain text; one over 24 characters is cut with an ellipsis. When E6 Code can't learn the name, the button reads
+  "Open in editor". The tooltip and the VoiceOver name always hold the whole label.
+  - It is left out, not shown off, where the behaviour description leaves it out: a folder, an app among them; a pipe, a
+    socket or a device; a link that points outside; and a branch with no folder.
+  - When the file's header is short of room, the path gives way first: it is cut in the middle with "…", down to the
+    file name. Then the language and line count leave. Then Copy path and Open in TextEdit show only their icons, and
+    their labels stay in the tooltips and as their VoiceOver names. The file name never shrinks, and nothing scrolls
+    sideways. A long app name at full width follows the same order.
+  - When the check at the click fails, nothing opens and E6 Code reads the file again. The file's place shows what is
+    there now, with its state's words, such as "This file isn't on this branch." or "This link points outside the
+    repository." When the new reading has no such words, or the editor can't start, a line under the file's header, with
+    `warning` (14 px, attention-fg), reads "The file couldn't be opened." (12.5, text-secondary). It goes when another
+    file or branch shows, or at the next press of Open in TextEdit. VoiceOver says what shows, politely, once.
+  - Weighed: icons only; the app's name alone ("TextEdit"); and a "…" menu that holds both buttons. The name alone reads
+    as a label, not an action, and the menu hides both behind a click. Icons only was chosen. "Open in editor" is never
+    the narrow form: it says that the name isn't known.
+- **States** (with screen 3's): "No files yet"; "Folder not found"; "This file isn't on this branch."; "Deleted on this
+  branch"; "This link points outside the repository."; a binary or large file with Show anyway.
+
+**Open PR, phase 4 words** (proposals, inside the rules decided by the maintainer; what each part does is in the
+behaviour description). A point marked "(GitHub connection not settled)" depends on how E6 Code signs in to GitHub and
+keeps the sign-in, what E6's GitHub app may do, how E6 Code commits and pushes, runs the repository's git hooks and file
+filters and learns of changes on GitHub, and what it does when GitHub can't be reached or asks it to wait. Its words may
+change once that is settled.
+- **Where:** Open PR (`git-pull-request`) sits in screen 2's header, in Stop's place, once no turn runs. It is the
+  primary button on a Finished task, and a default one on a Failed or Stopped task. Nothing is committed or pushed until
+  you press it or say yes to the agent's request (decided).
+- **It asks first,** in a popover with the focus on Cancel, as every popover does (§6). Return, Esc and a click outside
+  change nothing. The popover is 320 wide, to fit its fields. It holds:
+  - the title "Open a pull request"
+  - "Title", a field with the task's title. Open PR is off while it is empty, with "Add a title first."
+  - "Into", a menu of the repository's branches on GitHub, starting at the branch that the task's branch came from
+    (GitHub connection not settled)
+  - the line "E6 Code commits 7 files as you, pushes e6/add-audit-log to acme/factory-app and opens a pull request into
+    main."
+  - "Description" and its one line, read-only: "Builder's task: Add audit log page". That it is one line with no local
+    path is decided; its words are a proposal.
+  - when files changed after the last turn: "3 files changed after the last turn. They go in too."
+  - on a repository folder task: "This commits every changed file in the repository folder, yours too."
+  - Cancel, and Open PR, the primary button.
+  - Weighed: a popover, like Merge and Go back; a sheet with the whole file list and an editable description; and no
+    question, with an Undo bar. An opened pull request notifies people at once, so Undo can't take it back, and the
+    sheet repeats Review changes. The popover was chosen: it names the scope in one line and works like the other
+    popovers.
+- **While it works,** the popover closes and the button reads each step, off: "Committing…", "Pushing…", "Opening…". A
+  message sent in the steer box meanwhile starts its turn after the commit is made.
+- **Once it opens,** the PR button (below) takes Open PR's place, and VoiceOver announces "Pull request #214 opened"
+  once. The run state doesn't change.
+- **The commit:** one commit for each Open PR or push, with you as its author (decided). Its message is one line with no
+  body: the Title for the first commit, then "Add audit log page (turn 4)" or "(turns 4–5)" for the turns that a later
+  one holds. The name and email it carries, and whether it is signed, come from your git settings or your GitHub account
+  (GitHub connection not settled).
+  - Weighed: a message that the agent writes, which could carry local paths or what the agent remembers into the
+    history; one that you type each time, which also holds up a yes to the agent's request; and one built from the title
+    and the turns. The built one was chosen, and Push's popover lets you edit it.
+- **Asking the agent** (the Pushing line's "ask Builder to open one"): agents don't change git data (§2), so the agent
+  asks E6 Code, and E6 Code acts on your yes (decided). The request is a card built like the approval card (§6), at the
+  end of the turn: the eyebrow "Pull request", the agent's face and "Builder asks to open a pull request", then the
+  popover's fields and lines, with Open PR (small primary) and Not now (small ghost). It has no Always.
+  - The task stays Finished and doesn't join Needs you: you asked for the pull request, and the agent doesn't wait on
+    the answer.
+  - Open PR on the card is off while the turn runs: "Builder is still working. Open PR when the turn ends."
+  - No shortcut answers the card. ⌘↵ and Esc keep their meaning in the steer box.
+  - Not now folds the card to "You said not now". Open PR in the header still works.
+  - How the agent sends the request, and what it learns of the answer, is for the behaviour description.
+  - Weighed: an approval card that holds the turn (Waiting for you) and counts under Needs you; a card that waits at the
+    end of the turn; and no card, opening at once because you asked, which skips the yes (decided). The waiting card was
+    chosen.
+- **Later turns:** notes that you send start new turns (decided: only when you press). When a turn leaves files that
+  aren't pushed, the header reads "3 files not pushed" next to the PR button, and Push changes (`cloud-arrow-up`) is the
+  primary button. Nothing is pushed until you press it or say yes to "Builder asks to push to #214", a card like the one
+  above (decided).
+  - Push asks first, in a popover with the focus on Cancel: "Push 3 files to #214?", the field "Commit message" with the
+    built message, the line "E6 Code commits them as you and pushes e6/add-audit-log.", then Cancel and Push. It works
+    and fails as Open PR does. VoiceOver announces "3 files pushed to #214" once.
+  - Weighed: Push changes, a button that shows when files aren't pushed; a push after each finished turn; and a push
+    sent with Send notes. The last two push work that you haven't seen, and the next push waits for your press
+    (decided). The button was chosen.
+  - After a merge, Push changes is off: "#214 is merged. Dispatch a new task for more changes." After a close, Open PR
+    shows again and opens a new pull request from the same branch.
+- **The PR's state** (§2), once the pull request is open; how soon it follows GitHub (GitHub connection not settled).
+  - In the header, the PR button (default, `git-pull-request`): "#214" and its checks, "✓ Checks pass", "✕ 1 check
+    fails", "Checks running" (`circle-notch`) or "No checks". It opens the pull request (screen 1). Merged: `git-merge`
+    and "#214 merged" in iris-text. Closed: "#214 closed" in text-secondary.
+  - In the task's row, after the run state: "· #214" with its checks glyph, "· #214 merged" or "· #214 closed".
+- **Errors and states:** a case that holds before the press turns Open PR off, with its reason in the tooltip. When one
+  press can fix it, Open PR stays on, and the popover shows the reason and its action in place of the line. A failure
+  after the press shows under the header, with `warning` (14 px) and its action, and VoiceOver announces its first
+  sentence once. Its second line says how far it got: "Nothing committed", "Committed, not pushed" or "Pushed, pull
+  request not opened". Retry goes on from there and never makes a second commit or a second pull request. E6 Code never
+  overwrites commits on GitHub.
+
+| Case | What shows |
+|---|---|
+| Not signed in to GitHub | The popover: "Sign in to GitHub to open a pull request.", with Sign in to GitHub, which opens Settings › GitHub app (GitHub connection not settled) |
+| E6's GitHub app isn't on the repository | The popover: "E6's GitHub app isn't installed on factory-app.", with Install (GitHub connection not settled) |
+| No GitHub remote | Off: "Pull requests need a GitHub remote." |
+| No changed files | Off: "No files changed" |
+| A repository folder task on the default branch | Off: "Pull requests can't come from main. Switch the repository folder to another branch first." |
+| The folder is gone | Off: "Folder not found" |
+| A turn runs, or the task stops or goes back | Open PR and Push changes leave the header until it ends. The request card's Open PR is off: "Builder is still working. Open PR when the turn ends." |
+| GitHub can't be reached | "GitHub can't be reached.", with Retry (GitHub connection not settled) |
+| The sign-in ended | "Your GitHub sign-in ended. Sign in again.", with Sign in to GitHub (GitHub connection not settled) |
+| No push access | "Your GitHub account can't push to acme/factory-app." (GitHub connection not settled) |
+| The branch on GitHub has commits that the task lacks | "e6/add-audit-log on GitHub has commits that this task doesn't have. E6 Code never overwrites them.", with Open on GitHub (GitHub connection not settled) |
+| GitHub refused the push | "GitHub refused the push.", then GitHub's reason as plain text, in full, and Retry (GitHub connection not settled) |
+| A git hook stopped it | "factory-app's pre-commit hook stopped the commit." or "factory-app's pre-push hook stopped the push.", its output in a mono field, and Try again (GitHub connection not settled) |
+| GitHub asks E6 Code to wait | "GitHub asks E6 Code to wait. It tries again at 14:32." (GitHub connection not settled) |
+| Pushed, but the pull request didn't open | "GitHub didn't open the pull request.", with Try again, which only opens it |
+| The branch already has an open pull request | No failure: "#214 was already open. It's this task's pull request now." (GitHub connection not settled) |
+
+**Pull requests, phase 4 words** (proposals, inside the rules decided by the maintainer; screen 1 has the rest):
+- **Merge asks first,** in a popover with the focus on Cancel: "Merge #214 into main?" and "Squash: its 3 commits become
+  one." Return, Esc and a click outside change nothing. Its method menu lists the methods that the repository allows on
+  GitHub.
+- **Merge off:** its tooltip and the "Ready to merge?" card give the first reason that holds: "Checks are running", "1
+  check fails", "Needs 1 approval from someone else" on yours or "Needs 1 approval" on someone else's, "Conflicts with
+  main", then "GitHub doesn't allow this merge yet." for any other branch rule. A repository with no checks reads "No
+  checks", and Merge counts them as passed.
+- **Send notes to Builder** on a task's pull request: your notes on its lines, as in a task's changes. Each E6 review
+  note and each failing check also has Send to Builder, which adds it to Your notes as a row with no code, also when it
+  is about certain lines (Your notes, above). Nothing goes to the agent until you press Send notes, and its next push
+  waits for your press too (decided).
+- **The review agent** on any pull request that isn't from one of your tasks: the E6 review card offers "Ask Reviewer to
+  review", with "Its notes post on this pull request as you." With no review agent, it reads "No review agent", with
+  Open Settings. On your task pull request, after a later push, it reviews again when you press.
+  - A review counts under Tasks that run at once and runs only while E6 Code is open. While it waits, the card shows a
+    Queued task's words (phase 3 build).
+  - It posts comments only, never an approval or a request for changes. On GitHub each comment starts with "E6 review:",
+    so that readers can tell it from yours.
+- **Not signed in:** the Pull requests place and Review queue read "Sign in to GitHub to see your pull requests.", with
+  Sign in to GitHub, which opens Settings › GitHub app.
+
+**Review queue and the Pull requests place** (a proposal):
+- **Pinned item:** `git-pull-request`, "Review queue" and the total across repositories, under Needs you. The total
+  hides at zero.
+- **The list** opens in the content area: the pull requests that wait for you (PRs waiting, §2) in every repository, in
+  the suggested order (§3). Each is a "List row · pull request" (§6) with its rank and its repository glyph. Its reason
+  line says why it is there: "Ready to merge · #215 builds on it", "jlee · one file · waiting 2 days", "Yours · needs 1
+  approval from someone else". A row opens the pull request (screen 1). Drafts sit behind Show drafts.
+- **The Pull requests place** shows this repository's rows in the same order, then "Other open pull requests", newest
+  first.
+- **States:** not signed in (above); "E6's GitHub app isn't installed on billing-api." with Install, as on screen 0; in
+  the place, "Pull requests need a GitHub remote."; "Nothing waits for you", with the Loop; offline, the cached rows
+  with "Updated 6 min ago · Retry"; loading, placeholder rows. How E6 Code learns of new pull requests and checks with
+  no server is for the behaviour description.
+
+**Settings sections in phase 4** (decided by the Designer): Appearance, General, Agents, Review agent, Coding tools,
+GitHub app, Alerts, Keyboard shortcuts.
+- Review agent follows Agents because it names one of them. GitHub app follows Coding tools: both are outside programs
+  that E6 Code works through. The rules of the phase 3 order hold.
+- Row icons: Review agent `eyeglasses`, GitHub app `git-pull-request`.
+
+**Settings › GitHub app** (a proposal):
+- **Signed out:** Sign in to GitHub, primary, with the line "E6 Code acts on GitHub as you: it opens your pull requests,
+  posts your reviews and merges when you say so." While GitHub's page is open in the browser, the row reads "Finish
+  signing in on GitHub…", with Cancel.
+- **Signed in:** "Signed in as @rk-codes", with Sign out. Sign out asks nothing; the pull request parts then show the
+  signed-out state.
+- **Repositories:** a row for each repository in E6 Code, with its tile, its name and its GitHub name (mono,
+  `acme/factory-app`); "Installed", or Install, which opens GitHub's page for E6's GitHub app; and "Merge with", a menu
+  of the methods that the repository allows, Squash to start (decided). A repository with no GitHub remote reads "No
+  GitHub remote" and has no menu.
+- **States:** "Signing in didn't finish. Try again."; "Your GitHub sign-in ended. Sign in again."; offline, "GitHub
+  can't be reached." with Retry; a repository whose access was removed offers Install again.
+
+**Settings › Review agent** (a proposal):
+- **Review agent:** a menu of the agents, each with its face, and "No review agent". At the start it is Reviewer when
+  screen 5b added it, and otherwise Builder, which "Builds, fixes and reviews".
+- Its lines: "Reviews your task pull requests when they open, and other pull requests only when you ask." "Its notes
+  post on GitHub as you, as comments." "A review counts under Tasks that run at once and runs only while E6 Code is
+  open."
+- **States:** no agents, "Add an agent first." with Add an agent; the chosen agent removed, the menu reads No review
+  agent, with "Reviewer was removed. Choose another agent."; its coding tool can't run, "Reviewer's coding tool can't
+  run, so reviews wait." with Set up.
+
 ### Decided, not designed yet
-- **Review queue**, the pinned list. Needs you has a proposal under the phase 3 build.
 - **Branches.**
 - **The agent page:** role, coding tool and model, memory (shared and per repository), skills, MCP servers,
   permissions, history across repositories.
-- **Settings, release 1 sections** (listed under screen 7).
+- **Settings › Updates** (listed under screen 7).
 - **Agent teamwork:** agent-to-agent messages and delegation, channels, routines, and the embedded
   browser for agents.
 
@@ -1764,7 +2151,7 @@ Sizes are in CSS pixels at 1x.
 | **Chip / badge** | optional icon 12–14, text | height 24 (18–22 compact), pill, 12/500 | ok, warn, bad (status soft fill and fg); iris (also the Update pill); neutral; mono (branches, paths); count | Status chips always carry a glyph |
 | **Keycap** | glyphs | height 20, radius 6, 11/600 | on fill; inside primary and stop buttons (white at 18%) | — |
 | **Avatar · agent (Visor)** | head, accessory, face, mood | 16–24 (small variant), 26–52, 76, 96 | moods: running (scan line), asking (badge dot), blocked, finished, resting | Look, part colours and placement in §5.1. Name text uses the name lightness rule (`art/visor/colours.json`) |
-| **Avatar · PR author** | agent Visor + 13 px paper badge with the Loop, bottom right | 18–40 | — | Reads as "agent via E6 Code app" |
+| **Avatar · PR author** | agent Visor + 13 px paper badge with the Loop, bottom right | 18–40 | — | Marks a task's pull request, which is yours on GitHub. Reads as "yours, from Builder's task" |
 | **Avatar · person** | initials on a grey or Iris circle | 22–40 | — | People never get a Visor face |
 | **Repository glyph** | white letter (800 weight, 0.46 × size) on a 145° gradient from the repository colour's fill to its deep (§5.2, solid stops); inner top highlight white at 25%; shadow `0 4px 14px` in the fill at 33% | 16–52, radius ≈ 0.3 × size | — | One of the 8 repository colours (§5.2). Never placed on a selected row |
 | **E6 eye** | the Loop's eye alone | 12–16 | — | Marks E6's suggestions and the E6 review |
@@ -1774,7 +2161,7 @@ Sizes are in CSS pixels at 1x.
 | **List row · needs you** (phase 3) | repository glyph 20; Visor 36 in its mood (asking, or blocked for a failed task); title 13.5/650 on one line, cut with an ellipsis; agent name 12/600 in its colour, "·", the place; the line 12.5 in text-secondary ("Asks you:" and the question's first line, a start question's line, or the failure line); Answer or Open (small default) on the right | as List row · task; an approval row grows to hold its approval card, 12 under the first line | hover fill; selected: the 1.5 px Iris ring only, with no fill, so the glyph never sits on a selection wash (§5.2) | Built from List row · task and the approval card. The list is in §4. Not drawn |
 | **List row · file** | checkbox 15, name (mono 11.5), notes chip in the reviewer's colour, size | height ≈ 30, radius 9 | viewed, selected | — |
 | **List row · step** | result glyph 17 (ok, failed, running), text, duration (mono 11) | padding 8×0, divider | running: 650 weight, spinner in the agent's colour; refused: the failed glyph and "E6 Code said no" in place of the duration (§4); after a card: "You allowed it" before the duration, or "You said no", "You answered" or "Claude Code stopped waiting" in its place (§4) | Agent commands are steps |
-| **List row · history** | avatar 22, message 12.5/600, PR · time | padding 7×0, divider | — | — |
+| **List row · history** | avatar 22, message 12.5/600, short id (mono), PR once there is one · time | padding 7×0, divider | — | — |
 | **Dispatch bar** | lightning (Iris), placeholder 14, agent chips (avatar 18), Dispatch ⌘↵ | height 54, radius 16, full content width, 18 from the bottom | collapsed; focused (⌘N); **expanded into the task form** | Glass with an Iris border at 25% and a 4 px Iris halo |
 | **Task form** | title row; What field; mentions; agent cards; model line; where-it-runs options (none preselected); the file filter question when needed (an attention card built like the approval card, with the eyebrow "File filters", §4); branch; setup toggle; the push line; footer | radius 22; two columns 1.25 : 1; footer divider | draft kept on Esc; primary off until where-it-runs is chosen and any file filter question is answered | Rises from the dispatch bar over a dimmed space |
 | **Option card** | radio 16, title 13/650, explanation 12.5, optional tag (Recommended, Ready-made) | radius 14, padding 12×14 | selected: 1.5 px Iris border, iris-soft fill, Iris halo | Agent cards: avatar 44, name in the agent's colour, load line. Team card (5b): agent rows with avatar 30, name, role, tool chip |
@@ -1785,8 +2172,8 @@ Sizes are in CSS pixels at 1x.
 | **Steer box** | agent avatar 26, message, "Sent after this step", Stop and send, Send ↵ | as the dispatch bar, height 58; grows with ⇧↵ lines up to 6, then scrolls (a proposal) | waiting for you: the question card or the approval card in its place; the other states in §4 | A waiting message shows in the turn, under the live step, with its label and Take back (small ghost); a message whose turn the tool started by itself shows Not sent and Send again (small ghost) |
 | **Checkpoint track** | eyebrow, 3 px line in the agent's colour, nodes, labels | card height 104; node 18 with a 2.5 px ring and a target of at least 24; labels 12.5/650 + 11.5 | past, current (filled, 6 px halo, glow), selected (popover "Go back"); phase 3 (§4): more points than fit (closer spacing, then a sideways scroll with edge fades), Start alone after going back to it | Go back is off while the agent runs. Words and keys in §4 (Checkpoints, phase 3 words). The phase 3 states are not drawn |
 | **Popover** | title 12.5/650, text 11.5, actions | width ≈ 256, radius 12, solid raised background | phase 3 (§4): Go back off with its reason in place of the text; the warning line on files changed outside the turns | Never glass. Opens with the focus on Cancel (§4) |
-| **Code block** | line numbers (44 col), sign (16 col), code 12.5 on 21 px lines | well radius 12 | hunk row; added and removed tints with + and −; **agent change bar** (3 px in the agent's colour plus a faint tint); change header (author badge, range, PR, time) | Syntax colours in §5.3 |
-| **Inline note** | avatar 24, name, chips ("E6 review", kind), line and "on GitHub", text, actions | radius 14, padding 12×14, indented to the code column | E6 review (posted; the reviewer's colour tint); your draft (neutral) | Apply fix / Reply / Resolve |
+| **Code block** | line numbers (44 col), sign (16 col), code 12.5 on 21 px lines | well radius 12 | hunk row; added and removed tints with + and −; **agent change bar** (3 px in the agent's colour plus a faint tint); change header (author badge, range, task and PR, time); a hidden character as its code in a chip ("U+202E", attention-fg on attention-soft) | Syntax colours in §5.3 |
+| **Inline note** | avatar 24, name, chips ("E6 review", kind), line and "on GitHub", text, actions | radius 14, padding 12×14, indented to the code column | E6 review (posted as you; the reviewer's colour tint); your draft (neutral), also a note for the agent | Apply fix / Reply / Resolve; a draft: Edit / Delete; on a task's PR: Send to <agent> |
 | **Form controls** | field (well, border, radius 12); radio 16; toggle 34×20; checkbox 15 (radius 4) | — | on: Iris; off: fill 10% | A checked control in a selected row gets a 1 px iris-text ring (§5.2 rule 2) |
 | **Your shell** | header (terminal icon, "Your shell", path, hint, Open in Terminal), mono output 12 on 20 px lines | inside a glass card; the terminal at least 8 lines (a proposal) | not started; focused; keyboard in; ended; couldn't start; folder not found; the paste question; a paste that is too long (§4) | Solid sunken background and the terminal colours (§5.2); the user's shell only. The paste question is solid raised, never glass, and opens with the focus on Cancel |
 | **Tool chip** (5b) | check icon and the tool's name, or the name, "·" and its state ("not found", "sign in", "can't run", "can't run yet") | height 22, pill | can be used (ok colours); signed out (warn); can't run, can't run yet, not found (neutral) | Words as in the phase 3 build's coding tools' words (§4) |
@@ -1839,6 +2226,22 @@ Sizes are in CSS pixels at 1x.
     Take back reads with the message's first words (§4). A message that turns Not sent announces politely once,
     "Your message wasn't sent: <first words>", and Send again reads with the same words.
   - The diff reads line numbers and "added" or "removed"; an inline note reads as a comment on its line.
+  - Approve, off on a pull request that is yours, reads as dimmed, with its description: "This pull request is yours.
+    GitHub doesn't let its author approve it."
+  - A task's changes: the turn menu reads "Changes, Whole task, menu". Send notes to Builder reads "Send 2 notes to
+    Builder". A send announces politely once: "2 notes sent to Builder", or "2 notes wait until after this step". A row
+    in Your notes reads its file, its lines and the note's first line, then "8 lines of code"; its field reads the code
+    line by line, a removed line with "removed". When the fold hides a hidden character, its button reads "Show all 40
+    lines, hidden characters below". A row with no code reads where it came from, its file and lines when it has them,
+    and its first line. The question before a send reads as a dialog: its title, its rows and its line when it opens,
+    then Cancel. A hidden character's chip reads its code, as in "U+202E".
+  - Code: a tree row reads its name and the agents that touched it; a marked line reads its number, "changed by Builder"
+    and its text; a legend chip reads "Builder, shown" or "Builder, hidden". Open in TextEdit reads its whole label,
+    also when only its icon shows. When nothing opens, what shows is announced politely once, as in "The file couldn't
+    be opened."
+  - Open PR: the agent's request card reads as the approval card does. The PR button reads "Pull request #214, checks
+    pass". Open PR and Push announce politely once: "Pull request #214 opened", "3 files pushed to #214", or a failure's
+    first sentence.
   - A theme tile reads "System, follows macOS, now dark, selected".
   - Removing a repository announces "factory-app removed from E6 Code" (phase 2, §4).
   - A task row reads "title, agent, state, place": "Retry failed exports with backoff, Fixer, Queued, Repository
@@ -1900,15 +2303,21 @@ Sizes are in CSS pixels at 1x.
 - **Repository colours:** the 8 in §5.2, also in `colour/palette.json` under `repository_colours`. A repository saves
   its colour when it is added (§3).
 - **Icons:** Phosphor, regular weight, as a dependency (decided). Ship its MIT notice.
-- **Task pull requests** (decided): E6 Code's GitHub app authors them and labels them with
-  the agent's name. The PR author avatar is the agent with the Loop badge (§6). On a PR the user opened, Approve is
-  off and says why (screen 1).
+- **Task pull requests** (decided by the maintainer, 2026-12-13): the user signs in to GitHub, so a task's pull request
+  and its commits are the user's own. It is labelled with the agent's name. The PR author avatar is the agent with the
+  Loop badge (§6). On every pull request that is the user's, Approve is off and says why (screen 1). Agent reviews post
+  as the user, as comments.
 - **Phase 2** builds only what the table in §4 lists. Left-out parts are absent, not disabled. The keyboard shortcut
   list is built from the menu, so it never shows a shortcut that the build lacks.
 - **Phase 3** builds only what its table in §4 lists, in the same way. Gemini, Grok and OpenCode are the one
   exception: listed with no version, never used by an agent. Worktrees go in E6 Code's own folder in the home folder,
   with no space in its path (decided). The file filter question shows each command as plain text, in full; nothing
   in it is a link.
+- **Phase 4** builds only what its table in §4 lists, in the same way: first the parts with no GitHub, then the GitHub
+  parts. The first part makes no request to GitHub and names no pull request. A pull request's description is one line
+  that names the task, with no local path and no agent memory (decided).
+  E6 Code commits and pushes only after the user presses Open PR or Push, or says yes to the agent's request
+  (decided).
 
 **QA:**
 - Each screen's "States" list in §4 is a set of test cases.
@@ -1953,8 +2362,33 @@ Sizes are in CSS pixels at 1x.
 - Remove a repository: both entry points reach the alert; Cancel, Return and Esc change nothing; after Remove the
   folder, its files and its git data are unchanged, the next item opens (first run after the last one), and the item
   stays gone after a restart. Show in Finder is off for a missing folder.
-- Pull requests: a task's PR shows the agent with the Loop badge and "via E6 Code app"; on a PR you opened, Approve
-  is off with its reason and Merge leads.
+- Pull requests: a task's PR shows the agent with the Loop badge and "Builder's task"; on every pull request that is
+  yours, Approve is off with its reason and Merge leads. Merge stays off, with the first reason that holds, until checks
+  pass and any required approval is in, and it asks before it merges. The review agent comments by itself only on your
+  task pull requests.
+- Phase 4, first part: no pull request number, Open PR, PR state, Review queue or GitHub sign-in shows anywhere, and E6
+  Code makes no request to GitHub. A task's changes and the Code place: the words and states under the phase 4 build
+  (§4), from the keyboard and with VoiceOver.
+- Sending notes: Your notes shows each note's code, only its lines, as plain text, with Show all on long code and "This
+  code has changed" on changed code. A row from an E6 review note or a failing check has no code. A note over the size
+  limit, one on a line that looks like a key or token, and one whose code or path holds a hidden character each make the
+  send ask first, also with ⌘↵ and while a turn runs, and the question names each such note's file, lines and reasons.
+  Cancel, Return, Esc and a click outside send nothing and keep the drafts and the message; Esc doesn't leave the
+  review, and ⌘↵ does nothing while it shows. Send sends the code as it is, each hidden character as the character. Send
+  again and Retry turn don't ask; after Take back, Stop, a failed turn or Deny, the next send asks again.
+- Hidden characters: a file with characters that can't be seen or that reorder text shows each as its code in a chip, in
+  the diff, in Your notes (also a note shown as plain text) and in the Code place, and so do a note's path, the question
+  before a send and the sent message in the task. A path with one wraps and is never cut, and a fold over one reads
+  "Hidden characters below".
+- Open in editor names the Mac's text editor and reads "Open in editor" when no name is found. When the file's header is
+  short of room, after the path is cut and the language and line count leave, it shows only its icon, with the whole
+  label in its tooltip and as its VoiceOver name. When the check at the click fails, nothing opens and the view shows
+  what is there now, as in "This link points outside the repository."; with no such words, and when the editor can't
+  start, a line reads "The file couldn't be opened."
+- Open PR and Push: nothing is committed or pushed before the press or the yes to the agent's request. Cancel, Return,
+  Esc and a click outside change nothing. Each case in the errors table shows its words. A failure says how far it got,
+  and Retry never makes a second commit or a second pull request. No commit on GitHub is overwritten. The description is
+  one line with no local path. The points marked "(GitHub connection not settled)" are tested once that is settled.
 - Check keyboard-only paths for adding a folder, settings, dispatch, review and steer.
 - Check that Go back and Stop name their scope before they act. A Queued row's Stop names it in its tooltip and
   its VoiceOver name.
@@ -2045,8 +2479,25 @@ Sizes are in CSS pixels at 1x.
   were not drawn either: the repository files card, the file filter card on a task, the failure block, the refused
   step and the quit alert. Nor were the approval card's phase 3 form, the question card, the Needs you list, a
   waiting message with Take back, and the steer box's other states.
+- `1-pr-review`, the Overview drawings and `4-dispatch` were redrawn for the maintainer's decision of 2026-12-13 on task
+  pull requests: only their words, their buttons and the approval row's icon changed. `1-pr-review` now draws a task's
+  pull request, which is yours.
+- `3-code` was redrawn for the editor's name: "Open in TextEdit" takes the room that the path had, so the path reads
+  "src / … / csv.ts". Only the file's header changed.
+- Not drawn: a task's changes, with Your notes' code, a row with no code, a hidden character's chip, the fold's warning
+  and the question before a send; the Code place without pull request names; a hidden legend chip; Open in editor in a
+  narrow window or with no name, and "The file couldn't be opened."; Review queue's list; the Pull requests place;
+  Settings › Review agent and Settings › GitHub app; the header of someone else's pull request; Merge's question;
+  Comment; and Your notes on a task's pull request. No part of Open PR is drawn: its popover, the agent's request card,
+  its errors, Push changes, and the PR's state in a task's header and row.
+- Not checked, and to be checked against GitHub's documentation: that GitHub doesn't let an author request changes on
+  their own pull request, as it doesn't let them approve it. Screen 1 leaves Request changes out on a pull request that
+  is yours.
+- Not checked: how E6 Code learns of new pull requests and checks with no server. Open PR's points marked "(GitHub
+  connection not settled)" (§4) wait on how E6 Code talks to GitHub. How commits that are on GitHub but not in the task
+  come into the task is not designed.
 - **Proposals, not decisions:** the CI-failing definition, the team's members and tools, the pinned lists' place, the
   phase 2 placeholders, "Always for <agent>" as the way to widen an agent's permissions once it comes, the repository
   colour order with its least-used rule (§3), the Visor look rule (§5.1), the small-window rules of screens 4 and 5b,
-  the run state glyphs (§2), and the phase 3 build's parts with no drawing and its added states (§4), apart from the
-  rules marked "decided" or "decided by the Designer".
+  the run state glyphs (§2), the phase 3 and phase 4 builds' parts with no drawing and their added states (§4),
+  apart from the rules marked "decided" or "decided by the Designer".

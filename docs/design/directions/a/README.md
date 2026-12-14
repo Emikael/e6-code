@@ -7,7 +7,7 @@ CSS, rendered to PNG, with no scripts or network loads.
 | Screen | File | What it shows |
 |---|---|---|
 | 0 · Overview | `0-overview-dark.png` | The repository space: the badge row in the header, E6's review pick, agents at work (one asking you), PRs also waiting, code, the dispatch bar. The dock shows the pinned Needs you and Review queue lists and every repository's status badges |
-| 1 · Pull request review | `1-pr-review.png` | Files with Viewed marks, the diff with the review agent's notes already posted at their lines (Apply fix / Reply / Resolve), your draft comment, checks, merge readiness, Request changes / Approve / Merge |
+| 1 · Pull request review | `1-pr-review.png` | Files with Viewed marks, the diff with the review agent's notes already posted at their lines (Apply fix / Send to Builder / Reply / Resolve), your draft note, checks, merge readiness; on this task's pull request, which is yours: Send notes to Builder, Approve off, Merge |
 | 2 · Agent at work | `2-agent-at-work.png` | One agent's task: checkpoints with "Go back" open (files and conversation), the current turn's steps, earlier turns, changed files, your own shell with Open in Terminal, the steer box |
 | 3 · Code | `3-code.png` | File tree with a dot for each file an agent touched, a file with the agent's lines marked, the agents in the file, history |
 | 4 · Dispatch | `4-dispatch.png` | The dispatch bar opened into the task form: what, agent, where it runs (asked every time, nothing preselected), branch, setup, the push line, the parallel limit |
@@ -24,10 +24,9 @@ CSS, rendered to PNG, with no scripts or network loads.
   - The pages inline only the icon shapes they use.
   - The factory ships Phosphor's MIT notice in the app's third-party notices.
 
-- **A task's pull request is authored by E6 Code's GitHub app, labelled with the agent's name** (maintainer,
-  2026-12-02).
-  - On screen: the agent's avatar with a small Loop badge, and "Builder via E6 Code app".
-  - You can approve the agent's PR. On a PR you opened yourself, Approve is off and Merge is the last step.
+- **A task's pull request is yours, labelled with the agent's name** (maintainer, 2026-12-13).
+  - On screen: the agent's avatar with a small Loop badge, "You want to merge…" and "Builder's task".
+  - Approve is off on every pull request that is yours, with its reason, and Merge leads.
 - **Also decided by the maintainer on 2026-12-03:**
   - A folder that is not a git repository gets "Initialize git" (screen 5).
   - A status whose count is zero is hidden in the dock.
