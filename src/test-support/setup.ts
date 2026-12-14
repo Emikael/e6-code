@@ -2,10 +2,10 @@
 
 import { vi } from "vitest";
 
-// In a page test file, one that runs in jsdom, the first test draws the page for the first time in its worker. On a busy
-// Mac that took up to 11 s, past vitest's 5 s, and the tests after it up to 5.2 s, 0.15 s at the median (ENG-447). The
-// limit is set here rather than in a vitest project for the page tests: such a project started all the page files
-// first, all at once, and on a busy Mac some of their workers then took longer than vitest waits for one to start.
+// Every test in a page test file, one that runs in jsdom, gets 30 s, not vitest's 5 s. The first test in a file draws
+// the page for the first time in its worker, which under real load took up to 11.1 s. The tests after it took up to
+// 5.2 s under real load, and up to 7.6 s on a Mac slowed down about 3.5 times (scripts/tests-under-load.ts
+// --paused=0.75), so drawing once before the first test would not let them keep 5 s (ENG-447).
 if (typeof window !== "undefined") {
   vi.setConfig({ testTimeout: 30_000 });
 }
