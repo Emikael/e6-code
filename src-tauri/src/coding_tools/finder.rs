@@ -101,10 +101,7 @@ pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Jud
             (start, interpreter)
         }
     };
-    Ok(Judged {
-        interpreter,
-        start,
-    })
+    Ok(Judged { interpreter, start })
 }
 
 /// How the script whose first line has `words` starts, all judged, and the interpreter that `env` finds through the

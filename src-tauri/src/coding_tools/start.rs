@@ -74,9 +74,9 @@ pub fn version(
     judge: &Judge,
     start: &Start,
 ) -> Result<Option<String>, Blocked> {
-    let (program, cleaned) = judged(program, searched, judge)?;
+    let (judged, cleaned) = judged(program, searched, judge)?;
     let ended = run(
-        &program.start,
+        &judged.start,
         tool.version_question(),
         &cleaned,
         start,
@@ -96,9 +96,9 @@ pub fn signed_in(
     judge: &Judge,
     start: &Start,
 ) -> Result<SignedIn, Blocked> {
-    let (program, cleaned) = judged(program, searched, judge)?;
+    let (judged, cleaned) = judged(program, searched, judge)?;
     Ok(
-        match run(&program.start, tool.check(), &cleaned, start, Keep::Nothing) {
+        match run(&judged.start, tool.check(), &cleaned, start, Keep::Nothing) {
             Ended::Exited(0, _) => SignedIn::Yes,
             Ended::Exited(1, _) => SignedIn::No,
             _ => SignedIn::CantTell,
