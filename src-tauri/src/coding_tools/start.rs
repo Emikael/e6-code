@@ -509,10 +509,9 @@ mod tests {
             "codex",
             "echo \"$0\" >> \"$R/zero\"\necho 0.98.0",
         );
-        let shared = bench.top.folder("shared");
-        let link = shared.join("codex");
+        let links = bench.top.folder("links");
+        let link = links.join("codex");
         std::os::unix::fs::symlink(&tool, &link).unwrap();
-        open_to_all(&shared);
         let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
             ask(Runs::Codex, &Program::at(&link), searched, judge, start)
         });

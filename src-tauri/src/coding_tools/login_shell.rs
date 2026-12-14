@@ -269,10 +269,9 @@ mod tests {
     fn a_shell_reached_through_a_link_is_started_at_the_real_path_that_was_judged() {
         let bench = Bench::new("shell-link");
         let shell = bench.shell("echo \"$0\" > \"$R/zero\"\n/bin/sh -c \"$4\"");
-        let shared = bench.top.folder("shared");
-        let link = shared.join("zsh");
+        let links = bench.top.folder("links");
+        let link = links.join("zsh");
         std::os::unix::fs::symlink(&shell, &link).unwrap();
-        std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o777)).unwrap();
         assert!(bench.ask(&link, LIMIT).is_some());
         assert_eq!(
             bench.recorded("zero"),
