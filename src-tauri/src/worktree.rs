@@ -1268,12 +1268,14 @@ fn missing_programs(
 /// option may come before the program, and quotes are taken off. A name with no `/` is looked for in `folders`, in
 /// order, as the shell looks in `PATH`. A path must start at `/`, or at `~/` for the home folder `home` that the shell
 /// gets. Anything else that the shell would change or run itself makes the program unclear: see `next_word`, a setting
-/// for `PATH`, a word in `SHELL_WORDS`, and a second command, which may run when the first one's program is missing.
+/// for `PATH`, a word in `SHELL_WORDS`, and a second command after `;`, `&`, `||` or a new line, which may run when the
+/// first one's program is missing. After a single `|` the first program still counts: the shell starts it either way
+/// and gives only the last program's status. The programs after a `|` aren't looked up.
 fn missing_program(command: &str, folders: &[PathBuf], home: Option<&Path>) -> Option<String> {
     let (program, rest) = first_program(command).ok()??;
-    if rest
-        .trim_end_matches(BLANKS)
-        .contains([';', '&', '|', '\n'])
+    let after = rest.trim_end_matches(BLANKS);
+    if after.contains([';', '&', '\n'])
+        || after.contains("||")
         || rest.trim_start_matches(BLANKS).starts_with('(')
     {
         return None;
