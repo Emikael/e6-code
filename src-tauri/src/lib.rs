@@ -137,8 +137,7 @@ fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 /// Something happened to a window. For the main window, the app records its place, saves it when it closes, and keeps
 /// what is dropped on it for the dock. When it gets focus, the dock checks the folders (BD-006) and reads the
 /// repositories (BD-007); the dock's rounds of reading run only while it has focus. The coding tools look again
-/// (BD-009). The theme follows the macOS
-/// appearance on its own (see `theme::plugin`).
+/// (BD-009). The theme follows the macOS appearance on its own (see `theme::plugin`).
 fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if window.label() != MAIN_WINDOW {
         return;
