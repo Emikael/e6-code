@@ -347,7 +347,7 @@ mod tests {
     use crate::coding_tools::finder::{Blocked, may_start};
     use crate::coding_tools::folders::Searched;
     use crate::coding_tools::mac::Users;
-    use crate::coding_tools::testing::{Below, Folder};
+    use crate::coding_tools::testing::{Below, Folder, name_printer};
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
@@ -429,25 +429,8 @@ mod tests {
             asking(&searched, &judge, &start)
         }
 
-        /// A compiled stand-in at `path` that prints the name it was started by, then each of its variables, one a
-        /// line. A script can't stand in: the kernel gives a script's interpreter the script's path, not its name.
         fn name_printer(&self, path: &Path) -> PathBuf {
-            let source = self.top.path().join("printer.c");
-            std::fs::write(
-                &source,
-                "#include <stdio.h>\nextern char **environ;\nint main(int count, char **words) {\n\
-                 printf(\"%s\\n\", words[0]);\n\
-                 for (char **each = environ; *each; each++) printf(\"%s\\n\", *each);\nreturn 0;\n}\n",
-            )
-            .unwrap();
-            let built = std::process::Command::new("/usr/bin/cc")
-                .arg(&source)
-                .arg("-o")
-                .arg(path)
-                .status()
-                .unwrap();
-            assert!(built.success());
-            path.to_owned()
+            name_printer(path)
         }
 
         /// A script named `name` in the tools' folder whose first line is `line`.

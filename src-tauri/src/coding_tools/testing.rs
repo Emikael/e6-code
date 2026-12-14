@@ -59,6 +59,27 @@ impl Below {
     }
 }
 
+/// A compiled stand-in at `path` that prints the name it was started by, then each of its variables, one a line. A
+/// script can't stand in: the kernel gives a script's interpreter the script's path, not its name.
+pub fn name_printer(path: &Path) -> PathBuf {
+    let source = path.with_extension("c");
+    std::fs::write(
+        &source,
+        "#include <stdio.h>\nextern char **environ;\nint main(int count, char **words) {\n\
+         printf(\"%s\\n\", words[0]);\n\
+         for (char **each = environ; *each; each++) printf(\"%s\\n\", *each);\nreturn 0;\n}\n",
+    )
+    .unwrap();
+    let built = std::process::Command::new("/usr/bin/cc")
+        .arg(&source)
+        .arg("-o")
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(built.success());
+    path.to_owned()
+}
+
 impl Reader for Below {
     fn facts(&self, path: &Path) -> io::Result<Facts> {
         if let Some(facts) = self.pretended.get(path) {

@@ -265,7 +265,8 @@ mod tests {
     use crate::coding_tools::finder::Blocked;
     use crate::coding_tools::mac::{Directory, Users};
     use crate::coding_tools::start::{Answer, Basics, SignedIn};
-    use crate::coding_tools::testing::{Below, Folder};
+    use crate::coding_tools::start::{Ended, Keep, Start, run};
+    use crate::coding_tools::testing::{Below, Folder, name_printer};
     use crate::coding_tools::{Runs, Tool};
     use std::ffi::OsString;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -936,5 +937,38 @@ mod tests {
             .unwrap();
         assert_eq!(judged.start.path, Path::new("/bin/sh"));
         assert_eq!(judged.start.words, [other.into_os_string()]);
+    }
+
+    /// A tool reached through a link in the folder list settles at its real path, which is judged and starts, and gets
+    /// the link's path, as the list names it, as its first argument, from the look to the start.
+    #[test]
+    fn a_tool_reached_through_a_link_gets_the_name_as_written_from_the_look_to_the_start() {
+        let bench = Bench::new("looks-name");
+        let safe = bench.top.folder("safe");
+        let printer = name_printer(&safe.join("printer"));
+        let codex = bench.bin.join("codex");
+        std::os::unix::fs::symlink(&printer, &codex).unwrap();
+        let looks = Looks::default();
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        match &looks.rows()[Tool::Codex.index()] {
+            Row::Done(Finding::Found { program, .. }) => assert_eq!(program, &printer),
+            other => panic!("{other:?}"),
+        }
+        let (judged, cleaned) = bench
+            .judge(|judge| looks.before_start(Runs::Codex, judge))
+            .unwrap()
+            .unwrap();
+        let start = Start {
+            basics: &bench.basics,
+            folder: &bench.empty,
+            limit: bench.tool_limit,
+        };
+        match run(&judged.start, &[], &cleaned, &start, Keep::Answer(4096)) {
+            Ended::Exited(0, answer) => assert_eq!(
+                String::from_utf8(answer).unwrap().lines().next(),
+                Some(codex.to_str().unwrap())
+            ),
+            _ => panic!("the stand-in didn't end well"),
+        }
     }
 }

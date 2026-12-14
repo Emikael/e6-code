@@ -48,6 +48,14 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
 ///     &judged.program
 /// }
 /// ```
+///
+/// It holds no interpreter apart from what starts either:
+///
+/// ```compile_fail
+/// fn interpreter(judged: &e6_code::coding_tools::finder::Judged) -> &Option<std::path::PathBuf> {
+///     &judged.interpreter
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
     /// The interpreter that a script finds through the cleaned list, judged too, when there is one.
@@ -58,7 +66,18 @@ pub struct Judged {
 
 /// How a judged program starts. The real path that was judged starts, so that no link can be changed between the
 /// judgement and the start, and the program gets the name as it is written, as version-manager shims pick their
-/// program by it. For a script, what starts is its interpreter, then the script.
+/// program by it. For a script, what starts is its interpreter, then the script. Only the finder makes one:
+///
+/// ```compile_fail
+/// fn made() -> e6_code::coding_tools::finder::Launch {
+///     e6_code::coding_tools::finder::Launch {
+///         path: "/bin/sh".into(),
+///         name: "sh".into(),
+///         words: Vec::new(),
+///         changes: Vec::new(),
+///     }
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     /// The real path that was judged.
@@ -795,6 +814,33 @@ mod tests {
             judged(&top, &list, &tool("/usr/bin/env e6-level-4")),
             Err(Blocked::NoInterpreter)
         );
+    }
+
+    /// When the program that `env` starts is `env` itself, by its name or the name of its real file, the second `env`
+    /// would read the script's path as its own words and look a program up, unjudged. That blocks at every level, with
+    /// no word after it too.
+    #[test]
+    fn env_whose_program_is_env_blocks_at_every_level() {
+        let top = Folder::new("env-env");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
+        symlink("/usr/bin/env", safe.join("env")).unwrap();
+        symlink("/usr/bin/env", safe.join("e6-env")).unwrap();
+        program(&safe.join("e6-wrap"), "#!/usr/bin/env env\n", 0o755);
+        let outcome = |line: &str| {
+            let tool = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+            started(&top, &[&safe, &bin], &tool).map(|start| start.path)
+        };
+        assert_eq!(outcome("/usr/bin/env e6-test-node"), Ok(node));
+        for line in [
+            "/usr/bin/env env",
+            "/usr/bin/env e6-env",
+            "/usr/bin/env /usr/bin/env",
+            "/usr/bin/env -i env",
+            "/usr/bin/env e6-wrap",
+        ] {
+            assert_eq!((line, outcome(line)), (line, Err(Blocked::NoInterpreter)));
+        }
     }
 
     /// An interpreter other than `env` could read any word of the first line as a program or file to find, unjudged:
