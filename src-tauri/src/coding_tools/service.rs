@@ -231,7 +231,7 @@ mod tests {
         std::thread::spawn(move || {
             let looked = tools.look(Reason::AppStart);
             tools.sign_in_at(Runs::Codex, Instant::now());
-            drop(sent.send((looked, state(&tools, Tool::Codex))));
+            sent.send((looked, state(&tools, Tool::Codex))).ok();
         });
         let ended = got.recv_timeout(SHELL_LIMIT + TOOL_LIMIT);
         if ended.is_err() {
