@@ -50,7 +50,7 @@ impl SignInFiles {
         text.extend_from_slice(b"#!/bin/zsh -f\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
         quoted(&mut text, path);
         text.extend_from_slice(b"\nexport PATH\n");
-        for change in &start.changes {
+        for change in start.changes() {
             match change {
                 // Every exported variable goes, as with `env -i`; the shell's own count of levels isn't exported.
                 Change::Clear => text.extend_from_slice(
@@ -66,10 +66,10 @@ impl SignInFiles {
             }
         }
         text.extend_from_slice(b"exec -a ");
-        quoted(&mut text, &start.name);
+        quoted(&mut text, start.name());
         text.push(b' ');
-        quoted(&mut text, start.path.as_os_str());
-        for word in &start.words {
+        quoted(&mut text, start.path().as_os_str());
+        for word in start.words() {
             text.push(b' ');
             quoted(&mut text, word);
         }
@@ -183,12 +183,7 @@ mod tests {
     }
 
     fn launch(path: &str, name: &str, words: &[OsString], changes: Vec<Change>) -> Launch {
-        Launch {
-            path: PathBuf::from(path),
-            name: name.into(),
-            words: words.to_vec(),
-            changes,
-        }
+        Launch::made(PathBuf::from(path), name.into(), words.to_vec(), changes)
     }
 
     /// A stand-in tool that records its arguments, its folder list and the folder it starts in, one per line.
@@ -360,12 +355,12 @@ mod tests {
         let program = printer(top.path());
         let home = top.folder("home");
         let files = SignInFiles::new(top.path().join("sign-in"));
-        let start = Launch {
-            path: program,
-            name: "node".into(),
-            words: vec!["--first".into(), "it's".into()],
-            changes: vec![Change::Remove("E6_MARK".into())],
-        };
+        let start = Launch::made(
+            program,
+            "node".into(),
+            vec!["--first".into(), "it's".into()],
+            vec![Change::Remove("E6_MARK".into())],
+        );
         let file = files
             .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
@@ -391,12 +386,7 @@ mod tests {
         let program = printer(top.path());
         let home = top.folder("home");
         let files = SignInFiles::new(top.path().join("sign-in"));
-        let start = Launch {
-            path: program,
-            name: "node".into(),
-            words: Vec::new(),
-            changes: vec![Change::Clear],
-        };
+        let start = Launch::made(program, "node".into(), Vec::new(), vec![Change::Clear]);
         let file = files
             .write(Runs::ClaudeCode, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
@@ -416,15 +406,15 @@ mod tests {
         let program = printer(top.path());
         let home = top.folder("home");
         let files = SignInFiles::new(top.path().join("sign-in"));
-        let start = Launch {
-            path: program,
-            name: "node".into(),
-            words: Vec::new(),
-            changes: vec![
+        let start = Launch::made(
+            program,
+            "node".into(),
+            Vec::new(),
+            vec![
                 Change::Remove("E6.ODD".into()),
                 Change::Remove("E6_MARK".into()),
             ],
-        };
+        );
         // The window's shell passes no such variable on, so removing it changes nothing, and the program starts.
         let file = files
             .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())

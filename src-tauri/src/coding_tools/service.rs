@@ -174,12 +174,7 @@ mod tests {
         let bench = Bench::new("service-sweep");
         let files = bench.files();
         let path = OsString::from("/bin");
-        let echo = Launch {
-            path: "/bin/echo".into(),
-            name: "echo".into(),
-            words: Vec::new(),
-            changes: Vec::new(),
-        };
+        let echo = Launch::made("/bin/echo".into(), "echo".into(), Vec::new(), Vec::new());
         let left = files.write(Runs::Codex, &echo, &path).unwrap();
         let told = Arc::default();
         let tools = tools(&bench, &told);
