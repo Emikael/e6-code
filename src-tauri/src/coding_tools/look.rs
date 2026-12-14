@@ -165,6 +165,35 @@ impl Setup<'_> {
     }
 }
 
+/// A look that may run: no other starts until this is dropped, whether it ran or not.
+pub struct Started<'a> {
+    looks: &'a Looks,
+}
+
+impl Started<'_> {
+    /// Runs the look with `setup`, telling each row as it settles.
+    pub fn run(self, setup: &Setup) {
+        let looks = self.looks;
+        let (searched, programs) = look(setup, &|tool, finding| {
+            let mut inner = looks.lock();
+            inner.rows[tool.index()] = Row::Done(finding);
+            looks.told_of(&inner);
+        });
+        let mut inner = looks.lock();
+        inner.programs = programs;
+        inner.settled = Some(searched);
+        inner.ended = Some(Instant::now());
+        // Released before the drop below takes the rows again.
+        drop(inner);
+    }
+}
+
+impl Drop for Started<'_> {
+    fn drop(&mut self) {
+        self.looks.lock().running = false;
+    }
+}
+
 impl Runs {
     fn tool(self) -> Tool {
         match self {
@@ -234,35 +263,31 @@ impl Looks {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Runs a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
-    /// last one. Gives whether it ran.
-    pub fn run(&self, reason: Reason, now: Instant, setup: &Setup) -> bool {
-        {
-            let mut inner = self.lock();
-            let too_soon = reason == Reason::Focus
-                && inner
-                    .ended
-                    .is_some_and(|ended| now.saturating_duration_since(ended) < FOCUS_PAUSE);
-            if inner.running || too_soon {
-                return false;
-            }
-            inner.running = true;
-            if reason == Reason::CheckAgain {
-                inner.rows = std::array::from_fn(|_| Row::Checking);
-                self.told_of(&inner);
-            }
-        }
-        let _running = Running(self);
-        let (searched, programs) = look(setup, &|tool, finding| {
-            let mut inner = self.lock();
-            inner.rows[tool.index()] = Row::Done(finding);
-            self.told_of(&inner);
-        });
+    /// Starts a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
+    /// last one. The look runs when the start is given its setup; until the start is dropped, no other look starts.
+    pub fn start(&self, reason: Reason, now: Instant) -> Option<Started<'_>> {
         let mut inner = self.lock();
-        inner.programs = programs;
-        inner.settled = Some(searched);
-        inner.ended = Some(Instant::now());
-        true
+        let too_soon = reason == Reason::Focus
+            && inner
+                .ended
+                .is_some_and(|ended| now.saturating_duration_since(ended) < FOCUS_PAUSE);
+        if inner.running || too_soon {
+            return None;
+        }
+        inner.running = true;
+        if reason == Reason::CheckAgain {
+            inner.rows = std::array::from_fn(|_| Row::Checking);
+            self.told_of(&inner);
+        }
+        Some(Started { looks: self })
+    }
+
+    /// Starts and runs a look at once. Gives whether it ran.
+    #[cfg(test)]
+    pub fn run(&self, reason: Reason, now: Instant, setup: &Setup) -> bool {
+        self.start(reason, now)
+            .map(|started| started.run(setup))
+            .is_some()
     }
 
     /// Lets the next focus look at once, as if the last look ended long ago.
@@ -296,15 +321,6 @@ impl Looks {
             self.told_of(&inner);
         }
         Some(judged.map(|judged| (judged, cleaned)))
-    }
-}
-
-/// Marks the look of `Looks::run` as no longer running when it ends, also when it panics, so that the next one can start.
-struct Running<'a>(&'a Looks);
-
-impl Drop for Running<'_> {
-    fn drop(&mut self) {
-        self.0.lock().running = false;
     }
 }
 

@@ -83,33 +83,18 @@ fn new_thread(run: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
         .map(drop)
 }
 
-/// Runs `work` on the thread that `spawn` starts. When no thread can start, `work` runs here.
+/// Runs `work` on the thread that `spawn` starts. When no thread can start, `work` is dropped, never run on the thread
+/// that asks: the next focus, Settings' opening or click asks again.
 fn off_thread<T>(
     spawn: impl FnOnce(Box<dyn FnOnce() + Send>) -> std::io::Result<()>,
     tools: &Arc<CodingTools>,
     work: impl FnOnce(&CodingTools) -> T + Send + 'static,
 ) {
     let moved = Arc::clone(tools);
-    let work = std::sync::Mutex::new(Some(work));
-    let work = Arc::new(work);
-    let unstarted = Arc::clone(&work);
-    let started = spawn(Box::new(move || run_once(&work, &moved)));
-    if let Err(err) = started {
+    if let Err(err) = spawn(Box::new(move || {
+        work(&moved);
+    })) {
         eprintln!("E6 Code could not look for the coding tools on another thread: {err}");
-        run_once(&unstarted, tools);
-    }
-}
-
-fn run_once<W: FnOnce(&CodingTools) -> T, T>(
-    work: &std::sync::Mutex<Option<W>>,
-    tools: &CodingTools,
-) {
-    let taken = work
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .take();
-    if let Some(work) = taken {
-        work(tools);
     }
 }
 

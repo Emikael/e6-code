@@ -1,9 +1,9 @@
 //! The coding tools of a running app: its looks, the rows they leave, **Get** and **Sign in**. What it needs from this
 //! Mac comes from a `Mac`, which the app makes in `run()` and tests replace.
 
-use std::ffi::OsString;
 use std::path::Path;
-use std::time::Instant;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use super::actions::{SignInFiles, page};
 use super::changeable::Judge;
@@ -27,7 +27,12 @@ pub struct CodingTools {
     looks: Looks,
     mac: Box<dyn Mac>,
     files: SignInFiles,
+    /// When **Sign in** was last taken for each tool that has it, in the order of `Runs`.
+    pressed: Mutex<[Option<Instant>; 2]>,
 }
+
+/// How long a second **Sign in** for the same tool is ignored, so that two quick clicks open one Terminal window.
+const SIGN_IN_PAUSE: Duration = Duration::from_secs(2);
 
 impl CodingTools {
     /// The coding tools, which tell `tell` the rows each time one changes. Removes what an earlier **Sign in** left.
@@ -41,6 +46,7 @@ impl CodingTools {
             looks: Looks::told(move |rows: &[Row; 5]| tell(view::rows(rows))),
             mac,
             files,
+            pressed: Mutex::default(),
         }
     }
 
@@ -48,15 +54,20 @@ impl CodingTools {
         view::rows(&self.looks.rows())
     }
 
-    /// Looks for `reason`, unless a look runs or focus came too soon after the last one. First removes what an
-    /// earlier **Sign in** left. Gives whether it looked.
+    /// Looks for `reason`, unless a look runs or focus came too soon after the last one; such a look asks the Mac
+    /// nothing. A look that starts first removes what an earlier **Sign in** left. Gives whether it started.
     pub fn look(&self, reason: Reason) -> bool {
+        let Some(started) = self.looks.start(reason, Instant::now()) else {
+            return false;
+        };
         self.files.sweep();
-        let asked = Instant::now();
-        let mut looked = false;
-        self.mac
-            .look(&mut |setup| looked = self.looks.run(reason, asked, setup));
-        looked
+        let mut started = Some(started);
+        self.mac.look(&mut |setup| {
+            if let Some(started) = started.take() {
+                started.run(setup);
+            }
+        });
+        true
     }
 
     /// **Get**: opens the tool's own page, and does nothing else.
@@ -70,18 +81,26 @@ impl CodingTools {
         self.sign_in_at(tool, Instant::now());
     }
 
-    /// **Sign in**, pressed at `_now`.
-    fn sign_in_at(&self, tool: Runs, _now: Instant) {
+    /// **Sign in**, pressed at `now`. A second press for the same tool within two seconds does nothing.
+    fn sign_in_at(&self, tool: Runs, now: Instant) {
+        {
+            let mut pressed = self
+                .pressed
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let last = &mut pressed[tool as usize];
+            if last.is_some_and(|last| now.saturating_duration_since(last) < SIGN_IN_PAUSE) {
+                return;
+            }
+            *last = Some(now);
+        }
         let mut judged = None;
         self.mac
             .judge(&mut |judge| judged = self.looks.before_start(tool, judge, &[]));
         let Some(Ok((judged, cleaned))) = judged else {
             return;
         };
-        let start: Vec<OsString> = std::iter::once(judged.start.path().as_os_str().to_owned())
-            .chain(judged.start.words().iter().cloned())
-            .collect();
-        match self.files.write(tool, &start, &cleaned.to_path()) {
+        match self.files.write(tool, &judged.start, &cleaned.to_path()) {
             Ok(file) => self.mac.open_in_terminal(&file),
             Err(err) => eprintln!("E6 Code could not make the file that opens Sign in: {err}"),
         }
@@ -147,14 +166,16 @@ mod tests {
         let told = Arc::default();
         let tools = tools(&bench, &told);
 
-        // Before a look settles a program, Sign in opens nothing.
-        tools.sign_in(Runs::Codex);
+        // Before a look settles a program, Sign in opens nothing. Presses come seconds apart, as two quick ones open
+        // one window.
+        let pressed = Instant::now();
+        tools.sign_in_at(Runs::Codex, pressed);
         assert_eq!(bench.opened(), []);
 
         assert!(tools.look(Reason::AppStart));
         assert_eq!(state(&tools, Tool::Codex), Shown::SignedOut);
         assert_eq!(told.lock().unwrap().last().unwrap(), &tools.rows());
-        tools.sign_in(Runs::Codex);
+        tools.sign_in_at(Runs::Codex, pressed + Duration::from_secs(3));
         let opened = bench.opened();
         let [Opened::Terminal(file)] = &opened[..] else {
             panic!("{opened:?}");
@@ -175,7 +196,7 @@ mod tests {
 
         // A program that others can change by now isn't started, and its row says why.
         std::fs::set_permissions(bench.bin(), std::fs::Permissions::from_mode(0o777)).unwrap();
-        tools.sign_in(Runs::Codex);
+        tools.sign_in_at(Runs::Codex, pressed + Duration::from_secs(6));
         assert_eq!(bench.opened(), []);
         assert_eq!(state(&tools, Tool::Codex), Shown::Changeable);
         assert_eq!(told.lock().unwrap().last().unwrap(), &tools.rows());
