@@ -419,6 +419,15 @@ mod tests {
             env(&format!("{} e6-test-node", renamed.display())),
             Ok(launch(&node, &"e6-test-node", vec![], vec![]))
         );
+
+        // A link named env whose real file has another name, as Homebrew's gnubin/env leads to genv, is env too.
+        let genv = program(&safe.join("genv"), "binary", 0o755);
+        let gnubin = top.folder("gnubin");
+        symlink(&genv, gnubin.join("env")).unwrap();
+        assert_eq!(
+            env(&format!("{} e6-test-node", gnubin.join("env").display())),
+            Ok(launch(&node, &"e6-test-node", vec![], vec![]))
+        );
     }
 
     /// E6 Code doesn't start `env`, so a program whose real path holds `=` starts as any other.
