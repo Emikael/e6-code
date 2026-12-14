@@ -952,7 +952,7 @@ fn two_worktrees_made_at_the_same_time_in_one_repository_both_succeed() {
     let base = mac.run_git(&repository, &["rev-parse", "release"]);
     let worktrees = mac.worktrees();
 
-    for round in 0..5 {
+    for round in 0..50 {
         let together = std::sync::Barrier::new(2);
         let made: Vec<Made> = std::thread::scope(|scope| {
             let makings: Vec<_> = ["a", "b"]
@@ -985,6 +985,75 @@ fn two_worktrees_made_at_the_same_time_in_one_repository_both_succeed() {
             assert_eq!(found, first_commit(), "round {round}");
         }
     }
+}
+
+/// Lets the filter of a `Held` go on once dropped, also when a test fails, so that the make it holds up ends.
+struct LetGo<'a>(&'a Held);
+
+impl Drop for LetGo<'_> {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(self.0.folder.join("HOLD"));
+    }
+}
+
+/// Criterion 5 and decision 0013: git reads the shared worktree data of a repository without a lock of its own, so a
+/// make waits while another make in the same repository changes that data. A Stop while it waits ends it, and it leaves
+/// nothing new.
+#[test]
+fn a_stop_while_waiting_for_another_make_in_the_repository_leaves_nothing_new() {
+    let mac = Mac::new("worktree-wait-stop");
+    let held = Held::new(mac.folder("filter"));
+    let (repository, agreed) = mac.filtered("factory-app", &held.script);
+    let worktrees = mac.worktrees();
+    let held_up = request("task-1", &repository, "feature", "main");
+    // No file of this base goes through the filter, so nothing holds this make up but the other one.
+    let waiting = request("task-2", &repository, "other", "release");
+    let stop = Stop::new();
+
+    let first = std::thread::scope(|scope| {
+        let let_go = LetGo(&held);
+        let first = scope.spawn(|| worktrees.make(&held_up, &agreed, &Stop::new()));
+        held.started(|| first.is_finished());
+        let listed = mac.branches_and_worktrees(&repository);
+        let names = mac.in_worktrees_folder();
+
+        let second = scope.spawn(|| worktrees.make(&waiting, &agreed, &stop));
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while mac.in_worktrees_folder() == names {
+            assert!(
+                !second.is_finished(),
+                "the second make ended without waiting for the first"
+            );
+            assert!(Instant::now() < deadline, "the second make has no folder");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let waited = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < waited {
+            assert!(
+                !second.is_finished(),
+                "the second make ended without waiting for the first"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        stop.stop();
+
+        assert_eq!(second.join().unwrap(), Made::Stopped);
+        assert_eq!(
+            mac.branches_and_worktrees(&repository),
+            listed,
+            "the second make left no branch and no worktree"
+        );
+        assert_eq!(
+            mac.in_worktrees_folder(),
+            names,
+            "the second make left no folder"
+        );
+        assert_eq!(worktrees.find("task-2"), None);
+        drop(let_go);
+        first.join().unwrap()
+    });
+
+    ready(first);
 }
 
 /// Criterion 17: a worktree folder deleted by hand is reported as missing, and isn't made again, also in a later run of
