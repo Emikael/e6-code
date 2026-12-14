@@ -879,21 +879,8 @@ mod permissions {
 
     use super::MAIN_WINDOW;
 
-    /// The commands the page sends, as `commands` registers them.
-    const COMMANDS: [&str; 12] = [
-        "title_bar_double_click",
-        "repositories",
-        "add_repository",
-        "choose_another_folder",
-        "add_dropped",
-        "accept_offer",
-        "leave_offer",
-        "open_added",
-        "open_repository",
-        "repository_menu",
-        "choose_theme",
-        "shortcuts",
-    ];
+    // The commands the build lists, so the test sends each one the build gives a permission.
+    include!("../commands.rs");
 
     /// The app with the build's permissions. It answers every command it is let through to.
     fn app() -> App<MockRuntime> {
