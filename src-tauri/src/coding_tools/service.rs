@@ -87,6 +87,12 @@ impl CodingTools {
         }
     }
 
+    /// Lets the next focus look at once, as if the last look ended long ago.
+    #[cfg(test)]
+    pub fn forget_last_look(&self) {
+        self.looks.forget_end();
+    }
+
     /// As the app quits: removes what **Sign in** left.
     pub fn quit(&self) {
         self.files.sweep();
@@ -104,6 +110,7 @@ mod tests {
     use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
     use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     fn tools(bench: &Bench, told: &Arc<Mutex<Vec<Vec<RowView>>>>) -> CodingTools {
         let told = Arc::clone(told);
@@ -172,6 +179,45 @@ mod tests {
         assert_eq!(bench.opened(), []);
         assert_eq!(state(&tools, Tool::Codex), Shown::Changeable);
         assert_eq!(told.lock().unwrap().last().unwrap(), &tools.rows());
+    }
+
+    /// A focus too soon after a look starts none: it asks the Mac for nothing and leaves a Sign in file that Terminal
+    /// may not have run yet.
+    #[test]
+    fn a_look_that_doesnt_start_asks_the_mac_nothing_and_removes_no_sign_in_file() {
+        let bench = Bench::new("service-refused");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        assert_eq!(*bench.looks.lock().unwrap(), 1);
+        tools.sign_in(Runs::Codex);
+        let opened = bench.opened();
+        let [Opened::Terminal(file)] = &opened[..] else {
+            panic!("{opened:?}");
+        };
+        assert!(!tools.look(Reason::Focus));
+        assert_eq!(*bench.looks.lock().unwrap(), 1);
+        assert!(file.exists(), "a refused focus removed the Sign in file");
+    }
+
+    #[test]
+    fn a_second_sign_in_for_the_same_tool_within_two_seconds_opens_nothing() {
+        let bench = Bench::new("service-twice");
+        bench.tool("codex", 1);
+        bench.tool("claude", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        let pressed = Instant::now();
+        tools.sign_in_at(Runs::Codex, pressed);
+        tools.sign_in_at(Runs::Codex, pressed + Duration::from_millis(1900));
+        assert_eq!(bench.opened().len(), 1);
+        // Another tool isn't held up.
+        tools.sign_in_at(Runs::ClaudeCode, pressed + Duration::from_millis(1900));
+        assert_eq!(bench.opened().len(), 1);
+        tools.sign_in_at(Runs::Codex, pressed + Duration::from_secs(2));
+        assert_eq!(bench.opened().len(), 1);
     }
 
     #[test]

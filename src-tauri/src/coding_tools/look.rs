@@ -265,6 +265,12 @@ impl Looks {
         true
     }
 
+    /// Lets the next focus look at once, as if the last look ended long ago.
+    #[cfg(test)]
+    pub fn forget_end(&self) {
+        self.lock().ended = None;
+    }
+
     /// Right before a later start of `tool` (**Sign in**, a run): the program that the last look settled, judged again,
     /// with the folders of that look judged again into a cleaned list. `skipped` is the list of skipped folders as it is
     /// now. What starts is the judged `start`. None when no program is settled.

@@ -292,4 +292,19 @@ mod tests {
         std::fs::create_dir(top.path().join("elsewhere")).unwrap();
         assert!(made_for_user(&link).is_err());
     }
+
+    #[test]
+    fn a_start_folder_with_an_access_list_entry_is_refused() {
+        let top = Folder::new("real-mac-acl");
+        let folder = top.path().join("data").join("empty");
+        made_for_user(&folder).unwrap();
+        let status = std::process::Command::new("/bin/chmod")
+            .args(["+a", "everyone allow add_file,write,file_inherit"])
+            .arg(&folder)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let err = made_for_user(&folder).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied, "{err}");
+    }
 }

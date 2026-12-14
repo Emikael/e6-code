@@ -157,7 +157,7 @@ pub struct Bench {
     opened: Arc<Mutex<Vec<Opened>>>,
     /// How often a look was asked for.
     pub looks: Arc<Mutex<usize>>,
-    /// Each look waits while a test holds this.
+    /// Each look and each judgement before a start waits while a test holds this.
     pub held: Arc<Mutex<()>>,
 }
 
@@ -262,6 +262,7 @@ impl Mac for Fake {
     }
 
     fn judge(&self, using: &mut dyn FnMut(&Judge)) {
+        let _held = self.held.lock().unwrap();
         self.with(|setup| {
             using(&Judge {
                 user: setup.user,

@@ -124,9 +124,12 @@ mod tests {
         INVOKE_KEY, MockRuntime, get_ipc_response, mock_builder, mock_context, noop_assets,
     };
     use tauri::webview::InvokeRequest;
-    use tauri::{App, Listener, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+    use tauri::{
+        App, Listener, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    };
 
-    use super::{ROWS_EVENT, quit, start};
+    use super::{ROWS_EVENT, off_thread, quit, start};
+    use crate::coding_tools::service::CodingTools;
     use crate::coding_tools::testing::{Bench, Opened};
     use crate::{MAIN_WINDOW, commands, main_window_event};
 
@@ -173,8 +176,41 @@ mod tests {
             .collect()
     }
 
-    /// BD-009: the window's thread never waits on a look. The page gets the rows when it asks and each time they
-    /// change; Check again, focus, Get and Sign in reach the coding tools by the names the page sends.
+    /// Repeats `act` until the Mac has been asked for a look more than `before` times: a look that is asked for while
+    /// another runs, or a focus within 10 seconds of the last look, starts none.
+    fn looked(bench: &Bench, what: &str, before: usize, act: impl Fn()) -> usize {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            act();
+            let tried = Instant::now() + Duration::from_millis(200);
+            while Instant::now() < tried {
+                let asked = *bench.looks.lock().unwrap();
+                if asked > before {
+                    return asked;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert!(Instant::now() < deadline, "never {what}");
+        }
+    }
+
+    /// Sends `command` from another thread while the test holds the Mac, and checks that it returns all the same.
+    fn returns_while_held(
+        bench: &Bench,
+        main: &WebviewWindow<MockRuntime>,
+        command: &str,
+        args: Value,
+    ) {
+        std::thread::scope(|scope| {
+            let held = bench.held.lock().unwrap();
+            let sent = scope.spawn(|| sends(main, command, args));
+            eventually(&format!("returned from {command}"), || sent.is_finished());
+            drop(held);
+        });
+    }
+
+    /// BD-009: the window's thread never waits on a look or a judgement. The page gets the rows when it asks and each
+    /// time they change; Check again, focus, Get and Sign in reach the coding tools by the names the page sends.
     #[test]
     fn the_page_gets_the_rows_and_reaches_each_action_without_waiting_on_a_look() {
         let bench = Bench::new("app");
@@ -189,29 +225,45 @@ mod tests {
                 .push(serde_json::from_str(event.payload()).unwrap());
         });
 
-        // The start's look waits while the test holds the Mac, and start returns all the same. Each step waits for its
-        // own look to be asked for, so a late one can't stand in for it or remove the Sign in file below.
-        let asked = || *bench.looks.lock().unwrap();
+        // The start's look waits while the test holds the Mac, and start and Settings' ask return all the same.
         let held = bench.held.lock().unwrap();
         start(app.handle(), bench.mac(), bench.files());
         let rows = sends(&main, "coding_tools", json!({}));
         assert_eq!(states(&rows), ["checking"; 5]);
-        eventually("looked at start and as Settings opened", || asked() == 2);
+        eventually("looked at start", || *bench.looks.lock().unwrap() == 1);
         drop(held);
         let signed_out = |rows: &Value| states(rows)[1] == "signedOut";
         eventually("told the settled rows", || {
             told.lock().unwrap().last().is_some_and(signed_out)
         });
         assert!(signed_out(&sends(&main, "coding_tools", json!({}))));
-        eventually("looked as Settings opened again", || asked() == 3);
 
         // Opening Settings, Check again and focus each ask for a look on another thread.
-        sends(&main, "coding_tools", json!({}));
-        eventually("looked as Settings opened", || asked() == 4);
-        sends(&main, "check_tools_again", json!({}));
-        eventually("looked on Check again", || asked() == 5);
-        main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
-        eventually("looked on focus", || asked() == 6);
+        let tools = app.state::<Arc<CodingTools>>();
+        let asked = looked(&bench, "looked as Settings opened", 1, || {
+            sends(&main, "coding_tools", json!({}));
+        });
+        let asked = looked(&bench, "looked on Check again", asked, || {
+            returns_while_held(&bench, &main, "check_tools_again", json!({}));
+        });
+        returns_while_held(&bench, &main, "sign_in_tool", json!({ "tool": "codex" }));
+        let opened = Arc::new(Mutex::new(Vec::new()));
+        eventually("opened Sign in", || {
+            opened.lock().unwrap().extend(bench.opened());
+            !opened.lock().unwrap().is_empty()
+        });
+        {
+            let opened = opened.lock().unwrap();
+            let [Opened::Terminal(file)] = &opened[..] else {
+                panic!("{opened:?}");
+            };
+            let text = std::fs::read_to_string(file).unwrap();
+            assert!(text.contains(&codex.display().to_string()), "{text}");
+        }
+        looked(&bench, "looked on focus", asked, || {
+            tools.forget_last_look();
+            main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
+        });
 
         sends(&main, "get_tool", json!({ "tool": "openCode" }));
         assert_eq!(
@@ -219,20 +271,35 @@ mod tests {
             [Opened::Page("https://opencode.ai/docs/".into())]
         );
 
-        sends(&main, "sign_in_tool", json!({ "tool": "codex" }));
-        let opened = Arc::new(Mutex::new(Vec::new()));
-        eventually("opened Sign in", || {
-            opened.lock().unwrap().extend(bench.opened());
-            !opened.lock().unwrap().is_empty()
-        });
-        let opened = opened.lock().unwrap();
-        let [Opened::Terminal(file)] = &opened[..] else {
-            panic!("{opened:?}");
-        };
-        let text = std::fs::read_to_string(file).unwrap();
-        assert!(text.contains(&codex.display().to_string()), "{text}");
-
+        let left = bench
+            .files()
+            .write(
+                crate::coding_tools::Runs::Codex,
+                &crate::coding_tools::finder::Launch::made(
+                    "/bin/echo".into(),
+                    "echo".into(),
+                    Vec::new(),
+                    Vec::new(),
+                ),
+                "/bin".as_ref(),
+            )
+            .unwrap();
         quit(app.handle());
-        assert!(!file.exists(), "quitting left the Sign in file");
+        assert!(!left.exists(), "quitting left the Sign in file");
+    }
+
+    #[test]
+    fn work_that_gets_no_thread_of_its_own_is_dropped_not_run_on_the_asking_thread() {
+        let bench = Bench::new("app-no-thread");
+        let tools = Arc::new(CodingTools::new(bench.mac(), bench.files(), |_| {}));
+        let ran = Arc::new(Mutex::new(false));
+        let marked = Arc::clone(&ran);
+        off_thread(
+            |_| Err(std::io::Error::other("no thread")),
+            &tools,
+            move |_| *marked.lock().unwrap() = true,
+        );
+        assert!(!*ran.lock().unwrap());
+        assert_eq!(*bench.looks.lock().unwrap(), 0);
     }
 }

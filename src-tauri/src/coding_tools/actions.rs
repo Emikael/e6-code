@@ -166,6 +166,7 @@ mod tests {
     use crate::coding_tools::testing::Folder;
     use crate::coding_tools::{Runs, Tool};
     use std::ffi::OsString;
+    use std::io::ErrorKind;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
@@ -308,6 +309,139 @@ mod tests {
                     &OsString::from("/bin")
                 )
                 .is_err()
+        );
+    }
+
+    /// Adds an entry to the access list of `path`, as `chmod +a` does.
+    fn add_entry(path: &Path, entry: &str) {
+        let status = Command::new("/bin/chmod")
+            .args(["+a", entry])
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(status.success(), "chmod +a {entry} failed");
+    }
+
+    fn echo() -> Launch {
+        launch("/bin/echo", "echo", &[], Vec::new())
+    }
+
+    fn names_in(folder: &Path) -> Vec<OsString> {
+        std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    }
+
+    /// An entry that others' files made inside would inherit passes the mode bits; with `only_inherit` it gives the
+    /// folder itself nothing, but every new file there gets it.
+    #[test]
+    fn a_sign_in_folder_with_any_access_list_entry_is_not_used_and_gets_no_file() {
+        let entry =
+            "everyone allow list,add_file,delete_child,write,append,file_inherit,directory_inherit";
+        for entry in [entry.to_owned(), format!("{entry},only_inherit")] {
+            let top = Folder::new("sign-in-acl");
+            let folder = top.folder("sign-in");
+            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+            add_entry(&folder, &entry);
+            let files = SignInFiles::new(folder.clone());
+            let err = files
+                .write(Runs::Codex, &echo(), &OsString::from("/bin"))
+                .unwrap_err();
+            assert_eq!(err.kind(), ErrorKind::PermissionDenied, "{entry}: {err}");
+            assert_eq!(names_in(&folder), Vec::<OsString>::new(), "{entry}");
+        }
+    }
+
+    #[test]
+    fn a_sign_in_folder_that_is_a_link_to_another_folder_of_the_users_gets_no_file() {
+        let top = Folder::new("sign-in-link");
+        let elsewhere = top.folder("elsewhere");
+        std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let link = top.path().join("sign-in");
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+        let err = SignInFiles::new(link)
+            .write(Runs::Codex, &echo(), &OsString::from("/bin"))
+            .unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::PermissionDenied, "{err}");
+        assert_eq!(names_in(&elsewhere), Vec::<OsString>::new());
+    }
+
+    fn planted_name() -> String {
+        "planted".to_owned()
+    }
+
+    #[test]
+    fn a_file_or_link_already_at_the_name_is_left_as_it_is() {
+        let top = Folder::new("sign-in-taken");
+        let folder = top.path().join("sign-in");
+        let files = SignInFiles::named(folder.clone(), planted_name);
+        let path = OsString::from("/bin");
+        // The first write makes the folder; its file is then replaced by one that isn't E6 Code's.
+        let file = files.write(Runs::Codex, &echo(), &path).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::write(&file, "mine").unwrap();
+        let err = files.write(Runs::Codex, &echo(), &path).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::AlreadyExists, "{err}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine");
+
+        std::fs::remove_file(&file).unwrap();
+        let theirs = top.path().join("theirs");
+        std::fs::write(&theirs, "theirs").unwrap();
+        std::os::unix::fs::symlink(&theirs, &file).unwrap();
+        let err = files.write(Runs::Codex, &echo(), &path).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::AlreadyExists, "{err}");
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs");
+    }
+
+    #[test]
+    fn a_sweep_removes_nothing_through_a_linked_sign_in_folder() {
+        let top = Folder::new("sign-in-sweep-link");
+        let elsewhere = top.folder("elsewhere");
+        std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let kept = elsewhere.join("kept.command");
+        std::fs::write(&kept, "kept").unwrap();
+        let link = top.path().join("sign-in");
+        std::os::unix::fs::symlink(&elsewhere, &link).unwrap();
+        SignInFiles::new(link).sweep();
+        assert!(kept.exists());
+    }
+
+    /// zsh ties `path` and other lower-case arrays to a variable: unsetting `path` clears `PATH`. And it refuses to
+    /// unset a read-only special such as `PPID`, which ends the file. zsh takes no such variable from the window, so
+    /// removing one changes nothing.
+    #[test]
+    fn removing_a_name_zsh_ties_or_keeps_read_only_leaves_the_list_and_starts_the_program() {
+        let top = Folder::new("sign-in-zsh-names");
+        let program = printer(top.path());
+        let home = top.folder("home");
+        let files = SignInFiles::new(top.path().join("sign-in"));
+        let mut changes: Vec<Change> = [
+            "path",
+            "fpath",
+            "cdpath",
+            "manpath",
+            "module_path",
+            "PPID",
+            "status",
+        ]
+        .into_iter()
+        .map(|name| Change::Remove(name.into()))
+        .collect();
+        changes.push(Change::Remove("E6_MARK".into()));
+        let start = Launch::made(program, "node".into(), Vec::new(), changes);
+        let file = files
+            .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
+            .unwrap();
+        let (words, variables) = printed(&file, &home);
+        assert_eq!(words, ["node", "login"]);
+        assert!(
+            variables.contains(&"PATH=/usr/bin:/bin".to_owned()),
+            "{variables:?}"
+        );
+        assert!(
+            !variables.iter().any(|line| line.starts_with("E6_MARK=")),
+            "{variables:?}"
         );
     }
 
