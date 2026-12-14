@@ -89,9 +89,9 @@ function runCheck(...args: string[]) {
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
-// Each test runs the check, which runs cargo. On a Mac slowed down about eight times (scripts/tests-under-load.ts
-// --paused=0.9), one took up to 132 s, though none takes more than 4.5 s on an idle Mac (ENG-447). This limit leaves
-// more than twice that.
+// Each test runs the check, which runs cargo. With this file running alone and not slowed down, at a load of 16 to 22,
+// the slowest took 5.8 s; on a Mac slowed down about eight times (scripts/tests-under-load.ts --paused=0.9), one took
+// 132 s (ENG-447). This limit leaves more than twice that.
 describe("the Rust licence check", { timeout: 300_000 }, () => {
   let skippedOutside: string;
   let checkedOutside: string;
@@ -99,8 +99,8 @@ describe("the Rust licence check", { timeout: 300_000 }, () => {
   let skippedInside: string;
   let listedInside: string;
 
-  // It runs cargo five times, 0.6 s together on an idle Mac. The tests that run cargo ran up to 66 times slower on a
-  // slowed-down Mac (ENG-447), which would bring this to 40 s, close to its old limit of 60 s.
+  // It runs cargo five times. With the pause at 0.75, it once took more than 60 s, and a test that runs cargo 124 s
+  // (ENG-447), so it gets the tests' limit.
   beforeAll(() => {
     folder = mkdtempSync(join(tmpdir(), "rust-licences-"));
     skippedOutside = writeWorkspace(
