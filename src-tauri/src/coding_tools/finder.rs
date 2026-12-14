@@ -83,34 +83,59 @@ pub enum Change {
     Set(OsString, OsString),
 }
 
-/// Judges `program` and, when it is a script, its interpreter.
+/// Judges `program` and, when it is a script, its interpreter, and each script that `env` finds after it.
 pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
     let real = judge.judge(program).map_err(Blocked::Changeable)?;
-    let (start, interpreter) = match first_line(&real)? {
-        None => (
-            Launch {
-                path: real.clone(),
-                name: program.as_os_str().to_owned(),
-                words: Vec::new(),
-                changes: Vec::new(),
-            },
-            None,
-        ),
-        Some(line) => {
-            let (mut start, interpreter) = interpreter(&words(&line)?, cleaned, judge)?;
-            start.words.push(real.clone().into_os_string());
-            (start, interpreter)
-        }
-    };
+    let (start, interpreter) = launch(
+        real,
+        program.as_os_str().to_owned(),
+        cleaned,
+        judge,
+        &mut Vec::new(),
+    )?;
     Ok(Judged { interpreter, start })
 }
 
-/// How the script whose first line has `words` starts, all judged, and the interpreter that `env` finds through the
-/// cleaned list, when it does. The first word is `env` when its name or the name of its real file is `env`.
+/// The most levels of scripts in one start: the program and the scripts that `env` finds after it.
+const LEVELS: usize = 4;
+
+/// How the judged file at `real`, named `name`, starts: as itself when it isn't a script, and otherwise through its
+/// interpreter, judged in turn, with the script's real path after the interpreter's words. `scripts` holds the scripts
+/// read so far, so that a loop or a level past the fourth blocks.
+fn launch(
+    real: PathBuf,
+    name: OsString,
+    cleaned: &Cleaned,
+    judge: &Judge,
+    scripts: &mut Vec<PathBuf>,
+) -> Result<(Launch, Option<PathBuf>), Blocked> {
+    let Some(line) = first_line(&real)? else {
+        let start = Launch {
+            path: real,
+            name,
+            words: Vec::new(),
+            changes: Vec::new(),
+        };
+        return Ok((start, None));
+    };
+    if scripts.len() == LEVELS || scripts.contains(&real) {
+        return Err(Blocked::NoInterpreter);
+    }
+    scripts.push(real.clone());
+    let (mut start, interpreter) = interpreter(&words(&line)?, cleaned, judge, scripts)?;
+    start.words.push(real.into_os_string());
+    Ok((start, interpreter))
+}
+
+/// How the script whose first line has `words` starts, all judged, before the script's own path, and the program that
+/// `env` finds through the cleaned list, when it does. The first word is `env` when its name or the name of its real
+/// file is `env`. The program that `env` starts may be a script in turn: its words come before the words that `env`
+/// gives it, and what its own `env` changes comes after what this `env` changes, as they run in that order.
 fn interpreter(
     words: &[&str],
     cleaned: &Cleaned,
     judge: &Judge,
+    scripts: &mut Vec<PathBuf>,
 ) -> Result<(Launch, Option<PathBuf>), Blocked> {
     let (first, words) = words.split_first().ok_or(Blocked::NoInterpreter)?;
     let named = Path::new(first);
@@ -158,12 +183,9 @@ fn interpreter(
         let real = judge.judge(&found).map_err(Blocked::Changeable)?;
         (real.clone(), Some(real))
     };
-    let start = Launch {
-        path,
-        name: OsString::from(line.program),
-        words: line.after.iter().map(OsString::from).collect(),
-        changes: line.changes,
-    };
+    let (mut start, _) = launch(path, OsString::from(line.program), cleaned, judge, scripts)?;
+    start.words.extend(line.after.iter().map(OsString::from));
+    start.changes.splice(0..0, line.changes);
     Ok((start, found))
 }
 
@@ -724,7 +746,7 @@ mod tests {
     }
 
     /// The kernel would start an interpreter that is itself a script by that script's own first line, which E6 Code
-    /// doesn't judge. Through `env`, the program may be a script: it is judged as a file only.
+    /// doesn't judge. Through `env`, the program may be a script, as its own first line is judged in turn.
     #[test]
     fn an_interpreter_named_by_full_path_that_is_itself_a_script_blocks() {
         let top = Folder::new("interpreter-script");
