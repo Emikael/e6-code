@@ -3,3 +3,4 @@
 
 pub mod looks;
 pub mod offer;
+pub mod roster;
