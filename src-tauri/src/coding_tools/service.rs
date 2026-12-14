@@ -536,13 +536,34 @@ mod tests {
         assert!(tools.look(Reason::AppStart));
         let pressed = Instant::now();
         tools.sign_in_at(Runs::Codex, pressed);
+        // The two seconds count from the window opening, which comes after the press.
+        let opened = pressed + pressed.elapsed();
         tools.sign_in_at(Runs::Codex, pressed + Duration::from_millis(1900));
         assert_eq!(bench.opened().len(), 1);
         // Another tool isn't held up.
         tools.sign_in_at(Runs::ClaudeCode, pressed + Duration::from_millis(1900));
         assert_eq!(bench.opened().len(), 1);
-        tools.sign_in_at(Runs::Codex, pressed + Duration::from_secs(2));
+        tools.sign_in_at(Runs::Codex, opened + Duration::from_secs(2));
         assert_eq!(bench.opened().len(), 1);
+    }
+
+    /// A judgement that takes a while doesn't shorten the pause: it counts from the window opening.
+    #[test]
+    fn the_two_seconds_after_a_sign_in_count_from_the_window_opening() {
+        let bench = Bench::new("service-pause-from-opening");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        *bench.during_judge.lock().unwrap() = Some(Box::new(|_| {
+            std::thread::sleep(Duration::from_millis(1500));
+        }));
+        let pressed = Instant::now();
+        tools.sign_in_at(Runs::Codex, pressed);
+        let opened = pressed + pressed.elapsed();
+        assert_eq!(bench.opened().len(), 1);
+        tools.sign_in_at(Runs::Codex, opened + Duration::from_millis(1500));
+        assert_eq!(bench.opened(), []);
     }
 
     #[test]
