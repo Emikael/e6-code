@@ -410,14 +410,10 @@ mod tests {
 
         let sh = safe.join("sh");
         symlink("/bin/sh", &sh).unwrap();
-        let script = program(
-            &bin.join("codex"),
-            &format!("#!{} -e\n", sh.display()),
-            0o755,
-        );
+        let script = program(&bin.join("codex"), &format!("#!{}\n", sh.display()), 0o755);
         assert_eq!(
             started(&top, &list, &script),
-            Ok(launch(&"/bin/sh", &sh, words(&[&"-e", &script]), vec![]))
+            Ok(launch(&"/bin/sh", &sh, words(&[&script]), vec![]))
         );
 
         let env = |line: &str| {
@@ -428,13 +424,8 @@ mod tests {
             })
         };
         assert_eq!(
-            env("/usr/bin/env -i A=b e6-test-node --flag"),
-            Ok(launch(
-                &node,
-                &"e6-test-node",
-                words(&[&"--flag"]),
-                vec![Change::Clear, Change::Set("A".into(), "b".into())]
-            ))
+            env("/usr/bin/env -i e6-test-node"),
+            Ok(launch(&node, &"e6-test-node", vec![], vec![Change::Clear]))
         );
         assert_eq!(
             env("/usr/bin/env -u HOME e6-test-node"),
@@ -446,8 +437,8 @@ mod tests {
             ))
         );
         assert_eq!(
-            env("/usr/bin/env -S e6-test-node --flag"),
-            Ok(launch(&node, &"e6-test-node", words(&[&"--flag"]), vec![]))
+            env("/usr/bin/env -S e6-test-node"),
+            Ok(launch(&node, &"e6-test-node", vec![], vec![]))
         );
         assert_eq!(
             env(&format!("/usr/bin/env {}", node.display())),
@@ -665,7 +656,7 @@ mod tests {
 
         let flags = program(
             &bin.join("claude"),
-            "#!/usr/bin/env -S e6-test-node --flag\n",
+            "#!/usr/bin/env -S e6-test-node\n",
             0o755,
         );
         assert_eq!(
@@ -690,7 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn env_words_that_could_name_other_folders_or_an_unjudged_program_block_and_plain_ones_still_work()
+    fn env_words_that_could_name_other_folders_or_load_an_unjudged_file_block_and_plain_ones_still_work()
      {
         let top = Folder::new("env-words");
         let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
@@ -730,6 +721,12 @@ mod tests {
             "-S A=b -i e6-test-node".to_owned(),
             // The line ends at its first #, which leaves -S with no text.
             "-S #e6-test-node e6-test-node".to_owned(),
+            // A setting can make the program load a file that E6 Code never judged, with or without a `/`.
+            "A=b e6-test-node".to_owned(),
+            "-S A_1=b e6-test-node".to_owned(),
+            "BASH_ENV=x e6-test-node".to_owned(),
+            "NODE_OPTIONS=--require=x e6-test-node".to_owned(),
+            "-i NODE_OPTIONS=--require=x e6-test-node".to_owned(),
         ];
         let blocked: Vec<_> = blocked.iter().map(|words| outcome(words)).collect();
         let expected: Vec<_> = blocked
@@ -743,10 +740,9 @@ mod tests {
             "-i e6-test-node",
             "- e6-test-node",
             "-u HOME e6-test-node",
-            "-S e6-test-node --flag",
+            "-S e6-test-node",
             "-Se6-test-node",
-            "A=b e6-test-node",
-            "-S A_1=b e6-test-node",
+            "-i -u HOME e6-test-node",
             "-S e6-test-node #c",
         ];
         let plain: Vec<_> = plain.iter().map(|words| outcome(words)).collect();
@@ -766,7 +762,7 @@ mod tests {
         let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
         let direct = program(
             &bin.join("codex"),
-            &format!("#!{} --flag\n", node.display()),
+            &format!("#!{}\n", node.display()),
             0o755,
         );
         assert_eq!(
@@ -803,14 +799,14 @@ mod tests {
             }))
         );
 
-        let wrap = wrapper("e6-wrap", "/usr/bin/env -u HOME e6-test-node --inner");
-        let codex = tool("/usr/bin/env -i e6-wrap --outer");
+        let wrap = wrapper("e6-wrap", "/usr/bin/env -u HOME e6-test-node");
+        let codex = tool("/usr/bin/env -i e6-wrap");
         assert_eq!(
             started(&top, &list, &codex),
             Ok(launch(
                 &node,
                 &"e6-test-node",
-                words(&[&"--inner", &wrap, &"--outer", &codex]),
+                words(&[&wrap, &codex]),
                 vec![Change::Clear, Change::Remove("HOME".into())]
             ))
         );
@@ -837,22 +833,26 @@ mod tests {
         );
     }
 
-    /// An interpreter other than `env` could find a word of the first line through the folder list, unjudged, so
-    /// each word after it must be an option that names no file.
+    /// An interpreter other than `env` could read any word of the first line as a program or file to find, unjudged:
+    /// an attached option such as `-Sname` too, as a copy of `env` under another name reads it. So any word blocks.
     #[test]
-    fn words_after_an_interpreter_other_than_env_must_be_options_that_name_no_file() {
+    fn any_word_after_an_interpreter_other_than_env_blocks() {
         let top = Folder::new("interpreter-words");
         let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
         program(&safe.join("e6-test-node"), "binary", 0o755);
+        let copy = safe.join("e6-test-copy");
+        std::fs::copy("/usr/bin/env", &copy).unwrap();
+        let copied = format!("{} -Se6-test-node", copy.display());
         let outcome = |line: &str| {
             let tool = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
             (line.to_owned(), judged(&top, &[&safe, &bin], &tool).is_ok())
         };
         let lines = [
             ("/bin/sh", true),
-            ("/bin/bash -e", true),
-            ("/bin/sh -e -x", true),
             ("/usr/bin/env e6-test-node", true),
+            ("/bin/bash -e", false),
+            ("/bin/sh -e -x", false),
+            (copied.as_str(), false),
             ("/bin/sh e6-test-node", false),
             ("/usr/bin/nice e6-test-node", false),
             ("/bin/sh -e e6-test-node", false),
@@ -867,10 +867,10 @@ mod tests {
         assert_eq!(got, expected);
     }
 
-    /// The program that `env` starts could find a word after it through the folder list, unjudged, so the same rule
-    /// holds for those words, at every level.
+    /// The program that `env` starts could read any word after it as a program or file to find, unjudged, so any word
+    /// after it blocks, at every level. That holds when the program is `env` itself.
     #[test]
-    fn words_after_the_program_that_env_starts_must_be_options_that_name_no_file() {
+    fn any_word_after_the_program_that_env_starts_blocks() {
         let top = Folder::new("env-program-words");
         let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
         program(&safe.join("e6-test-node"), "binary", 0o755);
@@ -885,8 +885,11 @@ mod tests {
         };
         let lines = [
             ("/usr/bin/env e6-test-node", true),
-            ("/usr/bin/env -S e6-test-node --flag", true),
-            ("/usr/bin/env e6-test-node -e", true),
+            ("/usr/bin/env -S e6-test-node --flag", false),
+            ("/usr/bin/env -S \"e6-test-node --flag\"", false),
+            ("/usr/bin/env e6-test-node --flag", false),
+            ("/usr/bin/env e6-test-node -e", false),
+            ("/usr/bin/env /usr/bin/env -Se6-test-node", false),
             ("/usr/bin/env e6-test-node X", false),
             ("/usr/bin/env -S e6-test-node run", false),
             ("/usr/bin/env -S e6-test-node run --script", false),
@@ -929,7 +932,7 @@ mod tests {
         let [shared, bin] = ["shared", "bin"].map(|name| top.folder(name));
         let interpreter = program(&shared.join("node"), "#!/bin/sh\n", 0o755);
         open_to_all(&shared);
-        let text = format!("#!{} --flag\n", interpreter.display());
+        let text = format!("#!{}\n", interpreter.display());
         let tool = program(&bin.join("codex"), &text, 0o755);
         assert_eq!(
             judged(&top, &[&bin], &tool),

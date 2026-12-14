@@ -508,8 +508,8 @@ mod tests {
                 }
             })
         };
-        let through_env = bench.script("codex", "#!/usr/bin/env -i A=b node");
-        assert_eq!(printed(&through_env), ["node", "A=b"]);
+        let through_env = bench.script("codex", "#!/usr/bin/env -i node");
+        assert_eq!(printed(&through_env), ["node"]);
         let plain_env = bench.script("grok", "#!/usr/bin/env node");
         assert_eq!(printed(&plain_env)[0], "node");
         let direct = bench.script("claude", &format!("#!{}", node.display()));
