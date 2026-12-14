@@ -1,6 +1,6 @@
 # 0012: Working with GitHub
 
-Status: proposed, waiting for the user's approval. Task ENG-456, on `main` at `239a7bf`. It follows the user's decision
+Status: proposed, waiting for the user's approval. Task ENG-456, on `main` at `a50aa10`. It follows the user's decision
 of 2026-12-13: each user signs in through E6 Code's own GitHub App, and E6 Code runs no server and gets no webhooks.
 
 This record decides how E6 Code signs in, keeps and uses the token, commits, pushes, publishes, reviews and merges, and
@@ -207,18 +207,24 @@ credential helper.
   branch, into a ref the core owns, and `rev-list <commit> --not <that ref>` lists the commits the push will send
   ([git-rev-list][git-rev-list]). Point 7 checks each of them. In E10 and E12 this listing worked in a shallow clone
   and in a partial one.
-- **The token git.** Only a git that no other program of the user can change gets the token. The candidates are the
-  developer tools' git that `xcode-select` names, then the Command Line Tools' git under
-  `/Library/Developer/CommandLineTools`; Homebrew's git never gets it. Before each run with the token, the core checks
-  the git file and the `git-remote-https` in its exec path (`git --exec-path`, [git][git]): each is owned by root, and
-  no folder from it up to `/` can be written by the user, by a group the user is in, or by others, ACL entries
-  included. The first candidate that passes runs. With none, pushing and fetching with the token stop with "E6 Code
-  pushes only with a git that the system protects. Install Apple's Command Line Tools, then try again."
-- **What E6 showed.** On this Mac the user is in the `admin` group, and `/Applications` is `drwxrwxr-x root admin`,
-  so Xcode's git fails the check by its permission bits; no swap was tried. The Command Line Tools' git passes: every
-  folder up to it is `root wheel` and mode 755, and its exec path holds no entry the user owns or a group or others can
-  write. Both gits are signed by Apple, and their `git-remote-http` loads only libraries from `/System` and `/usr/lib`.
-  Homebrew's folders belong to the user.
+- **The token git.** Only a git that no other program of the user can change gets the token. The core checks this
+  before each run with the token, by a rule and not by a list of gits. The rule: the git file and the
+  `git-remote-http` and `git-remote-https` in its exec path (`git --exec-path`, [git][git]), and every folder from
+  each of them up to `/`, are owned by root, and none can be written by the user, by a group the user is in, or by
+  others, ACL entries included. The libraries those three files load are all under `/System` or `/usr/lib`: the core
+  reads their names from each file's load commands itself, and a name that isn't such a full path, such as one that
+  starts with `@rpath`, fails. The core tries each git in 0004's places, at its real path after links, then the
+  Command Line Tools' git under `/Library/Developer/CommandLineTools`; the first that passes runs. With none, pushing
+  and fetching with the token stop with "E6 Code pushes only with a git that the system protects. Install Apple's
+  Command Line Tools, then try again."
+- **What E6 showed.** Examples of the rule on this Mac. The Command Line Tools' git passes: every folder up to it is
+  `root wheel` and mode 755, its exec path holds no entry the user owns or a group or others can write, and `otool -L`
+  of its `git-remote-http` named only libraries from `/System` and `/usr/lib`. Xcode's git fails: the user is in the
+  `admin` group, and `/Applications` is `drwxrwxr-x root admin`, so a folder on its path can be written by the user;
+  no swap was tried. Homebrew's git fails: its folders belong to the user. By the same rule, Xcode's git would pass
+  where no folder on its path can be written by the user, and a git in root-owned folders would fail if it loaded a
+  library from the user's folders. E6 didn't list the libraries of `git` itself or of `git-remote-https`; the build's
+  live check runs the whole rule on the Command Line Tools' git.
 - **The token folder.** Each run with the token gets a new folder, made by the core with mode 0700 in E6 Code's data
   folder, and never used for a second run with the token; reads without it, as in point 9, may use it later. The core
   makes it with `git init --bare` from an empty template folder and the repository's object format
@@ -302,7 +308,8 @@ credential helper.
   environment drops all three. The push lands in the fake GitHub's bare repository; the listener gets no connection.
 - Test, `credential_helper_asked_for_github_com_only`: for a remote on any other host, git doesn't start the helper.
 - Test, `token_git_others_can_change_is_refused`: a git copy in a folder the user can write, and a git whose exec path
-  holds such a folder, start no run with the token, and the message names the Command Line Tools.
+  holds such a folder, start no run with the token, and the message names the Command Line Tools. The library part
+  of the rule is tested on its own: a program built by the test that loads a library from a temporary folder fails it.
 - Test, `token_folder_with_extra_entry_is_refused`: a `commondir`, a `config.worktree`, an `info/` folder, any other
   extra entry, or a changed byte in `config` or `objects/info/alternates` refuses the run before git starts.
 - Test, `planted_http_keys_do_not_apply`: proxy, CA file, CA folder, resolve, cookie and header keys, scoped to the
@@ -331,8 +338,8 @@ credential helper.
   - a changed path with any other `filter` attribute (point 5);
   - a change under `.github/workflows/`, which also needs the Workflows permission the App lacks
     ([choosing permissions][permissions]).
-- **Every commit the push sends** (point 6) goes through the blocks below and this point's refusals, not only the
-  one on the sheet.
+- **Every commit the push sends** (point 6) goes through the blocks below and this point's refusals before the push
+  starts, not only the one on the sheet.
 - **Commits E6 Code didn't make.** The core keeps the IDs of the commits it made. As proposed (open choice 7), a
   commit among those a push sends that isn't one of them, such as an agent's, stops the push: a sheet shows each such
   commit, with its message, author and files, and the push waits for the user's press there.
@@ -423,9 +430,13 @@ credential helper.
   `application/vnd.github-commitcomment.text+json`, [pulls API][pulls-api], [reviews API][reviews-api]) and shown as
   plain text. A Markdown image or HTML comment shows as its source, since GitHub would hide or load it
   ([formatting syntax][md]). No remote image loads.
-- **Hidden characters.** The zero-width characters (U+200B to U+200D, U+2060, U+FEFF), the bidirectional controls
-  (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) and the tag characters (U+E0000 to U+E007F) show as
-  visible marks such as `⟨U+202E⟩`. Text sent to an agent gets the same marks (point 11).
+- **Hidden characters.** The set is the one BD-018 lists for a paste and BD-020 marks in a diff: Unicode category Cf,
+  U+2028, U+2029 and the control characters other than tab and line end, DEL (U+007F) and U+0080 to U+009F among
+  them. Category Cf holds the zero-width characters (U+200B to U+200D, U+2060, U+FEFF), the soft hyphen, the
+  bidirectional controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) and the tag characters; every
+  code point from U+E0000 to U+E007F counts, assigned or not. Each shows as a visible mark with its Unicode number, as
+  in BD-020's "U+202E". Text sent to an agent gets the same marks (point 11). This is other people's text; a note of
+  the user's own goes to an agent with the characters themselves, as BD-020 says.
 - **Links** show their full address and open in the browser only on a press.
 
 ### 13. Quota
@@ -442,10 +453,11 @@ credential helper.
 - **Sign-in.** Device-flow polling honours its interval (point 1). Next to the code, the sign-in screen warns the user
   to enter a code on GitHub only while E6 Code is showing it. GitHub warns that the device flow can be used to phish
   ([best practices for apps][app-practices]).
-- **Agent reviews** count under the limit on tasks running at once, which BD-011 leaves to a later slice (BD-016),
-  and under BD-013's rule that a Claude Code run and a Codex run are never up at the same time, checked at every start
-  across all tasks and repositories (BD-013 v2.8, on `main` at `631fe39`, after this record's base): an agent review
-  is a start like any other. Each reads at most 1 MB of diff, and they can be turned off in Settings.
+- **Agent reviews** count under the limit on tasks running at once, which BD-011 leaves to a later slice and BD-016
+  v2.3 sets, and under BD-013's rule that a Claude Code run and a Codex run are never up at the same time, checked at
+  every start across all tasks and repositories (BD-013 v2.8, "One coding tool at a time"): an agent review is a
+  start like any other. BD-016's queue lines name tasks only, so how a running review shows there is left to its
+  slice. Each reads at most 1 MB of diff, and they can be turned off in Settings.
 
 ### 14. Network
 
@@ -499,8 +511,8 @@ only test builds can set) or a local bare repository.
 | 9. Others' PRs | Fetch by number; names checked; files written by the core into a read-only folder; run with no network, add-ons or approvals; tool off until accepted | `others_pull_request_fetched_by_number`, `hostile_branch_and_path_names_refused`, `dot_git_in_any_case_or_form_refused`, `review_folder_is_read_only_and_outside_projects`, `review_starts_only_on_press`, `review_run_has_no_network_addons_or_approvals`, `stranger_review_off_until_tool_accepted`; live check: canary stays unread |
 | 10. Posting | Draft for others' PRs; comments only on own PRs, one per head; blocks; mentions defused | `review_of_others_posts_only_on_press`, `own_pull_request_review_is_one_comment_per_head`, `posted_review_has_no_mention_secret_or_path` |
 | 11. Others' text to an agent | On a press, wrapped and labelled, hidden characters marked, data only; approval mode kept, nothing approved by it; automatic reviews only for own pushes | `others_text_reaches_agent_only_on_press_and_marked`, `command_in_others_text_needs_normal_approval`, `automatic_review_only_for_own_pushes` |
-| 12. Display | Text media type; plain text; zero-width, bidirectional and tag characters shown; links in full, opened only on a press | `pull_request_text_shows_plain_with_hidden_characters_marked`, `no_remote_image_loads`, `links_show_full_address_and_open_only_on_press` |
-| 13. Quota | One request at a time; conditional; poll interval; rate-limit headers; five tries; sign-in text; agent reviews limited, capped and switchable | `polling_uses_conditional_requests`, `polling_honours_poll_interval`, `rate_limit_waits_for_reset_then_gives_up`, `no_polling_when_closed`, `sign_in_screen_warns_to_type_only_shown_code`, `agent_reviews_count_under_task_limit` (pending BD-016), `agent_review_input_capped_at_1_mb`, `agent_reviews_can_be_turned_off` |
+| 12. Display | Text media type; plain text; BD-018's hidden characters shown, tag characters among them; links in full, opened only on a press | `pull_request_text_shows_plain_with_hidden_characters_marked`, `no_remote_image_loads`, `links_show_full_address_and_open_only_on_press` |
+| 13. Quota | One request at a time; conditional; poll interval; rate-limit headers; five tries; sign-in text; agent reviews limited, capped and switchable | `polling_uses_conditional_requests`, `polling_honours_poll_interval`, `rate_limit_waits_for_reset_then_gives_up`, `no_polling_when_closed`, `sign_in_screen_warns_to_type_only_shown_code`, `agent_reviews_count_under_task_limit` (pending BD-016's slice), `agent_review_input_capped_at_1_mb`, `agent_reviews_can_be_turned_off` |
 | 14. Network | Two hosts; HTTPS checked; same-host redirects only; size limit; strict parsing | `token_never_sent_to_other_host`, `wrong_certificate_gets_no_token`, `oversized_response_refused`, `unknown_value_is_an_error` |
 | Offline | Local work goes on; GitHub actions fail with a message; nothing runs later | `offline_action_fails_and_does_not_retry` |
 
@@ -512,8 +524,8 @@ A check in `pnpm check` confirms that the release build can't set the fake GitHu
   user. When GitHub can't be reached or refuses, the refresh token stays valid until the user revokes it there or it
   expires, up to 6 months.
 - **Two gits.** Committing needs a git that honours `hook.<event>.enabled` (point 5): Apple's 2.54.0 didn't in E1, and
-  Homebrew's 2.56.1 did. 0004 picks that git, Homebrew's first when it is there. Using the token needs a git the
-  system protects (point 6): on this Mac only the Command Line Tools' git passed. So:
+  Homebrew's 2.56.1 did. 0004 picks that git, Homebrew's first when it is there. Using the token needs a git that
+  passes point 6's rule: on this Mac only the Command Line Tools' git did. So, with each git installed as it is here:
 
   | On the Mac | Commit | Push and fetch with the token |
   |---|---|---|
@@ -570,8 +582,8 @@ A check in `pnpm check` confirms that the release build can't set the fake GitHu
   and `/bin/cat`.
 - **A FIFO or a socket for the token:** in E9 another program of the user opened the FIFO and read the token first.
 - **`read-tree -m` to move the index:** it failed with a changed file that wasn't staged (E7, point 5).
-- **The git `xcode-select` names, wherever it is:** on this Mac it sits under `/Applications`, which the `admin` group
-  can write (E6).
+- **A fixed list of gits, such as the one `xcode-select` names, wherever it is:** on this Mac that git sits under
+  `/Applications`, which the `admin` group can write (E6). The rule of point 6 checks each git where it is instead.
 - **Pushing from inside the signed app,** with no git program: it would close what point 6 leaves, but needs git's
   protocol and pack code in the core, which this record doesn't pick.
 
@@ -581,8 +593,10 @@ The review of this record settled these. The user can still change them.
 
 1. **The token channel:** no helper program ships. git's helper is a `/bin/sh` snippet that reads the token once from
    an anonymous pipe on fd 3, which the core writes and closes; no FIFO and no socket (point 6).
-2. **The token git:** only a git in folders that the user can't change, up to `/`. Xcode's git under an
-   admin-writable `/Applications` doesn't pass, and the refusal names the Command Line Tools (point 6, Consequences).
+2. **The token git:** a rule checked before each run, not a list: the git and its remote helpers, and every folder
+   up to `/`, owned by root and not writable by the user, and their libraries only from `/System` and `/usr/lib`. On
+   this Mac the Command Line Tools' git passes, Xcode's under an admin-writable `/Applications` fails, and Homebrew's,
+   in the user's folders, fails. The refusal names the Command Line Tools (point 6, Consequences).
 
 ## Open choices for the user
 
@@ -679,7 +693,8 @@ git's manual on git-scm.com, read on 2026-12-14: [git][git], [git-config][git-co
 
 Decisions [0004](0004-repositories.md), for finding git and running it, and [0008](0008-branch-and-remote.md), for
 reading the remote and the trace variables; BD-009 and BD-011, for the coding tools and the limits on tasks; BD-013
-v2.8, on `main` at `631fe39`, after this record's base, for the rule that one coding tool runs at a time.
+v2.8, for the rule that one coding tool runs at a time; BD-016 v2.3, for the number of tasks that run at once;
+BD-018 and BD-020, for the hidden characters of point 12.
 
 [user-token]:
   https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app
