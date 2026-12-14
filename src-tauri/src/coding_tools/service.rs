@@ -316,6 +316,44 @@ mod tests {
         assert_ne!(state(&tools, Tool::Codex), Shown::SignedOut);
     }
 
+    /// While a look runs, the last look's program is no longer the settled one: Sign in starts nothing.
+    #[test]
+    fn sign_in_while_a_look_runs_starts_nothing() {
+        let bench = Bench::new("service-running-start");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        let running = tools
+            .looks
+            .start(Reason::CheckAgain, Instant::now())
+            .unwrap();
+        tools.sign_in(Runs::Codex);
+        assert_eq!(bench.opened(), []);
+        drop(running);
+    }
+
+    /// A refusal while a look runs would overwrite the row that the running look gives: the row is left.
+    #[test]
+    fn sign_in_while_a_look_runs_leaves_the_row() {
+        let bench = Bench::new("service-running-row");
+        bench.tool("codex", 1);
+        let told: Arc<Mutex<Vec<Vec<RowView>>>> = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        let running = tools
+            .looks
+            .start(Reason::CheckAgain, Instant::now())
+            .unwrap();
+        let rows = tools.rows();
+        let times_told = told.lock().unwrap().len();
+        std::fs::set_permissions(bench.bin(), std::fs::Permissions::from_mode(0o777)).unwrap();
+        tools.sign_in(Runs::Codex);
+        assert_eq!(tools.rows(), rows);
+        assert_eq!(told.lock().unwrap().len(), times_told);
+        drop(running);
+    }
+
     #[test]
     fn a_second_sign_in_for_the_same_tool_within_two_seconds_opens_nothing() {
         let bench = Bench::new("service-twice");
