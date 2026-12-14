@@ -14,7 +14,7 @@ under a temporary home folder. The pull request sums up their results.
 
 | Choice | Proposal | Licence | Shipped or dev-only | Reason | Rejected alternative |
 |---|---|---|---|---|---|
-| How git is used | Read-only commands check the request first: `rev-parse --show-toplevel`, `check-ref-format`, `rev-parse --verify`, `show-ref --verify`, `rev-list --objects --no-walk --missing=print <base>`, `config --show-scope -z --get-regexp` for hooks and filters, and `--exec-path` for the folder of git's own programs. Then two commands change the repository: `update-ref refs/heads/<name> <base commit> ""`, which makes the branch only when no branch has that name, and `worktree add --quiet <folder> <name>`, into the empty folder that E6 Code just made. Every git gets 0004's `core.hooksPath=/dev/null` and `core.fsmonitor=false`, and, through `GIT_CONFIG_COUNT` with `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`: `hook.<name>.enabled=false` for each hook that the settings name, each filter command as checked, `submodule.recurse=false`, `worktree.useRelativePaths=false`, `maintenance.auto=false` and `gc.auto=0`. | — (the git on the Mac) | Shipped | The empty old value makes `update-ref` refuse a name that another make or the user took meanwhile, so no branch is ever moved. `worktree add` with a branch name checks that branch out and writes no upstream. `core.hooksPath` doesn't reach a hook that the settings name: `hook.<name>.enabled=false` does, in both gits. Git splits `-c` at the first `=`, so `-c filter.a=b.smudge=` set `filter.a` and the `a=b` filter still ran; the environment form has no such split. Without `useRelativePaths=false`, the user's setting could make git write `extensions.relativeWorktrees` into the repository's settings. | `worktree add -b <name> <folder> <base>`: into a folder that wasn't empty it failed and left the branch, and E6 Code couldn't tell its branch from one the user made meanwhile. A git library crate: the user's own filters must run as in the user's checkout, with the user's git. Copying files by hand: filters and line endings would differ. |
+| How git is used | Read-only commands check the request first: `rev-parse --show-toplevel`, `check-ref-format`, `rev-parse --verify`, `show-ref --verify`, `rev-list --objects --no-walk --missing=print <base>`, `config --show-scope -z --get-regexp` for hooks and filters, `--exec-path` for the folder of git's own programs, and, when a filter runs a command, `ls-tree -r -z --name-only <base>` and `check-attr --stdin -z --source=<base> filter` for the filters that the base's files use. Then two commands change the repository: `update-ref refs/heads/<name> <base commit> ""`, which makes the branch only when no branch has that name, and `worktree add --quiet <folder> <name>`, into the empty folder that E6 Code just made. Every git gets 0004's `core.hooksPath=/dev/null` and `core.fsmonitor=false`, and, through `GIT_CONFIG_COUNT` with `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`: `hook.<name>.enabled=false` for each hook that the settings name, each filter command as checked, `filter.<driver>.required=true` for each filter that the base's files use and that runs a command on checkout, `submodule.recurse=false`, `worktree.useRelativePaths=false`, `maintenance.auto=false` and `gc.auto=0`. | — (the git on the Mac) | Shipped | The empty old value makes `update-ref` refuse a name that another make or the user took meanwhile, so no branch is ever moved. `worktree add` with a branch name checks that branch out and writes no upstream. `core.hooksPath` doesn't reach a hook that the settings name: `hook.<name>.enabled=false` does, in both gits. Git splits `-c` at the first `=`, so `-c filter.a=b.smudge=` set `filter.a` and the `a=b` filter still ran; the environment form has no such split. Without `useRelativePaths=false`, the user's setting could make git write `extensions.relativeWorktrees` into the repository's settings. `check-attr --source` reads each file's attributes from the commit, as the checkout does, not from files in a folder. It gets the file names on its input, written from a thread of their own, as its manual leaves it to the caller not to hang on a full input or output. | `worktree add -b <name> <folder> <base>`: into a folder that wasn't empty it failed and left the branch, and E6 Code couldn't tell its branch from one the user made meanwhile. File names as arguments of `check-attr`: a large base could pass the system's limit on a command's length. Reading the `.gitattributes` files in E6 Code: it would copy git's rules for patterns and for which file wins. A git library crate: the user's own filters must run as in the user's checkout, with the user's git. Copying files by hand: filters and line endings would differ. |
 | How E6 Code knows that it made the worktrees folder | `E6CodeWorktrees` in the home folder, or `E6CodeWorktrees-dev` for development builds, made with mode `0700`, with an empty file `.e6code-worktrees` in it, made only if it isn't there, mode `0600`. Before each make, the folder counts as E6 Code's only when it is a folder and not a link, the user owns it, its mode is exactly `0700`, and the mark is a file. Otherwise the make is refused: "The worktrees folder in the home folder isn't one that E6 Code made". A home folder whose path holds a space is refused before that. | — | Shipped | Reading the folder without following links sees a link in its place. The mark tells E6 Code's folder from one that the user made with the same name. Checking the owner and mode on each make keeps "only the user can open it" true later too, not only when it was made. | Fixing a wrong mode: E6 Code would take over a folder that it can't tell is its own. Knowing the folder only from the app's data: a folder made again at that path by something else would pass. |
 | How the folders in it are named | `<repository folder name>-<branch name>`. Each part keeps ASCII letters, digits, `.`, `_` and `-`; each run of other characters becomes one `-`; a leading `.` or `-` and a trailing `-` go; at most 40 characters; `repository` or `branch` when nothing is left. When a record or a folder has the name, `-2`, `-3` and so on, up to 1000. The folder is made, failing when it exists, under the lock that two makes share, before git runs. | — | Shipped | The name reads in Finder and Terminal, holds no space, never makes a sub-folder from a `/` and never a hidden folder from a leading `.`. Making the folder claims the name, so two makes can't pick one folder. | The branch name as it is: BD-012 forbids it. A random or hashed name: nobody could tell the folders apart. The task's id: BD-011 hasn't given tasks one yet. |
 | How the git that fills the folder ends with everything it started | Git runs under a small `/bin/sh` watchdog that leads a new process group. The watchdog's input is a pipe whose other end only the app holds. When that end closes, because the app quit, crashed or was forced to quit, the watchdog ends its whole group. While the app runs, it ends the group itself: after git ends, on Stop and on quit, and then waits until the system says that no process of the group is left. The first process stays unreaped until then, so its number, which is the group's, can't go to another process. | — | Shipped | A filter can start programs of its own, and the group holds them. A forced quit runs no code of the app; the closed pipe still ends the group. Waiting until the group is gone keeps "Nothing left running" and lets cleanup start only after git stopped writing. | Ending only git's own process: a filter's programs would outlive it. A time limit for `worktree add`: filters may take long, and Stop and quitting already end it. |
@@ -24,23 +24,30 @@ under a temporary home folder. The pull request sums up their results.
 ## Smaller choices
 
 - **A filter's commands are pinned this way:** each command of each filter driver that git's settings name is set to
-  the text that was checked. A `clean` or `smudge` that isn't set is set to nothing. A `process` is set only when it
-  has a text: an empty `process` made git fail with "smudge filter x failed" for a filter marked `required`, in both
-  gits. For cleaning up, all three are set to nothing, which runs no filter: `worktree remove` writes no file.
+  the text that was checked. A `clean` or `smudge` that isn't set is set to nothing. A `process` is set only when the
+  settings set it, as one set to nothing turns its driver's `clean` and `smudge` off. Each filter that a file of the
+  base uses and that runs a command on checkout is also made required for the make (see Consequences). For cleaning
+  up, all three commands are set to nothing, which runs no filter, and none is made required: `worktree remove` writes
+  no file.
 - **A filter from the user's own or the system's settings** runs without a question, as BD-012 asks. It runs with git's
   fixed search path from 0004, `/usr/bin:/bin:/usr/sbin:/sbin`, after the folder of git's own programs, which git puts
   first. See Consequences.
-- **Each filter's program is looked up** before anything changes, and before the question for the repository's own
-  filters, so the user isn't asked to agree to a command that can't run. This covers every filter that git's settings
-  define, the repository's own included. Git runs a filter's command through the shell, so the program is the first
-  word of the command as the shell reads it:
-  - A name is looked for in the folder of git's own programs (`git --exec-path`), then in the fixed search path.
-  - A path must be a file that can run, from `/`.
-  - A word that the shell would change, through a variable, quotes, `~` or `X=1` for example, can't be told, and counts
-    as missing.
-  - When a driver has a `process`, only it is looked up. Git runs it in place of `clean` and `smudge`, and in the
-    experiments didn't fall back to a working `smudge` when the `process` program was missing.
-  - A command set to nothing runs nothing, and isn't looked up.
+- **The programs of the filters that the base's files use are looked up** before anything changes, and before the
+  question for the repository's own filters, so the user isn't asked to agree to a command that can't run. The
+  repository's own filters are looked up too.
+  - Which filters: `ls-tree` lists the base's files, and `check-attr --source=<base>` gives each file's `filter`
+    attribute, from the commit's `.gitattributes` files, the repository's `info/attributes` and the user's attributes
+    file, as the checkout reads them. A filter that no file uses isn't looked up. When no filter runs a command, git
+    isn't asked.
+  - Which commands: a driver's `process` when it is set, even to nothing, and else its `clean` and `smudge`. Git runs
+    the `process` in their place, and in the experiments didn't fall back to a working `smudge` when the `process`
+    program was missing. A command set to nothing runs nothing, and isn't looked up.
+  - Which program: git runs a filter's command through the shell, so the program is the first word of the command as
+    the shell reads it. Single quotes, double quotes without `$`, a backtick or `\` in them, a leading `~/` for the
+    home folder, and `NAME=value` words and `exec` before the program are read as the shell reads them.
+  - A name is looked for in the folder of git's own programs (`git --exec-path`), then in the fixed search path. A
+    path must be a file that can run, from `/`.
+  - A command that the check can't read as the shell does isn't looked up (see Consequences).
 
   A missing program refuses the make, with each such filter and its program (`Made::ProgramMissing`).
 - **Files of the base that aren't on this Mac** are found by `rev-list --missing=print`, which marks each with `?`. With
@@ -67,24 +74,58 @@ under a temporary home folder. The pull request sums up their results.
   checkout".** In the user's checkout, the user's own search path finds a filter such as `git-lfs filter-process`
   from Homebrew. Git's fixed search path doesn't. In the experiments, with both gits, git then made the worktree and
   left the file unfiltered when the filter wasn't required. With LFS, that file would be a pointer file. When the
-  filter was required, git failed. E6 Code now refuses before git runs, and names the program: no worktree is made
-  with unfiltered files.
-- **Some commands that work in the user's checkout are refused,** because the first word can't be told without
-  running the shell: a quoted path, `~/bin/filter`, `X=1 filter` or `exec filter`.
+  filter was required, git failed. E6 Code now refuses before git runs, and names the program, when it can tell the
+  program. When it can't, a program that fails fails the make (next point). Either way, no worktree is made with
+  unfiltered files, but for the known limits below.
+- **Each filter that the base's files use and that runs a command on checkout is made required for the make,** through
+  `filter.<driver>.required=true`. A `smudge` or `process` that fails then fails the make, which cleans up, whatever
+  made it fail: a missing program that the check couldn't tell, or a program that fails later. In the user's checkout,
+  a filter that isn't required and fails leaves the file unfiltered, and the checkout goes on.
+- **A command that the check can't read as the shell does isn't looked up,** and only the point above catches a
+  missing program in it. That is a command with:
+  - outside quotes, an ASCII character other than letters, digits and `-_./+,:@=`, such as `$`, a backtick, a
+    backslash, a glob or a redirection;
+  - an unclosed quote, or a `%` in quotes, which git fills in;
+  - a path with a `/` that doesn't start with `/` or `~/`, a `~` before a user's name, or `~/` with no home folder;
+  - `PATH=`, or another `NAME=value` word whose value can't be read;
+  - `exec` with an option, or a word that is the shell's own, such as `if` or `cd`, as the program;
+  - a `;`, `&`, `|` or line break anywhere after the program, even in quotes, or a `(` right after it: another program
+    could run.
+
+  A command whose first program is found and that runs another, such as `sh -c '…'`, `env filter` or `git lfs
+  smudge`, passes the check, as only its first program is looked up.
+- **A driver with only a `clean` isn't made required.** Git, when making the worktree, fails a required driver that
+  has nothing to run on checkout. In the experiments, with both gits, a driver with only a `clean`, made required,
+  failed the make with "smudge filter <driver> failed" (exit status 128), and the make worked when it wasn't required.
+  A `smudge` set to nothing gave the same two results.
+- **A `process` that is set wins, even when it is set to nothing.** One set to nothing runs nothing, so its driver's
+  `clean` and `smudge` aren't looked up, and the driver isn't made required. In the experiments, with both gits, an
+  empty `process` beside a `smudge` ran neither, and the worktree was made with the file unfiltered. Made required, the
+  driver failed the make (exit status 128).
 
 ## Open questions for the maintainer
 
-1. **A filter whose program E6 Code can't find** refuses the worktree (see Consequences). The other ways are to
-   make the worktree and say which files weren't filtered, or to let the user add folders to the search path in E6
-   Code. Recommendation: refuse, as this pull request does, until filters run with BD-009's folders (see Not in this
-   pull request). A worktree with unfiltered files looks right and isn't, and work committed from it could store
-   those files unfiltered.
+1. **A filter whose program E6 Code can't find** refuses the worktree, and one that fails on checkout fails it (see
+   Consequences). The other ways are to make the worktree and say which files weren't filtered, or to let the user add
+   folders to the search path in E6 Code. Recommendation: refuse, as this pull request does, until filters run with
+   BD-009's folders (see Not in this pull request). A worktree with unfiltered files looks right and isn't, and work
+   committed from it could store those files unfiltered.
 
 ## Known limits
 
-- **Only a command's first program is looked up.** `git lfs smudge`, `env filter`, `sh -c '…'` and the later stages
-  of a pipe pass the check. Such a filter, when its program is missing, fails git when it is required, and leaves the
-  file unfiltered when it isn't.
+- **A `clean` that the check can't read, or whose first program runs a missing one, isn't caught.** Nothing in the
+  make runs a `clean`; git runs it later, when it reads a changed file in the worktree.
+- **A `process` filter that offers git only a `clean`** is made required. The tests don't show whether git then fails
+  the make, as it does for a driver with only a `clean` setting.
+- **A git whose `check-attr` has no `--source` option** fails each make in a repository with a filter that runs a
+  command, with git's message. Both gits here have it.
+- **The attributes are read twice,** by the check and by the make. A change in between to the repository's
+  `info/attributes`, or to the user's attributes file or the setting that names it, can make the make run a filter
+  that the check didn't look up or make required.
+- **`attr.tree` in the settings** makes git read attributes from another tree. The check may then read other
+  attributes than the make. Not tried.
+- **The shell's own words** that the check can't read are bash's, as `/bin/sh` on this Mac is bash 3.2.57. The list
+  also holds four words of later versions of bash. A `/bin/sh` that runs another shell may have other words.
 - **A filter that only a condition turns on for the new worktree** (an `includeIf` on `gitdir` or `onbranch`) isn't seen
   by the check, which runs in the repository folder, and isn't pinned.
 - **A branch that the user makes at the same commit with the same name** after a forced quit and before the next start
@@ -111,8 +152,8 @@ under a temporary home folder. The pull request sums up their results.
 ## Sources
 
 - Git's manual, installed with git 2.56.1, and for `git-config` and `git-hook` also with git 2.54.0: `git-worktree`,
-  `git-update-ref`, `git-rev-list`, `git-config`, `git-hook`, `githooks`, `gitattributes`, `git-submodule` and
-  `gitsubmodules`, as listed in the [provenance note](../provenance/BD-012.md).
+  `git-update-ref`, `git-rev-list`, `git-config`, `git-hook`, `githooks`, `gitattributes`, `git-submodule`,
+  `gitsubmodules`, `git-check-attr` and `git-ls-tree`, as listed in the [provenance note](../provenance/BD-012.md).
 - The [gitattributes](https://git-scm.com/docs/gitattributes) page on git-scm.com, for what git does when a filter's
   program is missing or fails, and for `required`.
 - Decisions [0002](0002-local-data.md) (stored data and its upgrades), [0004](0004-repositories.md) (finding and
