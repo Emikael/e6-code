@@ -483,6 +483,32 @@ mod tests {
         }
     }
 
+    /// The kernel reads a first line up to its first `#` or its end, and only when the line ends within 512 bytes.
+    #[test]
+    fn a_first_line_ends_at_its_first_hash_and_one_with_no_end_in_512_bytes_blocks() {
+        let top = Folder::new("line-end");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let tool = bin.join("codex");
+        let line = |text: &str| {
+            program(&tool, &format!("#!{text}"), 0o755);
+            started(&top, &[&safe, &bin], &tool)
+        };
+        assert_eq!(
+            line("/usr/bin/env e6-test-node # a note\n"),
+            Ok(launch(&node, &"e6-test-node", words(&[&tool]), vec![]))
+        );
+        // 2 bytes of #!, 509 of line and its end: 512 bytes.
+        let fits = format!("{:<509}\n", "/usr/bin/env e6-test-node");
+        assert_eq!(line(&fits).map(|start| start.path), Ok(node.clone()));
+        let too_long = format!("{:<510}\n", "/usr/bin/env e6-test-node");
+        assert_eq!(line(&too_long), Err(Blocked::NoInterpreter));
+        assert_eq!(
+            line("/usr/bin/env e6-test-node"),
+            Err(Blocked::NoInterpreter)
+        );
+    }
+
     #[test]
     fn the_first_runnable_program_in_list_order_is_found_after_links_are_followed() {
         let top = Folder::new("find");
@@ -663,9 +689,8 @@ mod tests {
             "A=b -u HOME e6-test-node".to_owned(),
             "A=b -S e6-test-node".to_owned(),
             "-S A=b -i e6-test-node".to_owned(),
-            // env drops -S text from a word that starts with # on.
+            // The line ends at its first #, which leaves -S with no text.
             "-S #e6-test-node e6-test-node".to_owned(),
-            "-S e6-test-node #c".to_owned(),
         ];
         let blocked: Vec<_> = blocked.iter().map(|words| outcome(words)).collect();
         let expected: Vec<_> = blocked
@@ -683,6 +708,7 @@ mod tests {
             "-Se6-test-node",
             "A=b e6-test-node",
             "-S A_1=b e6-test-node",
+            "-S e6-test-node #c",
         ];
         let plain: Vec<_> = plain.iter().map(|words| outcome(words)).collect();
         let expected: Vec<_> = plain
