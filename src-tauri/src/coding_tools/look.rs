@@ -716,7 +716,7 @@ mod tests {
     }
 
     /// The account whose main group the main-group test uses.
-    const MAIN_GROUP_ACCOUNT: &str = "_www";
+    const MAIN_GROUP_ACCOUNT: &str = "_ard";
 
     /// The main group of another account whose group has an empty member list, so that only main-group counting finds
     /// that account in it. Uses the reentrant calls, as other tests list accounts at the same time.
