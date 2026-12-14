@@ -856,7 +856,7 @@ mod tests {
     }
 
     /// The kernel reads the first line of a file that this user may run but not read, and would start what it names
-    /// unjudged.
+    /// unjudged. As anything that can't be read, it counts as changeable with the reason "can't tell".
     #[test]
     fn a_program_whose_first_line_cant_be_read_blocks() {
         let top = Folder::new("unreadable");
@@ -868,7 +868,13 @@ mod tests {
             &format!("#!/usr/bin/env {}\n", node.display()),
             0o311,
         );
-        assert_eq!(judged(&top, &[&bin], &tool), Err(Blocked::NoInterpreter));
+        assert_eq!(
+            judged(&top, &[&bin], &tool),
+            Err(Blocked::Changeable(Changeable {
+                path: tool.clone(),
+                why: Why::CantTell
+            }))
+        );
     }
 
     #[test]
