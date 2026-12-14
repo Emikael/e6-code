@@ -11,7 +11,9 @@ use std::process::{Command, Output};
 
 use common::{TempFolder, snapshot};
 use e6_code::git::{Git, Search};
-use e6_code::worktree::{Base, Made, Request, Stop, WORKTREES_FOLDER, Worktree, Worktrees};
+use e6_code::worktree::{
+    Base, MARKER_FILE, Made, Refusal, Request, Stop, WORKTREES_FOLDER, Worktree, Worktrees,
+};
 
 /// A home folder and the app's data folder, in a temporary folder.
 struct Mac {
@@ -327,5 +329,236 @@ fn making_a_worktree_leaves_the_repository_folder_as_it_was() {
         mac.state(&repository),
         state,
         "the checked-out branch, staged and unstaged changes, untracked and ignored files are as before"
+    );
+}
+
+/// BD-012, "Making a worktree": the reasons for the user. A branch that exists has the description's own words, and
+/// a repository with no commit has its "no commit yet".
+#[test]
+fn each_refusal_gives_its_reason() {
+    let reasons = [
+        (Refusal::BranchExists, "A branch with this name exists"),
+        (
+            Refusal::Taken,
+            "Another task's worktree has a branch with this name",
+        ),
+        (
+            Refusal::NameNotAllowed,
+            "Git doesn't allow this branch name",
+        ),
+        (Refusal::NoCommit, "This repository has no commit yet"),
+        (Refusal::RepositoryGone, "The repository folder is gone"),
+        (Refusal::BaseGone, "The base is gone"),
+        (
+            Refusal::FilesMissing,
+            "Files of the base aren't on this Mac",
+        ),
+        (
+            Refusal::NotOurFolder,
+            "The worktrees folder in the home folder isn't one that E6 Code made",
+        ),
+        (Refusal::SpaceInHome, "The home folder's path holds a space"),
+        (Refusal::NoGit, "E6 Code can't find git on this Mac"),
+    ];
+    for (refusal, reason) in reasons {
+        assert_eq!(refusal.reason(), reason);
+        assert_eq!(refusal.to_string(), reason);
+    }
+}
+
+/// Makes a worktree with `worktrees` for `request`, which must be refused for `refusal`, with nothing in the test's
+/// folder changed: no repository, no git data, no home folder and no data folder.
+fn assert_refused(mac: &Mac, worktrees: &Worktrees, request: &Request, refusal: Refusal) {
+    let before = snapshot(mac.root.path());
+    assert_eq!(
+        worktrees.make(request, &[], &Stop::new()),
+        Made::Refused(refusal),
+        "for {request:?}"
+    );
+    assert_eq!(
+        snapshot(mac.root.path()),
+        before,
+        "refusing {request:?} changed a file"
+    );
+}
+
+/// Criterion 3: a branch name that exists.
+#[test]
+fn a_branch_name_that_exists_is_refused() {
+    let mac = Mac::new("worktree-refused-exists");
+    let repository = mac.repository("factory-app");
+    assert_refused(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &repository, "release", "main"),
+        Refusal::BranchExists,
+    );
+}
+
+/// Criterion 3: names git doesn't allow for a branch, and an empty one.
+#[test]
+fn a_branch_name_that_git_does_not_allow_is_refused() {
+    let mac = Mac::new("worktree-refused-name");
+    let repository = mac.repository("factory-app");
+    let worktrees = mac.worktrees();
+    for name in [
+        "",
+        "bad..name",
+        "-dash",
+        "with space",
+        "end.lock",
+        "end/",
+        "a~b",
+        "a:b",
+        "HEAD",
+        "@",
+    ] {
+        assert_refused(
+            &mac,
+            &worktrees,
+            &request("task-1", &repository, name, "main"),
+            Refusal::NameNotAllowed,
+        );
+    }
+}
+
+/// Criterion 3: a repository with no commit, as after Initialize git, with either base.
+#[test]
+fn a_repository_with_no_commit_is_refused() {
+    let mac = Mac::new("worktree-refused-no-commit");
+    let repository = mac.folder("new-project");
+    mac.run_git(&repository, &["init", "--quiet", "-b", "main"]);
+    let worktrees = mac.worktrees();
+    assert_refused(
+        &mac,
+        &worktrees,
+        &request("task-1", &repository, "first", "main"),
+        Refusal::NoCommit,
+    );
+    let current = Request {
+        base: Base::CurrentCommit,
+        ..request("task-1", &repository, "first", "main")
+    };
+    assert_refused(&mac, &worktrees, &current, Refusal::NoCommit);
+}
+
+/// Criterion 3: a repository folder that is gone, or that isn't a repository's top folder.
+#[test]
+fn a_repository_folder_that_is_gone_is_refused() {
+    let mac = Mac::new("worktree-refused-gone");
+    let repository = mac.repository("factory-app");
+    let plain = mac.folder("plain");
+    let worktrees = mac.worktrees();
+    for folder in [mac.root.path().join("gone"), plain, repository.join("src")] {
+        assert_refused(
+            &mac,
+            &worktrees,
+            &request("task-1", &folder, "feature", "main"),
+            Refusal::RepositoryGone,
+        );
+    }
+}
+
+/// Criterion 3: a base branch that is gone, a tag in place of a branch, and no checked-out commit.
+#[test]
+fn a_base_that_is_gone_is_refused() {
+    let mac = Mac::new("worktree-refused-base");
+    let repository = mac.repository("factory-app");
+    mac.run_git(&repository, &["tag", "v1", "release"]);
+    let worktrees = mac.worktrees();
+    for base in ["gone", "v1"] {
+        assert_refused(
+            &mac,
+            &worktrees,
+            &request("task-1", &repository, "feature", base),
+            Refusal::BaseGone,
+        );
+    }
+}
+
+/// Criterion 3: a partial clone whose files of the base were never fetched. Nothing is fetched to make up for them.
+#[test]
+fn a_base_whose_files_are_not_on_this_mac_is_refused() {
+    let mac = Mac::new("worktree-refused-partial");
+    let server = mac.repository("server");
+    mac.run_git(&server, &["config", "uploadpack.allowFilter", "true"]);
+    let clones = mac.folder("clones");
+    let url = format!("file://{}", server.display());
+    mac.run_git(
+        &clones,
+        &[
+            "clone",
+            "--quiet",
+            "--filter=blob:none",
+            "--no-checkout",
+            &url,
+            "client",
+        ],
+    );
+    let client = clones.join("client");
+    assert_refused(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &client, "feature", "main"),
+        Refusal::FilesMissing,
+    );
+}
+
+/// Criterion 3: a home folder whose path holds a space.
+#[test]
+fn a_home_folder_whose_path_holds_a_space_is_refused() {
+    let mac = Mac::with_home("worktree-refused-space", "my home");
+    let repository = mac.repository("factory-app");
+    assert_refused(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &repository, "feature", "main"),
+        Refusal::SpaceInHome,
+    );
+}
+
+/// Criterion 3: a worktrees folder that E6 Code didn't make, a file in its place, and links in its place, also to a
+/// folder that looks like one E6 Code made.
+#[test]
+fn a_worktrees_folder_that_e6_code_did_not_make_is_refused() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let mac = Mac::new("worktree-refused-folder");
+    let repository = mac.repository("factory-app");
+    let worktrees = mac.worktrees();
+    let in_its_place = mac.worktrees_folder();
+    let elsewhere = mac.folder("elsewhere");
+    std::fs::write(elsewhere.join(MARKER_FILE), b"").unwrap();
+    std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let ask = request("task-1", &repository, "feature", "main");
+
+    std::fs::create_dir(&in_its_place).unwrap();
+    std::fs::set_permissions(&in_its_place, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_refused(&mac, &worktrees, &ask, Refusal::NotOurFolder);
+    std::fs::remove_dir(&in_its_place).unwrap();
+
+    std::fs::write(&in_its_place, b"").unwrap();
+    assert_refused(&mac, &worktrees, &ask, Refusal::NotOurFolder);
+    std::fs::remove_file(&in_its_place).unwrap();
+
+    symlink(&elsewhere, &in_its_place).unwrap();
+    assert_refused(&mac, &worktrees, &ask, Refusal::NotOurFolder);
+    std::fs::remove_file(&in_its_place).unwrap();
+
+    symlink(mac.root.path().join("nowhere"), &in_its_place).unwrap();
+    assert_refused(&mac, &worktrees, &ask, Refusal::NotOurFolder);
+}
+
+/// Without git on this Mac, nothing is made.
+#[test]
+fn with_no_git_nothing_is_made() {
+    let mac = Mac::new("worktree-refused-no-git");
+    let repository = mac.repository("factory-app");
+    let worktrees = Worktrees::new(&mac.home, false, &mac.data, || None);
+    assert_refused(
+        &mac,
+        &worktrees,
+        &request("task-1", &repository, "feature", "main"),
+        Refusal::NoGit,
     );
 }
