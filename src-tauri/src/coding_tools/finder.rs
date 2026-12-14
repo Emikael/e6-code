@@ -39,7 +39,14 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
     (unsafe { libc::access(text.as_ptr(), libc::X_OK) } == 0).then_some(real)
 }
 
-/// A program that may start, as judged right now.
+/// A program that may start, as judged right now. Code outside this module starts it only through what it holds, and
+/// can't take a judged path out of it to start some other way:
+///
+/// ```compile_fail
+/// fn started(judged: &e6_code::coding_tools::finder::Judged) -> &std::path::Path {
+///     &judged.program
+/// }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
     /// The program's real path.
