@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::Tool;
-use super::changeable::{Changeable, Judge, Reader};
+use super::changeable::{Changeable, Judge, Reader, Why};
 use super::folders::{Cleaned, Searched};
 
 /// Why E6 Code may not start a program.
@@ -13,8 +13,8 @@ use super::folders::{Cleaned, Searched};
 pub enum Blocked {
     /// Another user can change the program, its interpreter, or a folder above one of them.
     Changeable(Changeable),
-    /// The program can't be read, or is a script whose first line E6 Code won't start: its interpreter isn't named by a
-    /// full path or found in the cleaned folder list, or its words could start something that isn't judged.
+    /// The program is a script whose first line E6 Code won't start: its interpreter isn't named by a full path or
+    /// found in the cleaned folder list, or its words could start something that isn't judged.
     NoInterpreter,
 }
 
@@ -40,8 +40,8 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
     (unsafe { libc::access(text.as_ptr(), libc::X_OK) } == 0).then_some(real)
 }
 
-/// A program that may start, as judged right now. Code outside this module starts it only through what it holds, and
-/// can't take a judged path out of it to start some other way:
+/// A program that may start, as judged right now. What it holds to start is the only way to start it: it keeps no
+/// path of the program apart from that.
 ///
 /// ```compile_fail
 /// fn started(judged: &e6_code::coding_tools::finder::Judged) -> &std::path::Path {
@@ -193,14 +193,19 @@ fn interpreter(
 const LINE_CAP: usize = 512;
 
 /// The bytes after `#!` on the first line of `path`, when the file is a script, read as the kernel reads them: up to
-/// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks, and so does a file that
-/// can't be read, as the kernel reads it all the same.
+/// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks. A file that can't be
+/// read counts as changeable with the reason "can't tell", as the kernel reads it all the same.
 fn first_line(path: &Path) -> Result<Option<Vec<u8>>, Blocked> {
     use std::io::Read;
     let mut head = Vec::with_capacity(LINE_CAP);
     std::fs::File::open(path)
         .and_then(|file| file.take(LINE_CAP as u64).read_to_end(&mut head))
-        .map_err(|_| Blocked::NoInterpreter)?;
+        .map_err(|_| {
+            Blocked::Changeable(Changeable {
+                path: path.to_owned(),
+                why: Why::CantTell,
+            })
+        })?;
     let Some(rest) = head.strip_prefix(b"#!") else {
         return Ok(None);
     };
@@ -379,8 +384,7 @@ mod tests {
 
     /// The kernel and `env` start the interpreter and the program by the paths that the script names, which a link can
     /// change after the judgement. E6 Code starts the real paths that were judged instead, under the names as written,
-    /// tells `env` by the real path of the file, not by the name that the script gives it, and applies `env`'s words
-    /// itself.
+    /// tells `env` by the name as written or the name of its real file, and applies `env`'s words itself.
     #[test]
     fn what_starts_is_what_was_judged_the_real_interpreter_and_for_env_the_real_program() {
         let top = Folder::new("judged-start");
