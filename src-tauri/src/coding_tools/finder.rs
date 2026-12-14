@@ -855,6 +855,31 @@ mod tests {
         }
     }
 
+    /// Manager's ruling (a) on review r2 of part A: a link anywhere along a written path counts, not only its last part.
+    /// A path through a folder link in a folder that another user can change is blocked, whether a first line names the
+    /// interpreter by it, `env`'s program is named by it, or a program is named by its own path.
+    #[test]
+    fn a_path_through_a_folder_link_in_a_folder_another_user_can_change_is_blocked() {
+        let top = Folder::new("folder-link-on-path");
+        let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
+        program(&safe.join("e6-test-node"), "binary", 0o755);
+        symlink(&safe, shared.join("d")).unwrap();
+        open_to_all(&shared);
+        let written = shared.join("d").join("e6-test-node");
+        let blocked = Err(Blocked::Changeable(Changeable {
+            path: shared.clone(),
+            why: Why::Everyone,
+        }));
+        for line in [
+            format!("#!{}\n", written.display()),
+            format!("#!/usr/bin/env {}\n", written.display()),
+        ] {
+            let tool = program(&bin.join("codex"), &line, 0o755);
+            assert_eq!(judged(&top, &[&safe, &bin], &tool), blocked, "{line}");
+        }
+        assert_eq!(judged(&top, &[], &written), blocked);
+    }
+
     /// Nothing inside a skipped folder starts, by the path as written or the real path, whether it is the program, its
     /// interpreter, `env`, or the program that `env` starts. That reason comes first, before another user's changes.
     #[test]
