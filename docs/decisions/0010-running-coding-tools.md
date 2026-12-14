@@ -957,9 +957,14 @@ handed the descriptor.
 4. **What a real stop leaves behind, and D10's clearance.** Evidence needed, recorded per pinned tool version. Until
    it passes for a tool version, a run of that version never reads clear before a Mac restart (D10, "Before question 4
    passes").
+   - **The passing result.** A tool version passes when, after its run stops, no process the run started is still
+     alive outside the run's group, and none holds the write end of the run signal. Any such survivor fails it.
    - A real run of each tool that starts a dev server, then a stop: whether anything outlives R3, whether any
      process leaves the run's group, and whether each survivor still has the run signal's write end (D10). Whether a
      tool passes the descriptor on is shown here for each tool, not assumed.
+   - QA runs the stand-ins below in a test build of E6 that lists the stand-in's version as passed, so that a
+     stand-in's run can read clear by the checks: that is how the residual's stand-ins reading clear, and a waiting run
+     starting once the stand-in is gone, can be seen.
    - Stand-ins (the fake tool of E1 to E8), each run as one tool's run while a run of the other tool is asked for.
      Each keeps the other run waiting, after the stop and after E6 is killed and started again, until the stand-in's
      processes are gone:
