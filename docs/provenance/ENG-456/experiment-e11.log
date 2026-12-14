@@ -1,0 +1,7 @@
+start 2026-12-14T05:11:06Z
+--- sandbox-exec with the system's no-network profile, running /usr/bin/true
+exit 137
+--- a listening socket on 127.0.0.1
+PermissionError: [Errno 1] Operation not permitted
+exit 1
+end 2026-12-14T05:11:06Z

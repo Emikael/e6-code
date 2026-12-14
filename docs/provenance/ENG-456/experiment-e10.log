@@ -1,0 +1,38 @@
+start 2026-12-14T05:10:17Z
+=== git version 2.54.0 (Apple Git-157)
+--- a) SHA-256
+the repository's format: sha256
+folder made with default format: read-tree exit 128: fatal: Not a valid object name 1871f0024ff8077011b24612c22e73ae7e1319a6a685ad9395c4d92540c89f7c
+folder made with sha256 format: read-tree exit 0: 
+--- b) shallow: a clone of depth 1, E6 Code's commit on top, then rev-list and push from a folder that borrows its objects
+shallow file in the repository: yes
+shallow file copied: no; rev-list C --not main: exit 0, 1 line(s): 61d2d10e8f8034b55954c3d27cdea28cd20f3926
+shallow file copied: no; rev-list C (whole history): exit 128: fatal: Failed to traverse parents of commit 0e80cacca4942be3fcce6c733f9387b6dfa305e8
+shallow file copied: no; push exit 0: *	61d2d10e8f8034b55954c3d27cdea28cd20f3926:refs/heads/topic-no	[new branch]
+shallow file copied: yes; rev-list C --not main: exit 0, 1 line(s): 61d2d10e8f8034b55954c3d27cdea28cd20f3926
+shallow file copied: yes; rev-list C (whole history): exit 0: 0e80cacca4942be3fcce6c733f9387b6dfa305e8
+shallow file copied: yes; push exit 0: *	61d2d10e8f8034b55954c3d27cdea28cd20f3926:refs/heads/topic-yes	[new branch]
+--- c) partial: a clone with --filter=blob:none
+partial-clone keys in the repository: remote.origin.promisor true remote.origin.partialclonefilter blob:none ; promisor packs: 2
+an old blob from a folder that borrows its objects: exit 128: fatal: Not a valid object name d00491fd7e5bb6fa28c517a0bb32b8b506539d4d
+the same blob in the repository with GIT_NO_LAZY_FETCH=1: exit 128: fatal: Not a valid object name d00491fd7e5bb6fa28c517a0bb32b8b506539d4d
+the same blob in the repository without it (it fetches): exit 0: 1
+=== git version 2.56.1
+--- a) SHA-256
+the repository's format: sha256
+folder made with default format: read-tree exit 128: fatal: Not a valid object name 1871f0024ff8077011b24612c22e73ae7e1319a6a685ad9395c4d92540c89f7c
+folder made with sha256 format: read-tree exit 0: 
+--- b) shallow: a clone of depth 1, E6 Code's commit on top, then rev-list and push from a folder that borrows its objects
+shallow file in the repository: yes
+shallow file copied: no; rev-list C --not main: exit 0, 1 line(s): 806e12078972b29956b43b74920e3e1839341f18
+shallow file copied: no; rev-list C (whole history): exit 128: fatal: Failed to traverse parents of commit 09cbe40be11964c04e5e7c94c21dc6ac4a41a73b
+shallow file copied: no; push exit 0: *	806e12078972b29956b43b74920e3e1839341f18:refs/heads/topic-no	[new branch]
+shallow file copied: yes; rev-list C --not main: exit 0, 1 line(s): 806e12078972b29956b43b74920e3e1839341f18
+shallow file copied: yes; rev-list C (whole history): exit 0: 09cbe40be11964c04e5e7c94c21dc6ac4a41a73b
+shallow file copied: yes; push exit 0: *	806e12078972b29956b43b74920e3e1839341f18:refs/heads/topic-yes	[new branch]
+--- c) partial: a clone with --filter=blob:none
+partial-clone keys in the repository: remote.origin.promisor true remote.origin.partialclonefilter blob:none ; promisor packs: 2
+an old blob from a folder that borrows its objects: exit 128: fatal: Not a valid object name d00491fd7e5bb6fa28c517a0bb32b8b506539d4d
+the same blob in the repository with GIT_NO_LAZY_FETCH=1: exit 128: fatal: Not a valid object name d00491fd7e5bb6fa28c517a0bb32b8b506539d4d
+the same blob in the repository without it (it fetches): exit 0: 1
+end 2026-12-14T05:10:40Z

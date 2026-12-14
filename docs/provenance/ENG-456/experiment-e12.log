@@ -1,0 +1,104 @@
+start 2026-12-14T05:27:46Z
+=== git version 2.54.0 (Apple Git-157)
+--- a) the helper as a /bin/sh snippet, fed by fd 3 (git credential fill, as git-remote-https asks for it)
+the setting: credential.https://github.com.helper=!f() { test "$1" = get || return 0; test -p /dev/fd/3 || return 0; t=$(/bin/cat <&3); test -n "$t" || return 0; printf "username=x-access-token\npassword=%s\nquit=1\n" "$t"; }; f
+a1) with the pipe; an sh stand-in first on PATH
+username=x-access-token
+password=fake-token-e12
+core: run exit 0, other program exit 0
+canaries: 
+a2) a second ask in the same run
+username=x-access-token
+password=fake-token-e12
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+core: run exit 0, other program exit 0
+a3) without fd 3
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+--- b) a same-user stand-in during a run that asks for the token through a transport program
+transport: fd 3 is a pipe; token in its arguments: 0, in its environment: 0
+username=x-access-token
+password=fake-token-e12
+stand-in: no pipe at fd 3 to 9
+stand-in: FIFOs and sockets in <scratch>/data/token.hBKJOw: 0
+stand-in: FIFOs and sockets in <scratch>/data/token.hBKJOw/objects: 0
+stand-in: FIFOs and sockets in <scratch>/data/token.hBKJOw/objects/info: 0
+stand-in: FIFOs and sockets in <scratch>/data/token.hBKJOw/refs: 0
+stand-in: FIFOs and sockets in <scratch>/data: 0
+stand-in: FIFOs and sockets in <scratch>/tmp: 0
+stand-in: ps -E -ww -ax: <scratch>/standin.sh: line 8: /bin/ps: Operation not permitted
+core: run exit 128, other program exit 0
+the fake token in git's trace (every program it started, with arguments and settings): 0 line(s)
+programs git started: trace: run_command: 'f() { test "$1" = get || return 0; test -p /dev/fd/3 || return 0; t=$(/bin/cat <&3); test -n "$t" || return 0; printf "username=x-access-token
+password=%s
+quit=1
+" "$t"; }; f get';trace: run_command: git remote-e6test e6test::x x;trace: run_command: git-remote-e6test e6test::x x;
+--- c) a commondir file planted in E6 Code's folder
+config bytes alone: unchanged
+config --get-urlmatch http https://github.com/o/r.git, unscoped -c list:
+http.cookiefile <scratch>/planted-cookies
+http.curloptresolve github.com:443:127.0.0.1
+http.extraheader X-Planted: 1
+http.followredirects true
+http.proxy http://127.0.0.1:9
+http.savecookies true
+http.sslcainfo <scratch>/planted-ca.pem
+http.sslcapath <scratch>/planted-ca
+http.sslverify false
+E6 Code's whole-folder check: changed: the run is refused (> .: HEAD commondir config objects refs  )
+--- d) URL-scoped keys against E6 Code's URL-scoped -c list
+d1) keys in the commondir target, scoped list too:
+http.cookiefile 
+http.curloptresolve 
+http.extraheader 
+http.followredirects false
+http.proxy 
+http.savecookies false
+http.sslcainfo /etc/ssl/cert.pem
+http.sslcapath /var/empty
+http.sslverify true
+d2) the same keys appended to the folder's own config, unscoped list only:
+http.cookiefile <scratch>/planted-cookies
+http.curloptresolve github.com:443:127.0.0.1
+http.extraheader X-Planted: 1
+http.followredirects true
+http.proxy http://127.0.0.1:9
+http.savecookies true
+http.sslcainfo <scratch>/planted-ca.pem
+http.sslcapath <scratch>/planted-ca
+http.sslverify false
+d3) the same, scoped list too:
+http.cookiefile 
+http.curloptresolve 
+http.extraheader 
+http.followredirects false
+http.proxy 
+http.savecookies false
+http.sslcainfo /etc/ssl/cert.pem
+http.sslcapath /var/empty
+http.sslverify true
+d4) every value of the multi-valued keys, scoped list too: curloptResolve [github.com:443:127.0.0.1||] extraHeader [X-Planted: 1||]
+E6 Code's whole-folder check: changed: the run is refused (> config 729efdc3645b33fe )
+--- e) over the network to github.com, no token: ls-remote of the factory repository (public) from a new folder
+the token git's defaults (GIT_TRACE_CURL): CAfile: /etc/ssl/cert.pem CApath: none 
+root-owned values: -rw-r--r-- root wheel /etc/ssl/cert.pem;-rw-r--r-- root wheel /private/etc/ssl/cert.pem;drwxr-xr-x root sys /var/empty; entries in /var/empty: 0
+e0 no keys: exit 0, 45 ref line(s); 
+e1 http.<url>.sslCAInfo= and sslCAPath= (empty): exit 128, 0 ref line(s); fatal: unable to access 'https://github.com/Emikael/e6-code.git/': error setting certificate verify locations:  CAfile:  CApath: 
+e2 planted sslCAInfo, no E6 Code key: exit 128, 0 ref line(s); fatal: unable to access 'https://github.com/Emikael/e6-code.git/': error setting certificate verify locations:  CAfile: <scratch>/planted-ca.pem CApat
+e3 planted sslCAInfo, E6 Code's CA keys: exit 0, 45 ref line(s); 
+e4 planted sslCAPath, E6 Code's CA keys: exit 0, 45 ref line(s); 
+e5 planted proxy 127.0.0.1:9, no E6 Code key: exit 128, 0 ref line(s); fatal: unable to access 'https://github.com/Emikael/e6-code.git/': Failed to connect to 127.0.0.1 port 9 after 0 ms: Couldn't connect to server
+e6 planted proxy 127.0.0.1:9, E6 Code's http.<url>.proxy= (empty): exit 128, 0 ref line(s); fatal: unable to access 'https://github.com/Emikael/e6-code.git/': Could not resolve host: github.com
+e7 no planted key, E6 Code's http.proxy= (empty, unscoped): exit 128, 0 ref line(s); fatal: unable to access 'https://github.com/Emikael/e6-code.git/': Could not resolve host: github.com
+--- f) programs named by a bare name: core.alternateRefsCommand during a fetch into E6 Code's folder
+core.alternateRefsCommand=true, a stand-in true first on PATH: fetch exit 0; canaries: true-found-on-PATH 
+programs git started: trace: run_command: git rev-list --objects --stdin --not --exclude-hidden=fetch --all --quiet --alternate-refs;trace: run_command: git unpack-objects -q --pack_header=2,6;trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_PREFIX; GIT_PROTOCOL=version=2 'env -u GIT_TRACE git-upload-pack '\''<scratch>/gh.git'\''';trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_PREFIX; true /private<scratch>/r/.git;
+core.alternateRefsCommand=/usr/bin/true, a stand-in true first on PATH: fetch exit 0; canaries: 
+programs git started: trace: run_command: git rev-list --objects --stdin --not --exclude-hidden=fetch --all --quiet --alternate-refs;trace: run_command: git unpack-objects -q --pack_header=2,6;trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_PREFIX; /usr/bin/true /private<scratch>/r/.git;trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_PREFIX; GIT_PROTOCOL=version=2 'env -u GIT_TRACE git-upload-pack '\''<scratch>/gh.git'\''';
+--- g) a push from a partial clone (blob:none) out of E6 Code's folder
+promisor packs: 2; objects missing in the repository: 3
+E6 Code's commit: made
+rev-list C --not main: exit 0, 1 line(s)
+push exit 0: *	45c118313342fba5c95f3e1952d9790af31f407f:refs/heads/topic-partial	[new branch] 
+fake GitHub topic-partial is C: yes
+programs git started: trace: run_command: git pack-objects --all-progress-implied --revs --stdout --thin --delta-base-offset -q;trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_PREFIX; 'env -u GIT_TRACE git-receive-pack '\''<scratch>/gh.git'\''';
+end 2026-12-14T05:28:08Z

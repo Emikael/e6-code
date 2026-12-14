@@ -1,0 +1,60 @@
+start 2026-12-14T05:04:12Z
+=== git version 2.54.0 (Apple Git-157)
+--- read-tree-m
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- read-tree-m-two-trees
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- refresh-then-read-tree
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- cacheinfo-after-branch
+exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch
+exit 0, status between: M  a M  b D  c 
+update-ref exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch when the branch moved meanwhile, then the recorded entries put back
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at 1b1de3bcc0f1b09885728ecfd25fbe9fa4efee40 but expected 19794a4803b87c088f72dd6d69b77caae2c952d1
+update-ref exit 128
+put back, status:  M a 
+=== git version 2.56.1
+--- read-tree-m
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- read-tree-m-two-trees
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- refresh-then-read-tree
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- cacheinfo-after-branch
+exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch
+exit 0, status between: M  a M  b D  c 
+update-ref exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch when the branch moved meanwhile, then the recorded entries put back
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at ecc51e8d108866c09beca047350dedf5b0650a71 but expected 6607d5458862643d3efe9f1021c993ff08e01b42
+update-ref exit 128
+put back, status:  M a 
+end 2026-12-14T05:04:29Z

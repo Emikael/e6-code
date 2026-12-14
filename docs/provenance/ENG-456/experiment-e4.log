@@ -1,0 +1,20 @@
+start 2026-12-14T04:03:41Z
+=== /usr/bin/git: git version 2.54.0 (Apple Git-157)
+temp add exit 0
+temp folder add: 422c2b7 c30dea8 422c2b7 
+temp folder check-attr: x.sec: filter: evil;x.sec: text: unspecified;crlf.txt: filter: unspecified;crlf.txt: text: set;sub/n.md: filter: unspecified;sub/n.md: text: set;
+temp folder add with -c core.autocrlf=true: plain.dat 422c2b7
+canaries after temp-folder runs: 
+repository git add: 422c2b7 c30dea8 422c2b7 
+repository git add with core.autocrlf=true: plain.dat 422c2b7
+canaries after repository git add (control): canary-filter canary-hook 
+=== /opt/homebrew/bin/git: git version 2.56.1
+temp add exit 0
+temp folder add: 422c2b7 c30dea8 422c2b7 
+temp folder check-attr: x.sec: filter: evil;x.sec: text: unspecified;crlf.txt: filter: unspecified;crlf.txt: text: set;sub/n.md: filter: unspecified;sub/n.md: text: set;
+temp folder add with -c core.autocrlf=true: plain.dat 422c2b7
+canaries after temp-folder runs: 
+repository git add: 422c2b7 c30dea8 422c2b7 
+repository git add with core.autocrlf=true: plain.dat 422c2b7
+canaries after repository git add (control): canary-filter canary-hook 
+end 2026-12-14T04:03:49Z

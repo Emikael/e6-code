@@ -1,0 +1,32 @@
+start 2026-12-14T04:13:07Z
+=== /usr/bin/git: git version 2.54.0 (Apple Git-157)
+--- E5a: a credential helper at a path with a space
+absolute path, github.com: fatal: could not read Username for 'https://github.com': terminal prompts disabled 
+! and single-quoted path, github.com: password=fake-value  ran-get: yes
+! and quoted path, host api.github.com: fatal: could not read Username for 'https://api.github.com': terminal prompts disabled  ran-get: no
+! and quoted path, host github.com.example.invalid: fatal: could not read Username for 'https://github.com.example.invalid': terminal prompts disabled  ran-get: no
+! and quoted path, host gist.github.com: fatal: could not read Username for 'https://gist.github.com': terminal prompts disabled  ran-get: no
+--- E5b: the tree in a temporary object folder
+repository objects before: count: 3 in-pack: 0  after the temporary build: count: 3 in-pack: 0 
+temporary objects written: count: 4
+trees: temporary object folder e6e79b1; repository object folder e6e79b1; repository git add e6e79b1; without -c core.filemode=false a9593d1
+modes in the repository's git add: 100644 0 crlf.txt 120000 0 link 100644 0 run.sh 
+modes without -c core.filemode=false: 100644 0 crlf.txt 120000 0 link 100755 0 run.sh 
+--- E5c: hash-object --path from inside the work tree
+crlf.txt: inside 422c2b7; outside c30dea8; repository git add 422c2b7
+=== /opt/homebrew/bin/git: git version 2.56.1
+--- E5a: a credential helper at a path with a space
+absolute path, github.com: fatal: could not read Username for 'https://github.com': terminal prompts disabled 
+! and single-quoted path, github.com: password=fake-value  ran-get: yes
+! and quoted path, host api.github.com: fatal: could not read Username for 'https://api.github.com': terminal prompts disabled  ran-get: no
+! and quoted path, host github.com.example.invalid: fatal: could not read Username for 'https://github.com.example.invalid': terminal prompts disabled  ran-get: no
+! and quoted path, host gist.github.com: fatal: could not read Username for 'https://gist.github.com': terminal prompts disabled  ran-get: no
+--- E5b: the tree in a temporary object folder
+repository objects before: count: 3 in-pack: 0  after the temporary build: count: 3 in-pack: 0 
+temporary objects written: count: 4
+trees: temporary object folder e6e79b1; repository object folder e6e79b1; repository git add e6e79b1; without -c core.filemode=false a9593d1
+modes in the repository's git add: 100644 0 crlf.txt 120000 0 link 100644 0 run.sh 
+modes without -c core.filemode=false: 100644 0 crlf.txt 120000 0 link 100755 0 run.sh 
+--- E5c: hash-object --path from inside the work tree
+crlf.txt: inside 422c2b7; outside c30dea8; repository git add 422c2b7
+end 2026-12-14T04:13:12Z

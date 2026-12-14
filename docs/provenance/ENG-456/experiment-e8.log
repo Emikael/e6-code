@@ -1,0 +1,49 @@
+start 2026-12-14T05:06:56Z
+=== git version 2.54.0 (Apple Git-157)
+warning: You appear to have cloned an empty repository.
+warning: Empty last update token.
+warning: Empty last update token.
+--- the repository before: objects: 6 files, refs: refs/heads/main refs/remotes/origin/HEAD refs/remotes/origin/main 
+--- control: push and fetch run in the repository, hooks off by folder and by event only
+push exit 0
+canaries: 
+fetch exit 0
+canaries: settings-reference-transaction 
+push with every hook name off too: exit 0
+canaries: 
+--- the repository before E6 Code's runs: objects: 9 files, refs: refs/e6-control/pull/1/head refs/heads/main refs/remotes/origin/HEAD refs/remotes/origin/main 
+--- E6 Code's folder: mkdtemp, mode 0700, init with an empty template, its own config, the repository's objects as an alternate
+mode: 700
+files in the folder: ./HEAD ./config ./objects/info/alternates 
+--- push from E6 Code's folder
+To file://<scratch>/gh.git
+*	9e4095895ef223fab289359f29d1dc9bc917cadb:refs/heads/topic	[new branch]
+Done
+push exit 0
+canaries: 
+programs the token git started: trace: run_command: git pack-objects --all-progress-implied --revs --stdout --thin --delta-base-offset -q;trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_NO_REPLACE_OBJECTS GIT_PREFIX; 'env -u GIT_TRACE git-receive-pack '\''<scratch>/gh.git'\''';
+fake GitHub topic: 9e4095895ef223fab289359f29d1dc9bc917cadb (C is 9e4095895ef223fab289359f29d1dc9bc917cadb)
+--- fetch of pull/2/head into E6 Code's folder
+From file://<scratch>/gh
+ * [new ref]         refs/pull/2/head -> refs/e6/pull/2/head
+fetch exit 0
+canaries: 
+programs the token git started: trace: run_command: git rev-list --objects --stdin --not --exclude-hidden=fetch --all --quiet --alternate-refs;trace: run_command: git unpack-objects -q --pack_header=2,3;trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_NO_REPLACE_OBJECTS GIT_PREFIX; GIT_PROTOCOL=version=2 'env -u GIT_TRACE git-upload-pack '\''<scratch>/gh.git'\''';trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_NO_REPLACE_OBJECTS GIT_PREFIX; git --git-dir=/private<scratch>/r/.git for-each-ref '--format=%(objectname)';
+E6 Code's folder after: objects: 3 files, refs: refs/e6/pull/2/head 
+the repository after (refs/remotes and the control refs aside): objects: 9 files, refs: refs/e6-control/pull/1/head refs/heads/main refs/remotes/origin/HEAD refs/remotes/origin/main 
+--- the same fetch with -c core.alternateRefsCommand=true
+fetch exit 0
+canaries: 
+programs the token git started: trace: run_command: git rev-list --objects --stdin --not --exclude-hidden=fetch --all --quiet --alternate-refs;trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_PREFIX; GIT_PROTOCOL=version=2 'env -u GIT_TRACE git-upload-pack '\''<scratch>/gh.git'\''';trace: run_command: unset GIT_CONFIG_PARAMETERS GIT_DIR GIT_PREFIX; true /private<scratch>/r/.git;
+--- keys planted in the folder's config after E6 Code wrote it
+config --get-urlmatch http https://github.com/o/r, with the command's -c list:
+http.extraheader X-Planted: 1
+http.followredirects false
+http.proxy http://127.0.0.1:9
+http.sslverify false
+push with the planted hook: exit 0
+canaries: 
+push after a planted insteadOf rule: exit 0; elsewhere.git got: refs/heads/topic-rewritten 
+canaries: 
+E6 Code's byte check before the run: changed: the run is refused
+end 2026-12-14T05:07:06Z
