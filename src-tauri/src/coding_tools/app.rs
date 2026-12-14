@@ -19,6 +19,7 @@ pub const ROWS_EVENT: &str = "coding-tools";
 pub fn start<R: Runtime>(app: &AppHandle<R>, mac: Box<dyn Mac>, files: SignInFiles) {
     let handle = app.clone();
     let tools = Arc::new(CodingTools::new(mac, files, move |rows| {
+        crate::agents::app::tools_told(&handle, &rows);
         if let Err(err) = handle.emit_to(MAIN_WINDOW, ROWS_EVENT, rows) {
             eprintln!("E6 Code could not show the coding tools: {err}");
         }

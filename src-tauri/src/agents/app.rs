@@ -8,9 +8,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use super::offer::Offer;
 use super::roster::{Agent, Proposed, Roster, Start, Started, proposed};
-use crate::MAIN_WINDOW;
 use crate::coding_tools::Tool;
 use crate::coding_tools::view::{RowView, Shown};
+use crate::dock::Dock;
+use crate::{MAIN_WINDOW, menu};
 
 /// The event that carries the agents' view to the main window.
 pub const AGENTS_EVENT: &str = "agents";
@@ -54,12 +55,14 @@ impl Agents {
     }
 
     fn lock(&self) -> MutexGuard<'_, Kept> {
-        self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Whether the user has chosen how to start.
     pub fn chosen(&self) -> bool {
-        false
+        self.lock().roster.chosen()
     }
 
     /// The view as it is now.
@@ -69,21 +72,39 @@ impl Agents {
 
     /// BD-009's checks told new rows. A row still being checked keeps the tool's last answer.
     pub fn tools_told(&self, rows: &[RowView]) -> AgentsView {
-        let _ = rows;
-        self.view()
+        let mut kept = self.lock();
+        for (last, row) in kept.tools.iter_mut().zip(rows) {
+            if row.state != Shown::Checking {
+                last.clone_from(row);
+            }
+        }
+        view_of(&kept)
     }
 
     /// **Start**: creates the agents of `start` with the tools offered now. A failed save shows the alert.
     pub fn start(&self, start: Start) -> Started {
-        let _ = start;
-        Started::CantCreate
+        let started = {
+            let mut kept = self.lock();
+            let offer = offer_of(&kept);
+            kept.roster.start(start, offer)
+        };
+        if started == Started::NotSaved {
+            (self.tell_not_saved)();
+        }
+        started
     }
 }
 
 /// Keeps the agents of `roster` for the page's commands. Call before the coding tools start, so their first answer
 /// reaches the agents.
 pub fn manage<R: Runtime>(app: &AppHandle<R>, roster: Roster) {
-    manage_with(app, roster, || {});
+    let handle = app.clone();
+    manage_with(app, roster, move || {
+        // Shown later, on the main thread, so the page's command returns at once.
+        if let Err(err) = handle.run_on_main_thread(native::tell_not_saved) {
+            eprintln!("E6 Code could not tell that the agents couldn't be created: {err}");
+        }
+    });
 }
 
 /// As `manage`, with the alert of a failed start shown by `tell_not_saved`.
@@ -97,20 +118,42 @@ pub fn manage_with<R: Runtime>(
 
 /// BD-009's checks told new rows: the agents keep them and tell the main window.
 pub fn tools_told<R: Runtime>(app: &AppHandle<R>, rows: &[RowView]) {
-    let _ = (app, rows);
+    if let Some(agents) = kept(app) {
+        emit(app, &agents.tools_told(rows));
+    }
 }
 
 /// Whether the choice is made. With no agents kept, as in a test of another slice, it counts as made.
 pub fn chosen<R: Runtime>(app: &AppHandle<R>) -> bool {
-    let _ = app;
-    true
+    kept(app).is_none_or(|agents| agents.chosen())
 }
 
 /// **Start**, as the page's command and the menu bar's tests run it: on a start, tells the page and turns the places
 /// on.
 pub fn start<R: Runtime>(app: &AppHandle<R>, start: Start) -> Started {
-    let _ = (app, start);
-    Started::CantCreate
+    let Some(agents) = kept(app) else {
+        return Started::CantCreate;
+    };
+    let started = agents.start(start);
+    if started == Started::Created {
+        emit(app, &agents.view());
+        show_places(app);
+    }
+    started
+}
+
+/// Sets the Repository items for the dock as it is now, on the main thread, where the menu bar is changed.
+fn show_places<R: Runtime>(app: &AppHandle<R>) {
+    let handle = app.clone();
+    let posted = app.run_on_main_thread(move || {
+        if let Some(dock) = handle.try_state::<Arc<Dock>>() {
+            let shown = dock.current();
+            menu::show_repository_items(&handle, shown.view.repositories.len(), shown.view.open);
+        }
+    });
+    if let Err(err) = posted {
+        eprintln!("E6 Code could not update the Repository menu: {err}");
+    }
 }
 
 /// The agents' view, for the page's first draw of 5b and of Settings › Agents.
@@ -121,12 +164,7 @@ pub fn agents(agents: State<'_, Arc<Agents>>) -> AgentsView {
 
 /// **Start with this team** or **Start with Builder**.
 #[tauri::command]
-pub fn start_agents<R: Runtime>(
-    app: AppHandle<R>,
-    agents: State<'_, Arc<Agents>>,
-    start: Start,
-) -> Started {
-    let _ = agents;
+pub fn start_agents<R: Runtime>(app: AppHandle<R>, start: Start) -> Started {
     self::start(&app, start)
 }
 
@@ -141,8 +179,14 @@ fn checking() -> Vec<RowView> {
         .collect()
 }
 
+/// The offer for the last answers about Claude Code and Codex.
+fn offer_of(kept: &Kept) -> Offer {
+    let answer = |tool: Tool| kept.tools.get(tool.index()).map(|row| row.state);
+    Offer::from_answers(answer(Tool::ClaudeCode), answer(Tool::Codex))
+}
+
 fn view_of(kept: &Kept) -> AgentsView {
-    let offer = Offer::from_answers(Some(kept.tools[0].state), Some(kept.tools[1].state));
+    let offer = offer_of(kept);
     AgentsView {
         chosen: kept.roster.chosen(),
         agents: kept.roster.agents().to_vec(),
@@ -153,18 +197,41 @@ fn view_of(kept: &Kept) -> AgentsView {
     }
 }
 
-#[allow(dead_code, reason = "used once the agents are kept")]
 fn emit<R: Runtime>(app: &AppHandle<R>, view: &AgentsView) {
     if let Err(err) = app.emit_to(MAIN_WINDOW, AGENTS_EVENT, view) {
         eprintln!("E6 Code could not show the agents: {err}");
     }
 }
 
-#[allow(dead_code, reason = "used once the agents are kept")]
 fn kept<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<Agents>> {
     app.try_state::<Arc<Agents>>()
         .map(|agents| Arc::clone(&agents))
 }
+
+/// The alert of a failed start, on the main thread.
+#[cfg(target_os = "macos")]
+mod native {
+    use objc2::MainThreadMarker;
+
+    use crate::alert;
+
+    pub fn tell_not_saved() {
+        if let Some(main_thread) = MainThreadMarker::new() {
+            alert::tell_agents_not_created(main_thread);
+        }
+    }
+}
+
+/// Elsewhere than the Mac there is no alert.
+#[cfg(not(target_os = "macos"))]
+mod native {
+    pub fn tell_not_saved() {
+        eprintln!("{}", super::NOT_CREATED);
+    }
+}
+
+/// The alert of a failed start.
+pub const NOT_CREATED: &str = "The agents couldn't be created. Try again.";
 
 #[cfg(test)]
 mod tests {
@@ -326,10 +393,7 @@ mod tests {
     fn the_page_follows_each_answer_and_a_new_look_keeps_the_last_one() {
         let folder = Folder::new("agents-app-follows");
         let started = started(Some(&folder));
-        tools_told(
-            started.app.handle(),
-            &rows(Shown::Ready, Shown::SignedOut),
-        );
+        tools_told(started.app.handle(), &rows(Shown::Ready, Shown::SignedOut));
         let last = || started.told.lock().unwrap().last().cloned().unwrap();
         assert_eq!(
             last()["offer"],
@@ -377,7 +441,10 @@ mod tests {
         let window = MainWindow(started.app.handle().clone());
         tools_told(started.app.handle(), &rows(Shown::Ready, Shown::Ready));
         window.go_to(Place::Code);
-        assert!(places.lock().unwrap().is_empty(), "a place went to the page before the choice");
+        assert!(
+            places.lock().unwrap().is_empty(),
+            "a place went to the page before the choice"
+        );
 
         assert_eq!(
             sends(&started.main, "start_agents", json!({ "start": "team" })),
@@ -444,7 +511,10 @@ mod tests {
             .last()
             .is_some_and(|view| view["offer"] == json!({ "kind": "every", "tool": "codex" }))
         {
-            assert!(Instant::now() < deadline, "the agents never heard the tools' answers");
+            assert!(
+                Instant::now() < deadline,
+                "the agents never heard the tools' answers"
+            );
             std::thread::sleep(Duration::from_millis(5));
         }
         let looks = *bench.looks.lock().unwrap();

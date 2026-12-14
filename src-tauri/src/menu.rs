@@ -501,6 +501,8 @@ pub fn show_repository_items<R: Runtime>(app: &AppHandle<R>, count: usize, open:
     else {
         return;
     };
+    // While "Who works for you?" waits for the choice, no place shows (BD-010).
+    let chosen = crate::agents::app::chosen(app);
     let items = MENUS
         .iter()
         .filter(|menu| menu.title == REPOSITORY_MENU)
@@ -509,8 +511,10 @@ pub fn show_repository_items<R: Runtime>(app: &AppHandle<R>, count: usize, open:
         let Item::Own(command) = item else {
             continue;
         };
+        let can_act =
+            command.can_act(count, open) && (chosen || !matches!(command.effect, Effect::GoTo(_)));
         if let Some(MenuItemKind::MenuItem(menu_item)) = submenu.get(command.id)
-            && let Err(err) = menu_item.set_enabled(command.can_act(count, open))
+            && let Err(err) = menu_item.set_enabled(can_act)
         {
             eprintln!("E6 Code could not turn {} on or off: {err}", command.title);
         }

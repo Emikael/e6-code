@@ -37,6 +37,7 @@ use tauri::{
 };
 
 use adding::{Flow, Tools};
+use agents::roster::Roster;
 use coding_tools::real_mac::RealMac;
 use dock::{Clock, Dock, MainWindow, SystemClock};
 use one_copy::{Claim, FirstCopy};
@@ -83,6 +84,9 @@ pub fn run() {
         .invoke_handler(commands())
         .setup(move |app| {
             if let Some(folder) = folder.as_deref() {
+                // Before the dock and the coding tools: the menu bar reads the choice, and the tools' first
+                // answer reaches the agents.
+                agents::app::manage(app.handle(), Roster::load(Some(folder), fresh));
                 let flow = Flow::new(Repositories::load(folder, fresh));
                 let window = MainWindow(app.handle().clone());
                 let dock = Dock::new(flow, window, Tools::this_mac);

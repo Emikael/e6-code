@@ -107,6 +107,20 @@ pub fn tell_not_removed(main_thread: MainThreadMarker, name: &str) {
     not_removed(main_thread, name).runModal();
 }
 
+/// Shows the message that the agents couldn't be created (BD-010), and waits for OK.
+pub fn tell_agents_not_created(main_thread: MainThreadMarker) {
+    agents_not_created(main_thread).runModal();
+}
+
+/// The message that the agents couldn't be created, with OK.
+pub fn agents_not_created(main_thread: MainThreadMarker) -> Retained<NSAlert> {
+    let alert = NSAlert::new(main_thread);
+    alert.setAlertStyle(NSAlertStyle::Warning);
+    alert.setMessageText(&NSString::from_str(crate::agents::app::NOT_CREATED));
+    alert.addButtonWithTitle(&NSString::from_str("OK"));
+    alert
+}
+
 /// The Esc key's code on Mac keyboards.
 const ESC_KEY_CODE: u16 = 53;
 

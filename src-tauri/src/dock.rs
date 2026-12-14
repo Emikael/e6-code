@@ -867,6 +867,10 @@ impl<R: Runtime> Window for MainWindow<R> {
     }
 
     fn go_to(&self, place: Place) {
+        // While "Who works for you?" waits for the choice, no place shows (BD-010).
+        if !crate::agents::app::chosen(&self.0) {
+            return;
+        }
         if let Err(err) = self.0.emit_to(MAIN_WINDOW, PLACE_EVENT, place) {
             eprintln!("E6 Code could not go to a place: {err}");
         }
