@@ -7,7 +7,7 @@ use std::ffi::OsString;
 use std::io;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use super::actions::SignInFiles;
@@ -371,6 +371,53 @@ impl Mac for Fake {
             .lock()
             .unwrap()
             .push(Opened::Terminal(file.to_owned()));
+    }
+}
+
+/// Only one test at a time changes this process's input.
+static INPUT: Mutex<()> = Mutex::new(());
+
+/// A pipe on this process's input until it is dropped, when the input before it comes back. The pipe's ends and the
+/// copy of the input before close when a program starts, so that what the tests running meanwhile start doesn't keep
+/// them: only the input itself, a copy of the pipe's reading end, is passed on.
+pub struct PipeOnInput {
+    _lock: MutexGuard<'static, ()>,
+    before: libc::c_int,
+    ends: [libc::c_int; 2],
+}
+
+impl PipeOnInput {
+    pub fn new() -> PipeOnInput {
+        let lock = INPUT.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut ends = [0; 2];
+        // SAFETY: pipe writes two descriptors into `ends`; fcntl and dup2 only copy descriptors or set their flags.
+        unsafe {
+            assert_eq!(libc::pipe(ends.as_mut_ptr()), 0);
+            for end in ends {
+                assert_eq!(libc::fcntl(end, libc::F_SETFD, libc::FD_CLOEXEC), 0);
+            }
+            let before = libc::fcntl(0, libc::F_DUPFD_CLOEXEC, 0);
+            assert!(before >= 0);
+            // The copy on 0 doesn't close when a program starts: dup2 clears the flag.
+            assert_eq!(libc::dup2(ends[0], 0), 0);
+            PipeOnInput {
+                _lock: lock,
+                before,
+                ends,
+            }
+        }
+    }
+}
+
+impl Drop for PipeOnInput {
+    fn drop(&mut self) {
+        // SAFETY: the descriptors are this value's own.
+        unsafe {
+            libc::dup2(self.before, 0);
+            libc::close(self.before);
+            libc::close(self.ends[0]);
+            libc::close(self.ends[1]);
+        }
     }
 }
 

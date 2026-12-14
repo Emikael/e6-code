@@ -106,7 +106,7 @@ mod tests {
     use crate::coding_tools::folders::Skipped;
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::start::{Basics, Start};
-    use crate::coding_tools::testing::{Below, Folder, word_recorder};
+    use crate::coding_tools::testing::{Below, Folder, PipeOnInput, word_recorder};
     use std::collections::BTreeSet;
     use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
@@ -215,7 +215,13 @@ mod tests {
              if read line; then echo input > \"$R/stdin\"; else echo none > \"$R/stdin\"; fi\n\
              /bin/sh -c \"$4\"",
         );
-        assert!(bench.ask(&shell, LIMIT).is_some());
+        // E6 Code's own input is a pipe here, whatever the test runner gives, so that a shell that kept it would wait
+        // for a line until its limit.
+        let answer = {
+            let _input = PipeOnInput::new();
+            bench.ask(&shell, LIMIT)
+        };
+        assert!(answer.is_some());
         assert_eq!(bench.recorded("args").unwrap(), "-i -l -c\n");
         let env = bench.recorded("env").unwrap();
         let names: BTreeSet<&str> = env

@@ -351,12 +351,11 @@ mod tests {
     use crate::coding_tools::finder::{Blocked, Program, may_start};
     use crate::coding_tools::folders::{Searched, Skipped};
     use crate::coding_tools::mac::Users;
-    use crate::coding_tools::testing::{Below, Folder, name_printer};
+    use crate::coding_tools::testing::{Below, Folder, PipeOnInput, name_printer};
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::{Duration, Instant};
 
     /// Stand-in tools in a safe folder, a folder they record into, and E6 Code's empty start folder.
@@ -469,47 +468,6 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         false
-    }
-
-    /// Only one test at a time changes this process's input.
-    static INPUT: Mutex<()> = Mutex::new(());
-
-    /// A pipe on this process's input until it is dropped, when the input before it comes back.
-    struct PipeOnInput {
-        _lock: MutexGuard<'static, ()>,
-        before: libc::c_int,
-        ends: [libc::c_int; 2],
-    }
-
-    impl PipeOnInput {
-        fn new() -> PipeOnInput {
-            let lock = INPUT.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut ends = [0; 2];
-            // SAFETY: pipe writes two descriptors into `ends`; dup and dup2 only copy descriptors.
-            unsafe {
-                assert_eq!(libc::pipe(ends.as_mut_ptr()), 0);
-                let before = libc::dup(0);
-                assert!(before >= 0);
-                assert_eq!(libc::dup2(ends[0], 0), 0);
-                PipeOnInput {
-                    _lock: lock,
-                    before,
-                    ends,
-                }
-            }
-        }
-    }
-
-    impl Drop for PipeOnInput {
-        fn drop(&mut self) {
-            // SAFETY: the descriptors are this value's own.
-            unsafe {
-                libc::dup2(self.before, 0);
-                libc::close(self.before);
-                libc::close(self.ends[0]);
-                libc::close(self.ends[1]);
-            }
-        }
     }
 
     /// Version-manager shims pick their program by the name they were started by, so a program gets the name as it is
