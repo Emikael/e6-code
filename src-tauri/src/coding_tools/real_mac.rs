@@ -21,10 +21,28 @@ use crate::program::command;
 /// This Mac, as the coding tools see it. Making one reads nothing: each look reads the account, the login shells and
 /// the added repositories afresh.
 pub struct RealMac {
-    identifier: String,
     data: PathBuf,
+    skipping: Skipping,
+}
+
+/// What a look and a start skip on this Mac: E6 Code's own folders and the added repositories.
+struct Skipping {
+    /// The app's identifier, which names its own folders.
+    identifier: String,
+    /// The app's program, which may lie in an app bundle.
     exe: Option<PathBuf>,
+    /// The folders of the added repositories.
     added: Box<dyn Fn() -> Vec<PathBuf> + Send + Sync>,
+}
+
+impl Skipping {
+    /// The folders skipped now, for the user whose home folder is `home`: E6 Code's own, then the added repositories.
+    fn under(&self, home: &Path) -> Vec<PathBuf> {
+        skipped(
+            &own_folders(home, &self.identifier, self.exe.as_deref()),
+            (self.added)(),
+        )
+    }
 }
 
 impl RealMac {
@@ -37,10 +55,12 @@ impl RealMac {
         added: impl Fn() -> Vec<PathBuf> + Send + Sync + 'static,
     ) -> RealMac {
         RealMac {
-            identifier,
             data,
-            exe,
-            added: Box::new(added),
+            skipping: Skipping {
+                identifier,
+                exe,
+                added: Box::new(added),
+            },
         }
     }
 
@@ -80,8 +100,7 @@ impl Mac for RealMac {
             tmpdir,
             language(std::env::var_os("LANG").as_deref()),
         );
-        let own = own_folders(&account.home, &self.identifier, self.exe.as_deref());
-        let skipped = skipped(&own, (self.added)());
+        let skipped = self.skipping.under(&account.home);
         let fallback = login_shell::fallback(&account.home);
         using(&Setup {
             shell: &basics.shell,
@@ -103,15 +122,7 @@ impl Mac for RealMac {
             eprintln!("E6 Code could not read this user's account, so it starts no coding tool");
             return;
         };
-        let own = own_folders(&account.home, &self.identifier, self.exe.as_deref());
-        using(
-            &Judge {
-                user: user(),
-                accounts: &Users::this_mac(),
-                reader: &Files,
-            },
-            &skipped(&own, (self.added)()),
-        );
+        judged_as(&account, &self.skipping, using);
     }
 
     fn open_page(&self, url: &str) {
@@ -121,6 +132,18 @@ impl Mac for RealMac {
     fn open_in_terminal(&self, file: &Path) {
         opened(in_terminal(file));
     }
+}
+
+/// Gives `using` the judge on this Mac and the folders that `skipping` skips now for `account`, as a look skips them.
+fn judged_as(account: &Account, skipping: &Skipping, using: &mut dyn FnMut(&Judge, &[PathBuf])) {
+    using(
+        &Judge {
+            user: user(),
+            accounts: &Users::this_mac(),
+            reader: &Files,
+        },
+        &skipping.under(&account.home),
+    );
 }
 
 fn user() -> u32 {
