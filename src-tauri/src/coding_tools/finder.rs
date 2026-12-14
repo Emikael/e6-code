@@ -103,6 +103,10 @@ fn interpreter(
         let real = judge.judge(&found).map_err(Blocked::Changeable)?;
         (real.clone(), Some(real))
     };
+    // env would read a path that holds `=` as a setting, and start the next word instead.
+    if program.as_os_str().as_encoded_bytes().contains(&b'=') {
+        return Err(Blocked::NoInterpreter);
+    }
     start.push(program.into_os_string());
     start.extend(line.after.iter().map(OsString::from));
     Ok((start, found))
