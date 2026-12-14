@@ -236,11 +236,14 @@ pub fn made_for_user(folder: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_browser, in_terminal, made_for_user, own_folders, skipped};
+    use super::{
+        Account, Skipping, in_browser, in_terminal, judged_as, made_for_user, own_folders, skipped,
+    };
     use crate::coding_tools::testing::Folder;
     use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Mutex};
 
     #[test]
     fn own_folders_are_the_data_caches_web_view_data_and_the_app_bundle() {
@@ -275,6 +278,41 @@ mod tests {
             skipped(&own, added),
             ["/own/data", "/own/caches", "/code/one", "/code/two"].map(PathBuf::from)
         );
+    }
+
+    /// The judgement before a start skips what a look skips, with the added repositories read afresh each time.
+    #[test]
+    fn a_start_skips_the_folders_a_look_skips_with_the_repositories_added_by_then() {
+        let added: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+        let skipping = Skipping {
+            identifier: "dev.e6.code".into(),
+            exe: Some("/Applications/E6 Code.app/Contents/MacOS/e6-code".into()),
+            added: Box::new({
+                let added = Arc::clone(&added);
+                move || added.lock().unwrap().clone()
+            }),
+        };
+        let account = Account {
+            name: "someone".into(),
+            home: "/Users/someone".into(),
+            shell: "/bin/zsh".into(),
+        };
+        let own = own_folders(
+            &account.home,
+            "dev.e6.code",
+            Some(Path::new("/Applications/E6 Code.app/Contents/MacOS/e6-code")),
+        );
+        let mut given = Vec::new();
+        judged_as(&account, &skipping, &mut |_, skipped| {
+            given.push(skipped.to_vec())
+        });
+        added.lock().unwrap().push("/code/one".into());
+        judged_as(&account, &skipping, &mut |_, skipped| {
+            given.push(skipped.to_vec())
+        });
+        let with_one = skipped(&own, vec!["/code/one".into()]);
+        assert_eq!(given, [own.clone(), with_one.clone()]);
+        assert_eq!(skipping.under(&account.home), with_one);
     }
 
     #[test]

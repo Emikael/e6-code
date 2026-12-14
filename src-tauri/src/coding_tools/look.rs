@@ -1354,6 +1354,43 @@ mod tests {
         assert!(matches!(state, State::Asked(_)), "{state:?}");
     }
 
+    /// A login shell inside a skipped folder isn't started: the look searches the fallback folders instead.
+    #[test]
+    fn a_login_shell_inside_a_skipped_folder_isnt_started_and_the_fallback_is_searched() {
+        let mut bench = Bench::new("looks-shell-skipped");
+        let repository = bench.top.folder("repository");
+        let shell = repository.join("shell");
+        let body = format!(
+            ": > \"$R/shell-ran\"\nPATH='{}'; export PATH\n/bin/sh -c \"$4\"",
+            bench.bin.display()
+        );
+        bench.write(&shell, &body);
+        bench.shell = shell;
+        bench.skipped = vec![repository];
+        let fallback = PathBuf::from(&bench.fallback);
+        let codex = bench.tool(&fallback, "codex", "0.98.0", 1);
+        let looks = Looks::default();
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        assert!(!bench.record.join("shell-ran").exists(), "the shell ran");
+        assert_eq!(codex_row(&looks).0, codex);
+    }
+
+    /// A tool found through a link in a folder that is skipped by the time it starts is refused for that reason: the
+    /// link's path is the name that it starts under.
+    #[test]
+    fn a_tool_found_through_a_link_in_a_folder_skipped_by_the_start_is_refused_as_skipped() {
+        let bench = Bench::new("looks-link-skipped");
+        let safe = bench.top.folder("safe");
+        let real = bench.tool(&safe, "codex", "0.98.0", 1);
+        std::os::unix::fs::symlink(&real, bench.bin.join("codex")).unwrap();
+        let looks = Looks::default();
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        let refused = bench.judge(|judge| {
+            looks.before_start(Runs::Codex, judge, std::slice::from_ref(&bench.bin))
+        });
+        assert!(matches!(refused, Some(Err(Blocked::Skipped))), "{refused:?}");
+    }
+
     /// A start asked for while a look runs is left to that look, even when the look ends before the judgement would.
     #[test]
     fn a_start_asked_for_while_a_look_runs_is_left_to_that_look() {

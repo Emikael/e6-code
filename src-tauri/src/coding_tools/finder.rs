@@ -436,7 +436,8 @@ fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
 mod tests {
     use super::{Blocked, Change, Launch, Program, find, may_start};
     use crate::coding_tools::Tool;
-    use crate::coding_tools::changeable::{Changeable, Judge, Why};
+    use crate::coding_tools::changeable::{Changeable, Facts, Judge, Reader, Why};
+    use std::io;
     use crate::coding_tools::folders::{Searched, Skipped};
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder};
@@ -1308,6 +1309,61 @@ mod tests {
         assert_eq!(
             judged(&top, &[&bin], &relative),
             Err(Blocked::NoInterpreter)
+        );
+    }
+
+    /// A reader that can't follow `folder` and reads everything else as `Below` does.
+    struct NoFolder<'a> {
+        below: &'a Below,
+        folder: &'a Path,
+    }
+
+    impl Reader for NoFolder<'_> {
+        fn facts(&self, path: &Path) -> io::Result<Facts> {
+            self.below.facts(path)
+        }
+        fn real(&self, path: &Path) -> io::Result<PathBuf> {
+            if path == self.folder {
+                return Err(io::Error::other("can't follow"));
+            }
+            self.below.real(path)
+        }
+    }
+
+    /// When E6 Code can't tell whether a program's last part is a link, it judges the folder that holds it as it would
+    /// for a link, and a folder it can't follow counts as changeable.
+    #[test]
+    fn a_program_whose_folder_cant_be_followed_is_blocked_as_cant_tell() {
+        let top = Folder::new("no-folder");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        let codex = program(&safe.join("codex"), "binary", 0o755);
+        symlink(&codex, bin.join("codex")).unwrap();
+        let below = Below::new(top.path());
+        let reader = NoFolder {
+            below: &below,
+            folder: &bin,
+        };
+        let users = Users::this_mac();
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        let judge = Judge {
+            user,
+            accounts: &users,
+            reader: &reader,
+        };
+        let cleaned = searched(&[&safe], &below).cleaned(&judge);
+        assert_eq!(
+            may_start(
+                &Program::at(&bin.join("codex")),
+                &cleaned,
+                &Skipped::default(),
+                &judge
+            )
+            .map(|judged| judged.start),
+            Err(Blocked::Changeable(Changeable {
+                path: bin.clone(),
+                why: Why::CantTell,
+            }))
         );
     }
 }

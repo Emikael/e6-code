@@ -342,7 +342,8 @@ fn shaped(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Answer, Basics, Ended, Keep, SignedIn, Start, ask, run, signed_in, version, version_number,
+        ANSWER_CAP, Answer, Basics, Ended, Keep, SignedIn, Start, ask, judged_again, run, signed_in,
+        version, version_number,
     };
     use crate::coding_tools::Runs;
     use crate::coding_tools::account::Account;
@@ -355,6 +356,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
     use std::time::{Duration, Instant};
 
     /// Stand-in tools in a safe folder, a folder they record into, and E6 Code's empty start folder.
@@ -467,6 +469,47 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         false
+    }
+
+    /// Only one test at a time changes this process's input.
+    static INPUT: Mutex<()> = Mutex::new(());
+
+    /// A pipe on this process's input until it is dropped, when the input before it comes back.
+    struct PipeOnInput {
+        _lock: MutexGuard<'static, ()>,
+        before: libc::c_int,
+        ends: [libc::c_int; 2],
+    }
+
+    impl PipeOnInput {
+        fn new() -> PipeOnInput {
+            let lock = INPUT.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut ends = [0; 2];
+            // SAFETY: pipe writes two descriptors into `ends`; dup and dup2 only copy descriptors.
+            unsafe {
+                assert_eq!(libc::pipe(ends.as_mut_ptr()), 0);
+                let before = libc::dup(0);
+                assert!(before >= 0);
+                assert_eq!(libc::dup2(ends[0], 0), 0);
+                PipeOnInput {
+                    _lock: lock,
+                    before,
+                    ends,
+                }
+            }
+        }
+    }
+
+    impl Drop for PipeOnInput {
+        fn drop(&mut self) {
+            // SAFETY: the descriptors are this value's own.
+            unsafe {
+                libc::dup2(self.before, 0);
+                libc::close(self.before);
+                libc::close(self.ends[0]);
+                libc::close(self.ends[1]);
+            }
+        }
     }
 
     /// Version-manager shims pick their program by the name they were started by, so a program gets the name as it is
@@ -789,6 +832,8 @@ mod tests {
                     if [ /dev/stdin -ef /dev/null ]; then echo none > \"$R/stdin\"; else echo other > \"$R/stdin\"; fi\n\
                     echo '2.1.89 (Claude Code)'";
         let tool = bench.stand_in(&bench.bin, "claude", body);
+        // E6 Code's own input is a pipe here, so that a tool that kept it would be seen.
+        let _input = PipeOnInput::new();
         let answer = bench.ask(&[&bench.bin, &extra], LIMIT, |searched, judge, start| {
             // The list is judged again right before the start.
             open_to_all(&extra);
@@ -834,6 +879,29 @@ mod tests {
             bench.empty.display().to_string()
         );
         assert_eq!(bench.recorded("stdin").unwrap().trim_end(), "none");
+    }
+
+    /// E6 Code reads a long answer to its end, so that the tool isn't held up by a full pipe, and keeps only its start.
+    #[test]
+    fn a_long_answer_is_read_to_its_end_and_only_its_start_is_kept() {
+        let bench = Bench::new("kept-start");
+        let tool = bench.stand_in(
+            &bench.bin,
+            "claude",
+            &format!(
+                "echo '2.1.89 (Claude Code)'\n/usr/bin/head -c {} /dev/zero",
+                ANSWER_CAP + 1024 * 1024 + 1
+            ),
+        );
+        let ended = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
+            let (judged, cleaned) = judged_again(&Program::at(&tool), searched, judge).unwrap();
+            run(&judged.start, &[], &cleaned, start, Keep::Answer(ANSWER_CAP))
+        });
+        let Ended::Exited(0, answer) = ended else {
+            panic!("the tool didn't end in time");
+        };
+        assert_eq!(answer.len(), usize::try_from(ANSWER_CAP).unwrap());
+        assert_eq!(version_number(&answer).as_deref(), Some("2.1.89"));
     }
 
     #[test]
