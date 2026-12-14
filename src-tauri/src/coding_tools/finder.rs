@@ -1366,4 +1366,63 @@ mod tests {
             }))
         );
     }
+
+    /// A reader for which the link at `link` leads to `first`, and `first`, read again, leads to `then`: a link swapped
+    /// between the two reads.
+    struct Swapped<'a> {
+        below: &'a Below,
+        link: &'a Path,
+        first: &'a Path,
+        then: &'a Path,
+    }
+
+    impl Reader for Swapped<'_> {
+        fn facts(&self, path: &Path) -> io::Result<Facts> {
+            self.below.facts(path)
+        }
+        fn real(&self, path: &Path) -> io::Result<PathBuf> {
+            if path == self.link {
+                return Ok(self.first.to_owned());
+            }
+            if path == self.first {
+                return Ok(self.then.to_owned());
+            }
+            self.below.real(path)
+        }
+    }
+
+    /// The judgement follows the program's links once more than the first read did. When that second read leads
+    /// somewhere else, such as into a skipped repository, E6 Code can't tell what would start, and starts nothing.
+    #[test]
+    fn a_program_whose_links_lead_elsewhere_when_judged_is_blocked_as_cant_tell() {
+        let top = Folder::new("swapped");
+        let [safe, bin, repository] = ["safe", "bin", "repository"].map(|name| top.folder(name));
+        let first = program(&safe.join("codex"), "binary", 0o755);
+        let then = program(&repository.join("codex"), "binary", 0o755);
+        let link = bin.join("codex");
+        let below = Below::new(top.path());
+        let reader = Swapped {
+            below: &below,
+            link: &link,
+            first: &first,
+            then: &then,
+        };
+        let users = Users::this_mac();
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        let judge = Judge {
+            user,
+            accounts: &users,
+            reader: &reader,
+        };
+        let skipped = Skipped::new(std::slice::from_ref(&repository), &reader);
+        let cleaned = searched(&[&bin], &below).cleaned(&judge);
+        assert_eq!(
+            may_start(&Program::at(&link), &cleaned, &skipped, &judge).map(|judged| judged.start),
+            Err(Blocked::Changeable(Changeable {
+                path: first.clone(),
+                why: Why::CantTell,
+            }))
+        );
+    }
 }
