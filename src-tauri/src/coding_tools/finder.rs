@@ -123,6 +123,13 @@ fn interpreter(
         .iter()
         .any(|path| path.file_name().is_some_and(|name| name == "env"));
     if !is_env {
+        // Such an interpreter could find a word through the folder list, unjudged, or read a file that it names.
+        if !words
+            .iter()
+            .all(|word| word.starts_with('-') && !word.contains(['/', '=']))
+        {
+            return Err(Blocked::NoInterpreter);
+        }
         // The kernel would start a script here by its own first line, which isn't judged.
         if first_line(&real)?.is_some() {
             return Err(Blocked::NoInterpreter);
