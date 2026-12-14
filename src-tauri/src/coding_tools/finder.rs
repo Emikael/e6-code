@@ -687,11 +687,10 @@ mod tests {
     #[test]
     fn a_link_counts_where_it_leads_not_where_it_lies() {
         let top = Folder::new("links");
-        let [shared, safe] = ["shared", "safe"].map(|name| top.folder(name));
+        let [links, safe] = ["links", "safe"].map(|name| top.folder(name));
         let real = program(&safe.join("claude"), "binary", 0o755);
-        symlink(&real, shared.join("claude")).unwrap();
-        open_to_all(&shared);
-        assert_eq!(judged(&top, &[], &shared.join("claude")), Ok(real));
+        symlink(&real, links.join("claude")).unwrap();
+        assert_eq!(judged(&top, &[], &links.join("claude")), Ok(real));
 
         let other = top.folder("other");
         let inside = top.folder("other/inside");
@@ -702,6 +701,24 @@ mod tests {
             judged(&top, &[], &safe.join("codex")),
             Err(Blocked::Changeable(Changeable {
                 path: other,
+                why: Why::Everyone
+            }))
+        );
+    }
+
+    /// Manager's second ruling on the review of `641ae71`: a program named by its own path, such as the login shell,
+    /// starts under that path, so when the path is a link, the folder that holds the link must be safe too.
+    #[test]
+    fn a_program_named_by_a_link_in_a_folder_another_user_can_change_is_blocked() {
+        let top = Folder::new("link-at");
+        let [shared, safe] = ["shared", "safe"].map(|name| top.folder(name));
+        let real = program(&safe.join("zsh"), "binary", 0o755);
+        symlink(&real, shared.join("zsh")).unwrap();
+        open_to_all(&shared);
+        assert_eq!(
+            judged(&top, &[], &shared.join("zsh")),
+            Err(Blocked::Changeable(Changeable {
+                path: shared,
                 why: Why::Everyone
             }))
         );
