@@ -13,7 +13,8 @@ use super::folders::{Cleaned, Searched};
 pub enum Blocked {
     /// Another user can change the program, its interpreter, or a folder above one of them.
     Changeable(Changeable),
-    /// The program is a script whose interpreter isn't in the cleaned folder list, or isn't named by a full path.
+    /// The program can't be read, or is a script whose first line E6 Code won't start: its interpreter isn't named by a
+    /// full path or found in the cleaned folder list, or its words could start something that isn't judged.
     NoInterpreter,
 }
 
@@ -123,7 +124,7 @@ fn interpreter(
         .any(|path| path.file_name().is_some_and(|name| name == "env"));
     if !is_env {
         // The kernel would start a script here by its own first line, which isn't judged.
-        if starts_as_script(&real) {
+        if first_line(&real)?.is_some() {
             return Err(Blocked::NoInterpreter);
         }
         let start = Launch {
@@ -159,27 +160,19 @@ fn interpreter(
     Ok((start, found))
 }
 
-/// Whether the file at `path` starts with `#!`. One that can't be read counts as one.
-fn starts_as_script(path: &Path) -> bool {
-    use std::io::Read;
-    let mut head = [0_u8; 2];
-    std::fs::File::open(path)
-        .and_then(|mut file| file.read_exact(&mut head))
-        .map_or(true, |()| head == *b"#!")
-}
-
 /// The most of a script's first line that E6 Code reads.
 const LINE_CAP: usize = 512;
 
 /// The bytes after `#!` on the first line of `path`, when the file is a script, read as the kernel reads them: up to
-/// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks. A file that can't be
-/// read isn't taken for a script.
+/// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks, and so does a file that
+/// can't be read, as the kernel reads it all the same.
 fn first_line(path: &Path) -> Result<Option<Vec<u8>>, Blocked> {
     use std::io::Read;
     let mut head = Vec::with_capacity(LINE_CAP);
-    let read = std::fs::File::open(path)
-        .and_then(|file| file.take(LINE_CAP as u64).read_to_end(&mut head));
-    let Some(rest) = read.ok().and(head.strip_prefix(b"#!")) else {
+    std::fs::File::open(path)
+        .and_then(|file| file.take(LINE_CAP as u64).read_to_end(&mut head))
+        .map_err(|_| Blocked::NoInterpreter)?;
+    let Some(rest) = head.strip_prefix(b"#!") else {
         return Ok(None);
     };
     let end = rest
