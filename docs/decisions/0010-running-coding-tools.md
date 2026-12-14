@@ -396,7 +396,9 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
 
 - E6 records the tool's version on every run. The version that S13's `--version` gives before the start decides: below
   the floor, or when `--version` gives no version that S13 keeps, the run is refused before the run's first process
-  starts, and no record is written; above the tested top it warns.
+  starts, and no record is written; above the tested top it warns. The refused run's step says only that the tool's
+  version couldn't be read, or that the version read is below the lowest one E6 supports, with that version and the
+  floor; it never shows `--version`'s output.
 - **Claude Code:** `claude_code_version` from the `init` event. A `--settings` key the tool doesn't know may be
   ignored without a word, which would leave the sandbox off or `failIfUnavailable` unset. So the floor is the lowest
   version the maintainer's QA has shown to honour every key and flag E6 relies on (S3, S4, S5), each with a check
@@ -423,8 +425,12 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   variables; `TMPDIR` is the per-user temp folder, as for a Claude Code run, since no run's folder exists for such a
   start), as the leader of their own process group, stdin from `/dev/null`, signals at their default action with an
   empty mask (S8), and a 10-second limit, then R3's stop.
-- From `--version`, E6 keeps only a version matching a strict short pattern (digits and dots with an optional short
-  suffix, at most 32 characters) on the first line; anything else shows as unknown, and a run isn't started (S12).
+- From `--version`, E6 reads the first line only and splits it at spaces and tabs. It keeps the version when exactly
+  one of those words matches the whole pattern `^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]{1,16})?$` and is at most 32
+  characters long. No such word, or two or more, reads unknown: the row shows no version, and a run isn't started
+  (S12). So a name next to the number, such as `2.1.89 (Claude Code)`, keeps `2.1.89`. What the real first line of
+  `claude --version` and `codex --version` holds is a **Real run** (question 3), as no page read for this record
+  shows it.
 - From the two sign-in commands, E6 reads the exit status only, never the output.
 - Before each run, E6 starts `--version` this way for D10's record. For Claude Code, the version that `init` then
   reports must be the same (S12); otherwise the run reads unknown.
@@ -990,6 +996,9 @@ handed the descriptor, unless `stdio` names it.
    option.
 3. **Codex app-server is labelled experimental.** Accept the risk that it changes, with E6 pinning a tested version
    range? A real run would show where app-server reports its version.
+   - QA check, for each tool, at the floor and at the tested top: the real `--version`'s first line, recorded here,
+     gives a version that S13 keeps, equal to the version QA installed. A first line it doesn't keep blocks every run
+     of that tool (S12), so a failing check holds the release.
 4. **What a real stop leaves behind, and D10's clearance.** Evidence needed, recorded per pinned tool version. Until
    it passes for a tool version, a run of that version never reads clear before a Mac restart (D10, "Before question 4
    passes").

@@ -98,6 +98,10 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   `0547283` (two should, four nits: the test build's gates and the stand-in's versions, a fifth condition for
   `init`, which version decides the floor, Codex's single version read, question 4's calls, and the record's wording).
   It contains no code. No page was read for it.
+- **Round 14 task message:** the Manager's review of `62873eb`, 2026-12-14 (one should, one nit: where in
+  `--version`'s first line the version is taken from, a QA check of each real tool's first line, and what a refused
+  run's step shows), with the ruling that an unknown `--version` refuses the run. It contains no code. No page was read
+  for it.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
