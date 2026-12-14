@@ -3,9 +3,9 @@
 //! repository defines without the user's yes, fetches nothing, and leaves the repository folder as it was.
 //!
 //! Each worktree is recorded in the app's data folder from before git changes anything until it is cleaned up, with the
-//! process group of the git that fills its folder while that git runs. A run of the app that ends while it makes one,
-//! by a forced quit for example, leaves the record. The next start for that task waits until that group is gone, then
-//! cleans up. Cleaning up runs no hook and no filter, and removes the branch only while it is at the commit it was made
+//! process group of the git that fills its folder while that git runs, and when the Mac started. A run of the app that
+//! ends while it makes one, by a forced quit for example, leaves the record. The next start for that task waits until
+//! that group is gone, unless the Mac has started again since or the group is another user's, then cleans up. Cleaning up runs no hook and no filter, and removes the branch only while it is at the commit it was made
 //! at.
 //!
 //! Git reads the data that a repository's worktrees share without a lock of its own, and can fail on a file that
@@ -19,7 +19,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -240,6 +240,17 @@ struct Record {
     /// The process group of the git that fills its folder, while that git runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     group: Option<i32>,
+    /// When the Mac started, as `this_boot` gives it, while `group` is recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    boot: Option<i64>,
+}
+
+impl Record {
+    /// Records `group` as the process group of the git that fills the folder, in this boot of the Mac, or none.
+    fn set_group(&mut self, group: Option<i32>) {
+        self.group = group;
+        self.boot = group.and(this_boot());
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -508,7 +519,7 @@ impl Worktrees {
         let git = (self.git)().ok_or(Made::Refused(Refusal::NoGit))?;
         if let Some(record) = recorded {
             if let Some(group) = record.group {
-                wait_gone(group).map_err(Made::Failed)?;
+                wait_gone(group, record.boot).map_err(Made::Failed)?;
             }
             self.recover(&git, &record, stop)?;
         }
@@ -707,6 +718,7 @@ impl Worktrees {
             base: plan.base.clone(),
             state: State::Making,
             group: None,
+            boot: None,
         };
         shared.records.push(record.clone());
         if let Err(error) = self.save(&shared) {
@@ -857,7 +869,7 @@ impl Worktrees {
         let mut shared = self.lock();
         if let Some(made) = record_of(&mut shared.records, &worktree.task) {
             made.state = State::Ready;
-            made.group = None;
+            made.set_group(None);
         }
         let saved = self.save(&shared);
         drop(shared);
@@ -871,7 +883,7 @@ impl Worktrees {
     fn set_group(&self, task: &str, group: Option<i32>) {
         let mut shared = self.lock();
         if let Some(record) = record_of(&mut shared.records, task) {
-            record.group = group;
+            record.set_group(group);
         }
         if let Err(error) = self.save(&shared) {
             eprintln!("E6 Code could not save its list of worktrees: {error}");
@@ -941,7 +953,7 @@ impl Worktrees {
             Err(_) => {
                 if let Some(recorded) = record_of(&mut shared.records, &record.worktree.task) {
                     recorded.state = State::Making;
-                    recorded.group = None;
+                    recorded.set_group(None);
                 }
             }
         }
@@ -1114,17 +1126,26 @@ fn cleanup_pins(repository: &InRepository) -> Result<Vec<(String, String)>, Stri
     Ok(pins)
 }
 
-/// Waits until no process of the group `group` is left.
-fn wait_gone(group: i32) -> Result<(), String> {
+/// Waits until no process of the group `group`, recorded in the boot of the Mac that started at `boot`, is left.
+fn wait_gone(group: i32, boot: Option<i64>) -> Result<(), String> {
     // 0 and 1 would be this app's own group and launchd's: never one of a git it started.
     if group <= 1 {
+        return Ok(());
+    }
+    // The group ended when the Mac did, and a process of this boot may have its number. When either time isn't known,
+    // it may be this boot's.
+    if let (Some(then), Some(now)) = (boot, this_boot())
+        && then != now
+    {
         return Ok(());
     }
     let deadline = Instant::now() + GONE_LIMIT;
     loop {
         // SAFETY: signal 0 only asks whether the group is there, and sends nothing.
         let there = unsafe { libc::killpg(group, 0) };
-        if there == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+        // Not there, or another user's, which this app's git never is.
+        let error = io::Error::last_os_error().raw_os_error();
+        if there == -1 && matches!(error, Some(libc::ESRCH | libc::EPERM)) {
             return Ok(());
         }
         if Instant::now() >= deadline {
@@ -1135,6 +1156,32 @@ fn wait_gone(group: i32) -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// When the Mac started, in microseconds since 1970, from the last boot record in its login records. `None` when they
+/// have none. Read once, because the functions that read them share one place in the records across the process.
+fn this_boot() -> Option<i64> {
+    static BOOT: OnceLock<Option<i64>> = OnceLock::new();
+    *BOOT.get_or_init(|| {
+        let mut boot = None;
+        // SAFETY: the utmpx functions read the login records one entry at a time, and each entry is read before the
+        // next call. Only this function calls them, once.
+        unsafe {
+            libc::setutxent();
+            loop {
+                let entry = libc::getutxent();
+                if entry.is_null() {
+                    break;
+                }
+                if (*entry).ut_type == libc::BOOT_TIME {
+                    let time = (*entry).ut_tv;
+                    boot = Some(time.tv_sec * 1_000_000 + i64::from(time.tv_usec));
+                }
+            }
+            libc::endutxent();
+        }
+        boot
+    })
 }
 
 /// One setting as `git config --show-scope -z --get-regexp` gives it: where it is from, its key and its value.
