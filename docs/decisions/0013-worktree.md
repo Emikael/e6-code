@@ -84,8 +84,9 @@ under a temporary home folder. The pull request sums up their results.
   `unset` or `unspecified` counts as used when a file's `filter` reads that word, as `check-attr` gives the same words
   for an attribute that is set, unset or not given.
 - **A command that the check can't read as the shell does isn't looked up,** and only the point above catches a
-  missing program in it. The check reads the command's words up to and including its program, and can't read one
-  whose words there hold:
+  missing program in it, but not before a `|`, `;`, `&`, `||` or line break when the program after it works (see
+  Known limits). The check reads the command's words up to and including its program, and can't read one whose words
+  there hold:
   - outside quotes, an ASCII character other than letters, digits and `-_./+,:@=`, such as `$`, a backtick, a
     backslash, a glob or a redirection;
   - an unclosed quote, or a `%` in quotes, which git fills in;
@@ -128,6 +129,11 @@ under a temporary home folder. The pull request sums up their results.
   In the experiments, with both gits, a missing first program before `; cat`, `|| cat`, `& cat`, or a line break and
   `cat`, made required, made the worktree with the file unfiltered (exit status 0). Before `&& cat` or `>/dev/null`,
   and after `cat |`, it failed the make (exit status 128).
+- **A first program before a `|` that fails isn't caught when the last program works,** unless the check finds it
+  missing. The pin sees only the last program's status. That covers a missing first program that the check can't
+  read, such as `$HOME/bin/filter | cat`, a missing program that a found one runs, such as `sh -c 'NO_SUCH' | cat`,
+  and a found program that fails. The worktree is then made with what the last program wrote. These commands weren't
+  tried; in the experiments, a missing first program before `| cat` gave an empty file (exit status 0).
 - **A `process` filter that offers git only a `clean`** is made required. The tests don't show whether git then fails
   the make, as it does for a driver with only a `clean` setting.
 - **A git whose `check-attr` has no `--source` option** fails each make in a repository with a filter that runs a
