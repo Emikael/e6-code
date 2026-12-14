@@ -211,7 +211,8 @@ struct Levels<'a> {
 
 /// The real path of the program named `named`, judged: it may not lie inside a skipped folder by the path as written or
 /// the real path, and when its last part is a link, the folder that holds the link is judged too, as the program starts
-/// under that name. The link is followed once, and what it led to is what is judged and what starts.
+/// under that name. The link is followed once, and what it led to is what is judged and what starts. When the judge's
+/// own read of it leads elsewhere, a link changed in between, and E6 Code can't tell.
 fn judged(named: &Path, skipped: &Skipped, judge: &Judge) -> Result<PathBuf, Blocked> {
     if skipped.holds(named) {
         return Err(Blocked::Skipped);
@@ -229,7 +230,14 @@ fn judged(named: &Path, skipped: &Skipped, judge: &Judge) -> Result<PathBuf, Blo
     if is_link(named, &real, folder, judge) {
         judge.judge(folder).map_err(Blocked::Changeable)?;
     }
-    judge.judge(&real).map_err(Blocked::Changeable)
+    let judged = judge.judge(&real).map_err(Blocked::Changeable)?;
+    if judged != real {
+        return Err(Blocked::Changeable(Changeable {
+            path: real,
+            why: Why::CantTell,
+        }));
+    }
+    Ok(judged)
 }
 
 /// Whether the last part of `named`, which sits in `folder` and leads to `real`, is itself a link: `real` differs from
