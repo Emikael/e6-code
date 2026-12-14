@@ -446,6 +446,11 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   reads unknown: the row shows no version, and a run isn't started (S12). So a name next to the number, such as `2.1.89
   (Claude Code)`, keeps `2.1.89`, while `2.1.89 2.1.90` keeps none. What the real first line of `claude --version` and
   `codex --version` holds is a **Real run** (question 3), as no page read for this record shows it.
+- This rule amends decision 0011's Version rule (0011, Smaller choices, "Version", on ENG-432's branch) for the
+  version that the coding tools row shows and for the run. 0011 keeps the first word that has 2 to 4 numeric parts,
+  with an optional `v` before it. S13 keeps a version only when exactly one word matches, takes no leading `v`, and
+  needs at least one dot. So `2.1.89 2.1.90` and `v2.1.89`, which 0011's reader reads as `2.1.89`, read unknown here.
+  The run slice gives the reader S13's rule. No test shows this yet: open question 13.
 - From the two sign-in commands, E6 reads the exit status only, never the output.
 - Before each run, E6 starts `--version` this way. The version it keeps decides the floor and the warning (S12) and goes
   into D10's record. For Claude Code, the version that `init` then reports is checked against it (S12).
@@ -1149,6 +1154,9 @@ handed the descriptor, unless `stdio` names it.
 
     Files go back through E6's own snapshot (Later slices). For a tool whose way doesn't hold on a real run, E6 offers
     going back only to the start of the conversation.
+13. **The version reader for the row and the run (S13 amends 0011).** Today's reader (ENG-432) keeps `2.1.89` from
+    `2.1.89 2.1.90` and from `v2.1.89`. The run slice moves it to S13's rule, with a test that both lines, and a bare
+    `2026`, read unknown and start no run. Until then the row can show a version that S13 would not keep.
 
 ## Sources
 

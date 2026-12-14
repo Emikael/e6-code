@@ -107,6 +107,9 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   question 6 settles the order, the `init` value read through S13's pattern and compared with the floor, a QA check of
   `init` against `--version`, a pattern that needs a dot, and two QA cases). It contains no code. No page was read for
   it.
+- **Round 16 task message:** the Manager's message of 2026-12-14 with the ruling on Security's D-S1: S13 says it
+  amends decision 0011's Version rule, and names the test or an open point. Decision 0011's Version row was read from
+  ENG-432 part A's head `3ac0679` with `git show`. It contains no code. No page was read for it.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
