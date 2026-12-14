@@ -910,3 +910,46 @@ fn making_a_worktree_runs_no_hook_and_no_file_watcher() {
         }
     }
 }
+
+/// Criterion 5: two worktrees made at the same time in one repository both succeed, in several rounds.
+#[test]
+fn two_worktrees_made_at_the_same_time_in_one_repository_both_succeed() {
+    let mac = Mac::new("worktree-two-at-once");
+    let repository = mac.repository("factory-app");
+    let base = mac.run_git(&repository, &["rev-parse", "release"]);
+    let worktrees = mac.worktrees();
+
+    for round in 0..5 {
+        let together = std::sync::Barrier::new(2);
+        let made: Vec<Made> = std::thread::scope(|scope| {
+            let makings: Vec<_> = ["a", "b"]
+                .into_iter()
+                .map(|side| {
+                    let ask = request(
+                        &format!("task-{round}-{side}"),
+                        &repository,
+                        &format!("round-{round}-{side}"),
+                        "release",
+                    );
+                    let (together, worktrees) = (&together, &worktrees);
+                    scope.spawn(move || {
+                        together.wait();
+                        worktrees.make(&ask, &[], &Stop::new())
+                    })
+                })
+                .collect();
+            makings
+                .into_iter()
+                .map(|making| making.join().unwrap())
+                .collect()
+        });
+
+        for made in made {
+            let worktree = ready(made);
+            assert_eq!(mac.run_git(&worktree.folder, &["rev-parse", "HEAD"]), base);
+            let mut found = files(&worktree.folder);
+            found.remove(Path::new(".git"));
+            assert_eq!(found, first_commit(), "round {round}");
+        }
+    }
+}
