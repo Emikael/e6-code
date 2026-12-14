@@ -22,6 +22,7 @@ use e6_code::menu::{
     REMOVE_REPOSITORY, SHOW_IN_FINDER,
 };
 use e6_code::repositories::{Colour, Repositories};
+use e6_code::worktree::{Base, Filter, FilterKey, Made, Request, Stop, Worktrees};
 
 /// What the stand-in window was asked to do.
 #[derive(Default)]
@@ -1103,4 +1104,186 @@ fn two_quick_presses_of_previous_repository_go_two_rows_up_while_the_disk_is_slo
         Some("notes"),
         "the second press didn't go on from the first one's neighbour"
     );
+}
+
+/// A git repository in `folder`, with a home folder of its own, whose committed `filtered.txt` goes through the filter
+/// `slow` of its own settings. The smudge command adds a line to `STARTED` and waits while `HOLD` is there, beside it.
+/// The filters, which the test says yes to.
+fn held_repository(folder: &Path, home: &Path, held: &Path) -> Vec<Filter> {
+    let git = |args: &[&str]| {
+        let git =
+            Git::find(&Search::this_mac(), Some(home.to_path_buf())).expect("the test needs git");
+        let output = Command::new(git.program())
+            .args(args)
+            .current_dir(folder)
+            .env_clear()
+            .env("HOME", home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "maintenance.auto")
+            .env("GIT_CONFIG_VALUE_0", "false")
+            .env("GIT_AUTHOR_NAME", "Test")
+            .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+            .env("GIT_COMMITTER_NAME", "Test")
+            .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    let smudge = held.join("smudge.sh");
+    std::fs::write(
+        &smudge,
+        format!(
+            "#!/bin/sh\necho $$ >> '{started}'\nwhile [ -e '{hold}' ]; do /bin/sleep 0.05; done\nexec /bin/cat\n",
+            started = held.join("STARTED").display(),
+            hold = held.join("HOLD").display(),
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&smudge, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(held.join("HOLD"), b"").unwrap();
+    git(&["init", "--quiet", "-b", "main"]);
+    std::fs::write(folder.join(".gitattributes"), b"filtered.txt filter=slow\n").unwrap();
+    std::fs::write(folder.join("filtered.txt"), b"filtered\n").unwrap();
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "First"]);
+    let smudge = smudge.to_str().unwrap();
+    git(&["config", "filter.slow.clean", "/bin/cat"]);
+    git(&["config", "filter.slow.smudge", smudge]);
+    git(&["config", "filter.slow.required", "true"]);
+    [(FilterKey::Clean, "/bin/cat"), (FilterKey::Smudge, smudge)]
+        .into_iter()
+        .map(|(key, command)| Filter {
+            driver: "slow".to_owned(),
+            key,
+            command: command.to_owned(),
+        })
+        .collect()
+}
+
+/// Waits up to a minute for the held smudge command to have started `runs` times, while no making has `ended`.
+fn wait_for_starts(held: &Path, runs: usize, ended: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let started = std::fs::read_to_string(held.join("STARTED")).unwrap_or_default();
+        if started.lines().count() >= runs {
+            return;
+        }
+        assert!(
+            !ended(),
+            "making a worktree ended before its filter started"
+        );
+        assert!(Instant::now() < deadline, "the filter never started");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// BD-012 criterion 16: while a worktree is made in a repository, Remove from E6 Code… is off for it, in the window,
+/// the menu bar's Repository menu and its item's menu, and choosing it does nothing. A confirmation that showed before
+/// removes nothing when answered meanwhile. Other repositories can still be removed. Remove is on again once every
+/// worktree being made there is made or stopped. (Scripts come with a later slice.)
+#[test]
+fn remove_is_off_in_a_repository_while_a_worktree_is_made_there() {
+    let bench = Bench::new("removing-worktree", &["notes", "factory-app"]);
+    let home = TempFolder::new("removing-worktree-home");
+    let home = std::fs::canonicalize(home.path()).unwrap();
+    let held = TempFolder::new("removing-worktree-held");
+    let held = std::fs::canonicalize(held.path()).unwrap();
+    let repository = bench.folder("factory-app");
+    let filters = held_repository(&repository, &home, &held);
+    bench.dock.agree(&repository, filters).unwrap();
+    let finder = home.clone();
+    let worktrees = Worktrees::new(&home, false, bench.data.path(), move || {
+        Git::find(&Search::this_mac(), Some(finder.clone()))
+    });
+    let request = |task: &str, branch: &str| Request {
+        task: task.to_owned(),
+        repository: repository.clone(),
+        branch: branch.to_owned(),
+        base: Base::Branch("main".to_owned()),
+    };
+    let remove_on = |index: usize| {
+        let shown = bench.window.last();
+        let now = bench.dock.current().view;
+        bench.dock.repository_menu(index);
+        let in_menu = bench.window.seen().menus.last().unwrap().remove;
+        let on = actions(&now, Some(index)).remove;
+        assert_eq!(
+            actions(&shown, Some(index)).remove,
+            on,
+            "the window shows what the dock has"
+        );
+        assert_eq!(in_menu, on, "the item's menu shows what the dock has");
+        on
+    };
+
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    assert_eq!(bench.window.seen().asked, ["factory-app"]);
+
+    let first_stop = Stop::new();
+    let second_stop = Stop::new();
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            bench
+                .dock
+                .make_worktree(&worktrees, &request("task-1", "first"), &first_stop)
+        });
+        wait_for_starts(&held, 1, || first.is_finished());
+        assert!(!remove_on(1), "Remove is off while a worktree is made");
+        assert!(remove_on(0), "another repository can still be removed");
+
+        bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+        bench.dock.repository_menu(1);
+        bench
+            .dock
+            .menu_item_chosen(&bench.window.in_last_menu(&DOCK_REMOVE));
+        assert_eq!(
+            bench.window.seen().asked,
+            ["factory-app"],
+            "choosing Remove does nothing"
+        );
+        bench.window.answer(true);
+        assert_eq!(bench.names(), ["notes", "factory-app"]);
+        assert_eq!(bench.restarted(), ["notes", "factory-app"]);
+
+        let second = scope.spawn(|| {
+            bench
+                .dock
+                .make_worktree(&worktrees, &request("task-2", "second"), &second_stop)
+        });
+        wait_for_starts(&held, 2, || first.is_finished() || second.is_finished());
+        first_stop.stop();
+        assert_eq!(first.join().unwrap(), Made::Stopped);
+        assert!(
+            !remove_on(1),
+            "Remove stays off while another worktree is made there"
+        );
+        std::fs::remove_file(held.join("HOLD")).unwrap();
+        assert!(matches!(second.join().unwrap(), Made::Ready(_)));
+    });
+    assert!(remove_on(1), "Remove is on again");
+
+    let third_stop = Stop::new();
+    std::fs::write(held.join("HOLD"), b"").unwrap();
+    std::thread::scope(|scope| {
+        let third = scope.spawn(|| {
+            bench
+                .dock
+                .make_worktree(&worktrees, &request("task-3", "third"), &third_stop)
+        });
+        wait_for_starts(&held, 3, || third.is_finished());
+        assert!(!remove_on(1));
+        third_stop.stop();
+        assert_eq!(third.join().unwrap(), Made::Stopped);
+    });
+    assert!(remove_on(1), "Remove is on again after a Stop");
+
+    bench.dock.menu_item_chosen(REMOVE_REPOSITORY.id);
+    bench.window.answer(true);
+    assert_eq!(bench.names(), ["notes"]);
 }
