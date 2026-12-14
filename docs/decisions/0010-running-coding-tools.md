@@ -1,25 +1,29 @@
 # 0010: Running Claude Code and Codex
 
 Status: proposed, awaiting the maintainer's approval. Task ENG-436, for [SPEC.md](../SPEC.md) flows 2, 3 and 7, on
-`main` at `faeff3a`. Round 2 adds [safety rules](#safety-rules) S1 to S13, which amend the choices R1 to R9 by ID;
+`main` at `239a7bf`. Round 2 adds [safety rules](#safety-rules) S1 to S13, which amend the choices R1 to R9 by ID;
 where a rule and a choice differ, the rule wins. Round 4 adds the [maintainer's rulings of
 2026-12-13](#the-maintainers-rulings-of-2026-12-13) D1 to D9 (D10 from round 6), which change rules and choices by
 ID and win over them, and [what a run guarantees](#what-a-run-guarantees-in-this-release). Round 5 refuses writes
 outside the folder (D1), pins Codex's sandbox on the protocol (D5) and gives Codex runs their own temp folder (S1).
 Round 6 adds the maintainer's ruling D10 (a Claude Code run and a Codex run are never up at the same time, as far as
 D10's checks can see; that limit is proposed and waits for the maintainer's acceptance), tightens D5's rules-folder
-and config checks by ruling, and adds questions 10 to 12.
+and config checks by ruling, and adds questions 10 to 12. Rounds 7 and 8 give D10 its three states (up, clear and
+unknown) and its run signal, a named pipe whose write end each run inherits, with records in E6's data folder. Round
+9 adds what a Node parent hands on. Round 10 records the version before the start and names question 4's passing
+result.
 
 This record decides how E6 Code starts, reads, steers and stops the two coding tools it runs: Claude Code (`claude`)
 and the Codex CLI (`codex`). It adds no code and no dependency. Gemini, Grok and OpenCode are out of scope: phase 3
 finds them by path only, never starts them, and shows no version for them (S13).
 
 Every answer comes from the tools' public documentation, read on 2026-12-13. Neither tool was run, not even with
-`--help`, because both read the user's own settings; no source code was read. Each fact carries one of four labels:
+`--help`, because both read the user's own settings; no source code was read. Each fact carries one of five labels:
 
 - **Docs:** the page says so; the link goes to it.
 - **Inferred:** follows from what the pages say, but no page says it outright.
 - **Fake:** observed in an experiment with a fake tool (see [Experiments](#experiments)).
+- **Probe:** observed on this Mac with stand-in processes, not the tools; the provenance note has the cases.
 - **Real run:** only a run of the real tool can settle it. These are open questions for the maintainer.
 
 ## The E6 event model
@@ -146,11 +150,10 @@ confirm.
     **Real run** (question 8). Ruling D10 narrows this gap: E6 starts a run of one tool only when every recorded run of
     the other reads clear. What D10 covers is what its checks can see; that limit is proposed and waits for the
     maintainer's acceptance (question 4).
-  - **Check, maintainer's QA (D10).** While a run of one tool reads up or unknown, including a leftover process in
-    the run's group or holding the run signal after E6 is killed and started again, starting a run of the other tool
-    in any task waits, and its step names the tool and the task.
-    It starts only once the first run reads clear (D10). The read and socket check is in question 10, as the QA proof
-    that either design change there needs.
+  - **Check, maintainer's QA (D10).** While a run of one tool reads up or unknown, including a leftover process in the
+    run's group or holding the run signal after E6 is killed and started again, starting a run of the other tool in any
+    task waits, and its step names the tool and the task. It starts only once the first run reads clear (D10). The read
+    and socket check is in question 10, as the QA proof that each design change there that would lift D10 needs.
 - **The limit.** Another program
   running as the same user, outside the sandbox, can still read a `0600` file. E6 doesn't defend against software
   already running as the user.
@@ -754,16 +757,16 @@ the ruling wins. The facts they rest on carry the labels above.
   - A child that calls `flock`'s unlock on its copy gets error 45 (not supported) and reads up.
   - A holder that exits reads end-of-file.
   - Two cases read end-of-file while a process lives: a Node parent hands the descriptor to no child it starts with
-    `spawn`, and the child lives on after the parent exits; and a holder that closes its only copy lives on. The Node
-    case holds whatever `stdio` is (`'pipe'`, `'inherit'` or `'ignore'`) and with or without `detached: true` (round 9
-    probe, 13 cases). A shell parent hands it on.
+    `spawn`, unless `stdio` names it, and the child lives on after the parent exits; and a holder that closes its only
+    copy lives on. The Node case holds for `stdio` `'pipe'`, `'inherit'` and `'ignore'`, with or without
+    `detached: true` (round 9 probe, 13 cases). A shell parent hands it on.
 - **What the signal can't see.** A process holds the signal only while it has a copy of the write end. Whether a tool
-  passes the descriptor on to every process it starts is unknown for each tool until question 4 shows it for that
-  tool and version. A process that drops its copy, or never got one, and stays in the run's group still reads up
-  through the group check. A process that also leaves the group reads neither, and no check E6 has finds it. One
-  command the run is allowed to run can do both. For a tool that starts its commands through Node's `spawn`, the
-  signal covers only the tool's own process: its commands never get a copy, so a command that leaves the group is that
-  residual in one step, not two. That is a residual for the maintainer (question 4).
+  passes the descriptor on to every process it starts is unknown for each tool until question 4 shows it for that tool
+  and version. A process that drops its copy, or never got one, and stays in the run's group still reads up through the
+  group check. A process that also leaves the group reads neither, and no check E6 has finds it. One command the run is
+  allowed to run can do both. For a tool that starts its commands through Node's `spawn`, the signal covers only the
+  tool's own process: unless `stdio` names the descriptor, its commands never get a copy, so a command that leaves the
+  group is that residual in one step, not two. That is a residual for the maintainer (question 4).
 - **Clear.** A run is clear in one of two cases; otherwise its end leaves it unknown.
   - **A later boot session.** The record is from an earlier boot session of the Mac, since a restart ends every
     process. That holds only when E6 can read the current boot session's id and it differs from the one recorded with
@@ -775,9 +778,10 @@ the ruling wins. The facts they rest on carry the labels above.
     residual above.
 - **Before question 4 passes.** For a tool version that question 4 hasn't passed, a run's end never reads clear by the
   checks: a live process in the group or an open write end reads up, and anything else reads unknown until the boot
-  session changes. That covers every version until the first QA run, and any version above the tested top, which S12
-  warns about and runs. In plain words: after a run of such a version ends, a run of the other tool may wait until the
-  Mac is restarted. Question 4 asks the maintainer to accept that cost or rule otherwise.
+  session changes. That covers every version until the first QA run, any version above the tested top, which S12 warns
+  about and runs, and any version between the floor and the tested top that QA hasn't run question 4 on: only a version
+  QA ran it on counts as passed. In plain words: after a run of such a version ends, a run of the other tool may wait
+  until the Mac is restarted. Question 4 asks the maintainer to accept that cost or rule otherwise.
 - **Up.** A live process in the recorded group, or a write end still open, means up, including after a stop
   (question 4).
 - **Unknown.** Anything else, including: the record or the pipe is missing, changed or unreadable; a check returns an
@@ -797,15 +801,16 @@ the ruling wins. The facts they rest on carry the labels above.
   run can write in the record folder `runs/` is **Inferred** from that, and question 8 checks it for each tool. A
   program outside both sandboxes can write there, as anywhere the user can (S1, "The limit"): the user's own, or a
   Claude command that matches a managed `sandbox.excludedCommands` entry, the only way S3 leaves for a command to run
-  outside Claude's sandbox. A record or pipe changed in place reads unknown, so such a change holds a run back. Two
-  changes can clear one: removing a whole `runs/<run id>` folder makes E6 forget the run, and an edit in place of the
-  boot session id or the version recorded can make the run read clear. Only a program outside both sandboxes can make
-  either.
+  outside Claude's sandbox. A change E6 sees reads unknown and holds a run back: a missing or unreadable record or
+  pipe, or one whose owner, mode, device or inode differs from the record, or that is a link. Two changes can clear
+  one: removing a whole `runs/<run id>` folder makes E6 forget the run, and an edit of the record's content, such as
+  the boot session id or the version, isn't seen by those checks and can make the run read clear. Only a program
+  outside both sandboxes can make either.
 - **The record.** E6 reads the tool's version before the start, from the `--version` start that S13 already makes,
   and writes the record in two steps. Before the tool's first process starts: the tool, the task, the boot session
   id, the version, and the pipe's device and inode. A version that `--version` doesn't give is recorded as unknown,
-  and reads as a version that hasn't passed question 4. Right after the start returns the first process's id, which
-  is the group id, since that process leads a new group (R3): the group id. A start that fails before any process
+  and reads as a version that hasn't passed question 4. Right after the start returns: the group id. It is the first
+  process's id, since that process leads a new process group (R3). A start that fails before any process
   exists removes its record and its pipe. A record without a group id reads unknown. At start-up E6 checks every
   record it finds; a run that isn't clear keeps holding the other tool back. The record and the pipe are removed only
   when the run is clear.
@@ -813,8 +818,10 @@ the ruling wins. The facts they rest on carry the labels above.
   up or unknown. It lists only what E6 recorded. It names no process to end: E6 can't tell which processes hold the
   write end, and within one boot a group id can be reused by an unrelated process after the run's group has ended. A
   reused group id reads up: it holds a run back but never clears one (question 10 names a guard). The step offers to
-  open the other task, where an up run can be stopped (R3), and to check again; it also says that restarting the Mac
-  clears every record from before the restart. E6 checks again after a stop, on Check again, and at start-up.
+  open the other task, where an up run can be stopped (R3), though a process that left the group outlives the stop (E7),
+  and to check again. While E6 can read the boot session id, it also says that restarting the Mac clears every record
+  from before the restart; while it can't, a restart clears none ("An unreadable boot session id"). E6 checks again
+  after a stop, on Check again, and at start-up.
 
   No button, setting or agent text marks a run clear without the checks above (proposed; question 4 asks the
   maintainer to confirm).
@@ -826,7 +833,8 @@ the ruling wins. The facts they rest on carry the labels above.
 - **Why QA alone can't lift it.** Codex commands read what the user can read (D6), and app-server's read access is
   `fullAccess` by default ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.** A passing QA run shows
   that one attempt failed, not that none can succeed. The rule lifts only with a design change and QA proof of it,
-  recorded in this record for each pinned tool version (question 3). Question 10 names the two changes on the table.
+  recorded in this record for each pinned tool version (question 3). Question 10 names two changes that could lift it,
+  and a guard that doesn't.
 
 ## What a run guarantees in this release
 
@@ -924,8 +932,8 @@ the job goes on after the run ends ([headless](https://code.claude.com/docs/en/h
 Whether either real tool starts processes outside its group is a **Real run** (question 4). E7's grandchild kept
 the stdout pipe open, so it would also have kept an inherited descriptor such as D10's run signal; that it does is
 **Inferred** until question 4's stand-in run. The inference holds for the fake tool, a shell, which hands an inherited
-descriptor on. It doesn't hold for a Node parent: D10's probe shows that a child Node starts with `spawn` is never
-handed the descriptor.
+descriptor on. It doesn't hold for a Node parent: D10's probe shows that a child Node starts with `spawn` is not
+handed the descriptor, unless `stdio` names it.
 
 ## Open questions for the maintainer
 
@@ -1042,10 +1050,11 @@ handed the descriptor.
       temp folder among its `readableRoots`, after question 8's real run shows a task's tools work with
       `includePlatformDefaults: true`.
 
-    Either needs QA proof, recorded here for each pinned tool version (question 3). That proof includes this check:
-    while a Claude Code run is up, a Codex command can't write, rename or delete in the `e6` folder or a run's folder
-    in it, can't read a run's folder, and can't connect to the run's socket. Until then, Claude Code and Codex runs are
-    serialised across all tasks (D10's cost).
+    The socket's peer or restricted reads would lift D10; the guard for a reused group id doesn't, as it only stops such
+    an id from holding a run back. Each change that lifts D10 needs QA proof, recorded here for each pinned tool version
+    (question 3). That proof includes this check: while a Claude Code run is up, a Codex command can't write, rename or
+    delete in the `e6` folder or a run's folder in it, can't read a run's folder, and can't connect to the run's socket.
+    Until then, Claude Code and Codex runs are serialised across all tasks (D10's cost).
 11. **A separate `CODEX_HOME` for E6's Codex runs (D5).** It would leave out the user's rules, hooks, MCP servers,
     plugins and `config.toml` in one step, as the lasting fix for D5's rules check. It reverses R7's and R8's
     rejection of `CODEX_HOME`, since it moves the sign-in too ([environment
