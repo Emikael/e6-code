@@ -36,6 +36,7 @@ use tauri::{
 };
 
 use adding::{Flow, Tools};
+use coding_tools::real_mac::RealMac;
 use dock::{Clock, Dock, MainWindow, SystemClock};
 use one_copy::{Claim, FirstCopy};
 use repositories::Repositories;
@@ -83,11 +84,16 @@ pub fn run() {
             if let Some(folder) = folder.as_deref() {
                 let flow = Flow::new(Repositories::load(folder, fresh));
                 let window = MainWindow(app.handle().clone());
-                start_dock(
-                    app.handle(),
-                    Dock::new(flow, window, Tools::this_mac),
-                    SystemClock,
+                let dock = Dock::new(flow, window, Tools::this_mac);
+                start_dock(app.handle(), Arc::clone(&dock), SystemClock);
+                let mac = RealMac::new(
+                    app.config().identifier.clone(),
+                    folder.to_owned(),
+                    std::env::current_exe().ok(),
+                    move || dock.folders(),
                 );
+                let files = mac.sign_in_files();
+                coding_tools::app::start(app.handle(), Box::new(mac), files);
             }
             open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
@@ -103,7 +109,10 @@ pub fn run() {
         .build(context)
         .expect("could not set up the E6 Code window and event loop")
         .run(|app, event| match event {
-            RunEvent::Exit => save(app),
+            RunEvent::Exit => {
+                save(app);
+                coding_tools::app::quit(app);
+            }
             // The app was opened again from the Finder or the Dock while it runs.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => bring_to_front(app),
