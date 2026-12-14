@@ -1,4 +1,5 @@
 # Rust licence policy, from docs/clean-room-rules.md. Run: node scripts/check-rust-licences.ts
+# Advisories and sources need the network for the advisory database. Run: pnpm check:advisories
 
 [licenses]
 # Every Rust dependency counts as shipped, including build and dev dependencies.
@@ -29,3 +30,15 @@ allow = [
 # Our own crates set publish = false and are skipped. cargo-deny skips any crate that sets it, so
 # scripts/check-rust-licences.ts fails when one outside the workspace does.
 ignore = true
+
+[advisories]
+# Every vulnerability in the RustSec advisory database fails the check. To let one through, add
+# { id = "RUSTSEC-…", reason = "…" } here. None today.
+ignore = []
+unused-ignored-advisory = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

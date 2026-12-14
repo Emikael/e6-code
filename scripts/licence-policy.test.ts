@@ -189,8 +189,14 @@ describe("the Rust licence policy in deny.toml", () => {
   const keys = (lines: string[] = []) =>
     lines.flatMap((line) => /^([\w-]+)\s*=/.exec(line)?.[1] ?? []);
 
-  it("has only the licence settings, with nothing that adds exceptions, skips sources or narrows the platforms", () => {
-    expect([...tables.keys()]).toEqual(["", "licenses", "licenses.private"]);
+  it("has only the licence, advisory and source settings, with nothing that adds exceptions or narrows the platforms", () => {
+    expect([...tables.keys()]).toEqual([
+      "",
+      "licenses",
+      "licenses.private",
+      "advisories",
+      "sources",
+    ]);
     expect(tables.get("")).toEqual([]);
     expect(keys(tables.get("licenses")).sort()).toEqual([
       "allow",
@@ -233,6 +239,79 @@ describe("the Rust licence policy in deny.toml", () => {
 
   it("skips only crates that set publish = false, and no registry", () => {
     expect(tables.get("licenses.private")).toEqual(["ignore = true"]);
+  });
+
+  it("fails on any advisory found and ignores none, not even unused ones", () => {
+    // An advisory let through would go in ignore, with a reason. There is none today.
+    expect(tables.get("advisories")).toEqual([
+      "ignore = []",
+      'unused-ignored-advisory = "deny"',
+    ]);
+  });
+
+  it("takes crates from crates.io only, and denies any other registry or git source", () => {
+    expect(tables.get("sources")).toEqual([
+      'unknown-registry = "deny"',
+      'unknown-git = "deny"',
+      'allow-registry = ["https://github.com/rust-lang/crates.io-index"]',
+      "allow-git = []",
+    ]);
+  });
+});
+
+describe("the advisory and source checks", () => {
+  const read = (path: string) =>
+    readFileSync(new URL(path, import.meta.url), "utf8");
+
+  it("check the crates with cargo-deny and the shipped npm packages with pnpm audit", () => {
+    const scripts = (
+      JSON.parse(read("../package.json")) as {
+        scripts: Record<string, string>;
+      }
+    ).scripts;
+    expect(scripts["check:advisories"]).toBe(
+      "cargo deny --locked check advisories sources && pnpm audit --prod",
+    );
+  });
+
+  // Each step starts on a line of its own, indented, with "- name:".
+  const workflow = read("../.github/workflows/ci.yml");
+  const steps = workflow.split(/\n(?=[ \t]+- name: )/);
+  const advisories = steps.findIndex((step) =>
+    step.includes("pnpm check:advisories"),
+  );
+
+  it("run in CI, right after the tests", () => {
+    const test = steps.findIndex((step) => /run: pnpm test\n/.test(step));
+    expect(test).toBeGreaterThan(-1);
+    expect(advisories).toBe(test + 1);
+  });
+
+  it("run in CI as a step that can fail the build", () => {
+    // Only a name and the command: no condition, no "|| true", no continue-on-error.
+    const lines = (steps[advisories] ?? "")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    expect(lines).toEqual([
+      "- name: Check dependencies for advisories and sources",
+      "run: pnpm check:advisories",
+    ]);
+    expect(workflow).not.toMatch(/continue-on-error/);
+  });
+
+  it("have no list of advisories to ignore", () => {
+    // pnpm reads auditConfig from pnpm-workspace.yaml, or from the pnpm field of package.json.
+    expect(read("../pnpm-workspace.yaml")).not.toMatch(
+      /auditConfig|ignoreGhsas|ignoreCves/,
+    );
+    const manifest = JSON.parse(read("../package.json")) as {
+      pnpm?: object;
+    };
+    expect(JSON.stringify(manifest.pnpm ?? {})).not.toMatch(
+      /auditConfig|ignoreGhsas|ignoreCves/,
+    );
+    // deny.toml's ignore list under [advisories] is pinned empty in the policy tests above.
   });
 });
 
