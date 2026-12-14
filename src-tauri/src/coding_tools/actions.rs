@@ -318,6 +318,33 @@ mod tests {
         }
     }
 
+    /// zsh starts each command under the name an exported `ARGV0` gives, so `/bin/rm` would run as `unlink`, which
+    /// refuses those words. The file still removes itself, and the program starts.
+    #[test]
+    fn a_window_argv0_does_not_keep_the_sign_in_file() {
+        let top = Folder::new("sign-in-argv0");
+        let record = top.path().join("record");
+        let program = stand_in(&top.folder("bin"), &record);
+        let home = top.folder("home");
+        let files = SignInFiles::new(top.path().join("sign-in"));
+        let start = launch("/bin/sh", "sh", &[program.into_os_string()], Vec::new());
+        let file = files
+            .write(Runs::Codex, &start, &OsString::from("/usr/bin:/bin"))
+            .unwrap();
+        let status = Command::new("/bin/zsh")
+            .arg("-f")
+            .arg(&file)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("ARGV0", "unlink")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert!(record.exists(), "the program didn't start");
+        assert!(!file.exists(), "the .command file is still there");
+    }
+
     #[test]
     fn each_sign_in_file_has_a_new_name_and_a_sweep_removes_every_one() {
         let top = Folder::new("sign-in-sweep");
