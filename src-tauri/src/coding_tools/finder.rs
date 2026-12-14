@@ -745,6 +745,19 @@ mod tests {
         );
     }
 
+    /// A lone `NAME=value` is a setting, not the program, even when a file of that name could be found in the list.
+    #[test]
+    fn a_lone_setting_blocks_even_when_a_program_of_that_name_is_in_the_list() {
+        let top = Folder::new("lone-setting");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        program(&safe.join("A=b"), "binary", 0o755);
+        let tool = program(&bin.join("codex"), "#!/usr/bin/env A=b\n", 0o755);
+        assert_eq!(
+            judged(&top, &[&safe, &bin], &tool),
+            Err(Blocked::NoInterpreter)
+        );
+    }
+
     #[test]
     fn a_script_finding_its_interpreter_through_the_list_never_gets_a_planted_one() {
         let top = Folder::new("planted");
