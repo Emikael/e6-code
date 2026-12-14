@@ -602,6 +602,7 @@ impl Worktrees {
         }
         let mut pins = hooks_off(&hooks);
         pins.extend(filters_as_checked(&filters));
+        pins.extend(required(&filters, &used));
         pins.extend(fixed());
         Ok(Plan {
             repository,
@@ -1226,6 +1227,20 @@ fn used_drivers<'d>(
         .into_iter()
         .filter(|driver| values.contains(&driver.as_bytes()))
         .collect())
+}
+
+/// Settings that make each driver in `used` that runs a command on checkout required, so that a failing command fails
+/// the make: one whose program the check couldn't tell, for example. A driver with only a clean isn't made required,
+/// as git fails a required driver that has nothing to run on checkout.
+fn required(defined: &[Defined], used: &[&str]) -> Vec<(String, String)> {
+    used.iter()
+        .filter(|driver| {
+            commands_run(defined, driver)
+                .iter()
+                .any(|filter| filter.key != FilterKey::Clean)
+        })
+        .map(|driver| (format!("filter.{driver}.required"), "true".to_owned()))
+        .collect()
 }
 
 /// The filters in `defined` that git would run for a driver in `used`, and whose program isn't in `folders`.
