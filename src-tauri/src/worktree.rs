@@ -591,7 +591,8 @@ impl Worktrees {
         let folders: Vec<PathBuf> = std::iter::once(path(&exec_path.stdout))
             .chain(git::SYSTEM_PATH.split(':').map(PathBuf::from))
             .collect();
-        let missing = missing_programs(&filters, &folders, git.home());
+        let used = used_drivers(&repository, &base, &filters).map_err(Made::Failed)?;
+        let missing = missing_programs(&filters, &used, &folders, git.home());
         if !missing.is_empty() {
             return Err(Made::ProgramMissing(missing));
         }
@@ -883,8 +884,13 @@ impl<'a> InRepository<'a> {
 
     /// Runs git with `args`, which only read.
     fn read(&self, args: &[&str]) -> Result<Output, String> {
+        self.read_with_input(args, None)
+    }
+
+    /// Runs git with `args`, which only read, and `input`.
+    fn read_with_input(&self, args: &[&str], input: Option<Vec<u8>>) -> Result<Output, String> {
         self.git
-            .run(&self.folder, &self.ceilings, args)
+            .run_with_input(&self.folder, &self.ceilings, args, input)
             .map_err(|error| error.to_string())
     }
 
@@ -1162,38 +1168,82 @@ fn filters_as_checked(defined: &[Defined]) -> Vec<(String, String)> {
     pins
 }
 
-/// The filters in `defined` that git would run and whose program isn't in `folders`, or can't be told. Git runs a
-/// driver's process in place of its clean and smudge when the process is set, and a command set to nothing runs
-/// nothing.
+/// The commands of the filter driver `driver` in `defined` that git runs: its process when that is set, even to
+/// nothing, and else its clean and smudge. A command set to nothing runs nothing, and isn't one of them.
+fn commands_run<'d>(defined: &'d [Defined], driver: &str) -> Vec<&'d Filter> {
+    let commands: Vec<&Filter> = defined
+        .iter()
+        .map(|defined| &defined.filter)
+        .filter(|filter| filter.driver == driver)
+        .collect();
+    let run = match commands
+        .iter()
+        .find(|filter| filter.key == FilterKey::Process)
+    {
+        Some(process) => vec![*process],
+        None => commands,
+    };
+    run.into_iter()
+        .filter(|filter| !filter.command.is_empty())
+        .collect()
+}
+
+/// The drivers in `defined` that run a command and that a file of the commit `base` uses, by its `filter` attribute.
+/// Git reads the attribute as it does when it makes the worktree: from the commit's own `.gitattributes` files, the
+/// repository's `info/attributes` and the user's attributes file. Git isn't asked when no driver runs a command.
+fn used_drivers<'d>(
+    repository: &InRepository,
+    base: &str,
+    defined: &'d [Defined],
+) -> Result<Vec<&'d str>, String> {
+    let running: Vec<&str> = drivers(defined)
+        .into_iter()
+        .filter(|driver| !commands_run(defined, driver).is_empty())
+        .collect();
+    if running.is_empty() {
+        return Ok(running);
+    }
+    let files = repository.read(&["ls-tree", "-r", "-z", "--name-only", base])?;
+    if !files.status.success() {
+        return Err(git::message(&files));
+    }
+    let source = format!("--source={base}");
+    let attributes = repository.read_with_input(
+        &["check-attr", "--stdin", "-z", &source, "filter"],
+        Some(files.stdout),
+    )?;
+    if !attributes.status.success() {
+        return Err(git::message(&attributes));
+    }
+    // A file's path, the attribute's name and its value, each ended by a NUL. A driver named `set`, `unset` or
+    // `unspecified` can't be told from those words, so it counts as used.
+    let mut fields: Vec<&[u8]> = attributes.stdout.split(|byte| *byte == 0).collect();
+    if !matches!(fields.pop(), Some([])) || !fields.len().is_multiple_of(3) {
+        return Err("git listed the files' filters in a form E6 Code doesn't know".to_owned());
+    }
+    let values: Vec<&[u8]> = fields.chunks(3).map(|file| file[2]).collect();
+    Ok(running
+        .into_iter()
+        .filter(|driver| values.contains(&driver.as_bytes()))
+        .collect())
+}
+
+/// The filters in `defined` that git would run for a driver in `used`, and whose program isn't in `folders`.
 fn missing_programs(
     defined: &[Defined],
+    used: &[&str],
     folders: &[PathBuf],
     home: Option<&Path>,
 ) -> Vec<MissingProgram> {
-    let mut missing = Vec::new();
-    for driver in drivers(defined) {
-        let commands: Vec<&Filter> = defined
-            .iter()
-            .map(|defined| &defined.filter)
-            .filter(|filter| filter.driver == driver)
-            .collect();
-        let run = match commands
-            .iter()
-            .find(|filter| filter.key == FilterKey::Process)
-        {
-            Some(process) => vec![*process],
-            None => commands,
-        };
-        for filter in run {
-            if let Some(program) = missing_program(&filter.command, folders, home) {
-                missing.push(MissingProgram {
-                    filter: filter.clone(),
-                    program,
-                });
-            }
-        }
-    }
-    missing
+    used.iter()
+        .flat_map(|driver| commands_run(defined, driver))
+        .filter_map(|filter| {
+            missing_program(&filter.command, folders, home).map(|program| MissingProgram {
+                filter: filter.clone(),
+                program,
+            })
+        })
+        .collect()
 }
 
 /// The program that a filter's `command` runs first, when E6 Code can't find it. `None` when the command runs nothing,

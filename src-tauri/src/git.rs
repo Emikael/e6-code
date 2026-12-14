@@ -6,10 +6,10 @@
 //! always ends (decision 0004).
 
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -51,7 +51,7 @@ impl Search {
 fn developer_dir() -> Option<PathBuf> {
     let mut command = program::command("/usr/bin/xcode-select");
     command.arg("--print-path").env_clear();
-    let output = output_within(&mut command, TIME_LIMIT).ok()?;
+    let output = output_within(&mut command, TIME_LIMIT, None).ok()?;
     if !output.status.success() {
         return None;
     }
@@ -125,10 +125,21 @@ impl Git {
         ceilings: &[PathBuf],
         args: &[impl AsRef<OsStr>],
     ) -> io::Result<Output> {
+        self.run_with_input(folder, ceilings, args, None)
+    }
+
+    /// Runs git as `run` does, with `input` as all that it reads, when there is any.
+    pub(crate) fn run_with_input(
+        &self,
+        folder: &Path,
+        ceilings: &[PathBuf],
+        args: &[impl AsRef<OsStr>],
+        input: Option<Vec<u8>>,
+    ) -> io::Result<Output> {
         let mut command = program::command(&self.program);
         self.set_up(&mut command, folder, ceilings);
         command.args(args);
-        output_within(&mut command, self.time_limit)
+        output_within(&mut command, self.time_limit, input)
     }
 
     /// A command that runs git in `folder` as `run` does, in a process group of its own (`group::run`), with the
@@ -187,14 +198,22 @@ impl Git {
     }
 }
 
-/// Runs `command` with no input and takes all it writes, as `Command::output` does, but stops it when it is still
-/// running after `limit`. A program it started that keeps its output open is left to end on its own.
-fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
+/// Runs `command` with `input`, or none, and takes all it writes, as `Command::output` does, but stops it when it is
+/// still running after `limit`. A program it started that keeps its output open is left to end on its own.
+fn output_within(
+    command: &mut Command,
+    limit: Duration,
+    input: Option<Vec<u8>>,
+) -> io::Result<Output> {
     let deadline = Instant::now() + limit;
     let mut child = {
         let _starting = program::starting();
         command
-            .stdin(Stdio::null())
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?
@@ -203,7 +222,8 @@ fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
         .file_name()
         .map_or_else(|| "git".into(), |name| name.to_string_lossy());
     let stopped = || io::Error::new(io::ErrorKind::TimedOut, no_answer(&program, limit));
-    let output = collect(&mut child, deadline, stopped);
+    let output = write_away(child.stdin.take(), input.unwrap_or_default())
+        .and_then(|()| collect(&mut child, deadline, stopped));
     if output.is_err() {
         // It may have ended already; either way nothing more can be done about it.
         let _ = child.kill();
@@ -257,6 +277,20 @@ pub(crate) fn read_away(pipe: Option<impl Read + Send + 'static>) -> io::Result<
             let _ = sender.send(read);
         })?;
     Ok(bytes)
+}
+
+/// Writes `input` to `pipe` on another thread, and then closes it, so that the program can write while it reads.
+fn write_away(pipe: Option<ChildStdin>, input: Vec<u8>) -> io::Result<()> {
+    let Some(mut pipe) = pipe else {
+        return Ok(());
+    };
+    std::thread::Builder::new()
+        .name("writing git's input".to_owned())
+        .spawn(move || {
+            // A program that ends before it reads everything closes the pipe; its exit status says how it ended.
+            let _ = pipe.write_all(&input);
+        })?;
+    Ok(())
 }
 
 /// Waits for `child` to end, until `deadline`. `None` when it is still running then.
