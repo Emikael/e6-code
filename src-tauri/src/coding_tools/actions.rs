@@ -48,8 +48,15 @@ impl SignInFiles {
         text.extend_from_slice(b"#!/bin/sh\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
         quoted(&mut text, path);
         text.extend_from_slice(b"\nexport PATH\nexec ");
-        let program = start.first().ok_or(io::ErrorKind::InvalidInput)?;
-        quoted(&mut text, program);
+        if start.is_empty() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        for (index, word) in start.iter().enumerate() {
+            if index > 0 {
+                text.push(b' ');
+            }
+            quoted(&mut text, word);
+        }
         for word in sign_in_words(tool) {
             text.push(b' ');
             text.extend_from_slice(word.as_bytes());
