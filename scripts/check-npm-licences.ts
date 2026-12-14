@@ -19,22 +19,27 @@ function readReport(use: Use): LicenceReport {
   return parseLicenceReport(output);
 }
 
-let failed = false;
-for (const use of ["shipped", "dev-only"] as const) {
-  const report = readReport(use);
-  const count = Object.values(report).reduce(
-    (total, packages) => total + packages.length,
-    0,
-  );
-  const violations = findViolations(report, use);
-  for (const violation of violations) {
-    console.error(
-      `${violation.name}@${violation.versions.join(", ")} (${use}): ${violation.reason}`,
+/** Checks shipped and dev-only packages, printing each denied one, and returns the exit code: 1 if any was denied. */
+export function checkNpmLicences(): number {
+  let failed = false;
+  for (const use of ["shipped", "dev-only"] as const) {
+    const report = readReport(use);
+    const count = Object.values(report).reduce(
+      (total, packages) => total + packages.length,
+      0,
     );
+    const violations = findViolations(report, use);
+    for (const violation of violations) {
+      console.error(
+        `${violation.name}@${violation.versions.join(", ")} (${use}): ${violation.reason}`,
+      );
+    }
+    console.log(
+      `npm licences, ${use}: ${count} packages checked, ${violations.length} denied`,
+    );
+    failed ||= violations.length > 0;
   }
-  console.log(
-    `npm licences, ${use}: ${count} packages checked, ${violations.length} denied`,
-  );
-  failed ||= violations.length > 0;
+  return failed ? 1 : 0;
 }
-if (failed) process.exit(1);
+
+if (import.meta.main) process.exitCode = checkNpmLicences();
