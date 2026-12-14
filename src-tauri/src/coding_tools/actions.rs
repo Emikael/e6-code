@@ -410,4 +410,49 @@ mod tests {
             .collect();
         assert_eq!(left, ["ONLY=this"]);
     }
+
+    #[test]
+    fn a_variable_name_the_shell_cant_hold_is_dropped_when_removed_and_refused_when_set() {
+        let top = Folder::new("sign-in-odd");
+        let program = printer(top.path());
+        let home = top.folder("home");
+        let files = SignInFiles::new(top.path().join("sign-in"));
+        let mut start = Launch {
+            path: program,
+            name: "node".into(),
+            words: Vec::new(),
+            changes: vec![
+                Change::Remove("E6.ODD".into()),
+                Change::Remove("E6_MARK".into()),
+            ],
+        };
+        // The window's shell passes no such variable on, so removing it changes nothing, and the program starts.
+        let file = files
+            .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
+            .unwrap();
+        let (words, variables) = printed(&file, &home);
+        assert_eq!(words, ["node", "login"]);
+        assert!(
+            variables.contains(&"E6_KEPT=kept".to_owned()),
+            "{variables:?}"
+        );
+        assert!(
+            !variables.iter().any(|line| line.starts_with("E6_MARK=")),
+            "{variables:?}"
+        );
+
+        // A setting the shell can't make is refused before any file is written.
+        start.changes = vec![Change::Set("E6.ODD".into(), "1".into())];
+        assert!(
+            files
+                .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
+                .is_err()
+        );
+        assert_eq!(
+            std::fs::read_dir(top.path().join("sign-in"))
+                .unwrap()
+                .count(),
+            0
+        );
+    }
 }
