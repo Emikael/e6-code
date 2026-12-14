@@ -134,8 +134,9 @@ impl CodingTools {
             let idle = self.looks.when_idle();
             waited += idle.waited();
             let mut judged = None;
-            self.mac
-                .judge(&mut |judge, skipped| judged = self.looks.before_start(tool, judge, skipped));
+            self.mac.judge(&mut |judge, skipped| {
+                judged = self.looks.before_start(tool, judge, skipped)
+            });
             match judged {
                 Some(judged) => return (judged.ok(), waited),
                 None if self.looks.ran_since(&idle) => continue,

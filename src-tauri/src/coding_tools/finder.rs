@@ -445,11 +445,11 @@ mod tests {
     use super::{Blocked, Change, Launch, Program, find, may_start};
     use crate::coding_tools::Tool;
     use crate::coding_tools::changeable::{Changeable, Facts, Judge, Reader, Why};
-    use std::io;
     use crate::coding_tools::folders::{Searched, Skipped};
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder};
     use std::ffi::{OsStr, OsString};
+    use std::io;
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
 

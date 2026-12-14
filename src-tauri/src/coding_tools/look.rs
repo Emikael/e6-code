@@ -271,9 +271,7 @@ impl Looks {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Starts a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
@@ -1388,7 +1386,10 @@ mod tests {
         let refused = bench.judge(|judge| {
             looks.before_start(Runs::Codex, judge, std::slice::from_ref(&bench.bin))
         });
-        assert!(matches!(refused, Some(Err(Blocked::Skipped))), "{refused:?}");
+        assert!(
+            matches!(refused, Some(Err(Blocked::Skipped))),
+            "{refused:?}"
+        );
     }
 
     /// A start asked for while a look runs is left to that look, even when the look ends before the judgement would.

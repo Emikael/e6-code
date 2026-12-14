@@ -342,8 +342,8 @@ fn shaped(word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        ANSWER_CAP, Answer, Basics, Ended, Keep, SignedIn, Start, ask, judged_again, run, signed_in,
-        version, version_number,
+        ANSWER_CAP, Answer, Basics, Ended, Keep, SignedIn, Start, ask, judged_again, run,
+        signed_in, version, version_number,
     };
     use crate::coding_tools::Runs;
     use crate::coding_tools::account::Account;
@@ -895,7 +895,13 @@ mod tests {
         );
         let ended = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
             let (judged, cleaned) = judged_again(&Program::at(&tool), searched, judge).unwrap();
-            run(&judged.start, &[], &cleaned, start, Keep::Answer(ANSWER_CAP))
+            run(
+                &judged.start,
+                &[],
+                &cleaned,
+                start,
+                Keep::Answer(ANSWER_CAP),
+            )
         });
         let Ended::Exited(0, answer) = ended else {
             panic!("the tool didn't end in time");

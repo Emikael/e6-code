@@ -300,7 +300,9 @@ mod tests {
         let own = own_folders(
             &account.home,
             "dev.e6.code",
-            Some(Path::new("/Applications/E6 Code.app/Contents/MacOS/e6-code")),
+            Some(Path::new(
+                "/Applications/E6 Code.app/Contents/MacOS/e6-code",
+            )),
         );
         let mut given = Vec::new();
         judged_as(&account, &skipping, &mut |_, skipped| {
