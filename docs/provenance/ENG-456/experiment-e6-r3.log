@@ -1,0 +1,5 @@
+start 2026-12-14T20:26:07Z
+session environment: /Applications/Xcode.app/Contents/Developer, exit 0
+env -i: /Applications/Xcode.app/Contents/Developer, exit 0
+env -i DEVELOPER_DIR=/nonexistent-e6: /nonexistent-e6, exit 0
+end 2026-12-14T20:26:07Z

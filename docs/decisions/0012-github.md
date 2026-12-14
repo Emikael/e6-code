@@ -1,6 +1,6 @@
 # 0012: Working with GitHub
 
-Status: proposed, waiting for the user's approval. Task ENG-456, on `main` at `a50aa10`. It follows the user's decision
+Status: proposed, waiting for the user's approval. Task ENG-456, on `main` at `f390964`. It follows the user's decision
 of 2026-12-13: each user signs in through E6 Code's own GitHub App, and E6 Code runs no server and gets no webhooks.
 
 This record decides how E6 Code signs in, keeps and uses the token, commits, pushes, publishes, reviews and merges, and
@@ -8,10 +8,10 @@ learns about changes. It adds no code, crate or npm package. The build that foll
 Keychain under the licence policy.
 
 Its sources are GitHub's docs and git's manual on the web, each cited where it is used and listed under Sources, and
-thirteen experiments (E1 to E13) run on 2026-12-14 (UTC) on this Mac. They used Apple's git 2.54.0, in two copies:
-Xcode's, which `xcode-select` names, and the Command Line Tools'. `/usr/bin/git` starts one of them. They also used
-Homebrew's git 2.56.1. The experiments, their scripts and their logs are in the
-[provenance note](../provenance/ENG-456.md).
+thirteen experiments (E1 to E13) run on 2026-12-14 (UTC) on this Mac, E6 and E7 again in fix round 3 with more
+cases. They used Apple's git 2.54.0, in two copies: Xcode's, which `xcode-select` names, and the Command Line Tools'.
+`/usr/bin/git` starts one of them. They also used Homebrew's git 2.56.1. The experiments, their scripts and their
+logs are in the [provenance note](../provenance/ENG-456.md).
 
 ## Context
 
@@ -45,8 +45,8 @@ Homebrew's git 2.56.1. The experiments, their scripts and their logs are in the
   `device_flow_disabled`, `unsupported_grant_type`, `incorrect_client_credentials` and `incorrect_device_code`, the
   other errors the page lists, and at any error it doesn't list ([user tokens][user-token]).
 - The sign-in screen says to type there only the code E6 Code is showing right now (point 13).
-- No other flow ships. To exchange the web flow's code, `client_secret` is "Required." and `code_verifier` (PKCE) only
-  "Strongly recommended." ([user tokens][user-token], [best practices for apps][app-practices]).
+- No other flow ships. In the table of parameters for exchanging the web flow's code on [user tokens][user-token],
+  `client_secret` is "Required." and `code_verifier` (PKCE) only "Strongly recommended."
 
 ### 2. Where the tokens stay
 
@@ -143,18 +143,27 @@ credential helper.
   [git-commit-tree][git-commit-tree]), unsigned (`--no-gpg-sign`), with the author and committer the sheet showed,
   passed as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`.
 - **Moving the branch and the index.** These commands run in the repository, with the same built environment and the
-  repository's git folder as `GIT_DIR`. git refuses a repository that another user owns unless `safe.directory` names
-  it ([git-config][git-config]), and the built environment reads no system or global settings, where a user would
-  name it. E6 Code passes no `safe.directory` either: before the first step the core refuses a repository whose work
-  tree or git folder another user owns, with a message, and nothing moves.
-  1. The core records the index entry of each path the commit changed. If a path's staged blob is neither the old
-     commit's nor the new one's, the user staged something else there, and the commit is refused before anything
-     moves.
-  2. The index follows, path by path: `update-index --cacheinfo <mode>,<blob>,<path>` with the mode and blob of the
-     new tree's entry, or `--force-remove <path>` for a path the commit removed. This changes only the index, writes
-     no file and leaves every other entry, the user's staged ones too ([git-update-index][git-update-index]).
+  repository's git folder as `GIT_DIR`. git-config says that git refuses to read the settings of a repository that
+  another user owns unless `safe.directory` names it ([git-config][git-config]); this record didn't try that. E6 Code
+  doesn't count on it and passes no `safe.directory`, in settings or with `-c`: before the first step the core itself
+  refuses a repository whose work tree or git folder another user owns, with a message, and nothing moves.
+  1. The core reads the index with `ls-files -s` and records, for each path the commit adds, changes or removes, the
+     entry there, its mode and blob, or that there is none. Each record must match the old commit's tree or the new
+     one's at that path, where no entry matches a tree without the path. Otherwise the user staged something else
+     there, and the commit is refused before anything moves.
+  2. The index follows in one run: `update-index --add`, with `--cacheinfo <mode>,<blob>,<path>` for each path the
+     commit adds or changes and `--force-remove <path>` for each path it removes. This changes only the index, writes
+     no file and leaves every other entry, the user's staged ones too ([git-update-index][git-update-index]). In E7,
+     on both gits, the same run without `--add` stopped at the path the commit added ("cannot add to the index -
+     missing --add option?", exit 128). That failing run, and a run that found the repository's `index.lock` held,
+     left `ls-files -s` listing the same entries as before, the paths ahead of the failing one included. If this step
+     fails all the same, the core reads the index again, puts back any recorded entry that differs, as in step 3,
+     moves no branch, and refuses the commit with git's message.
   3. The branch moves with `update-ref refs/heads/<branch> <new> <old>`, which refuses when the branch moved meanwhile
-     ([git-update-ref][git-update-ref]). When it refuses, the core puts the recorded entries back.
+     ([git-update-ref][git-update-ref]). When it refuses, the core puts the recorded entries back in one run:
+     `update-index --add`, with `--cacheinfo` for each recorded entry and `--force-remove` for each path that had none.
+     In E7 that run without `--add` stopped at the path the commit removed, and with it `ls-files -s` listed the same
+     entries as before. If the put-back fails, the message names the paths whose entries it couldn't restore.
 
   All of them run with `-c core.hooksPath=/dev/null` ([git-config][git-config]), `-c core.fsmonitor=false`,
   `-c hook.<event>.enabled=false` for every event in [githooks][githooks], and `-c hook.<name>.enabled=false` for
@@ -162,7 +171,9 @@ credential helper.
 - **Why not `read-tree -m`.** In E7, with a file that was changed but not staged, `read-tree -m <tree>` failed on both
   gits with "Entry 'a' not uptodate. Cannot merge." It left the old entries, so the commit's changes showed as staged
   in reverse. The three steps above left only the file the user had staged. When `update-ref` refused, putting the
-  recorded entries back left the index as it had been.
+  recorded entries back left the index as it had been. In fix round 3, with a path added, one changed and one
+  removed, and the user's staged change, new file and removal outside the commit, the index after the three steps
+  differed from the new commit only by the user's three entries, on both gits.
 - **Hooks in settings.** git runs hooks named in settings (`hook.<name>.command` with `hook.<name>.event`) besides the
   hooks folder ([git-hook][git-hook]), so `core.hooksPath=/dev/null` alone isn't enough. In E1, a
   `reference-transaction` hook set in a repository's settings ran during `update-ref` with `core.hooksPath=/dev/null`
@@ -179,11 +190,13 @@ credential helper.
   no canary.
 - Test, `nothing_commits_or_pushes_before_press`: drawing the sheet moves no ref and leaves the repository's index
   and object folder as they were; no push starts until the press.
-- Test, `commit_keeps_files_the_user_staged`: with one file changed but not staged and another staged, a commit of the
-  first leaves the second staged and nothing staged in reverse. Test, `other_staged_blob_refuses_commit`: a path
-  staged with a third blob refuses the commit, and no ref or index entry moves. Test,
-  `index_put_back_when_branch_moved`: the branch moves after the press, `update-ref` refuses, and the index is as it
-  was.
+- Test, `commit_keeps_files_the_user_staged`: a commit that changes a file the user didn't stage, removes one and adds
+  a new one, while the user has staged a change, a new file and a removal outside the commit, leaves the user's three
+  entries staged and nothing staged in reverse. Test, `other_staged_blob_refuses_commit`: a path staged with a third
+  blob refuses the commit, and no ref or index entry moves. Test, `index_step_failure_moves_nothing`: with the
+  repository's `index.lock` held, step 2 fails, no ref moves, the index lists the entries it listed before, and the
+  message is git's. Test, `index_put_back_when_branch_moved`: with a path added, one changed and one removed, the
+  branch moves after the press, `update-ref` refuses, and the index lists the entries it listed before.
 - Test, `repository_another_user_owns_is_refused`: the owner check, given a user ID other than the one that owns the
   folders, refuses the work tree and the git folder each before the first step, and nothing moves. A test can't make a
   folder another user owns, so a live check does, on a Mac with a second account.
@@ -206,25 +219,42 @@ credential helper.
   pushing, a fetch with the token (below) brings GitHub's head of the branch, or of the default branch for a new
   branch, into a ref the core owns, and `rev-list <commit> --not <that ref>` lists the commits the push will send
   ([git-rev-list][git-rev-list]). Point 7 checks each of them. In E10 and E12 this listing worked in a shallow clone
-  and in a partial one.
-- **The token git.** Only a git that no other program of the user can change gets the token. The core checks this
-  before each run with the token, by a rule and not by a list of gits. The rule: the git file and the
-  `git-remote-http` and `git-remote-https` in its exec path (`git --exec-path`, [git][git]), and every folder from
-  each of them up to `/`, are owned by root, and none can be written by the user, by a group the user is in, or by
-  others, ACL entries included. The libraries those three files load are all under `/System` or `/usr/lib`: the core
-  reads their names from each file's load commands itself, and a name that isn't such a full path, such as one that
-  starts with `@rpath`, fails. The core tries each git in 0004's places, at its real path after links, then the
-  Command Line Tools' git under `/Library/Developer/CommandLineTools`; the first that passes runs. With none, pushing
-  and fetching with the token stop with "E6 Code pushes only with a git that the system protects. Install Apple's
-  Command Line Tools, then try again."
-- **What E6 showed.** Examples of the rule on this Mac. The Command Line Tools' git passes: every folder up to it is
-  `root wheel` and mode 755, its exec path holds no entry the user owns or a group or others can write, and `otool -L`
-  of its `git-remote-http` named only libraries from `/System` and `/usr/lib`. Xcode's git fails: the user is in the
-  `admin` group, and `/Applications` is `drwxrwxr-x root admin`, so a folder on its path can be written by the user;
-  no swap was tried. Homebrew's git fails: its folders belong to the user. By the same rule, Xcode's git would pass
-  where no folder on its path can be written by the user, and a git in root-owned folders would fail if it loaded a
-  library from the user's folders. E6 didn't list the libraries of `git` itself or of `git-remote-https`; the build's
-  live check runs the whole rule on the Command Line Tools' git.
+  and in a partial one. The sheet names that head, and the press approves the push against it: right before the push
+  the core fetches again, and if GitHub's head isn't the one the sheet named, the push stops and the listing, point
+  7's checks and the sheet start over. Between that fetch and git's own read of GitHub's head a short window stays,
+  in which git still sends only a fast-forward ([git-push][git-push]).
+- **The token git.** Only a git that no other program of the user can change gets the token. Before each run with the
+  token, the core checks it by a rule, not by trusting a place, and runs the git it checked:
+  - **Candidates,** in this order: `/opt/homebrew/bin/git`, `/usr/local/bin/git`, the `usr/bin/git` of the folder
+    that `xcode-select --print-path` names when run without `DEVELOPER_DIR`, and
+    `/Library/Developer/CommandLineTools/usr/bin/git`. These are 0004's places without `PATH`, then the Command Line
+    Tools'. Nothing comes from `PATH` or `DEVELOPER_DIR`: `xcode-select --print-path` printed whatever `DEVELOPER_DIR`
+    held, even a folder that doesn't exist (E6), and `/usr/bin/git` started the git that `DEVELOPER_DIR` named (E6),
+    so it isn't a candidate. Each candidate is taken at its real path after links. One that fails is skipped, with
+    its reason kept for the message; the first that passes runs.
+  - **Files checked:** the git; its exec path, as `git --exec-path` prints it when the core runs the git's real path
+    ([git][git]), taken at its real path; and every entry in that folder, each at its real path after links. The
+    folder must hold `git`, `git-remote-http` and `git-remote-https`.
+  - **Owners:** each of those files, and every folder from each of them up to `/`, is owned by root, and none can be
+    written by the user, by a group the user is in, or by others, through its mode bits or an ACL entry.
+  - **Libraries:** every Mach-O file among them loads only libraries named by a full path under `/System` or
+    `/usr/lib`. The core reads the names from each file's load commands itself. A name that starts with `@rpath`,
+    `@executable_path` or `@loader_path`, or any `LC_RPATH` entry, fails.
+  - **The run:** git starts from the checked real path, with `--exec-path=<the checked folder>` ([git][git]), and
+    with no `DEVELOPER_DIR`, no `GIT_EXEC_PATH` and not the app's `PATH` (the built environment, below).
+  - With none passing, pushing and fetching with the token stop with "E6 Code pushes only with a git that the system
+    protects. Install Apple's Command Line Tools, then try again.", followed by each candidate and its reason.
+- **What E6 showed.** Examples on this Mac, with these versions; on another Mac the rule decides when it runs. The
+  Command Line Tools' git passes the parts E6 tried: every folder up to it is `root wheel` and mode 755 with no ACL,
+  its exec path holds no entry the user owns or a group or others can write, and `otool -L` of its `git-remote-http`
+  named only libraries from `/System` and `/usr/lib`. E6 didn't check the exec path's entries for ACLs or at their
+  real paths, nor list the libraries of `git` itself or of `git-remote-https`; the review reported no `LC_RPATH` in
+  that git and its `git-remote-http`. The build's live check runs the whole rule on it. Xcode's git fails: the user
+  is in the `admin` group, and `/Applications` is `drwxrwxr-x root admin`, so a folder on its path can be written by
+  the user; no swap was tried. Homebrew's git fails on the owner check alone: its folders belong to the user. E6
+  didn't try the library part on it, so this example rests on the owner check. By the same rule, Xcode's git would
+  pass where no folder on its path can be written by the user, and a git in root-owned folders would fail if it
+  loaded a library from the user's folders.
 - **The token folder.** Each run with the token gets a new folder, made by the core with mode 0700 in E6 Code's data
   folder, and never used for a second run with the token; reads without it, as in point 9, may use it later. The core
   makes it with `git init --bare` from an empty template folder and the repository's object format
@@ -268,20 +298,24 @@ credential helper.
   test -n "$t" || return 0; printf "username=x-access-token\npassword=%s\nquit=1\n" "$t"; }; f
   ```
 
-  (one line in the setting). For each run the core makes an anonymous pipe, gives its read end to git as fd 3, writes
-  the token and closes its end. No FIFO and no socket: in E9 another program of the user read a FIFO's token first.
+  (one line in the setting). For each run the core makes an anonymous pipe and marks both ends close-on-exec before
+  it starts any program, so no program inherits either end by default. The approved git alone gets the read end, as
+  fd 3, named explicitly when the core starts it. The write end never leaves the core, which writes the token and
+  closes it. Every other program the core starts, agents and setup scripts among them, gets only the descriptors the
+  core names for it. No FIFO and no socket: in E9 another program of the user read a FIFO's token first.
   git runs a helper's value through the shell ([gitcredentials][gitcredentials]), and in E12 it used `/bin/sh`, not an
   `sh` first on `PATH`. `printf` is part of the shell, so the token is in no program's arguments. The pipe can be read
   once: a second `get` in the same run got nothing and git stopped (E9, E12), as it did without fd 3. The answer is
   `username=x-access-token`, the token as the password ([choosing permissions][permissions]) and `quit=1`. git
   compares the host exactly ([gitcredentials][gitcredentials]): in E5 it asked for `github.com` and not for
   `api.github.com`, `gist.github.com` or `github.com.example.invalid`.
-- **Where fd 3 goes.** fd 3 reaches every program git starts. That is safe only while git runs nothing from settings,
-  which the token folder and the settings above ensure, and `--no-verify` skips the pre-push hook. In E12 a transport
-  program that git started found the pipe at fd 3 and got the token, with the token in none of its arguments or
-  environment and in no line of git's trace; another program of the user, started at the same time, found no pipe at
-  fds 3 to 9, and no FIFO or socket in the token folder, the data folder or the temporary folder. That run was an
-  `ls-remote` through the stand-in transport, not a push, and git exited 128 because the stand-in speaks no protocol.
+- **Where fd 3 goes.** The core hands fd 3 to the approved git only, but git passes it on to every program git starts.
+  That is safe only while git runs nothing from settings, which the token folder and the settings above ensure, and
+  `--no-verify` skips the pre-push hook. In E12 a transport program that git started found the pipe at fd 3 and got
+  the token, with the token in none of its arguments or environment; another program of the user, started at the
+  same time, found no pipe at fds 3 to 9, and no FIFO or socket in the token folder, the data folder or the temporary
+  folder. That run was an `ls-remote` through the stand-in transport, not a push, and git exited 128 because the
+  stand-in speaks no protocol.
 - **No token in a child's arguments or environment.** `ps -E` was blocked here (E12), so in E13 each program wrote
   down its own arguments and whole environment. git, the programs it starts by name and the helper's `/bin/sh` each
   ran behind a small logger: the stand-in core started git through one, a folder named by `GIT_EXEC_PATH` ([git][git])
@@ -291,13 +325,18 @@ credential helper.
   `http.proactiveAuth=basic`, so that git asked for the credential before any request: `git push`,
   `git remote-https`, `git-remote-https` and the helper's `/bin/sh` left records. The other went through a stand-in
   transport that asked `git credential fill` twice, and seven programs left records. Every record had fd 3 as a pipe,
-  and none held the token, nor did any line of git's trace. Each record held two canaries, one set in the environment
-  and one in a `-c` setting, so none was cut short, and the records matched the programs in git's trace. `/bin/cat`
-  gets no arguments and the shell's environment. Not reached: `pack-objects` and any program a push starts after its
-  first request. The build's test records them against the fake GitHub.
-- **What is left.** Keys the core does not pass; a program of the user that changes the token folder after the check,
-  during the run; a debugger attached to git, not tried. Pushing from inside the signed app would close them
-  (Alternatives, open choice 1).
+  and none held the token. Each record held two canaries, one set in the environment and one in a `-c` setting, so
+  none was cut short, and the records matched the programs in git's trace. `/bin/cat` gets no arguments and the
+  shell's environment. E13 covers the credential's first handling only: git starting the helper and, through the
+  stand-in transport, the helper's answer reaching `git credential fill`. Whether the real `git-remote-https` gets
+  the token and how it sends it over HTTP, `pack-objects`, and any program a push starts after its first request stay
+  open (What the docs didn't settle).
+- **What is left: the same user.** The core and git run as the user, and the token folder sits in E6 Code's data
+  folder, which the user's own programs can write. So a program already running as the user can still change the
+  token folder between the whole-folder check and git's read of it, or during the run, for example to add keys the
+  core doesn't pass; and it could attach a debugger to git or to the core, which wasn't tried. The checks narrow this
+  to the one run; they don't close it. Pushing from inside the signed app would close what concerns git and its
+  folder (Alternatives, open choice 1).
 - **Fetches** with the token follow the same rules, adding `--no-tags`, `--no-recurse-submodules`,
   `--no-auto-maintenance`, `--no-write-commit-graph` and `--refmap=` so no configured refspec applies
   ([git-fetch][git-fetch]).
@@ -307,24 +346,37 @@ credential helper.
   `GIT_CONFIG_SYSTEM` naming a settings file, `GIT_CONFIG_COUNT` and `GIT_CONFIG_PARAMETERS`, and shows that the built
   environment drops all three. The push lands in the fake GitHub's bare repository; the listener gets no connection.
 - Test, `credential_helper_asked_for_github_com_only`: for a remote on any other host, git doesn't start the helper.
-- Test, `token_git_others_can_change_is_refused`: a git copy in a folder the user can write, and a git whose exec path
-  holds such a folder, start no run with the token, and the message names the Command Line Tools. The library part
-  of the rule is tested on its own: a program built by the test that loads a library from a temporary folder fails it.
+- Test, `token_git_ownership_checked_up_to_root`: a test can't make files that root owns, so the check is given the
+  owner to trust and the user and groups to check for, as in `repository_another_user_owns_is_refused`, over folders
+  the test makes. A git with its exec path passes. A file or folder on the way to `/` that the user owns, one that a
+  group of the user or others can write, and one that the user can write through an ACL entry each fail the
+  candidate; with none passing, the message names each candidate, its reason and the Command Line Tools. A pass with
+  root as the owner is the live check.
+- Test, `token_git_checked_at_resolved_path`: a candidate that is a link is checked and run at the link's target, and
+  an exec path entry that links to a file the user can write fails the candidate.
+- Test, `token_git_helper_checked`: an exec path without `git-remote-https`, or with one the user can write, fails
+  the candidate. With `DEVELOPER_DIR`, `GIT_EXEC_PATH` and `PATH` in E6 Code's own environment naming folders that
+  hold a stand-in git and helpers that write a canary, neither the check nor the run uses them, and no canary
+  appears.
+- Test, `token_git_library_rule`: programs built by the test that load a library through `@rpath`,
+  `@executable_path` or `@loader_path`, that carry an `LC_RPATH` entry, or that load one from a temporary folder each
+  fail the library part of the rule.
 - Test, `token_folder_with_extra_entry_is_refused`: a `commondir`, a `config.worktree`, an `info/` folder, any other
   extra entry, or a changed byte in `config` or `objects/info/alternates` refuses the run before git starts.
 - Test, `planted_http_keys_do_not_apply`: proxy, CA file, CA folder, resolve, cookie and header keys, scoped to the
   push URL and to a wildcard, in the folder's `config` and in a `commondir` target. The check refuses each; run past
   the check by the test, the push still lands in the fake GitHub and the listener gets nothing.
-- Test, `token_reaches_only_git`: a program of the same user runs during a push to the fake GitHub. No FIFO or socket
-  appears in the token folder, the data folder or the temporary folder, and a second read of fd 3 gets nothing. Run
-  past the git check by the test, as in `planted_http_keys_do_not_apply`, git runs behind a logger, with a
-  `GIT_EXEC_PATH` folder of loggers and a logger before the helper's snippet, all set by the test as in E13. Every
-  program in git's trace, `pack-objects` included, has a record that holds both canaries, and no record holds the
-  token.
+- Test, `token_reaches_only_git`: during a push to the fake GitHub, a program of the same user started apart from E6
+  Code, and a program the core starts as an agent, each go through every descriptor they hold, up to their limit,
+  and none is an end of the token's pipe. No FIFO or socket appears in the token folder, the data folder or the
+  temporary folder, and a second read of fd 3 gets nothing. Run past the git check by the test, as in
+  `planted_http_keys_do_not_apply`, git runs behind a logger, with an exec path folder of loggers in place of the
+  checked one and a logger before the helper's snippet, all set by the test as in E13. Every program in git's trace,
+  `pack-objects` included, has a record that holds both canaries, and no record holds the token.
 - Test, `alternate_refs_command_runs_nothing_from_path`: a `true` first on `PATH` writes a canary; a fetch writes
   none.
-- Test, `push_from_sha256_shallow_and_partial_clones`: each pushes to the fake GitHub, and the commits listed before
-  the push are the ones that land.
+- Tests, `push_from_sha256_clone`, `push_from_shallow_clone` and `push_from_partial_clone`: each pushes to the fake
+  GitHub, and the commits listed before the push are the ones that land.
 
 ### 7. Publishing
 
@@ -338,8 +390,16 @@ credential helper.
   - a changed path with any other `filter` attribute (point 5);
   - a change under `.github/workflows/`, which also needs the Workflows permission the App lacks
     ([choosing permissions][permissions]).
-- **Every commit the push sends** (point 6) goes through the blocks below and this point's refusals before the push
-  starts, not only the one on the sheet.
+- **Before any push,** every commit the push will send (point 6) is screened, not only the one on the sheet: the files
+  it changes, as they are in that commit, by the secret block below, and its message by the secret block and by the
+  words block's checks for paths and names. The refusals above apply to each of them too. A hit stops the push before
+  git starts, with a message that names the commit and the kind of hit, not the text. The pull request's own check
+  stays where it is, when the pull request is opened.
+- **Bound to GitHub's head.** The press approves the push against the head of the branch on GitHub that the sheet
+  named; if that head moved, the push stops and starts over (point 6).
+- **Published history.** A push is a fast-forward only: the refspec has no `+`, and git runs with no `--force`,
+  `--force-with-lease`, `--delete` or `--mirror` ([git-push][git-push]). E6 Code never deletes a branch on GitHub and
+  never rewrites a commit it has pushed: a change after a push is a new commit on top.
 - **Commits E6 Code didn't make.** The core keeps the IDs of the commits it made. As proposed (open choice 7), a
   commit among those a push sends that isn't one of them, such as an agent's, stops the push: a sheet shows each such
   commit, with its message, author and files, and the push waits for the user's press there.
@@ -349,12 +409,18 @@ credential helper.
   a GitHub App's user access, installation access and refresh tokens), matched with no fixed length, since installation
   tokens minted from 2026-04-27 can be longer than 40 characters ([token formats][token-formats]), private-key blocks,
   and `.env`-style lines that set a name ending in `KEY`, `SECRET`, `TOKEN` or `PASSWORD`, in any case, to a value that
-  isn't empty. Cloud providers' key formats are open (What the docs didn't settle). Each pattern gets a test.
+  isn't empty. Cloud providers' key formats stay open for the build to add (What the docs didn't settle). Each
+  pattern gets a test.
 - **The words.** The title, description, branch name and commit message come from the app's template and the task's
   title only. Before the user sees them, and again after any edit, the core blocks any that holds the home folder's
   path, the repository's path, the Mac's user name or the GitHub login. Transcripts, agent memory and notes never
   enter them. The branch name passes git's ref rules ([git-check-ref-format][git-check-ref-format]) and may not start
   with `-`.
+- Test, `every_pushed_commit_screened_for_secrets_and_words`: a push of three commits to the fake GitHub, where the
+  first adds a file that matches the secret block and the last removes it, stops before git starts, and so does one
+  where a commit's message holds the home folder's path or matches the secret block. The fake GitHub gets nothing.
+- Test, `push_stops_when_github_head_moved`: the branch on the fake GitHub moves after the sheet is drawn; on the
+  press, the push stops, the fake GitHub's branch keeps its new head, and the sheet is drawn again with the new list.
 
 ### 8. Approve and merge
 
@@ -377,16 +443,21 @@ credential helper.
   [rules API][rules-api]), and a rule it doesn't evaluate itself refuses the merge in E6 Code. That endpoint returns
   the rules of rulesets only ([rules API][rules-api]). Reading a branch's classic protection needs the Administration
   permission ([branch protection API][branch-protection-api]), which the App doesn't ask for, so E6 Code sees that
-  protection only through `mergeStateStatus`. A base branch with a
-  merge queue (`isMergeQueueEnabled`, [GraphQL pull requests][graphql-pulls]) isn't merged from E6 Code: the plain
-  merge doesn't support queues ([pulls API][pulls-api]).
+  protection only through `mergeStateStatus`. A base branch with a merge queue (`isMergeQueueEnabled`,
+  [GraphQL pull requests][graphql-pulls]) isn't merged from E6 Code: the plain merge doesn't support queues
+  ([pulls API][pulls-api]).
 - Test, `merge_refuses_when_head_moved` and `merge_waits_for_checks_and_approvals`, against the fake GitHub.
+- Live check, as a repository admin: on a base branch with classic protection whose required review or status check
+  isn't met, and that doesn't bind admins, E6 Code's merge waits. If it doesn't wait, merging from E6 Code stays off
+  until this record is changed.
 
 ### 9. Other people's pull requests
 
 - Their text, files, branch names and check output are untrusted.
-- **Fetched by number,** as `pull/<number>/head` into a ref the core owns ([checking out PRs][pr-local]), never by
-  branch name.
+- **Fetched by number,** as `pull/<number>/head` ([checking out PRs][pr-local]), never by branch name. The fetch runs
+  with the token by point 6's rules, in a new token folder: the pull request's objects go into that folder's own
+  object store and its head into a ref the core owns there, never into the user's repository. The review folder is
+  written from that token folder.
 - **Names from GitHub.** A branch name passes git's ref rules and may not start with `-`; it goes after
   `--end-of-options` ([gitcli][gitcli]). A path may not be absolute or hold a `..` or a `.git` part. Parts are compared
   after case folding, Unicode normalisation and dropping the hidden characters of point 12, so `.GIT`, `.Git` and a
@@ -394,11 +465,17 @@ credential helper.
 - **The review folder.** A review of someone else's pull request starts only on a press. The core writes the files
   itself from `ls-tree -r -z` and `cat-file` into a folder of its own, outside the user's projects, and makes it
   read-only. A link is written as a text file, and a submodule is listed, not fetched.
-- **The run.** The tool runs there with no network, no project or user add-ons, and no approvals.
-- **Can it read the user's secrets?** For Claude Code and Codex, the two tools E6 Code starts (BD-009), the
-  allowed sources don't say. Until the live check passes for a tool, it counts as able to read them, so it reviews
-  strangers' pull requests only after the user accepts that for that tool in Settings. Live check: a canary file
-  outside the folder stays unread.
+- **The run, as proposed.** The tool runs there with no project or user add-ons and no approvals, and the only host
+  it can reach is its own API's.
+- **Can it read the user's secrets or reach other hosts?** For Claude Code and Codex, the two tools E6 Code starts
+  (BD-009), the allowed sources don't say how a run is held to that. Until the live checks set a tool's limits, it
+  counts as unrestricted: able to read the user's secrets and to reach any host. So it reviews strangers' pull
+  requests only after the user accepts that for that tool in Settings (open choice 4). Live checks: a canary file
+  outside the folder stays unread, and a host other than the tool's API gets no connection.
+- Test, `others_pull_request_fetched_into_token_folder`: a fetch of a pull request from the fake GitHub leaves the
+  user's repository's refs and object folder as they were, and the review folder holds the pull request's files.
+- Test, `review_run_has_only_api_host_no_addons_or_approvals`: the tool's run starts with no project or user add-ons
+  and nothing approved in advance, and its settings allow no host but the tool's API.
 
 ### 10. Posting
 
@@ -444,7 +521,8 @@ credential helper.
 - **Polling.** Requests run one at a time ([REST best practices][rest-practices]), conditionally with `If-None-Match`
   or `If-Modified-Since`; a 304 doesn't count against the user's limit ([REST best practices][rest-practices]). A
   repeated request waits at least its `x-poll-interval` when a response carries one
-  ([REST best practices][rest-practices]). Polling runs only while E6 Code is open.
+  ([REST best practices][rest-practices]). Polling runs only while E6 Code is open, within the hourly budget of How E6
+  Code learns about changes.
 - **Limits.** The user's 5,000 requests an hour are shared with their other apps and tokens
   ([rate limits][rate-limits]). After a limit the core waits for `retry-after`, else for `x-ratelimit-reset` when
   `x-ratelimit-remaining` is 0, else at least a minute, then retries at growing intervals and gives up after five
@@ -486,12 +564,23 @@ credential helper.
 
 ### How E6 Code learns about changes
 
-- **When.** A polling round every 60 seconds while E6 Code's window has focus, and every 5 minutes while it is open
-  without focus; none when it is closed. GitHub's `x-poll-interval` can only make a round wait longer.
+- **When.** A polling round at most every 60 seconds while E6 Code's window has focus, and at most every 5 minutes
+  while it is open without focus; none when it is closed. The budget below and GitHub's `x-poll-interval` can only
+  make a round wait longer.
 - **What.** Each round reads, for each repository the user installed the App on:
   - its open pull requests;
   - for the user's task pull requests, the head, reviews, check runs and combined status, each conditionally.
-- A change shows within one round.
+- **The budget, as proposed** (open choice 3). E6 Code sends at most 1,000 API requests an hour, a fifth of the
+  user's 5,000 ([rate limits][rate-limits]), and counts a request answered with 304 too. With N repositories and P
+  task pull requests, a round sends N + 4P requests or more: each extra page of an answer is one more. The
+  installation and repository listings that find the N repositories, and point 8's GraphQL reads, aren't part of a
+  round: they run at start, at sign-in and on a press, and count against the same hour. A round starts only when the
+  last hour's requests leave room for it, so it waits at least 3.6 × (N + 4P) seconds after the one before. The
+  60 seconds hold only while N + 4P ≤ 16, 16 requests in 60 seconds; with N = 10 and P = 10 a round is 50 requests
+  and waits at least 3 minutes.
+- A change shows within one round, and how long a round waits depends on N, P and the budget.
+- Test, `polling_stays_within_hourly_budget`: with N = 10 and P = 10, the fake GitHub receives at most 1,000 requests
+  in an hour, 304s and extra pages among them, and rounds start at least 3 minutes apart.
 
 ## The points and their tests
 
@@ -504,15 +593,15 @@ only test builds can set) or a local bare repository.
 | 2. Token store | Two Keychain items, this device only, not synced, signed app only, no prompt that hands them over; no other store | `no_keychain_turns_github_off_and_stores_nothing`; live check: shell and agent can't read the items, and no prompt appears |
 | 3. Token exposure | No text form; a `/bin/sh` snippet reads it once from an fd 3 pipe; one refresh at a time; save before drop | `token_never_in_logs_events_or_page`, `token_never_in_child_args_or_env`, `one_refresh_at_a_time`, `new_pair_saved_before_old_dropped` |
 | 4. Permissions | Five repository permissions; `repository_selection` and `permissions` checked; Disconnect revokes, then deletes | `installation_on_all_repositories_is_refused`, `installation_with_extra_permission_is_refused`, `disconnect_revokes_then_deletes_tokens`, `disconnect_offline_deletes_tokens_and_shows_revoke_path` |
-| 5. Commit | Settings read and checked first; built environment; temporary git folder in the repository's object format; sheet's tree built with the work tree's attributes and settings in a temporary object folder, built again on the press; repositories other users own refused; index moved path by path, then the branch; hooks off by folder, event and name; git probe; only on a press | `hostile_repository_config_runs_nothing`, `commit_holds_reviewed_tree`, `temporary_folder_tree_matches_git_add`, `git_ignoring_hook_event_key_cannot_commit`, `nothing_commits_or_pushes_before_press`, `commit_keeps_files_the_user_staged`, `other_staged_blob_refuses_commit`, `index_put_back_when_branch_moved`, `repository_another_user_owns_is_refused` |
-| 6. Push | URL confirmed by API; one branch, fast-forward; commits listed first; a git the system protects; a new token folder, checked whole before each run; http settings scoped to the push URL; the snippet and fd 3 pipe, for `github.com` only | `url_rewrite_to_listener_sends_it_nothing`, `push_refuses_default_branch_tags_and_force`, `fetch_with_token_follows_push_rules`, `credential_helper_asked_for_github_com_only`, `token_git_others_can_change_is_refused`, `token_folder_with_extra_entry_is_refused`, `planted_http_keys_do_not_apply`, `token_reaches_only_git`, `alternate_refs_command_runs_nothing_from_path`, `push_from_sha256_shallow_and_partial_clones` |
-| 7. Publishing | Tree compared on the press; every pushed commit checked; commits E6 Code didn't make shown and pressed first; LFS repositories, filtered files and workflow changes refused; file list; secret and path blocks; template words | `changed_file_after_drawing_redraws_sheet`, `every_pushed_commit_is_checked`, `push_with_agents_commit_waits_for_press`, `lfs_repository_refused_before_push`, `filter_and_workflow_changes_refused_before_push`, `pull_request_lists_every_file_and_blocks_secrets`, `pull_request_words_hold_no_local_path_or_name` |
-| 8. Approve and merge | Only on a press; head pinned; `sha` on merge; checks, statuses, review decision and rules; squash | `nothing_approves_or_merges_before_press`, `merge_refuses_when_head_moved`, `merge_waits_for_checks_and_approvals`, `merge_refuses_rule_it_cannot_evaluate`, `approve_refuses_when_head_moved`, `merge_is_squash_by_default` |
-| 9. Others' PRs | Fetch by number; names checked; files written by the core into a read-only folder; run with no network, add-ons or approvals; tool off until accepted | `others_pull_request_fetched_by_number`, `hostile_branch_and_path_names_refused`, `dot_git_in_any_case_or_form_refused`, `review_folder_is_read_only_and_outside_projects`, `review_starts_only_on_press`, `review_run_has_no_network_addons_or_approvals`, `stranger_review_off_until_tool_accepted`; live check: canary stays unread |
+| 5. Commit | Settings read and checked first; built environment; temporary git folder in the repository's object format; sheet's tree built with the work tree's attributes and settings in a temporary object folder, built again on the press; repositories other users own refused; index moved in one `update-index --add` run, then the branch, and put back when a step fails; hooks off by folder, event and name; git probe; only on a press | `hostile_repository_config_runs_nothing`, `commit_holds_reviewed_tree`, `temporary_folder_tree_matches_git_add`, `git_ignoring_hook_event_key_cannot_commit`, `nothing_commits_or_pushes_before_press`, `commit_keeps_files_the_user_staged`, `other_staged_blob_refuses_commit`, `index_step_failure_moves_nothing`, `index_put_back_when_branch_moved`, `repository_another_user_owns_is_refused` |
+| 6. Push | URL confirmed by API; one branch, fast-forward; commits listed first; a git checked by rule, from candidates without `PATH` or `DEVELOPER_DIR`, with its helpers, owners up to `/` and libraries, run at its checked path; a new token folder, checked whole before each run; http settings scoped to the push URL; the snippet and fd 3 pipe, for `github.com` only | `url_rewrite_to_listener_sends_it_nothing`, `push_refuses_default_branch_tags_and_force`, `fetch_with_token_follows_push_rules`, `credential_helper_asked_for_github_com_only`, `token_git_ownership_checked_up_to_root`, `token_git_checked_at_resolved_path`, `token_git_helper_checked`, `token_git_library_rule`, `token_folder_with_extra_entry_is_refused`, `planted_http_keys_do_not_apply`, `token_reaches_only_git`, `alternate_refs_command_runs_nothing_from_path`, `push_from_sha256_clone`, `push_from_shallow_clone`, `push_from_partial_clone` |
+| 7. Publishing | Tree compared on the press; every outgoing commit's files and message screened before the push; push bound to GitHub's head; fast-forward only; commits E6 Code didn't make shown and pressed first; LFS repositories, filtered files and workflow changes refused; file list; secret and path blocks; template words | `changed_file_after_drawing_redraws_sheet`, `every_pushed_commit_screened_for_secrets_and_words`, `push_stops_when_github_head_moved`, `push_with_agents_commit_waits_for_press`, `lfs_repository_refused_before_push`, `filter_and_workflow_changes_refused_before_push`, `pull_request_lists_every_file_and_blocks_secrets`, `pull_request_words_hold_no_local_path_or_name` |
+| 8. Approve and merge | Only on a press; head pinned; `sha` on merge; checks, statuses, review decision and rules; squash | `nothing_approves_or_merges_before_press`, `merge_refuses_when_head_moved`, `merge_waits_for_checks_and_approvals`, `merge_refuses_rule_it_cannot_evaluate`, `approve_refuses_when_head_moved`, `merge_is_squash_by_default`; live check: classic protection unmet, as an admin, waits |
+| 9. Others' PRs | Fetch by number with the token into a new token folder; names checked; files written by the core into a read-only folder; run reaches only the tool's API host, with no add-ons or approvals; tool unrestricted and off until accepted | `others_pull_request_fetched_by_number`, `others_pull_request_fetched_into_token_folder`, `hostile_branch_and_path_names_refused`, `dot_git_in_any_case_or_form_refused`, `review_folder_is_read_only_and_outside_projects`, `review_starts_only_on_press`, `review_run_has_only_api_host_no_addons_or_approvals`, `stranger_review_off_until_tool_accepted`; live checks: canary stays unread, other hosts get no connection |
 | 10. Posting | Draft for others' PRs; comments only on own PRs, one per head; blocks; mentions defused | `review_of_others_posts_only_on_press`, `own_pull_request_review_is_one_comment_per_head`, `posted_review_has_no_mention_secret_or_path` |
 | 11. Others' text to an agent | On a press, wrapped and labelled, hidden characters marked, data only; approval mode kept, nothing approved by it; automatic reviews only for own pushes | `others_text_reaches_agent_only_on_press_and_marked`, `command_in_others_text_needs_normal_approval`, `automatic_review_only_for_own_pushes` |
 | 12. Display | Text media type; plain text; BD-018's hidden characters shown, tag characters among them; links in full, opened only on a press | `pull_request_text_shows_plain_with_hidden_characters_marked`, `no_remote_image_loads`, `links_show_full_address_and_open_only_on_press` |
-| 13. Quota | One request at a time; conditional; poll interval; rate-limit headers; five tries; sign-in text; agent reviews limited, capped and switchable | `polling_uses_conditional_requests`, `polling_honours_poll_interval`, `rate_limit_waits_for_reset_then_gives_up`, `no_polling_when_closed`, `sign_in_screen_warns_to_type_only_shown_code`, `agent_reviews_count_under_task_limit` (pending BD-016's slice), `agent_review_input_capped_at_1_mb`, `agent_reviews_can_be_turned_off` |
+| 13. Quota | One request at a time; conditional; poll interval; 1,000 requests an hour, 304s counted; rate-limit headers; five tries; sign-in text; agent reviews limited, capped and switchable | `polling_uses_conditional_requests`, `polling_honours_poll_interval`, `polling_stays_within_hourly_budget`, `rate_limit_waits_for_reset_then_gives_up`, `no_polling_when_closed`, `sign_in_screen_warns_to_type_only_shown_code`, `agent_reviews_count_under_task_limit` (pending BD-016's slice), `agent_review_input_capped_at_1_mb`, `agent_reviews_can_be_turned_off` |
 | 14. Network | Two hosts; HTTPS checked; same-host redirects only; size limit; strict parsing | `token_never_sent_to_other_host`, `wrong_certificate_gets_no_token`, `oversized_response_refused`, `unknown_value_is_an_error` |
 | Offline | Local work goes on; GitHub actions fail with a message; nothing runs later | `offline_action_fails_and_does_not_retry` |
 
@@ -525,7 +614,9 @@ A check in `pnpm check` confirms that the release build can't set the fake GitHu
   expires, up to 6 months.
 - **Two gits.** Committing needs a git that honours `hook.<event>.enabled` (point 5): Apple's 2.54.0 didn't in E1, and
   Homebrew's 2.56.1 did. 0004 picks that git, Homebrew's first when it is there. Using the token needs a git that
-  passes point 6's rule: on this Mac only the Command Line Tools' git did. So, with each git installed as it is here:
+  passes point 6's rule. On each Mac the probe and the rule decide when they run; the rows below are examples on this
+  Mac with these versions, as E6 found them. The Command Line Tools' git passes the parts E6 tried, and the build's
+  live check runs the whole rule on it; Xcode's and Homebrew's fail:
 
   | On the Mac | Commit | Push and fetch with the token |
   |---|---|---|
@@ -541,7 +632,12 @@ A check in `pnpm check` confirms that the release build can't set the fake GitHu
   that needs a missing object stops instead of fetching it (E10); a push of new commits still worked (E12). A path
   the user staged with a third blob refuses the commit, and the user's own attributes file isn't read (point 5). A
   repository that another user owns can't commit from E6 Code (point 5). A push that carries commits E6 Code didn't
-  make waits until the user has seen them (point 7).
+  make waits until the user has seen them (point 7). A push is a fast-forward only, and one whose branch moved on
+  GitHub after the sheet was drawn stops and starts over (points 6 and 7).
+- **Same-user exposure.** The token's git, folder and pipe keep the token from other users' programs and from
+  programs E6 Code starts, but not from every program running as the user: one could change the token folder
+  between the check and git's read of it, or during the run, set keys the core doesn't pass, or attach a debugger to
+  git or to the core (point 6). The checks narrow this to the one run; they don't close it (open choice 1).
 - **Refused repositories.** A repository that needs signed commits refuses E6 Code's unsigned ones
   ([protected branches][protected], [rulesets][rulesets]). A repository that uses Git LFS can't push from E6 Code,
   and changes to filtered files or workflow files are pushed by hand. A base branch with a merge queue, or a rule
@@ -553,9 +649,8 @@ A check in `pnpm check` confirms that the release build can't set the fake GitHu
 
 ## Alternatives considered
 
-- **The web flow, with PKCE or a loopback redirect:** both need the client secret for the token exchange
-  ([user tokens][user-token], [best practices for apps][app-practices]), and another app on the Mac could catch a
-  redirect.
+- **The web flow, with PKCE or a loopback redirect:** both need the client secret for the token exchange, where
+  `client_secret` is "Required." ([user tokens][user-token]), and another app on the Mac could catch a redirect.
 - **Installation tokens:** they need the App's private key, which a native app must never ship
   ([best practices for apps][app-practices]).
 - **A personal access token pasted by the user:** GitHub says to use user tokens when acting for a user
@@ -582,8 +677,10 @@ A check in `pnpm check` confirms that the release build can't set the fake GitHu
   and `/bin/cat`.
 - **A FIFO or a socket for the token:** in E9 another program of the user opened the FIFO and read the token first.
 - **`read-tree -m` to move the index:** it failed with a changed file that wasn't staged (E7, point 5).
-- **A fixed list of gits, such as the one `xcode-select` names, wherever it is:** on this Mac that git sits under
-  `/Applications`, which the `admin` group can write (E6). The rule of point 6 checks each git where it is instead.
+- **Trusting a git by where it is, without the check,** such as the one `xcode-select` names: on this Mac that git
+  sits under `/Applications`, which the `admin` group can write (E6), and `xcode-select` named whatever
+  `DEVELOPER_DIR` held (E6). Point 6 takes its candidates from fixed places but runs one only after the rule passes
+  at its real path.
 - **Pushing from inside the signed app,** with no git program: it would close what point 6 leaves, but needs git's
   protocol and pack code in the core, which this record doesn't pick.
 
@@ -593,28 +690,36 @@ The review of this record settled these. The user can still change them.
 
 1. **The token channel:** no helper program ships. git's helper is a `/bin/sh` snippet that reads the token once from
    an anonymous pipe on fd 3, which the core writes and closes; no FIFO and no socket (point 6).
-2. **The token git:** a rule checked before each run, not a list: the git and its remote helpers, and every folder
-   up to `/`, owned by root and not writable by the user, and their libraries only from `/System` and `/usr/lib`. On
-   this Mac the Command Line Tools' git passes, Xcode's under an admin-writable `/Applications` fails, and Homebrew's,
-   in the user's folders, fails. The refusal names the Command Line Tools (point 6, Consequences).
+2. **The token git:** a rule checked before each run, not trust in a place. The candidates come from fixed places,
+   none from `PATH`, and `DEVELOPER_DIR` is ignored. The git, its exec path and every entry there, each at its real
+   path after links, and every folder from them up to `/`, are owned by root, and neither the user, a group of the
+   user nor others can write them, by mode or ACL; their libraries are named by full paths under `/System` and
+   `/usr/lib`. git runs from the checked path with the checked exec path. On this Mac the Command Line Tools' git
+   passes the parts E6 tried, and the review reported no `LC_RPATH` in it; Xcode's, under an admin-writable
+   `/Applications`, and Homebrew's, in the user's folders, fail. The refusal names each candidate with its reason,
+   and the Command Line Tools (point 6, Consequences).
 
 ## Open choices for the user
 
 Each choice names the proposal first, then the other way, then the recommendation.
 
-1. **What the token's git leaves open:** push and fetch with a git the system protects (point 6), accepting what it
-   leaves: a program of the user that changes the token folder after the check, during the run, and a debugger
-   attached to git. Or push from inside the signed app (Alternatives), which closes those but puts git's protocol and
-   pack code in the core. Recommended: the protected git. It keeps git's own push, and what it leaves takes a program
-   already running as the user that acts during the one run, on a folder made new for it or on git itself.
+1. **What the token's git leaves open:** push and fetch with a git the system protects (point 6), accepting the
+   same-user exposure it leaves (Consequences): a program running as the user that changes the token folder after the
+   check or during the run, sets keys the core doesn't pass, or attaches a debugger to git or to the core. Or push
+   from inside the signed app (Alternatives), which closes what concerns git and its folder but puts git's protocol
+   and pack code in the core. Recommended: the protected git. It keeps git's own push, and what it leaves takes a
+   program already running as the user that acts during the one run, on a folder made new for it or on git itself.
 2. **Older git:** refuse to commit when git ignores `hook.<event>.enabled`, or accept disabling hooks by name only,
    with the gap between reading the names and running git. Recommended: refuse. The sheet names the git, and
    Homebrew's 2.56.1 honoured the key in E1.
-3. **Polling:** every 60 seconds with focus and every 5 minutes without, or other intervals. Recommended: these.
-   Conditional requests answered with 304 don't count against the limit, and `x-poll-interval` can only lengthen them
-   (point 13).
-4. **Reviewing strangers' pull requests:** off for Claude Code and Codex until each passes the canary check, or on.
-   Recommended: off, since until then the tool counts as able to read the user's secrets (point 9).
+3. **Polling:** rounds at most every 60 seconds with focus and every 5 minutes without, within 1,000 requests an
+   hour, a fifth of the user's 5,000, so a round of more than 16 requests comes less often (How E6 Code learns about
+   changes). Or other intervals and another budget. Recommended: these. Conditional requests answered with 304 don't
+   count against GitHub's limit, though E6 Code counts them in its own, and `x-poll-interval` can only lengthen the
+   wait (point 13).
+4. **Reviewing strangers' pull requests:** off for Claude Code and Codex until each passes the live checks of point 9
+   or the user accepts that tool in Settings, or on. Recommended: off, since until then the tool counts as
+   unrestricted, able to read the user's secrets and to reach any host (point 9).
 5. **Merge queues:** a base branch with one is merged on GitHub, or E6 Code adds the pull request to the queue.
    Recommended: on GitHub. The plain merge doesn't support queues, and this record read no page on adding to one.
 6. **Revoke on Disconnect:** send both tokens to GitHub's revoke endpoint, then delete them (point 4), or only delete
@@ -630,16 +735,19 @@ Each choice names the proposal first, then the other way, then the recommendatio
 - Whether GitHub refuses Request changes on your own pull request, or a review whose `commit_id` isn't the head.
 - Which permissions a user token needs for the GraphQL fields of point 8: a live check. Without them, E6 Code
   doesn't merge.
+- Whether `mergeStateStatus` stays short of `CLEAN` for a repository admin when classic protection that doesn't bind
+  admins is unmet: the GraphQL page doesn't say. Point 8's live check settles it.
 - The rule types the rules API returns, for knowing which ones E6 Code can evaluate: they aren't listed in the page's
   text. Until the build lists them, every rule refuses the merge.
 - The Keychain kind and attributes of point 2, with no prompt that hands a token over, and whether Claude Code and
-  Codex can be kept from the user's files and the network (point 9): Apple's and the tools' docs aren't among the
-  sources allowed here, and this session's own sandbox stopped a nested one (E11). The build and the live checks
-  settle them.
+  Codex can be kept from the user's files and held to their own API's host (point 9): Apple's and the tools' docs
+  aren't among the sources allowed here, and this session's own sandbox stopped a nested one (E11). The build and the
+  live checks settle them.
 - Whether naming `/etc/ssl/cert.pem` trusts the same authorities as leaving the CA file unset, for example a root
   that only the Keychain trusts: a live check.
-- The real `git-remote-https` sending the token on a push to GitHub: in E13 it ran with fd 3 and git started the
-  helper, but no request left the Mac. A live check.
+- Whether the real `git-remote-https` gets the token on a push to GitHub, and how it sends it over HTTP: in E13 it ran
+  with fd 3 and git started the helper, but no request left the Mac, and git's trace is no evidence of delivery. E13
+  covers the credential's first handling only. A live check.
 - The programs a push starts after its first request, `pack-objects` among them: E13 stopped before it. The build's
   test records their arguments and environment against the fake GitHub.
 - Cloud providers' key formats for point 7's secret block: GitHub's and git's pages read here don't give them. The
@@ -651,7 +759,7 @@ Each choice names the proposal first, then the other way, then the recommendatio
 - The endpoint that lists a repository's open pull requests: the pulls page was read for the others, and the build
   confirms this one there.
 - Which endpoints send `x-poll-interval`: the page says only to wait for it when a response carries one. E6 Code's
-  60 seconds and 5 minutes stay the floor either way.
+  own waits, 60 seconds or 5 minutes and the hourly budget's, stay the floor either way.
 
 ## Sources
 
