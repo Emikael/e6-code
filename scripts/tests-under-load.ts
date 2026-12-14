@@ -1,5 +1,6 @@
-// Runs the page tests (`vitest run`) several times, optionally slowed down, and prints how long each test file and
-// each test took, and which failed. For finding tests that fail on a busy Mac; neither `pnpm test` nor CI runs it.
+// Runs `vitest run` several times, optionally slowed down, on every test file vitest finds or on those the arguments
+// after `--` pick, and prints how long each test file and each test took, and which failed. For finding tests that fail
+// on a busy Mac; neither `pnpm test` nor CI runs it.
 //
 // Usage: node scripts/tests-under-load.ts [--paused=FRACTION] [--taskpolicy=ARGS] [--runs N] [--limit-minutes M]
 //          [-- <vitest arguments>]
@@ -18,6 +19,7 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import {
+  closeSync,
   existsSync,
   mkdtempSync,
   openSync,
@@ -228,6 +230,8 @@ async function runOnce(index: number): Promise<Run> {
     detached: true,
     stdio: ["ignore", output, output],
   });
+  // vitest has its own copy of the log file's descriptor.
+  closeSync(output);
   running = child.pid;
   console.log(`run ${index} started: process group ${child.pid}`);
   const stopped = child.pid === undefined ? { ms: 0 } : pauseInSteps(child.pid);
