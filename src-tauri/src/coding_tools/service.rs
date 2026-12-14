@@ -246,6 +246,59 @@ mod tests {
         assert_eq!(state(&tools, Tool::Codex), Shown::SignedOut);
     }
 
+    /// A look that gets no setup runs nothing, so it removes no Sign in file either.
+    #[test]
+    fn a_look_that_gets_no_setup_removes_no_sign_in_file() {
+        let bench = Bench::new("service-no-setup-sweep");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        let echo = Launch::made("/bin/echo".into(), "echo".into(), Vec::new(), Vec::new());
+        let left = bench
+            .files()
+            .write(Runs::Codex, &echo, &OsString::from("/bin"))
+            .unwrap();
+        *bench.gives_no_setup.lock().unwrap() = true;
+        tools.look(Reason::CheckAgain);
+        assert_eq!(*bench.looks.lock().unwrap(), 2);
+        assert!(
+            left.exists(),
+            "a look with no setup removed the Sign in file"
+        );
+    }
+
+    /// The sweep comes before the look runs: a file that Sign in writes while the tools answer is kept for Terminal.
+    #[test]
+    fn a_sign_in_file_written_while_a_look_runs_is_kept() {
+        let bench = Bench::new("service-during");
+        let during = bench.sign_in_folder().join("during.command");
+        let codex = bench.bin().join("codex");
+        std::fs::write(
+            &codex,
+            format!(
+                "#!/bin/sh\ncase \"$1\" in --version) : > '{}'; echo '1.2.3';; *) exit 1;; esac\n",
+                during.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir(bench.sign_in_folder()).unwrap();
+        std::fs::set_permissions(
+            bench.sign_in_folder(),
+            std::fs::Permissions::from_mode(0o700),
+        )
+        .unwrap();
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        assert_eq!(state(&tools, Tool::Codex), Shown::SignedOut);
+        assert!(
+            during.exists(),
+            "the look removed a file written while it ran"
+        );
+    }
+
     #[test]
     fn a_second_sign_in_for_the_same_tool_within_two_seconds_opens_nothing() {
         let bench = Bench::new("service-twice");
