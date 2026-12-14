@@ -58,22 +58,9 @@ impl SignInFiles {
                 ),
                 // zsh passes on no variable whose name it can't hold, so such a name is gone already.
                 Change::Remove(name) if !shell_name(name) => {}
-                Change::Set(name, _) if !shell_name(name) => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        "env sets a variable that the Terminal's shell can't",
-                    ));
-                }
                 Change::Remove(name) => {
                     text.extend_from_slice(b"unset -- ");
                     quoted(&mut text, name);
-                    text.extend_from_slice(b" || exit 1\n");
-                }
-                Change::Set(name, value) => {
-                    text.extend_from_slice(b"export ");
-                    quoted(&mut text, name);
-                    text.push(b'=');
-                    quoted(&mut text, value);
                     text.extend_from_slice(b" || exit 1\n");
                 }
             }
@@ -377,20 +364,13 @@ mod tests {
             path: program,
             name: "node".into(),
             words: vec!["--first".into(), "it's".into()],
-            changes: vec![
-                Change::Remove("E6_MARK".into()),
-                Change::Set("E6_SET".into(), "it's \"set\"".into()),
-            ],
+            changes: vec![Change::Remove("E6_MARK".into())],
         };
         let file = files
             .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
         let (words, variables) = printed(&file, &home);
         assert_eq!(words, ["node", "--first", "it's", "login"]);
-        assert!(
-            variables.contains(&"E6_SET=it's \"set\"".to_owned()),
-            "{variables:?}"
-        );
         assert!(
             variables.contains(&"E6_KEPT=kept".to_owned()),
             "{variables:?}"
@@ -406,7 +386,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cleared_environment_keeps_only_what_env_sets_after_it() {
+    fn a_cleared_environment_keeps_nothing_of_the_windows() {
         let top = Folder::new("sign-in-clear");
         let program = printer(top.path());
         let home = top.folder("home");
@@ -415,7 +395,7 @@ mod tests {
             path: program,
             name: "node".into(),
             words: Vec::new(),
-            changes: vec![Change::Clear, Change::Set("ONLY".into(), "this".into())],
+            changes: vec![Change::Clear],
         };
         let file = files
             .write(Runs::ClaudeCode, &start, "/usr/bin:/bin".as_ref())
@@ -427,16 +407,16 @@ mod tests {
             .iter()
             .filter(|line| !line.starts_with("_="))
             .collect();
-        assert_eq!(left, ["ONLY=this"]);
+        assert!(left.is_empty(), "{left:?}");
     }
 
     #[test]
-    fn a_variable_name_the_shell_cant_hold_is_dropped_when_removed_and_refused_when_set() {
+    fn a_variable_name_the_shell_cant_hold_is_dropped_when_removed() {
         let top = Folder::new("sign-in-odd");
         let program = printer(top.path());
         let home = top.folder("home");
         let files = SignInFiles::new(top.path().join("sign-in"));
-        let mut start = Launch {
+        let start = Launch {
             path: program,
             name: "node".into(),
             words: Vec::new(),
@@ -458,20 +438,6 @@ mod tests {
         assert!(
             !variables.iter().any(|line| line.starts_with("E6_MARK=")),
             "{variables:?}"
-        );
-
-        // A setting the shell can't make is refused before any file is written.
-        start.changes = vec![Change::Set("E6.ODD".into(), "1".into())];
-        assert!(
-            files
-                .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
-                .is_err()
-        );
-        assert_eq!(
-            std::fs::read_dir(top.path().join("sign-in"))
-                .unwrap()
-                .count(),
-            0
         );
     }
 }
