@@ -70,14 +70,7 @@ impl SignInFiles {
         if !clear {
             for change in start.changes() {
                 if let Change::Remove(name) = change {
-                    // zsh passes on no variable whose name it can't hold, so such a name is gone already. Unsetting a
-                    // name zsh ties to another would unset that one too (`path` clears PATH), and unsetting a
-                    // read-only one would stop the file; zsh never passes such a name on.
-                    if shell_name(name) && !ZSH_OWN.iter().any(|own| name == *own) {
-                        text.extend_from_slice(b"unset -- ");
-                        quoted(&mut text, name);
-                        text.extend_from_slice(b" || exit 1\n");
-                    }
+                    remove(&mut text, name);
                 }
             }
         }
@@ -140,8 +133,32 @@ impl SignInFiles {
 
 const EXTENSION: &str = "command";
 
+/// The lines that take the variable `name` out of what the program gets, and stop the file if it is still there.
+/// zsh 5.9 passes on its read-only names, such as `PPID`, with its own values when the window has them, and gives
+/// `SHLVL` back to the program after `unset`; `typeset +x` takes each of them out of what is passed on. A name zsh
+/// can't hold, it passes on not at all.
+fn remove(text: &mut Vec<u8>, name: &OsStr) {
+    if shell_name(name) {
+        text.extend_from_slice(b"typeset +x -- ");
+        quoted(text, name);
+        text.push(b'\n');
+        // Unsetting a name zsh ties to another would unset that one too (`path` clears PATH), and unsetting a
+        // read-only one is refused.
+        if !ZSH_OWN.iter().any(|own| name == *own) {
+            text.extend_from_slice(b"unset -- ");
+            quoted(text, name);
+            text.push(b'\n');
+        }
+    }
+    text.extend_from_slice(b"if /usr/bin/printenv -- ");
+    quoted(text, name);
+    text.extend_from_slice(b" >/dev/null; then print -u2 -r -- 'E6 Code: '");
+    quoted(text, name);
+    text.extend_from_slice(b"' is still set, so Sign in stops.'; exit 1; fi\n");
+}
+
 /// zsh 5.9's lower-case arrays tied to a variable, and its read-only names that `unset` refuses. Its other own
-/// names, such as `history`, take a variable passed on and unset cleanly.
+/// names, such as `history`, unset cleanly.
 const ZSH_OWN: &[&str] = &[
     "cdpath",
     "fignore",
@@ -475,8 +492,8 @@ mod tests {
     }
 
     /// zsh ties `path` and other lower-case arrays to a variable: unsetting `path` clears `PATH`. And it refuses to
-    /// unset a read-only special such as `PPID`, which ends the file. zsh takes no such variable from the window, so
-    /// removing one changes nothing.
+    /// unset a read-only special such as `PPID`, which ends the file. Removing them leaves the folder list and starts the
+    /// program.
     #[test]
     fn removing_a_name_zsh_ties_or_keeps_read_only_leaves_the_list_and_starts_the_program() {
         let top = Folder::new("sign-in-zsh-names");
