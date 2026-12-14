@@ -569,7 +569,8 @@ describe("the settings chip (criterion 12)", () => {
 });
 
 describe("the page (criterion 11)", () => {
-  it("holds the two sections and no other, and choosing one brings it into view and marks it", () => {
+  // BD-009 adds Coding tools between the two, and changes this test to match.
+  it("holds the three sections and no other, and choosing one brings it into view and marks it", () => {
     const scrolled: string[] = [];
     Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
       scrolled.push(this.querySelector("h2")?.textContent ?? "");
@@ -585,7 +586,7 @@ describe("the page (criterion 11)", () => {
       within(view)
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Appearance", "Keyboard shortcuts"]);
+    ).toEqual(["Appearance", "Coding tools", "Keyboard shortcuts"]);
 
     const list = within(view).getByRole("navigation", {
       name: "Settings sections",
@@ -593,6 +594,7 @@ describe("the page (criterion 11)", () => {
     const entries = within(list).getAllByRole("button");
     expect(entries.map((entry) => entry.textContent)).toEqual([
       "Appearance",
+      "Coding tools",
       "Keyboard shortcuts",
     ]);
     expect(entries[0]?.getAttribute("aria-current")).toBe("true");
@@ -963,6 +965,7 @@ describe("the pieces shared with BD-003", () => {
       "first-run.tsx",
       "dock/ThemeChip.tsx",
       "settings/Settings.tsx",
+      "settings/CodingTools.tsx",
     ];
     const imports = files.flatMap((file) =>
       [
