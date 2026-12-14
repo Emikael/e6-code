@@ -23,15 +23,43 @@ pub enum Offer {
 impl Offer {
     /// The offer for the last answers about Claude Code and Codex; `None` is a tool with no answer yet.
     pub fn from_answers(claude_code: Option<Shown>, codex: Option<Shown>) -> Offer {
-        let _ = (claude_code, codex);
-        Offer::Table
+        let (Some(claude_code), Some(codex)) = (answered(claude_code), answered(codex)) else {
+            return Offer::Waiting;
+        };
+        match (can_be_given(claude_code), can_be_given(codex)) {
+            (false, false) => Offer::Nothing,
+            (true, false) => Offer::Every(Runs::ClaudeCode),
+            (false, true) => Offer::Every(Runs::Codex),
+            (true, true) => match (claude_code == Shown::SignedOut, codex == Shown::SignedOut) {
+                (true, false) => Offer::Every(Runs::Codex),
+                (false, true) => Offer::Every(Runs::ClaudeCode),
+                _ => Offer::Table,
+            },
+        }
     }
 
     /// The tool that a new agent gets whose place in the team table has `table_tool`.
     pub fn tool_for(self, table_tool: Runs) -> Option<Runs> {
-        let _ = table_tool;
-        None
+        match self {
+            Offer::Waiting | Offer::Nothing => None,
+            Offer::Table => Some(table_tool),
+            Offer::Every(tool) => Some(tool),
+        }
     }
+
+    /// Whether agents can be created now.
+    pub fn can_create(self) -> bool {
+        matches!(self, Offer::Table | Offer::Every(_))
+    }
+}
+
+fn answered(shown: Option<Shown>) -> Option<Shown> {
+    shown.filter(|&shown| shown != Shown::Checking)
+}
+
+/// Found and runnable by E6 Code, also when signed out or when its sign-in can't be told.
+fn can_be_given(shown: Shown) -> bool {
+    matches!(shown, Shown::Ready | Shown::SignedOut | Shown::Found)
 }
 
 #[cfg(test)]
