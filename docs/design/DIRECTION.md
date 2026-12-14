@@ -1501,11 +1501,22 @@ does is in the behaviour description):
   - On Whole task, when E6 Code has no saved copy of the files as the last turn ended, the line always shows, and reads
     "The last turn's end wasn't saved. This shows the files as they are now." The words follow the turn menu's "Changes
     not saved".
-  - A character that can't be seen, or that changes the order in which the text reads (a hidden character), shows in its
-    place as its code in a chip ("U+202E", attention-fg on attention-soft), as on an approval card, so code can't look
-    different from what it does. VoiceOver reads its code. The same chip shows wherever a note's code or file path
-    shows, as in Your notes (also a note shown as plain text), the question before a send and the sent message in the
-    task. A path that holds one is never cut in the middle; it wraps, so each chip shows (a proposal).
+  - In a task's changes and the Code place, a hidden character is one that can't be seen, one that changes the order in
+    which the text reads, or a control character other than a tab or a line end: DEL, the C1 control characters, and the
+    others below U+0020, such as the escape character that starts a terminal's escape code. Each shows in its place as
+    its code in a chip ("U+202E", or "U+001B" for the escape character; attention-fg on attention-soft), as on an
+    approval card, so code can't look different from what it does. VoiceOver reads its code. A line end is a line feed
+    that ends a line of a file, with or without a carriage return before it; it shows no chip, and neither does a tab.
+    Nothing is taken out: after an escape character, the rest of its code shows as text and does nothing. The same chip
+    shows wherever a note's code or file path shows, as in Your notes (also a note shown as plain text), the question
+    before a send and the sent message in the task. A path that holds one is never cut in the middle; it wraps, so each
+    chip shows (a proposal).
+    - Weighed, for a control character: its code in the chip; a key chip, as the paste question in Your shell shows
+      ("⌃C"); and a symbol, as in "␛". In a file, a control character is data, not a key that you press, and DEL and the
+      C1 control characters have no key, so one file would show two kinds of chip. A symbol is hard to read at 12 px,
+      and the C1 control characters have none. The code was chosen: one chip for every hidden character, which VoiceOver
+      reads the same way (a proposal). The paste question keeps its key chips, because there a control character acts as
+      a key.
 - **A note:** C on a line, or the + at its number, opens the field "Note for Builder". ↵ adds the note, ⇧↵ starts a new
   line, Esc cancels. An added note is the Inline note's draft variant (§6), with Edit and Delete. A note whose code
   changed reads "This code has changed".
@@ -1521,9 +1532,8 @@ does is in the behaviour description):
   - The code is exactly what a send carries (decided by the maintainer, 2026-12-13): the noted lines, with none around
     them. It shows as the agent gets it, as plain text with no syntax colours, in a mono field (12 on 20 px lines,
     bg-sunken, radius 8), wrapped and never cut sideways. Each line has its number in text-tertiary. A removed line has
-    the diff-remove tint and the − sign, so the sign tells it apart, not only the colour. A character that can't be
-    seen, or that changes the order in which the text reads, shows as its code in a chip, as in the diff. The code can
-    be selected and copied; line numbers and signs aren't copied.
+    the diff-remove tint and the − sign, so the sign tells it apart, not only the colour. A hidden character shows as
+    its code in a chip, as in the diff. The code can be selected and copied; line numbers and signs aren't copied.
   - Up to 6 lines show. Longer code ends with "Show all 40 lines" (small ghost), which opens it in full in place; "Show
     fewer lines" folds it again. When a line that doesn't show holds a hidden character, a line above the button reads
     "Hidden characters below" (12.5, attention-fg, with `warning` 14 px; a proposal). It goes when the code is open,
@@ -1615,9 +1625,10 @@ does is in the behaviour description):
   - It is left out, not shown off, where the behaviour description leaves it out: a folder, an app among them; a pipe, a
     socket or a device; a link that points outside; and a branch with no folder.
   - When the file's header is short of room, the path gives way first: it is cut in the middle with "…", down to the
-    file name. Then the language and line count leave. Then Copy path and Open in TextEdit show only their icons, and
-    their labels stay in the tooltips and as their VoiceOver names. The file name never shrinks, and nothing scrolls
-    sideways. A long app name at full width follows the same order.
+    file name. A path that holds a hidden character wraps instead (below). Then the language and line count leave. Then
+    Copy path and Open in TextEdit show only their icons, and their labels stay in the tooltips and as their VoiceOver
+    names. The file name never shrinks, and nothing scrolls sideways. A long app name at full width follows the same
+    order.
   - When the check at the click fails, nothing opens and E6 Code reads the file again. The file's place shows what is
     there now, with its state's words, such as "This file isn't on this branch." or "This link points outside the
     repository." When the new reading has no such words, or the editor can't start, a line under the file's header, with
@@ -1626,6 +1637,13 @@ does is in the behaviour description):
   - Weighed: icons only; the app's name alone ("TextEdit"); and a "…" menu that holds both buttons. The name alone reads
     as a label, not an action, and the menu hides both behind a click. Icons only was chosen. "Open in editor" is never
     the narrow form: it says that the name isn't known.
+- **Hidden characters** (as in a task's changes, above): each shows as its code in a chip, "U+202E" or "U+001B", in the
+  file, in file and branch names wherever they show, in the path in the file's header and in History rows. VoiceOver
+  reads its code. Where a name or path would be cut, one that holds a hidden character wraps instead, so each chip shows
+  (a proposal).
+  - Weighed: wrapping; a cut that keeps the chip in view; and a warning in place of the "…". A cut that keeps the chip
+    still hides the text around it, and a warning says that something is there without showing what. Wrapping was
+    chosen, as for a note's path.
 - **States** (with screen 3's): "No files yet"; "Folder not found"; "This file isn't on this branch."; "Deleted on this
   branch"; "This link points outside the repository."; a binary or large file with Show anyway.
 
@@ -2172,7 +2190,7 @@ Sizes are in CSS pixels at 1x.
 | **Steer box** | agent avatar 26, message, "Sent after this step", Stop and send, Send ↵ | as the dispatch bar, height 58; grows with ⇧↵ lines up to 6, then scrolls (a proposal) | waiting for you: the question card or the approval card in its place; the other states in §4 | A waiting message shows in the turn, under the live step, with its label and Take back (small ghost); a message whose turn the tool started by itself shows Not sent and Send again (small ghost) |
 | **Checkpoint track** | eyebrow, 3 px line in the agent's colour, nodes, labels | card height 104; node 18 with a 2.5 px ring and a target of at least 24; labels 12.5/650 + 11.5 | past, current (filled, 6 px halo, glow), selected (popover "Go back"); phase 3 (§4): more points than fit (closer spacing, then a sideways scroll with edge fades), Start alone after going back to it | Go back is off while the agent runs. Words and keys in §4 (Checkpoints, phase 3 words). The phase 3 states are not drawn |
 | **Popover** | title 12.5/650, text 11.5, actions | width ≈ 256, radius 12, solid raised background | phase 3 (§4): Go back off with its reason in place of the text; the warning line on files changed outside the turns | Never glass. Opens with the focus on Cancel (§4) |
-| **Code block** | line numbers (44 col), sign (16 col), code 12.5 on 21 px lines | well radius 12 | hunk row; added and removed tints with + and −; **agent change bar** (3 px in the agent's colour plus a faint tint); change header (author badge, range, task and PR, time); a hidden character as its code in a chip ("U+202E", attention-fg on attention-soft) | Syntax colours in §5.3 |
+| **Code block** | line numbers (44 col), sign (16 col), code 12.5 on 21 px lines | well radius 12 | hunk row; added and removed tints with + and −; **agent change bar** (3 px in the agent's colour plus a faint tint); change header (author badge, range, task and PR, time); a hidden character, a control character among them, as its code in a chip ("U+202E", "U+001B", attention-fg on attention-soft), never a key chip (§4, phase 4 build) | Syntax colours in §5.3 |
 | **Inline note** | avatar 24, name, chips ("E6 review", kind), line and "on GitHub", text, actions | radius 14, padding 12×14, indented to the code column | E6 review (posted as you; the reviewer's colour tint); your draft (neutral), also a note for the agent | Apply fix / Reply / Resolve; a draft: Edit / Delete; on a task's PR: Send to <agent> |
 | **Form controls** | field (well, border, radius 12); radio 16; toggle 34×20; checkbox 15 (radius 4) | — | on: Iris; off: fill 10% | A checked control in a selected row gets a 1 px iris-text ring (§5.2 rule 2) |
 | **Your shell** | header (terminal icon, "Your shell", path, hint, Open in Terminal), mono output 12 on 20 px lines | inside a glass card; the terminal at least 8 lines (a proposal) | not started; focused; keyboard in; ended; couldn't start; folder not found; the paste question; a paste that is too long (§4) | Solid sunken background and the terminal colours (§5.2); the user's shell only. The paste question is solid raised, never glass, and opens with the focus on Cancel |
@@ -2234,11 +2252,11 @@ Sizes are in CSS pixels at 1x.
     line by line, a removed line with "removed". When the fold hides a hidden character, its button reads "Show all 40
     lines, hidden characters below". A row with no code reads where it came from, its file and lines when it has them,
     and its first line. The question before a send reads as a dialog: its title, its rows and its line when it opens,
-    then Cancel. A hidden character's chip reads its code, as in "U+202E".
+    then Cancel. A hidden character's chip reads its code, as in "U+202E" or "U+001B".
   - Code: a tree row reads its name and the agents that touched it; a marked line reads its number, "changed by Builder"
-    and its text; a legend chip reads "Builder, shown" or "Builder, hidden". Open in TextEdit reads its whole label,
-    also when only its icon shows. When nothing opens, what shows is announced politely once, as in "The file couldn't
-    be opened."
+    and its text; a legend chip reads "Builder, shown" or "Builder, hidden"; a hidden character's chip reads its code.
+    Open in TextEdit reads its whole label, also when only its icon shows. When nothing opens, what shows is announced
+    politely once, as in "The file couldn't be opened."
   - Open PR: the agent's request card reads as the approval card does. The PR button reads "Pull request #214, checks
     pass". Open PR and Push announce politely once: "Pull request #214 opened", "3 files pushed to #214", or a failure's
     first sentence.
@@ -2376,10 +2394,13 @@ Sizes are in CSS pixels at 1x.
   Cancel, Return, Esc and a click outside send nothing and keep the drafts and the message; Esc doesn't leave the
   review, and ⌘↵ does nothing while it shows. Send sends the code as it is, each hidden character as the character. Send
   again and Retry turn don't ask; after Take back, Stop, a failed turn or Deny, the next send asks again.
-- Hidden characters: a file with characters that can't be seen or that reorder text shows each as its code in a chip, in
-  the diff, in Your notes (also a note shown as plain text) and in the Code place, and so do a note's path, the question
-  before a send and the sent message in the task. A path with one wraps and is never cut, and a fold over one reads
-  "Hidden characters below".
+- Hidden characters: a file with characters that can't be seen, characters that reorder text and control characters
+  shows each as its code in a chip, never a key chip, in the diff, in Your notes (also a note shown as plain text) and
+  in the Code place, also in file and branch names and History rows, and so do a note's path, the question before a send
+  and the sent message in the task. An escape code shows "U+001B" and the rest of the code as text, and nothing acts. A
+  tab and a line end, CR LF included, show no chip, and a note on a line with them sends without the question. A path
+  with one wraps and is never cut, also in the Code place's file header when it is short of room, and a fold over one
+  reads "Hidden characters below".
 - Open in editor names the Mac's text editor and reads "Open in editor" when no name is found. When the file's header is
   short of room, after the path is cut and the language and line count leave, it shows only its icon, with the whole
   label in its tooltip and as its VoiceOver name. When the check at the click fails, nothing opens and the view shows
@@ -2485,11 +2506,11 @@ Sizes are in CSS pixels at 1x.
 - `3-code` was redrawn for the editor's name: "Open in TextEdit" takes the room that the path had, so the path reads
   "src / … / csv.ts". Only the file's header changed.
 - Not drawn: a task's changes, with Your notes' code, a row with no code, a hidden character's chip, the fold's warning
-  and the question before a send; the Code place without pull request names; a hidden legend chip; Open in editor in a
-  narrow window or with no name, and "The file couldn't be opened."; Review queue's list; the Pull requests place;
-  Settings › Review agent and Settings › GitHub app; the header of someone else's pull request; Merge's question;
-  Comment; and Your notes on a task's pull request. No part of Open PR is drawn: its popover, the agent's request card,
-  its errors, Push changes, and the PR's state in a task's header and row.
+  and the question before a send; the Code place without pull request names or with a hidden character's chip; a hidden
+  legend chip; Open in editor in a narrow window or with no name, and "The file couldn't be opened."; Review queue's
+  list; the Pull requests place; Settings › Review agent and Settings › GitHub app; the header of someone else's pull
+  request; Merge's question; Comment; and Your notes on a task's pull request. No part of Open PR is drawn: its popover,
+  the agent's request card, its errors, Push changes, and the PR's state in a task's header and row.
 - Not checked, and to be checked against GitHub's documentation: that GitHub doesn't let an author request changes on
   their own pull request, as it doesn't let them approve it. Screen 1 leaves Request changes out on a pull request that
   is yours.
