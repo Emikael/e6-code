@@ -230,7 +230,20 @@ describe("a row with no result yet (criterion 9)", () => {
     expect(parts(rowOf("Claude Code"))).toEqual(["Claude Code", "Ready"]);
   });
 
-  it("shows five rows before the core answers, and when the core gives no rows", async () => {
+  it("shows five rows before the core answers", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    answer = new Promise(() => {});
+    drawApp();
+    await openSettings();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+    expect(toolRows().map((row) => parts(row))).toEqual(
+      NAMES.map((name) => [name, "Checking…"]),
+    );
+  });
+
+  it("when the core gives no rows, shows the names without Checking…, and Check again asks for them again", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     answer = "refuse";
@@ -240,10 +253,23 @@ describe("a row with no result yet (criterion 9)", () => {
       await vi.advanceTimersByTimeAsync(600);
     });
     expect(toolRows().map((row) => parts(row))).toEqual(
-      NAMES.map((name) => [name, "Checking…"]),
+      NAMES.map((name) => [name]),
     );
     expect(error).toHaveBeenCalled();
     error.mockRestore();
+    answer = NONE;
+    await act(async () => {
+      fireEvent.click(
+        within(section()).getByRole("button", { name: "Check again" }),
+      );
+    });
+    expect(sent.map((each) => each.command)).toEqual([
+      "coding_tools",
+      "coding_tools",
+    ]);
+    expect(toolRows().map((row) => parts(row)[1])).toEqual(
+      Array(5).fill("Not found"),
+    );
   });
 });
 
