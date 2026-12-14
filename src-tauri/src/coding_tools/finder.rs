@@ -210,9 +210,10 @@ struct Levels<'a> {
 }
 
 /// The real path of the program named `named`, judged: it may not lie inside a skipped folder by the path as written or
-/// the real path, and when its last part is a link, the folder that holds the link is judged too, as the program starts
-/// under that name. The link is followed once, and what it led to is what is judged and what starts. When the judge's
-/// own read of it leads elsewhere, a link changed in between, and E6 Code can't tell.
+/// the real path, and for each part of the written path that is a link, its last part or a folder on the way, the folder
+/// that holds the link is judged too, as the program starts under that name. The path is followed once, and what it led
+/// to is what is judged and what starts. When the judge's own read of it leads elsewhere, a link changed in between, and
+/// E6 Code can't tell.
 fn judged(named: &Path, skipped: &Skipped, judge: &Judge) -> Result<PathBuf, Blocked> {
     if skipped.holds(named) {
         return Err(Blocked::Skipped);
@@ -226,9 +227,23 @@ fn judged(named: &Path, skipped: &Skipped, judge: &Judge) -> Result<PathBuf, Blo
     if skipped.holds(&real) {
         return Err(Blocked::Skipped);
     }
-    let folder = named.parent().unwrap_or(Path::new("/"));
-    if is_link(named, &real, folder, judge) {
-        judge.judge(folder).map_err(Blocked::Changeable)?;
+    for part in named.ancestors() {
+        let Some(folder) = part.parent() else {
+            break;
+        };
+        let leads_to = if part == named {
+            real.clone()
+        } else {
+            judge.reader.real(part).map_err(|_| {
+                Blocked::Changeable(Changeable {
+                    path: part.to_owned(),
+                    why: Why::CantTell,
+                })
+            })?
+        };
+        if is_link(part, &leads_to, folder, judge) {
+            judge.judge(folder).map_err(Blocked::Changeable)?;
+        }
     }
     let judged = judge.judge(&real).map_err(Blocked::Changeable)?;
     if judged != real {
@@ -241,7 +256,7 @@ fn judged(named: &Path, skipped: &Skipped, judge: &Judge) -> Result<PathBuf, Blo
 }
 
 /// Whether the last part of `named`, which sits in `folder` and leads to `real`, is itself a link: `real` differs from
-/// the real folder joined with its name.
+/// the real folder joined with its name. A folder that can't be followed counts as a link, which is then judged.
 fn is_link(named: &Path, real: &Path, folder: &Path, judge: &Judge) -> bool {
     let (Some(name), Ok(real_folder)) = (named.file_name(), judge.reader.real(folder)) else {
         return true;
