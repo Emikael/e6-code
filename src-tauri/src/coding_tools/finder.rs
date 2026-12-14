@@ -40,12 +40,16 @@ impl Program {
 
 /// The first program of `tool` in the searched folders that can be run, as a new Terminal window would find it: its
 /// real path, after links are followed, and the searched folder, whose links are already followed, joined with the
-/// tool's name, which becomes its name. In each folder, the tool's first program name comes first.
+/// tool's name, which becomes its name. In each folder, the tool's first program name comes first. A program whose real
+/// path lies inside a skipped folder is passed over, as if it weren't there.
 pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<Program> {
     searched.folders().iter().find_map(|folder| {
         tool.programs().iter().find_map(|name| {
             let name = folder.join(name);
             let path = runnable(&name, reader)?;
+            if searched.skipped().holds(&path) {
+                return None;
+            }
             Some(Program { path, name })
         })
     })
@@ -130,6 +134,11 @@ impl Launch {
         &self.changes
     }
 
+    /// The same launch under another first argument, such as the `-` name that starts a login shell.
+    pub(super) fn named(self, name: OsString) -> Launch {
+        Launch { name, ..self }
+    }
+
     /// A launch made by hand, for tests of what starts it.
     #[cfg(test)]
     pub(crate) fn made(
@@ -160,45 +169,74 @@ pub enum Change {
 /// reached through a link starts under its name in the folder that holds the link, which the judgement of the real path
 /// doesn't reach. For a tool that was found, that folder must be in the cleaned list; for a program named by its own
 /// path, such as the login shell, it must pass the judge. Otherwise the program is blocked as a file planted there
-/// would be.
+/// would be. Nothing that starts may lie inside one of `skipped`, by the path as written or the real path; that is
+/// checked first.
 pub fn may_start(
     program: &Program,
     cleaned: &Cleaned,
-    _skipped: &Skipped,
+    skipped: &Skipped,
     judge: &Judge,
 ) -> Result<Judged, Blocked> {
-    let folder = program.name.parent().unwrap_or(Path::new("/"));
-    if program.name != program.path {
-        if !cleaned.folders().iter().any(|clean| clean == folder) {
-            let why = judge.judge(folder).err().unwrap_or(Changeable {
-                path: folder.to_owned(),
-                why: Why::CantTell,
-            });
-            return Err(Blocked::Changeable(why));
-        }
-    } else if is_link(&program.path, folder, judge) {
-        judge.judge(folder).map_err(Blocked::Changeable)?;
+    if skipped.holds(&program.name) {
+        return Err(Blocked::Skipped);
     }
-    let real = judge.judge(&program.path).map_err(Blocked::Changeable)?;
+    let folder = program.name.parent().unwrap_or(Path::new("/"));
+    if program.name != program.path && !cleaned.folders().iter().any(|clean| clean == folder) {
+        let why = judge.judge(folder).err().unwrap_or(Changeable {
+            path: folder.to_owned(),
+            why: Why::CantTell,
+        });
+        return Err(Blocked::Changeable(why));
+    }
+    let real = judged(&program.path, skipped, judge)?;
     let start = launch(
         real,
         program.name.clone().into_os_string(),
-        cleaned,
-        judge,
+        &Levels {
+            cleaned,
+            skipped,
+            judge,
+        },
         0,
     )?;
     Ok(Judged { start })
 }
 
-/// Whether the last part of `path`, which sits in `folder`, is itself a link: its real path differs from the real
-/// folder joined with its name. A path that can't be followed counts as no link, as its own judgement blocks it.
-fn is_link(path: &Path, folder: &Path, judge: &Judge) -> bool {
-    let (Some(name), Ok(real), Ok(real_folder)) = (
-        path.file_name(),
-        judge.reader.real(path),
-        judge.reader.real(folder),
-    ) else {
-        return false;
+/// What judges each level of a start: the cleaned list, the skipped folders, and the judge.
+struct Levels<'a> {
+    cleaned: &'a Cleaned,
+    skipped: &'a Skipped,
+    judge: &'a Judge<'a>,
+}
+
+/// The real path of the program named `named`, judged: it may not lie inside a skipped folder by the path as written or
+/// the real path, and when its last part is a link, the folder that holds the link is judged too, as the program starts
+/// under that name. The link is followed once, and what it led to is what is judged and what starts.
+fn judged(named: &Path, skipped: &Skipped, judge: &Judge) -> Result<PathBuf, Blocked> {
+    if skipped.holds(named) {
+        return Err(Blocked::Skipped);
+    }
+    let real = judge.reader.real(named).map_err(|_| {
+        Blocked::Changeable(Changeable {
+            path: named.to_owned(),
+            why: Why::CantTell,
+        })
+    })?;
+    if skipped.holds(&real) {
+        return Err(Blocked::Skipped);
+    }
+    let folder = named.parent().unwrap_or(Path::new("/"));
+    if is_link(named, &real, folder, judge) {
+        judge.judge(folder).map_err(Blocked::Changeable)?;
+    }
+    judge.judge(&real).map_err(Blocked::Changeable)
+}
+
+/// Whether the last part of `named`, which sits in `folder` and leads to `real`, is itself a link: `real` differs from
+/// the real folder joined with its name.
+fn is_link(named: &Path, real: &Path, folder: &Path, judge: &Judge) -> bool {
+    let (Some(name), Ok(real_folder)) = (named.file_name(), judge.reader.real(folder)) else {
+        return true;
     };
     real != real_folder.join(name)
 }
@@ -212,8 +250,7 @@ const LEVELS: usize = 4;
 fn launch(
     real: PathBuf,
     name: OsString,
-    cleaned: &Cleaned,
-    judge: &Judge,
+    levels: &Levels,
     scripts: usize,
 ) -> Result<Launch, Blocked> {
     let Some(line) = first_line(&real)? else {
@@ -227,7 +264,7 @@ fn launch(
     if scripts == LEVELS {
         return Err(Blocked::NoInterpreter);
     }
-    let mut start = interpreter(&words(&line)?, cleaned, judge, scripts + 1)?;
+    let mut start = interpreter(&words(&line)?, levels, scripts + 1)?;
     start.words.push(real.into_os_string());
     Ok(start)
 }
@@ -238,18 +275,13 @@ fn launch(
 /// after the program that `env` starts, blocks: the program could read it as a program or file to find, unjudged, as a
 /// copy of `env` under another name reads `-Sname`. The program that `env` starts may be a script in turn: what its own
 /// `env` changes comes after what this `env` changes, as they run in that order.
-fn interpreter(
-    words: &[&str],
-    cleaned: &Cleaned,
-    judge: &Judge,
-    scripts: usize,
-) -> Result<Launch, Blocked> {
+fn interpreter(words: &[&str], levels: &Levels, scripts: usize) -> Result<Launch, Blocked> {
     let (first, words) = words.split_first().ok_or(Blocked::NoInterpreter)?;
     let named = Path::new(first);
     if !named.is_absolute() {
         return Err(Blocked::NoInterpreter);
     }
-    let real = judge.judge(named).map_err(Blocked::Changeable)?;
+    let real = judged(named, levels.skipped, levels.judge)?;
     if !is_env(named, &real) {
         if !words.is_empty() {
             return Err(Blocked::NoInterpreter);
@@ -273,17 +305,19 @@ fn interpreter(
         }
         named.to_owned()
     } else {
-        cleaned
+        levels
+            .cleaned
             .folders()
             .iter()
-            .find_map(|folder| runnable(&folder.join(line.program), judge.reader))
+            .map(|folder| folder.join(line.program))
+            .find(|path| runnable(path, levels.judge.reader).is_some())
             .ok_or(Blocked::NoInterpreter)?
     };
-    let real = judge.judge(&found).map_err(Blocked::Changeable)?;
+    let real = judged(&found, levels.skipped, levels.judge)?;
     if is_env(named, &real) {
         return Err(Blocked::NoInterpreter);
     }
-    let mut start = launch(real, OsString::from(line.program), cleaned, judge, scripts)?;
+    let mut start = launch(real, OsString::from(line.program), levels, scripts)?;
     start.changes.splice(0..0, line.changes);
     Ok(start)
 }

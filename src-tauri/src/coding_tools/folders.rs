@@ -83,6 +83,20 @@ impl Searched {
         &self.skipped
     }
 
+    /// The same folders without those that lie inside one of `skipped`, which replaces the skipped folders of the list,
+    /// as the repositories may have changed since the list was made.
+    pub fn without(&self, skipped: Skipped) -> Searched {
+        Searched {
+            folders: self
+                .folders
+                .iter()
+                .filter(|folder| !skipped.holds(folder))
+                .cloned()
+                .collect(),
+            skipped,
+        }
+    }
+
     /// The searched folders that no other user can change, judged now.
     pub fn cleaned(&self, judge: &Judge) -> Cleaned {
         Cleaned(

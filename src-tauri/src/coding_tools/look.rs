@@ -91,7 +91,7 @@ pub fn look(
         limit: setup.shell_limit,
     };
     let skipped = Skipped::new(setup.skipped, setup.reader);
-    let list = login_shell::ask(setup.shell, &Skipped::default(), &shell, &judge)
+    let list = login_shell::ask(setup.shell, &skipped, &shell, &judge)
         .unwrap_or_else(|| setup.fallback.to_owned());
     let searched = Searched::new(&list, &skipped, setup.reader);
     let cleaned = searched.cleaned(&judge);
@@ -232,6 +232,7 @@ impl Looks {
                 inner.rows = std::array::from_fn(|_| Row::Checking);
             }
         }
+        let _running = Running(self);
         let (searched, programs) = look(setup, &|tool, finding| {
             self.lock().rows[tool.index()] = Row::Done(finding);
         });
@@ -239,7 +240,6 @@ impl Looks {
         inner.programs = programs;
         inner.settled = Some(searched);
         inner.ended = Some(Instant::now());
-        inner.running = false;
         true
     }
 
@@ -250,20 +250,30 @@ impl Looks {
         &self,
         tool: Runs,
         judge: &Judge,
-        _skipped: &[PathBuf],
+        skipped: &[PathBuf],
     ) -> Option<Result<(Judged, Cleaned), Blocked>> {
-        let (program, searched) = {
+        let (program, settled) = {
             let inner = self.lock();
             (
                 inner.programs[tool.tool().index()].clone()?,
                 inner.settled.clone()?,
             )
         };
+        let searched = settled.without(Skipped::new(skipped, judge.reader));
         let cleaned = searched.cleaned(judge);
         Some(
             may_start(&program, &cleaned, searched.skipped(), judge)
                 .map(|judged| (judged, cleaned)),
         )
+    }
+}
+
+/// Marks the look of `Looks::run` as no longer running when it ends, also when it panics, so that the next one can start.
+struct Running<'a>(&'a Looks);
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.0.lock().running = false;
     }
 }
 

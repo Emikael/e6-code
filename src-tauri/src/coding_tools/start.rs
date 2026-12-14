@@ -235,13 +235,16 @@ pub(super) fn run(
         let (sender, receiver) = mpsc::channel();
         let answer = Arc::clone(&answer);
         std::thread::spawn(move || {
-            let mut out = out.take(cap);
+            // Read to the end, so that a long answer never fills the pipe and holds the tool up, and keep only the
+            // first `cap` bytes.
+            let mut out = out;
             let mut chunk = [0_u8; 1024];
             while let Ok(count @ 1..) = out.read(&mut chunk) {
-                answer
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .extend_from_slice(&chunk[..count]);
+                let mut answer = answer.lock().unwrap_or_else(PoisonError::into_inner);
+                let room = usize::try_from(cap)
+                    .unwrap_or(usize::MAX)
+                    .saturating_sub(answer.len());
+                answer.extend_from_slice(&chunk[..count.min(room)]);
             }
             let _ = sender.send(());
         });

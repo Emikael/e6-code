@@ -6,7 +6,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use super::changeable::Judge;
-use super::finder::{Program, may_start};
+use super::finder::{Launch, Program, may_start};
 use super::folders::{Cleaned, Searched, Skipped};
 use super::start::{Ended, Keep, Start, run};
 
@@ -20,16 +20,22 @@ pub const FALLBACK: [&str; 4] = [
 ];
 
 /// The folder list that `shell` sets up when it starts as a login shell, or none when it gives no answer within the
-/// limit, or when the shell lies inside one of `skipped`. Only the list is taken from what the shell prints.
+/// limit, or when the shell lies inside one of `skipped`. Only the list is taken from what the shell prints. tcsh and
+/// csh take `-l` only as their sole word, so they start as login shells by a name that begins with `-`, as `login` starts
+/// them; the other shells take `-i -l -c`.
 pub fn ask(shell: &Path, skipped: &Skipped, start: &Start, judge: &Judge) -> Option<OsString> {
-    let shell = may_start(&Program::at(shell), &Cleaned::default(), skipped, judge)
+    let launch = may_start(&Program::at(shell), &Cleaned::default(), skipped, judge)
         .ok()?
         .start;
+    let (launch, words): (_, &[&str]) = match login_name(shell, &launch) {
+        Some(name) => (launch.named(name), &["-i", "-c"]),
+        None => (launch, &["-i", "-l", "-c"]),
+    };
     let mark = mark();
     let script = format!("printf '%s%s%s' '{mark}' \"$PATH\" '{mark}'");
     let answer = match run(
-        &shell,
-        &["-i", "-l", "-c", &script],
+        &launch,
+        &[words, &[script.as_str()]].concat(),
         &Searched::new(OsStr::new(BASE_PATH), &Skipped::default(), judge.reader).cleaned(judge),
         start,
         Keep::Answer(ANSWER_CAP),
@@ -43,6 +49,21 @@ pub fn ask(shell: &Path, skipped: &Skipped, start: &Start, judge: &Judge) -> Opt
     let list = &answer[from..from + length];
     (!list.is_empty() && !list.contains(&b'\n') && !list.contains(&0))
         .then(|| OsStr::from_bytes(list).to_owned())
+}
+
+/// The name that starts `shell` as a login shell when it is tcsh or csh, by the name as written or the name of the real
+/// file that starts: `-` and the name as written. None for any other shell, and for a shell that is a script.
+fn login_name(shell: &Path, launch: &Launch) -> Option<OsString> {
+    let csh = |path: &Path| {
+        path.file_name()
+            .is_some_and(|name| name == "tcsh" || name == "csh")
+    };
+    if !launch.words().is_empty() || !(csh(shell) || csh(launch.path())) {
+        return None;
+    }
+    let mut name = OsString::from("-");
+    name.push(shell.file_name()?);
+    Some(name)
 }
 
 /// The folder list that the shell starts with, before its start-up files set up the user's own.
