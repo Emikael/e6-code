@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use crate::{group, program};
 
 /// The only `PATH` git gets: the system's own folders.
-const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+pub(crate) const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
 /// How long one git command may take before the app stops it.
 pub const TIME_LIMIT: Duration = Duration::from_secs(30);

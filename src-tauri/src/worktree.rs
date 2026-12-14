@@ -583,6 +583,18 @@ impl Worktrees {
 
         let hooks = read_settings(&repository, HOOK_SETTINGS).map_err(Made::Failed)?;
         let filters = read_filters(&repository).map_err(Made::Failed)?;
+        let exec_path = read(&["--exec-path"])?;
+        if !exec_path.status.success() {
+            return Err(Made::Failed(git::message(&exec_path)));
+        }
+        // Git puts the folder of its own programs before the `PATH` it gets.
+        let folders: Vec<PathBuf> = std::iter::once(path(&exec_path.stdout))
+            .chain(git::SYSTEM_PATH.split(':').map(PathBuf::from))
+            .collect();
+        let missing = missing_programs(&filters, &folders);
+        if !missing.is_empty() {
+            return Err(Made::ProgramMissing(missing));
+        }
         let asked = needing_yes(&filters, agreed);
         if !asked.is_empty() {
             return Err(Made::NeedsYes(asked));
@@ -1150,11 +1162,40 @@ fn filters_as_checked(defined: &[Defined]) -> Vec<(String, String)> {
     pins
 }
 
+/// The filters in `defined` that git would run and whose program isn't in `folders`, or can't be told. Git runs a
+/// driver's process in place of its clean and smudge when the process is set, and a command set to nothing runs
+/// nothing.
+fn missing_programs(defined: &[Defined], folders: &[PathBuf]) -> Vec<MissingProgram> {
+    let mut missing = Vec::new();
+    for driver in drivers(defined) {
+        let commands: Vec<&Filter> = defined
+            .iter()
+            .map(|defined| &defined.filter)
+            .filter(|filter| filter.driver == driver)
+            .collect();
+        let run = match commands
+            .iter()
+            .find(|filter| filter.key == FilterKey::Process)
+        {
+            Some(process) => vec![*process],
+            None => commands,
+        };
+        for filter in run {
+            if let Some(program) = missing_program(&filter.command, folders) {
+                missing.push(MissingProgram {
+                    filter: filter.clone(),
+                    program,
+                });
+            }
+        }
+    }
+    missing
+}
+
 /// The program that a filter's `command` runs first, as the shell reads it, when E6 Code can't find it. `None` when
 /// the command runs nothing, or its program is a file that can run. A name with no `/` is looked for in `folders`, in
 /// order, as the shell looks in `PATH`. A path must start at `/`. A program that the shell would change, through a
 /// variable or quotes for example, can't be found.
-#[allow(dead_code, reason = "check() calls it in the next commit")]
 fn missing_program(command: &str, folders: &[PathBuf]) -> Option<String> {
     let blank = |character: char| matches!(character, ' ' | '\t' | '\n');
     let program = command.trim_start_matches(blank).split(blank).next()?;
