@@ -182,6 +182,8 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         coding_tools::app::check_tools_again,
         coding_tools::app::get_tool,
         coding_tools::app::sign_in_tool,
+        agents::app::agents,
+        agents::app::start_agents,
     ]
 }
 

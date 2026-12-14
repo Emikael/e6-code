@@ -97,7 +97,8 @@ struct Stored {
 }
 
 /// What a press of **Start** did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Started {
     /// The agents were created and the choice saved.
     Created,

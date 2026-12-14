@@ -15,7 +15,7 @@ pub mod real_mac;
 pub mod service;
 pub mod start;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 pub mod view;
 
 /// The five coding tools, in the order Settings shows them.

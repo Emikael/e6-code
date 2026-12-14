@@ -26,6 +26,12 @@ mod macos {
     use std::sync::{Arc, Mutex};
 
     use e6_code::adding::{Flow, Tools};
+    use e6_code::agents::{
+        self,
+        roster::{Roster, Start, Started},
+    };
+    use e6_code::coding_tools::Tool;
+    use e6_code::coding_tools::view::{RowView, Shown};
     use e6_code::dock::{self, Actions, Dock, MainWindow, PLACE_EVENT, Window};
     use e6_code::manage_dock;
     use e6_code::menu::{self, FOLDER_NOT_FOUND, Item, MENUS, REMOVE_REPOSITORY, SHOW_IN_FINDER};
@@ -250,6 +256,58 @@ mod macos {
         );
     }
 
+    /// BD-010 criterion 10, as macOS gets it: while "Who works for you?" waits for the choice, the places are off and
+    /// the rest of the Repository menu works; a start turns the places on.
+    fn while_the_agents_choice_waits_the_places_are_off(app: &NSApplication) {
+        let folders = TempFolder::new("native-menu-agents");
+        let data = TempFolder::new("native-menu-agents-data");
+        three_stored(&folders, &data);
+        let started = mock_builder()
+            .menu(menu::build)
+            .build(mock_context(noop_assets()))
+            .expect("the mock app doesn't build");
+        agents::app::manage_with(
+            started.handle(),
+            Roster::load(Some(data.path()), false),
+            || {},
+        );
+        let flow = Flow::new(Repositories::load(data.path(), false));
+        let dock = Dock::new(flow, MainWindow(started.handle().clone()), Tools::this_mac);
+        manage_dock(started.handle(), Arc::clone(&dock));
+        let actions = [SHOW_IN_FINDER.title, REMOVE_REPOSITORY.title];
+        let waiting: Vec<String> = [&["Next Repository"][..], &actions]
+            .concat()
+            .iter()
+            .map(|title| (*title).to_owned())
+            .collect();
+        assert_eq!(on(app), waiting, "as the app starts");
+        dock.menu_item_chosen("next-repository");
+        assert_eq!(
+            on(app),
+            [&["Previous Repository", "Next Repository"][..], &actions].concat(),
+            "with the second open"
+        );
+
+        let ready = Tool::ALL
+            .into_iter()
+            .map(|tool| RowView {
+                tool,
+                state: Shown::Ready,
+                version: None,
+            })
+            .collect::<Vec<_>>();
+        agents::app::tools_told(started.handle(), &ready);
+        assert_eq!(
+            agents::app::start(started.handle(), Start::Team),
+            Started::Created
+        );
+        assert_eq!(
+            on(app),
+            places_and(&[&["Previous Repository", "Next Repository"][..], &actions].concat()),
+            "after the start"
+        );
+    }
+
     /// Three repositories stored in `data`, `first`, `second` and `third`, each a folder in `folders`, with the first
     /// open.
     fn three_stored(folders: &TempFolder, data: &TempFolder) {
@@ -419,7 +477,7 @@ mod macos {
         let app = NSApplication::sharedApplication(main_thread);
         // The Repository checks after the first three build their own app, which installs its own menu bar, so they
         // come last.
-        let checks: [Check; 11] = [
+        let checks: [Check; 12] = [
             (
                 "the_installed_menu_bar_has_every_listed_menu_item_and_key",
                 the_installed_menu_bar_has_every_listed_menu_item_and_key,
@@ -463,6 +521,10 @@ mod macos {
             (
                 "an_older_post_never_sets_previous_and_next_back",
                 an_older_post_never_sets_previous_and_next_back,
+            ),
+            (
+                "while_the_agents_choice_waits_the_places_are_off",
+                while_the_agents_choice_waits_the_places_are_off,
             ),
         ];
         let mut failed = 0;
