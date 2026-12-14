@@ -1418,7 +1418,8 @@ fn after_a_forced_quit_the_same_task_can_make_its_worktree_again() {
         Made::Refused(Refusal::Taken)
     );
 
-    write(&worktree.folder.join("filtered.txt"), b"changed\n");
+    // As long as the file was: git takes a file whose length changed as changed, without the clean command.
+    write(&worktree.folder.join("filtered.txt"), b"changed!\n");
     mac.run_git(&worktree.folder, &["status", "--porcelain"]);
     assert!(
         held.runs().contains(&"clean".to_owned()),

@@ -32,15 +32,21 @@ impl Drop for TempFolder {
     }
 }
 
-/// Every file under `folder`, by path relative to it, with its bytes. Folders are listed with no bytes.
+/// Every file under `folder`, by path relative to it, with its bytes. Folders are listed with no bytes, and links with
+/// the path they hold, not followed.
 pub fn snapshot(folder: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
+    use std::os::unix::ffi::OsStrExt;
+
     let mut found = BTreeMap::new();
     let mut pending = vec![folder.to_path_buf()];
     while let Some(dir) = pending.pop() {
         for entry in std::fs::read_dir(&dir).expect("cannot list a test folder") {
             let path = entry.expect("cannot list a test folder").path();
             let relative = path.strip_prefix(folder).unwrap().to_path_buf();
-            if path.is_dir() {
+            if path.is_symlink() {
+                let target = std::fs::read_link(&path).unwrap();
+                found.insert(relative, Some(target.as_os_str().as_bytes().to_vec()));
+            } else if path.is_dir() {
                 found.insert(relative, None);
                 pending.push(path);
             } else {
