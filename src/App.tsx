@@ -14,6 +14,7 @@ import {
 
 import loopOnDark from "../assets/loop/loop-mark-on-dark.svg";
 import loopOnLight from "../assets/loop/loop-mark.svg";
+import { OPEN_SETTINGS_EVENT, type Tool, toolAsked } from "./coding-tools.ts";
 import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
 import { FirstRun } from "./first-run.tsx";
@@ -21,7 +22,7 @@ import { focusWithRing } from "./focus-ring.ts";
 import { FIRST_PLACE, listenForPlaces, type Place } from "./places.ts";
 import { PromptView } from "./prompt.tsx";
 import { type Shown, useRepositories } from "./repositories.ts";
-import { Settings } from "./settings/Settings.tsx";
+import { type OpenAt, Settings } from "./settings/Settings.tsx";
 import type { SpaceCrossfade } from "./space-crossfade.ts";
 import { Space } from "./space.tsx";
 import type { ThemeStore } from "./theme/appearance.ts";
@@ -56,9 +57,6 @@ function onDragStripPress(event: MouseEvent) {
 
 /** What the Loop says in the narrow dock, where it stands without the name: its VoiceOver label and its tooltip. */
 const NARROW_LOOP = { role: "img", "aria-label": "E6 Code", title: "E6 Code" };
-
-/** The menu item "Settings…" and its shortcut ⌘, send this event to the page (src-tauri/src/menu.rs). */
-const OPEN_SETTINGS_EVENT = "e6-open-settings";
 
 /**
  * What the content says when the page couldn't get the repositories from the core: what happened, then what to do
@@ -215,6 +213,8 @@ export function App({
   const firstRun = shown?.repositories.length === 0;
   const dialog = shown && !firstRun ? shown.prompt : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** The tool's row Settings was last asked to open at, or null to open at the top (BD-009). */
+  const [settingsAt, setSettingsAt] = useState<OpenAt | null>(null);
   /** Where focus returns as Settings closes, set while it is open. */
   const openedFrom = useRef<ReturnPoint | null>(null);
   /** Where focus returns once Settings has gone, and whether it shows the focus ring there; set as it closes. */
@@ -243,11 +243,19 @@ export function App({
     setPlaceOf((before) => ({ ...before, place }));
   }, []);
 
-  /** Opens Settings, unless it is open or a dialog shows: the dialog is answered first, as a modal one on the Mac. */
+  /**
+   * Opens Settings, at one tool's row when `tool` names one, unless a dialog shows: the dialog is answered first, as a
+   * modal one on the Mac. Settings that is open stays as it is, but moves to the tool's row when one is named.
+   */
   const openSettings = useCallback(
-    (opener: Element | null) => {
-      if (settingsOpen || dialog !== null) return;
+    (opener: Element | null, tool: Tool | null = null) => {
+      if (dialog !== null) return;
+      if (settingsOpen) {
+        if (tool !== null) setSettingsAt({ tool });
+        return;
+      }
       openedFrom.current = returnPoint(opener);
+      setSettingsAt(tool === null ? null : { tool });
       setSettingsOpen(true);
     },
     [settingsOpen, dialog],
@@ -333,7 +341,8 @@ export function App({
   );
 
   useEffect(() => {
-    const openFromMenu = () => openSettings(document.activeElement);
+    const openFromMenu = (event: Event) =>
+      openSettings(document.activeElement, toolAsked(event));
     window.addEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
   }, [openSettings]);
@@ -429,6 +438,7 @@ export function App({
           <Settings
             theme={theme}
             back={back}
+            at={settingsAt}
             onClose={() => closeSettings("return")}
           />
         ) : (
