@@ -859,6 +859,40 @@ mod tests {
         assert_eq!(got, expected);
     }
 
+    /// The program that `env` starts could find a word after it through the folder list, unjudged, so the same rule
+    /// holds for those words, at every level.
+    #[test]
+    fn words_after_the_program_that_env_starts_must_be_options_that_name_no_file() {
+        let top = Folder::new("env-program-words");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        program(&safe.join("e6-test-node"), "binary", 0o755);
+        program(
+            &safe.join("e6-wrap"),
+            "#!/usr/bin/env e6-test-node X\n",
+            0o755,
+        );
+        let outcome = |line: &str| {
+            let tool = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+            (line.to_owned(), judged(&top, &[&safe, &bin], &tool).is_ok())
+        };
+        let lines = [
+            ("/usr/bin/env e6-test-node", true),
+            ("/usr/bin/env -S e6-test-node --flag", true),
+            ("/usr/bin/env e6-test-node -e", true),
+            ("/usr/bin/env e6-test-node X", false),
+            ("/usr/bin/env -S e6-test-node run", false),
+            ("/usr/bin/env -S e6-test-node run --script", false),
+            ("/usr/bin/env e6-test-node --x=/tmp", false),
+            ("/usr/bin/env e6-wrap", false),
+        ];
+        let got: Vec<_> = lines.iter().map(|(line, _)| outcome(line)).collect();
+        let expected: Vec<_> = lines
+            .iter()
+            .map(|(line, starts)| ((*line).to_owned(), *starts))
+            .collect();
+        assert_eq!(got, expected);
+    }
+
     /// The kernel reads the first line of a file that this user may run but not read, and would start what it names
     /// unjudged. As anything that can't be read, it counts as changeable with the reason "can't tell".
     #[test]
