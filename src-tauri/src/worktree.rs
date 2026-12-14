@@ -95,7 +95,18 @@ pub enum Refusal {
 impl Refusal {
     /// The reason, for the user.
     pub fn reason(self) -> &'static str {
-        todo!()
+        match self {
+            Refusal::BranchExists => "A branch with this name exists",
+            Refusal::Taken => "Another task's worktree has a branch with this name",
+            Refusal::NameNotAllowed => "Git doesn't allow this branch name",
+            Refusal::NoCommit => "This repository has no commit yet",
+            Refusal::RepositoryGone => "The repository folder is gone",
+            Refusal::BaseGone => "The base is gone",
+            Refusal::FilesMissing => "Files of the base aren't on this Mac",
+            Refusal::NotOurFolder => "The worktrees folder in the home folder isn't one that E6 Code made",
+            Refusal::SpaceInHome => "The home folder's path holds a space",
+            Refusal::NoGit => "E6 Code can't find git on this Mac",
+        }
     }
 }
 
