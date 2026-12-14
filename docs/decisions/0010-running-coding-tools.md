@@ -400,7 +400,10 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   version the maintainer's QA has shown to honour every key and flag E6 relies on (S3, S4, S5), each with a check
   that fails when the key is ignored. It can't be lower than v2.1.314 (R4's key; S5's `--restricted` needs
   v2.1.248); the pages read give no version for the sandbox keys of S3. The top of the range is the newest version
-  the maintainer's QA has run.
+  the maintainer's QA has run. D10's record keeps the version that S13's `--version` gives before the start, and E6
+  also writes the version that `init` reports. Neither one wins: if the two differ, or `init` never arrives, the run
+  reads unknown and holds the other tool back (D10, "The record"). A different version means the tool's file changed
+  between the check and the start.
 - **Codex:** `codex --version` (S13). The `initialize` response returns the user-agent string the server presents
   ([app-server](https://learn.chatgpt.com/docs/app-server)); that it holds the version is **Inferred**. The range
   comes from the maintainer's QA (question 3).
@@ -417,6 +420,8 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
 - From `--version`, E6 keeps only a version matching a strict short pattern (digits and dots with an optional short
   suffix, at most 32 characters) on the first line; anything else shows as unknown.
 - From the two sign-in commands, E6 reads the exit status only, never the output.
+- Before each run, E6 starts `--version` this way for D10's record. For Claude Code, the version that `init` then
+  reports must be the same (S12); otherwise the run reads unknown.
 
 The limits on E6's own app commands, which the page may call, are covered by ENG-444.
 
@@ -785,7 +790,8 @@ the ruling wins. The facts they rest on carry the labels above.
 - **Up.** A live process in the recorded group, or a write end still open, means up, including after a stop
   (question 4).
 - **Unknown.** Anything else, including: the record or the pipe is missing, changed or unreadable; a check returns an
-  error; the record has no group id; or the tool version is unknown or hasn't passed question 4. Unknown counts as up.
+  error; the record has no group id; the tool version is unknown or hasn't passed question 4; or, for Claude Code,
+  the `init` version differs from the `--version` one or `init` never arrived. Unknown counts as up.
 - **An unreadable boot session id.** Then the later-boot case can't apply, and the record is judged by the checks
   alone. A restart doesn't clear a run that they leave unknown, so while the id stays unreadable, the other tool's
   runs keep waiting, and the step says the boot session can't be read.
@@ -806,14 +812,16 @@ the ruling wins. The facts they rest on carry the labels above.
   one: removing a whole `runs/<run id>` folder makes E6 forget the run, and an edit of the record's content, such as
   the boot session id or the version, isn't seen by those checks and can make the run read clear. Only a program
   outside both sandboxes can make either.
-- **The record.** E6 reads the tool's version before the start, from the `--version` start that S13 already makes,
-  and writes the record in two steps. Before the tool's first process starts: the tool, the task, the boot session
-  id, the version, and the pipe's device and inode. A version that `--version` doesn't give is recorded as unknown,
-  and reads as a version that hasn't passed question 4. Right after the start returns: the group id. It is the first
-  process's id, since that process leads a new process group (R3). A start that fails before any process
-  exists removes its record and its pipe. A record without a group id reads unknown. At start-up E6 checks every
-  record it finds; a run that isn't clear keeps holding the other tool back. The record and the pipe are removed only
-  when the run is clear.
+- **The record.** E6 reads the tool's version before the start, from the `--version` start that S13 already makes, and
+  writes the record in two steps. Before the tool's first process starts: the tool, the task, the boot session id, the
+  version, and the pipe's device and inode. A version that `--version` doesn't give is recorded as unknown, and reads as
+  a version that hasn't passed question 4. Right after the start returns: the group id. It is the first process's id,
+  since that process leads a new process group (R3). For Claude Code, E6 also writes the version that the `init` event
+  reports (S12). Neither version wins: if the two differ, or `init` never arrives, the run reads unknown and holds the
+  other tool back, as any unknown run does. A different version means the tool's file changed between the check and the
+  start. A start that fails before any process exists removes its record and its pipe. A record without a group id reads
+  unknown. At start-up E6 checks every record it finds; a run that isn't clear keeps holding the other tool back. The
+  record and the pipe are removed only when the run is clear.
 - **The wait.** A run that can't start waits. Its step names the other tool and the task, and says whether that run is
   up or unknown. It lists only what E6 recorded. It names no process to end: E6 can't tell which processes hold the
   write end, and within one boot a group id can be reused by an unrelated process after the run's group has ended. A
@@ -829,7 +837,9 @@ the ruling wins. The facts they rest on carry the labels above.
   (D3) holds back every Claude Code run, and the other way round. Until question 4 passes for a tool version, the end
   of its run can hold the other tool back until the Mac is restarted ("Before question 4 passes"). What is still
   left of the record's steps: when E6 is killed after the first process starts and before it writes the group id,
-  the record has no group id, reads unknown, and holds the other tool back until the Mac is restarted.
+  the record has no group id, reads unknown, and holds the other tool back until the Mac is restarted. The same holds
+  for a Claude Code run whose `init` version differs from its `--version` one, or whose `init` never arrives
+  ("The record").
 - **Why QA alone can't lift it.** Codex commands read what the user can read (D6), and app-server's read access is
   `fullAccess` by default ([app-server](https://learn.chatgpt.com/docs/app-server)). **Docs.** A passing QA run shows
   that one attempt failed, not that none can succeed. The rule lifts only with a design change and QA proof of it,
