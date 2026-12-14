@@ -108,8 +108,32 @@ impl Look {
 
     /// The look a new agent gets beside agents with the looks `taken`.
     pub fn next(taken: &[Look]) -> Look {
-        let _ = taken;
-        Look::numbered(1).expect("look 1 exists")
+        // The colour: the least used, first in order. While one is unused, that is the first unused one.
+        let mut colour_uses = [0_usize; 8];
+        let mut character_uses = [0_usize; 8];
+        for look in taken {
+            colour_uses[look.colour.index()] += 1;
+            character_uses[look.character.index()] += 1;
+        }
+        let fewest = colour_uses.iter().min().copied().unwrap_or(0);
+        let colour = Hue::ALL[colour_uses.iter().position(|&uses| uses == fewest).unwrap_or(0)];
+
+        // Each character has its own head, so a head taken in this colour is that character taken in it.
+        let free = |character: Character| !taken.contains(&Look { character, colour });
+        let fewest_among = |candidates: &mut dyn Iterator<Item = Character>| {
+            candidates.min_by_key(|character| character_uses[character.index()])
+        };
+        let own = Character::ALL[colour.index()];
+        let character = if free(own) {
+            own
+        } else if free(own.partner()) {
+            own.partner()
+        } else {
+            fewest_among(&mut Character::ALL.into_iter().filter(|&character| free(character)))
+                .or_else(|| fewest_among(&mut Character::ALL.into_iter()))
+                .unwrap_or(own)
+        };
+        Look { character, colour }
     }
 }
 
