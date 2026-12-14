@@ -1,0 +1,51 @@
+start 2026-12-14T06:37:10Z
+=== git version 2.54.0 (Apple Git-157)
+loggers in the exec path: git git-remote-e6test git-remote-https 
+the commit to push: commit
+--- a) a push over https, the token asked for before the first request; github.com resolved to 127.0.0.1
+fatal: unable to access 'https://github.com/o/r.git/': Failed to connect to github.com port 443 after 0 ms: Couldn't connect to server
+core: run exit 128, other program exit 0
+programs in git's trace:
+built-in: git push --no-verify https://github.com/o/r.git 7d43d9093eb56a36272236e77ee0eb7f7fc31daf:r
+run_command: git remote-https https://github.com/o/r.git https://github.com/o/r.git
+exec: git-remote-https https://github.com/o/r.git https://github.com/o/r.git
+run_command: git-remote-https https://github.com/o/r.git https://github.com/o/r.git
+run_command: '<scratch>/probe/probe "$0" "$@"; f() { test "$1" = get || return 0; test -p /dev/fd/3 
+records:
+  git: push --no-verify https://github.com/o/r.git 7d43d9093eb56a36272236e77ee0eb7f7fc31daf:refs/heads/e13 (and 19 -c settings) | fd 3 a pipe | 22 variables | lines with the token 0, the env canary 1, the -c canary 1
+  git: remote-https https://github.com/o/r.git https://github.com/o/r.git | fd 3 a pipe | 24 variables | lines with the token 0, the env canary 1, the -c canary 1
+  git-remote-https: https://github.com/o/r.git https://github.com/o/r.git | fd 3 a pipe | 24 variables | lines with the token 0, the env canary 1, the -c canary 1
+  the helper's /bin/sh, through the probe: <scratch>/probe/probe "$0" "$@"; f() { test "$1" = get || re | fd 3 a pipe | 27 variables | lines with the token 0, the env canary 1, the -c canary 1
+  records: 4; with the token: 0; with both canaries: 4
+the fake token in git's trace: 0 line(s), in curl's trace: 0 line(s)
+curl's trace, its notes and the headers sent:
+== Info: Added github.com:443:127.0.0.1 to DNS cache
+== Info: Hostname github.com was found in DNS cache
+== Info:   Trying 127.0.0.1:443...
+== Info: Immediate connect fail for 127.0.0.1: Operation not permitted
+== Info: Failed to connect to github.com port 443 after 0 ms: Couldn't connect to server
+== Info: Closing connection
+--- b) a push through a stand-in transport that asks git credential fill twice
+core: run exit 128, other program exit 0
+credential fill 1: 1 line(s) with the token as the password; protocol=https host=github.com username=x-access-token 
+credential fill 2: 0 line(s) with the token as the password; fatal: could not read Username for 'https://github.com': terminal prompts disabled 
+programs in git's trace:
+built-in: git push --no-verify e6test::x 7d43d9093eb56a36272236e77ee0eb7f7fc31daf:refs/heads/e13
+run_command: git remote-e6test e6test::x x
+exec: git-remote-e6test e6test::x x
+run_command: git-remote-e6test e6test::x x
+built-in: git credential fill
+run_command: '<scratch>/probe/probe "$0" "$@"; f() { test "$1" = get || return 0; test -p /dev/fd/3 
+built-in: git credential fill
+run_command: '<scratch>/probe/probe "$0" "$@"; f() { test "$1" = get || return 0; test -p /dev/fd/3 
+records:
+  git: push --no-verify e6test::x 7d43d9093eb56a36272236e77ee0eb7f7fc31daf:refs/heads/e13 (and 17 -c settings) | fd 3 a pipe | 20 variables | lines with the token 0, the env canary 1, the -c canary 1
+  git: remote-e6test e6test::x x | fd 3 a pipe | 22 variables | lines with the token 0, the env canary 1, the -c canary 1
+  standin.sh: e6test::x x | fd 3 a pipe | 22 variables | lines with the token 0, the env canary 1, the -c canary 1
+  git: credential fill | fd 3 a pipe | 25 variables | lines with the token 0, the env canary 1, the -c canary 1
+  the helper's /bin/sh, through the probe: <scratch>/probe/probe "$0" "$@"; f() { test "$1" = get || re | fd 3 a pipe | 25 variables | lines with the token 0, the env canary 1, the -c canary 1
+  git: credential fill | fd 3 a pipe | 25 variables | lines with the token 0, the env canary 1, the -c canary 1
+  the helper's /bin/sh, through the probe: <scratch>/probe/probe "$0" "$@"; f() { test "$1" = get || re | fd 3 a pipe | 25 variables | lines with the token 0, the env canary 1, the -c canary 1
+  records: 7; with the token: 0; with both canaries: 7
+the fake token in git's trace: 0 line(s)
+end 2026-12-14T06:37:14Z
