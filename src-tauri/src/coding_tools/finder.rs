@@ -843,6 +843,58 @@ mod tests {
         }
     }
 
+    /// A setting in `env`'s words blocks at every level, not only on the tool's own first line.
+    #[test]
+    fn a_setting_in_envs_words_blocks_at_a_deeper_level() {
+        let top = Folder::new("deep-setting");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
+        let wrapper =
+            |name: &str, line: &str| program(&safe.join(name), &format!("#!{line}\n"), 0o755);
+        wrapper("e6-plain", "/usr/bin/env e6-test-node");
+        wrapper("e6-set", "/usr/bin/env BASH_ENV=x e6-test-node");
+        wrapper("e6-plain-2", "/usr/bin/env e6-plain");
+        wrapper("e6-set-2", "/usr/bin/env e6-set");
+        let outcome = |line: &str| {
+            let tool = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+            started(&top, &[&safe, &bin], &tool).map(|start| start.path)
+        };
+        assert_eq!(outcome("/usr/bin/env e6-plain"), Ok(node.clone()));
+        assert_eq!(outcome("/usr/bin/env e6-plain-2"), Ok(node));
+        assert_eq!(outcome("/usr/bin/env e6-set"), Err(Blocked::NoInterpreter));
+        assert_eq!(
+            outcome("/usr/bin/env e6-set-2"),
+            Err(Blocked::NoInterpreter)
+        );
+    }
+
+    /// A word after an interpreter other than `env` blocks at every level, not only on the tool's own first line.
+    #[test]
+    fn a_word_after_an_interpreter_other_than_env_blocks_at_a_deeper_level() {
+        let top = Folder::new("deep-word");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        let wrapper =
+            |name: &str, line: &str| program(&safe.join(name), &format!("#!{line}\n"), 0o755);
+        wrapper("e6-sh", "/bin/sh");
+        wrapper("e6-sh-e", "/bin/sh -e");
+        wrapper("e6-sh-2", "/usr/bin/env e6-sh");
+        wrapper("e6-sh-e-2", "/usr/bin/env e6-sh-e");
+        let outcome = |line: &str| {
+            let tool = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+            started(&top, &[&safe, &bin], &tool).map(|start| start.path)
+        };
+        assert_eq!(outcome("/usr/bin/env e6-sh"), Ok(PathBuf::from("/bin/sh")));
+        assert_eq!(
+            outcome("/usr/bin/env e6-sh-2"),
+            Ok(PathBuf::from("/bin/sh"))
+        );
+        assert_eq!(outcome("/usr/bin/env e6-sh-e"), Err(Blocked::NoInterpreter));
+        assert_eq!(
+            outcome("/usr/bin/env e6-sh-e-2"),
+            Err(Blocked::NoInterpreter)
+        );
+    }
+
     /// An interpreter other than `env` could read any word of the first line as a program or file to find, unjudged:
     /// an attached option such as `-Sname` too, as a copy of `env` under another name reads it. So any word blocks.
     #[test]
@@ -861,6 +913,8 @@ mod tests {
             ("/bin/sh", true),
             ("/usr/bin/env e6-test-node", true),
             ("/bin/bash -e", false),
+            ("/bin/bash --rcfile", false),
+            ("/bin/bash --rcfile e6-test-node", false),
             ("/bin/sh -e -x", false),
             (copied.as_str(), false),
             ("/bin/sh e6-test-node", false),
