@@ -56,6 +56,14 @@ impl SignInFiles {
                 Change::Clear => text.extend_from_slice(
                     b"for name in ${(k)parameters[(R)*export*]}; do unset -- $name; done\ntypeset +x SHLVL\n",
                 ),
+                // zsh passes on no variable whose name it can't hold, so such a name is gone already.
+                Change::Remove(name) if !shell_name(name) => {}
+                Change::Set(name, _) if !shell_name(name) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "env sets a variable that the Terminal's shell can't",
+                    ));
+                }
                 Change::Remove(name) => {
                     text.extend_from_slice(b"unset -- ");
                     quoted(&mut text, name);
@@ -136,6 +144,17 @@ fn random_name() -> String {
     // SAFETY: the buffer is valid for its length.
     unsafe { libc::arc4random_buf(bytes.as_mut_ptr().cast(), bytes.len()) };
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Whether zsh can hold a variable of this name: a letter or `_`, then letters, digits and `_`.
+fn shell_name(name: &OsStr) -> bool {
+    let bytes = name.as_encoded_bytes();
+    bytes
+        .first()
+        .is_some_and(|first| first.is_ascii_alphabetic() || *first == b'_')
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
 }
 
 /// `text` in single quotes for `sh` or `zsh`, with each single quote inside closed, escaped and opened again.
