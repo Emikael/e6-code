@@ -8,13 +8,15 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
 use e6_code::git::{Git, Search};
+use e6_code::store::DATA_VERSION;
 use e6_code::worktree::{
     Base, Checked, DEV_WORKTREES_FOLDER, Filter, FilterKey, Found, MARKER_FILE, Made,
-    MissingProgram, Refusal, Request, Stop, WORKTREES_FOLDER, Worktree, Worktrees,
+    MissingProgram, RECORDS_FILE, Refusal, Request, Stop, WORKTREES_FOLDER, Worktree, Worktrees,
 };
 
 /// A home folder and the app's data folder, in a temporary folder.
@@ -1645,6 +1647,18 @@ fn after_a_forced_quit_the_same_task_can_make_its_worktree_again() {
     wait_until_ended(filter_pid);
     wait_until_ended(background);
     assert_eq!(held.runs(), ["smudge"]);
+    let stored = std::fs::read(mac.data.join(RECORDS_FILE)).unwrap();
+    let stored: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+    let left = &stored["data"]["worktrees"][0];
+    assert!(
+        left["group"].is_i64(),
+        "no process group is recorded: {left}"
+    );
+    assert_eq!(
+        left["boot"],
+        this_boot(),
+        "the record doesn't hold when this Mac started: {left}"
+    );
 
     let worktrees = mac.worktrees();
     let other = request("task-2", &repository, "feature", "main");
@@ -1682,4 +1696,189 @@ fn after_a_forced_quit_the_same_task_can_make_its_worktree_again() {
         held.runs().contains(&"clean".to_owned()),
         "git runs the clean command when it reads a changed file"
     );
+}
+
+/// The variable that starts `print_this_boot`.
+const BOOT_VAR: &str = "E6_CODE_TEST_WORKTREE_BOOT";
+
+/// Prints when this Mac started, for `this_boot`, in a process of its own: the functions that read the login records
+/// share one place in them across a process, and the app in the other tests reads them too. It does nothing unless
+/// `this_boot` started it.
+#[test]
+fn print_this_boot() {
+    if std::env::var_os(BOOT_VAR).is_none() {
+        return;
+    }
+    let mut boot = None;
+    // SAFETY: the utmpx functions read the login records one entry at a time, and each entry is read before the next
+    // call. Nothing else in this process reads them.
+    unsafe {
+        libc::setutxent();
+        loop {
+            let entry = libc::getutxent();
+            if entry.is_null() {
+                break;
+            }
+            if (*entry).ut_type == libc::BOOT_TIME {
+                let time = (*entry).ut_tv;
+                boot = Some(time.tv_sec * 1_000_000 + i64::from(time.tv_usec));
+            }
+        }
+        libc::endutxent();
+    }
+    if let Some(boot) = boot {
+        println!("\nboot={boot}");
+    }
+}
+
+/// When this Mac started, in microseconds since 1970, from the last boot record in its login records.
+fn this_boot() -> i64 {
+    static BOOT: OnceLock<i64> = OnceLock::new();
+    *BOOT.get_or_init(|| {
+        let printed = Command::new(std::env::current_exe().unwrap())
+            .args(["print_this_boot", "--exact", "--nocapture", "--test-threads=1"])
+            .env(BOOT_VAR, "1")
+            .stdin(Stdio::null())
+            .output()
+            .expect("cannot start the child test process");
+        String::from_utf8_lossy(&printed.stdout)
+            .lines()
+            .find_map(|line| line.strip_prefix("boot=")?.parse().ok())
+            .expect("this Mac's login records have no boot record, so the test can't tell when it started")
+    })
+}
+
+/// Records, as an earlier run of the app would, that task-1's worktree of `repository`, on the branch `feature` at
+/// `main`, was left part way while git ran in the process group `group`, in the boot that started at `boot`.
+fn left_part_way(mac: &Mac, repository: &Path, group: i32, boot: Option<i64>) {
+    let mut record = serde_json::json!({
+        "task": "task-1",
+        "repository": repository,
+        "branch": "feature",
+        "folder": mac.worktrees_folder().join("factory-app-feature"),
+        "base": mac.run_git(repository, &["rev-parse", "main"]),
+        "state": "making",
+        "group": group,
+    });
+    if let Some(boot) = boot {
+        record["boot"] = boot.into();
+    }
+    let stored =
+        serde_json::json!({ "dataVersion": DATA_VERSION, "data": { "worktrees": [record] } });
+    std::fs::write(mac.data.join(RECORDS_FILE), stored.to_string()).unwrap();
+}
+
+/// A program that sleeps in a process group of its own, as one that git started for a filter could, until it is ended.
+struct Sleeping(std::process::Child);
+
+impl Sleeping {
+    fn new() -> Sleeping {
+        use std::os::unix::process::CommandExt;
+        let child = Command::new("/bin/sleep")
+            .arg("60")
+            .process_group(0)
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("cannot start sleep");
+        Sleeping(child)
+    }
+
+    /// Its process group, whose number is its own.
+    fn group(&self) -> i32 {
+        i32::try_from(self.0.id()).unwrap()
+    }
+
+    /// Ends it, and waits until it is gone.
+    fn end(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Drop for Sleeping {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
+/// Decision 0013: a process group that this app can't signal isn't one of a git it started, so a new start for a task
+/// whose make an earlier run left part way doesn't wait for it.
+#[test]
+fn a_new_start_does_not_wait_for_a_process_group_it_cannot_signal() {
+    let mac = Mac::new("worktree-group-not-ours");
+    let repository = mac.repository("factory-app");
+    let group = (2..100_000)
+        .find(|&group| {
+            // SAFETY: signal 0 only asks whether the group is there, and sends nothing.
+            let there = unsafe { libc::killpg(group, 0) };
+            there == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+        })
+        .expect("this Mac has no process group that the test can't signal");
+    left_part_way(&mac, &repository, group, None);
+
+    let started = Instant::now();
+    ready(mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the start waited {:?}",
+        started.elapsed()
+    );
+}
+
+/// Decision 0013: a process group recorded in an earlier boot of the Mac ended with it, even when a process of this
+/// boot has its number, so a new start doesn't wait for it.
+#[test]
+fn a_new_start_does_not_wait_for_a_process_group_of_an_earlier_boot() {
+    let boot = this_boot();
+    let mac = Mac::new("worktree-earlier-boot");
+    let repository = mac.repository("factory-app");
+    let mut same_number = Sleeping::new();
+    left_part_way(
+        &mac,
+        &repository,
+        same_number.group(),
+        Some(boot - 60_000_000),
+    );
+
+    let started = Instant::now();
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    let waited = started.elapsed();
+    same_number.end();
+    ready(made);
+    assert!(
+        waited < Duration::from_secs(5),
+        "the start waited {waited:?}"
+    );
+}
+
+/// Decision 0013: a process group recorded in this boot may still run a program that git started for the earlier run,
+/// so a new start waits until it is gone.
+#[test]
+fn a_new_start_waits_for_a_process_group_of_this_boot() {
+    let boot = this_boot();
+    let mac = Mac::new("worktree-this-boot");
+    let repository = mac.repository("factory-app");
+    let mut left = Sleeping::new();
+    left_part_way(&mac, &repository, left.group(), Some(boot));
+
+    let worktrees = mac.worktrees();
+    let ask = request("task-1", &repository, "feature", "main");
+    std::thread::scope(|scope| {
+        let making = scope.spawn(|| worktrees.make(&ask, &[], &Stop::new()));
+        let waited = Instant::now();
+        while waited.elapsed() < Duration::from_secs(1) {
+            assert!(!making.is_finished(), "the start didn't wait for the group");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        left.end();
+        ready(making.join().unwrap());
+    });
 }
