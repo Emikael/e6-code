@@ -242,7 +242,7 @@ mod tests {
     /// Runs the file as Terminal would, from a shell whose folder list starts with a folder that holds a planted copy
     /// of each command the file might use.
     fn open_as_terminal(file: &Path, home: &Path, planted: &Path) {
-        for name in ["rm", "tool", "pwd", "sh", "zsh", "env"] {
+        for name in ["rm", "tool", "pwd", "sh", "zsh", "env", "printenv"] {
             let path = planted.join(name);
             std::fs::write(&path, "#!/bin/sh\necho planted >> \"$HOME/planted\"\n").unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -713,6 +713,14 @@ mod tests {
         );
     }
 
+    /// What the program got of the window's: every variable but `_`, which the shell always sets to the program's path.
+    fn of_the_window(variables: &[String]) -> Vec<&String> {
+        variables
+            .iter()
+            .filter(|line| !line.starts_with("_="))
+            .collect()
+    }
+
     /// A window variable named `parameters` hides the array that lists zsh's variables.
     #[test]
     fn a_clear_keeps_nothing_when_the_window_has_a_variable_named_parameters() {
@@ -721,21 +729,107 @@ mod tests {
             vec![Change::Clear],
             &[("parameters", "x")],
         );
+        assert_eq!(of_the_window(&variables), Vec::<&String>::new());
+    }
+
+    /// zsh refuses to unset its read-only names, which window variables of those names would meet in a clear.
+    #[test]
+    fn a_clear_starts_the_program_when_the_window_has_read_only_names() {
+        let (words, variables) = printed_with(
+            "sign-in-read-only",
+            vec![Change::Clear],
+            &[("PPID", "1"), ("status", "1"), ("LINENO", "1")],
+        );
+        assert_eq!(words, ["node", "login"]);
+        assert_eq!(of_the_window(&variables), Vec::<&String>::new());
+    }
+
+    /// zsh passes its read-only names on with its own values when the window has them, so each must be taken out.
+    #[test]
+    fn removing_zshs_own_names_that_the_window_has_leaves_them_out_and_starts_the_program() {
+        let own = [
+            "cdpath",
+            "fignore",
+            "fpath",
+            "mailpath",
+            "manpath",
+            "module_path",
+            "path",
+            "psvar",
+            "ARGC",
+            "HISTCMD",
+            "LINENO",
+            "PPID",
+            "TTYIDLE",
+            "ZSH_EVAL_CONTEXT",
+            "ZSH_SUBSHELL",
+            "status",
+            "zsh_eval_context",
+        ];
+        let mut extra: Vec<(&str, &str)> = own.iter().map(|name| (*name, "1")).collect();
+        extra.push(("FPATH", "/e6"));
+        let changes = own
+            .iter()
+            .map(|name| Change::Remove((*name).into()))
+            .collect();
+        let (words, variables) = printed_with("sign-in-own-names", changes, &extra);
+        assert_eq!(words, ["node", "login"]);
+        for name in own {
+            assert!(
+                !variables
+                    .iter()
+                    .any(|line| line.starts_with(&format!("{name}="))),
+                "{name}: {variables:?}"
+            );
+        }
+        for kept in ["PATH=/usr/bin:/bin", "FPATH=/e6", "E6_KEPT=kept"] {
+            assert!(
+                variables.contains(&kept.to_owned()),
+                "{kept}: {variables:?}"
+            );
+        }
+    }
+
+    /// zsh gives `SHLVL` back to a program that it starts with `exec`, even after `unset`.
+    #[test]
+    fn removing_shlvl_leaves_it_out() {
+        let (words, variables) = printed_with(
+            "sign-in-shlvl",
+            vec![Change::Remove("SHLVL".into())],
+            &[("SHLVL", "5")],
+        );
+        assert_eq!(words, ["node", "login"]);
         assert!(
-            !variables.iter().any(|line| line.starts_with("E6_MARK=")),
+            !variables.iter().any(|line| line.starts_with("SHLVL=")),
             "{variables:?}"
         );
     }
 
-    /// zsh refuses to unset its read-only `PPID`, which a window variable of that name would meet in a clear.
+    /// `_` is set again for every program the file runs, so a removal can't take it out: the file stops instead.
     #[test]
-    fn a_clear_starts_the_program_when_the_window_has_a_read_only_name() {
-        let (words, variables) =
-            printed_with("sign-in-read-only", vec![Change::Clear], &[("PPID", "1")]);
-        assert_eq!(words, ["node", "login"]);
-        assert!(
-            !variables.iter().any(|line| line.starts_with("E6_MARK=")),
-            "{variables:?}"
+    fn a_name_that_is_still_set_after_its_removal_stops_the_file_and_starts_nothing() {
+        let top = Folder::new("sign-in-still-set");
+        let program = printer(top.path());
+        let home = top.folder("home");
+        let files = SignInFiles::new(top.path().join("sign-in"));
+        let start = Launch::made(
+            program,
+            "node".into(),
+            Vec::new(),
+            vec![Change::Remove("_".into())],
         );
+        let file = files
+            .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
+            .unwrap();
+        let out = Command::new(&file)
+            .env_clear()
+            .env("HOME", &home)
+            .env("PATH", "/usr/bin:/bin")
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{out:?}");
+        assert!(out.stdout.is_empty(), "{out:?}");
+        let said = String::from_utf8(out.stderr).unwrap();
+        assert!(said.contains("_ is still set"), "{said}");
     }
 }
