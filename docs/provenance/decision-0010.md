@@ -69,7 +69,7 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   | A child after `setsid` keeps its copy | would block: up | yes |
   | One child closes its copy, another keeps its own | would block: up | both |
   | A child after `setsid` calls `flock`'s unlock (error 45, not supported) and keeps its copy | would block: up | yes |
-  | node starts a detached `sleep` with `stdio: 'ignore'` and exits; round 9 shows the same for any child that node starts with `spawn`, unless `stdio` names the descriptor | end-of-file | the `sleep`, without a copy |
+  | node starts a detached `sleep` with `stdio: 'ignore'` and exits; round 9 shows the same for any child that node starts with `spawn`; the exception, unless `stdio` names the descriptor, is from the round 10 task message (Factory Reviewer's round 9 nit N1, cases G and H) | end-of-file | the `sleep`, without a copy |
   | The only holder closes its copy | end-of-file | yes |
   | The probe's first read end is closed before the check (E6 killed); a child keeps its copy | would block: up | yes |
   | The only holder exits | end-of-file | no |
@@ -89,6 +89,7 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   | node `spawn` without `detached` of a child that calls `setsid` and sleeps | end-of-file |
   | `/bin/sh` starts `sleep` in the background and exits | would block: up |
   | `/bin/sh` starts a child that calls `setsid` and sleeps, and exits | would block: up |
+  | node `spawn` with `stdio` naming the descriptor: not run by this probe; Factory Reviewer's round 9 nit N1, cases G and H, passed on in the round 10 task message | the child holds a copy, as reported there |
 - **Round 10 task message:** the Manager's message of 2026-12-14 with the review of `3b26527`: five should-fix items
   (question 8 checks the record folder for each tool, E7's row, question 4's passing result and test build, D10's
   limit marked proposed, and the Manager's ruling that the version is read before the start and a failed start removes
