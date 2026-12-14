@@ -344,9 +344,8 @@ impl Mac for Fake {
         let _held = self.held.lock().unwrap();
         let during = self.during_judge.lock().unwrap().take();
         self.with(|setup| {
-            let first = during.map(|during| -> Box<dyn FnOnce() + '_> {
-                Box::new(move || during(setup))
-            });
+            let first =
+                during.map(|during| -> Box<dyn FnOnce() + '_> { Box::new(move || during(setup)) });
             let reader = Racing::new(setup.reader, first);
             using(
                 &Judge {

@@ -460,7 +460,10 @@ mod tests {
             assert!(racing.looks.run(Reason::CheckAgain, Instant::now(), setup));
         }));
         tools.sign_in(Runs::Codex);
-        assert!(bench.during_judge.lock().unwrap().is_none(), "nothing was judged");
+        assert!(
+            bench.during_judge.lock().unwrap().is_none(),
+            "nothing was judged"
+        );
 
         let opened = bench.opened();
         let [Opened::Terminal(file)] = &opened[..] else {
