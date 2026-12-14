@@ -75,6 +75,9 @@ pub enum Made {
     Missing(Worktree),
     /// The repository defines these filters, and the user hasn't said yes to their commands. Nothing changed.
     NeedsYes(Vec<Filter>),
+    /// These filters run a program that E6 Code can't find where git looks for it, or can't tell from the command.
+    /// Git would leave files without their filter, or fail. Nothing changed.
+    ProgramMissing(Vec<MissingProgram>),
     /// Refused before anything changed.
     Refused(Refusal),
     /// Git failed. What was made is cleaned up. The text says why, for the user.
@@ -163,6 +166,13 @@ impl FilterKey {
             FilterKey::Process => "process",
         }
     }
+}
+
+/// A filter whose program E6 Code can't find: the filter, and its program as the command names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissingProgram {
+    pub filter: Filter,
+    pub program: String,
 }
 
 /// What the filter check found in a worktree that exists.
@@ -1138,6 +1148,16 @@ fn filters_as_checked(defined: &[Defined]) -> Vec<(String, String)> {
         }
     }
     pins
+}
+
+/// The program that a filter's `command` runs first, as the shell reads it, when E6 Code can't find it. `None` when
+/// the command runs nothing, or its program is a file that can run. A name with no `/` is looked for in `folders`, in
+/// order, as the shell looks in `PATH`. A path must start at `/`. A program that the shell would change, through a
+/// variable or quotes for example, can't be found.
+#[allow(dead_code, reason = "a sketch: the next commits test it and call it")]
+fn missing_program(command: &str, folders: &[PathBuf]) -> Option<String> {
+    let _ = (command, folders);
+    None
 }
 
 /// Settings that turn off each hook the settings define by name.
