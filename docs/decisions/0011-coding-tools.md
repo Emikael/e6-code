@@ -56,12 +56,13 @@ Code and Codex their version and sign-in. It adds no dependency and changes no s
 5. **Residual: a renamed copy of `env`.** A copy such as `genv`, named as the program that `env` runs, isn't read as
    `env`. It starts with the script's path, reads that as its own words, and starts the script again, until the time
    limit ends it ("can't tell"). It looks up only judged paths.
-6. **The folder that holds a link departs from BD-009 v3.2.** BD-009 says a link's own folder isn't judged (line 3,
-   lines 58-59, criterion 23: "A link in a folder that others can change is used as usual"). E6 Code judges it, for a
-   tool, for the shell and for an interpreter that a script's first line names (by full path or through `env`), as the
-   Manager ruled: the name that starts the program lies in that folder. BD-009 v3.3 (2026-12-14, on `main`) matches:
-   it judges the folder where a tool's name is found and the folder of a link that a script names, and names points 4
-   and 5 as the two limits of the judgement.
+6. **The folder of every link along a written path is judged.** BD-009 v3.2 said a link's own folder isn't judged
+   (criterion 23: "A link in a folder that others can change is used as usual"). E6 Code judges it, for a tool, for the
+   shell and for an interpreter that a script's first line names (by full path or through `env`), as the Manager ruled:
+   the name that starts the program lies in that folder. It judges the folder of each link met along the path as
+   written, not only of its last part, so a folder link inside a folder that another user can change blocks the
+   program (review r2 of part A, M1). BD-009 v3.3 (2026-12-14, on `main`) matches: it judges the folder where a tool's
+   name is found and the folder of a link that a script names, and names points 4 and 5 as the two limits.
 7. **An account list that is cut short without an error.** Group members are found through `getpwent`. A directory
    service that lists no further accounts and sets no `errno` reads as "no other member", so a member only that service
    knows isn't counted. macOS gives no way to tell a short list from a complete one; the user's own account must be in
@@ -77,6 +78,7 @@ Code and Codex their version and sign-in. It adds no dependency and changes no s
 10. **Residual: a hard link to a repository file.** A hard link in a safe folder to a file inside a repository has no
     path in the repository, so the skipped check can't see it. The file is judged as any other file, and only the user
     or a member of a group with only the user can make one.
-11. **The reader of an answer can outlive the look.** A process that leaves the tool's group can keep the output open
-    after the tool ends. The thread that reads it reads to the end, so it can last as long as that process. The look
-    doesn't wait for it: it takes what arrived within 200 ms of the tool's end and never joins the thread.
+11. **The reader of an answer stops after the look.** A process that leaves the tool's group can keep the output open
+    after the tool ends. The look takes what arrived within 200 ms of the tool's end and never joins the reader. The
+    reader stops at its next read after that and closes the output, which ends a process that still writes to it. A
+    process that keeps the output open and writes nothing keeps the reader waiting as long as it lives.
