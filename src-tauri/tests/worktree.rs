@@ -7,7 +7,7 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
@@ -623,8 +623,9 @@ fn script(path: &Path, text: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// A smudge filter in its own folder that holds git up: it starts a `sleep` in the background, writes its own process
-/// ID to `PID` and the `sleep`'s to `CHILD`, and waits while the file `HOLD` is there.
+/// A smudge filter in its own folder that holds git up: it adds `smudge` to the file `RUNS`, starts a `sleep` in the
+/// background, writes its own process ID to `PID` and the `sleep`'s to `CHILD`, and waits while the file `HOLD` is
+/// there.
 struct Held {
     folder: PathBuf,
     script: PathBuf,
@@ -639,6 +640,7 @@ impl Held {
             &script_path,
             &format!(
                 "#!/bin/sh\n\
+                 echo smudge >> {runs}\n\
                  /bin/sleep 600 </dev/null >/dev/null 2>&1 &\n\
                  echo $! > {child_new} && /bin/mv {child_new} {child}\n\
                  echo $$ > {pid_new} && /bin/mv {pid_new} {pid}\n\
@@ -649,6 +651,7 @@ impl Held {
                 pid_new = at("PID.new"),
                 pid = at("PID"),
                 hold = at("HOLD"),
+                runs = at("RUNS"),
             ),
         );
         Held {
@@ -657,12 +660,13 @@ impl Held {
         }
     }
 
-    /// Waits up to a minute for the filter to start, while `making` runs. Its process ID, and its `sleep`'s.
-    fn started<T>(&self, making: &std::thread::ScopedJoinHandle<T>) -> (i32, i32) {
+    /// Waits up to a minute for the filter to start, while making the worktree hasn't `ended`. Its process ID, and its
+    /// `sleep`'s.
+    fn started(&self, mut ended: impl FnMut() -> bool) -> (i32, i32) {
         let deadline = Instant::now() + Duration::from_secs(60);
         while !self.folder.join("PID").exists() {
             assert!(
-                !making.is_finished(),
+                !ended(),
                 "making the worktree ended before the filter started"
             );
             assert!(Instant::now() < deadline, "the filter didn't start");
@@ -677,6 +681,15 @@ impl Held {
         };
         (read("PID"), read("CHILD"))
     }
+
+    /// The lines of `RUNS`: which of its filter's commands ran, in order.
+    fn runs(&self) -> Vec<String> {
+        std::fs::read_to_string(self.folder.join("RUNS"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 /// Makes a worktree for `ask` with `worktrees`, held up by the filter `held`, and stops it once the filter has started.
@@ -690,10 +703,24 @@ fn make_and_stop(
     let stop = Stop::new();
     std::thread::scope(|scope| {
         let making = scope.spawn(|| worktrees.make(ask, agreed, &stop));
-        let (filter, background) = held.started(&making);
+        let (filter, background) = held.started(|| making.is_finished());
         stop.stop();
         (making.join().unwrap(), filter, background)
     })
+}
+
+/// Waits up to 20 seconds for the process `pid` to end and be gone.
+fn wait_until_ended(pid: i32) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        // SAFETY: signal 0 only asks whether the process is there, and sends nothing.
+        let there = unsafe { libc::kill(pid, 0) };
+        if there == -1 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "process {pid} is still there");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 /// Fails unless the process `pid` has ended and is gone.
@@ -772,7 +799,7 @@ fn quitting_while_the_worktree_is_made_ends_its_processes_and_leaves_nothing_new
 
     let made = std::thread::scope(|scope| {
         let making = scope.spawn(|| worktrees.make(&ask, &agreed, &Stop::new()));
-        let (filter, background) = held.started(&making);
+        let (filter, background) = held.started(|| making.is_finished());
         worktrees.quit();
 
         assert_ended(filter);
@@ -1285,4 +1312,116 @@ fn a_filter_in_a_file_the_repository_includes_needs_a_yes() {
         )])
     );
     assert_eq!(runs(&mark), 0);
+}
+
+/// The variable that starts `a_make_until_killed`, with the folder of the forced-quit test's Mac.
+const KILLED_MAC_VAR: &str = "E6_CODE_TEST_WORKTREE_KILLED_MAC";
+
+/// The app's half of the forced-quit test below, in a child process: it makes the worktree that the test's held filter
+/// holds up, until the test kills it. It does nothing unless that test started it.
+#[test]
+fn a_make_until_killed() {
+    let Ok(root) = std::env::var(KILLED_MAC_VAR) else {
+        return;
+    };
+    let root = PathBuf::from(root);
+    let home = root.join("home");
+    let filter_folder = root.join("filter");
+    let agreed = [
+        filter(
+            "slow",
+            FilterKey::Clean,
+            filter_folder.join("clean.sh").to_str().unwrap(),
+        ),
+        filter(
+            "slow",
+            FilterKey::Smudge,
+            filter_folder.join("smudge.sh").to_str().unwrap(),
+        ),
+    ];
+    let finder = home.clone();
+    let worktrees = Worktrees::new(&home, false, &root.join("data"), move || {
+        Git::find(&Search::this_mac(), Some(finder.clone()))
+    });
+    let made = worktrees.make(
+        &request("task-1", &root.join("factory-app"), "feature", "main"),
+        &agreed,
+        &Stop::new(),
+    );
+    panic!("making the worktree ended before the test killed the app: {made:?}");
+}
+
+/// Criterion 14: the app is killed while a worktree is made, as by a forced quit or a crash. Its processes end. A start
+/// for another task with that branch name is refused. A new start for the same task and name cleans up and succeeds,
+/// and the cleanup runs no filter.
+#[test]
+fn after_a_forced_quit_the_same_task_can_make_its_worktree_again() {
+    let mac = Mac::new("worktree-forced-quit");
+    let held = Held::new(mac.folder("filter"));
+    let (repository, mut agreed) = mac.filtered("factory-app", &held.script);
+    let clean = held.folder.join("clean.sh");
+    script(
+        &clean,
+        &format!(
+            "#!/bin/sh\necho clean >> '{}'\nexec /bin/cat\n",
+            held.folder.join("RUNS").display()
+        ),
+    );
+    let clean = clean.to_str().unwrap();
+    mac.run_git(&repository, &["config", "filter.slow.clean", clean]);
+    agreed[0] = filter("slow", FilterKey::Clean, clean);
+
+    let mut app = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "a_make_until_killed",
+            "--exact",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(KILLED_MAC_VAR, mac.home.parent().unwrap())
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("cannot start the child test process");
+    let (filter_pid, background) = held.started(|| app.try_wait().unwrap().is_some());
+    app.kill().unwrap();
+    app.wait().unwrap();
+    wait_until_ended(filter_pid);
+    wait_until_ended(background);
+    assert_eq!(held.runs(), ["smudge"]);
+
+    let worktrees = mac.worktrees();
+    let other = request("task-2", &repository, "feature", "main");
+    assert_eq!(
+        worktrees.make(&other, &agreed, &Stop::new()),
+        Made::Refused(Refusal::Taken)
+    );
+
+    std::fs::remove_file(held.folder.join("HOLD")).unwrap();
+    let worktree = ready(worktrees.make(
+        &request("task-1", &repository, "feature", "main"),
+        &agreed,
+        &Stop::new(),
+    ));
+    assert_eq!(
+        held.runs(),
+        ["smudge", "smudge"],
+        "the cleanup runs no filter"
+    );
+    assert_eq!(
+        mac.run_git(&worktree.folder, &["rev-parse", "HEAD"]),
+        mac.run_git(&repository, &["rev-parse", "main"])
+    );
+    let name = worktree.folder.file_name().unwrap().to_str().unwrap();
+    assert_eq!(mac.in_worktrees_folder(), [MARKER_FILE, name]);
+    assert_eq!(
+        worktrees.make(&other, &agreed, &Stop::new()),
+        Made::Refused(Refusal::Taken)
+    );
+
+    write(&worktree.folder.join("filtered.txt"), b"changed\n");
+    mac.run_git(&worktree.folder, &["status", "--porcelain"]);
+    assert!(
+        held.runs().contains(&"clean".to_owned()),
+        "git runs the clean command when it reads a changed file"
+    );
 }
