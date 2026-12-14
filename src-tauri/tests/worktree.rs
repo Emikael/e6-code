@@ -992,3 +992,48 @@ fn a_worktree_folder_deleted_by_hand_is_missing_and_is_not_made_again() {
     }
     assert_eq!(mac.worktrees().find("task-2"), None);
 }
+
+/// Criterion 22: with the user's settings asking git to fill submodules, the submodule's folder stays empty and nothing
+/// is fetched. Then git, asked to, fills it.
+#[test]
+fn submodule_folders_stay_empty_and_nothing_is_fetched() {
+    let mac = Mac::new("worktree-submodule");
+    let library = mac.repository("library");
+    let repository = mac.repository("factory-app");
+    mac.run_git(
+        &repository,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "--quiet",
+            library.to_str().unwrap(),
+            "lib",
+        ],
+    );
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Library"]);
+    mac.settings("[submodule]\n\trecurse = true\n[protocol \"file\"]\n\tallow = always\n");
+    let git_data = |name: &str| snapshot(&repository.join(".git").join(name));
+    let (objects, modules) = (git_data("objects"), git_data("modules"));
+
+    let worktree = ready(mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+
+    let lib = worktree.folder.join("lib");
+    assert!(lib.is_dir(), "the submodule's folder is there");
+    assert_eq!(snapshot(&lib), BTreeMap::new(), "and empty");
+    assert_eq!(git_data("objects"), objects, "nothing is fetched");
+    assert_eq!(git_data("modules"), modules, "no submodule is cloned");
+    let worktree_data = mac.run_git(&worktree.folder, &["rev-parse", "--absolute-git-dir"]);
+    assert!(!Path::new(&worktree_data).join("modules").exists());
+
+    mac.run_git(
+        &worktree.folder,
+        &["submodule", "update", "--init", "--quiet"],
+    );
+    assert!(lib.join("README.md").is_file(), "git can fill the folder");
+}
