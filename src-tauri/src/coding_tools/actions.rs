@@ -522,7 +522,7 @@ mod tests {
         let file = files
             .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
-        let (words, variables) = printed(&file, &home);
+        let (words, variables) = printed(&file, &home, &[]);
         assert_eq!(words, ["node", "login"]);
         assert!(
             variables.contains(&"PATH=/usr/bin:/bin".to_owned()),
@@ -558,13 +558,15 @@ mod tests {
     }
 
     /// Runs the file as Terminal would and gives what the printer printed: its words, then its variables.
-    fn printed(file: &Path, home: &Path) -> (Vec<String>, Vec<String>) {
+    /// `extra` are more variables of the window's.
+    fn printed(file: &Path, home: &Path, extra: &[(&str, &str)]) -> (Vec<String>, Vec<String>) {
         let out = Command::new(file)
             .env_clear()
             .env("HOME", home)
             .env("PATH", "/usr/bin:/bin")
             .env("E6_MARK", "from the terminal")
             .env("E6_KEPT", "kept")
+            .envs(extra.iter().copied())
             .output()
             .unwrap();
         assert!(out.status.success(), "{out:?}");
@@ -589,7 +591,7 @@ mod tests {
         let file = files
             .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
-        let (words, variables) = printed(&file, &home);
+        let (words, variables) = printed(&file, &home, &[]);
         assert_eq!(words, ["node", "--first", "it's", "login"]);
         assert!(
             variables.contains(&"E6_KEPT=kept".to_owned()),
@@ -615,7 +617,7 @@ mod tests {
         let file = files
             .write(Runs::ClaudeCode, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
-        let (words, variables) = printed(&file, &home);
+        let (words, variables) = printed(&file, &home, &[]);
         assert_eq!(words, ["node", "auth", "login"]);
         // The shell always tells a program its own path in `_`; nothing else of the window's is left.
         let left: Vec<&String> = variables
@@ -644,12 +646,115 @@ mod tests {
         let file = files
             .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
-        let (words, variables) = printed(&file, &home);
+        let (words, variables) = printed(&file, &home, &[]);
         assert_eq!(words, ["node", "login"]);
         assert!(
             variables.contains(&"E6_KEPT=kept".to_owned()),
             "{variables:?}"
         );
+        assert!(
+            !variables.iter().any(|line| line.starts_with("E6_MARK=")),
+            "{variables:?}"
+        );
+    }
+
+    /// Writes a file for `changes` and gives what the printer printed, run from a window with `extra` too.
+    fn printed_with(
+        name: &str,
+        changes: Vec<Change>,
+        extra: &[(&str, &str)],
+    ) -> (Vec<String>, Vec<String>) {
+        let top = Folder::new(name);
+        let program = printer(top.path());
+        let home = top.folder("home");
+        let files = SignInFiles::new(top.path().join("sign-in"));
+        let start = Launch::made(program, "node".into(), Vec::new(), changes);
+        let file = files
+            .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
+            .unwrap();
+        printed(&file, &home, extra)
+    }
+
+    /// Unsetting a lower-case array that zsh ties to a variable would unset the variable too.
+    #[test]
+    fn removing_a_tied_lower_case_name_keeps_the_upper_case_variable() {
+        let tied = [
+            ("fpath", "FPATH"),
+            ("cdpath", "CDPATH"),
+            ("manpath", "MANPATH"),
+            ("fignore", "FIGNORE"),
+            ("mailpath", "MAILPATH"),
+            ("psvar", "PSVAR"),
+        ];
+        let extra: Vec<(&str, &str)> = tied.iter().map(|(_, upper)| (*upper, "/e6")).collect();
+        let changes = tied
+            .iter()
+            .map(|(lower, _)| Change::Remove((*lower).into()))
+            .collect();
+        let (words, variables) = printed_with("sign-in-tied", changes, &extra);
+        assert_eq!(words, ["node", "login"]);
+        for (_, upper) in tied {
+            assert!(
+                variables.contains(&format!("{upper}=/e6")),
+                "{upper}: {variables:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_clear_after_removing_module_path_keeps_nothing_of_the_windows() {
+        let (words, variables) = printed_with(
+            "sign-in-module-path",
+            vec![Change::Remove("module_path".into()), Change::Clear],
+            &[],
+        );
+        assert_eq!(words, ["node", "login"]);
+        assert!(
+            !variables
+                .iter()
+                .any(|line| line.starts_with("E6_MARK=") || line.starts_with("E6_KEPT=")),
+            "{variables:?}"
+        );
+    }
+
+    /// zsh passes on a variable named after one of its modules' arrays, such as `history`, and unsets it cleanly.
+    #[test]
+    fn removing_a_name_of_a_zsh_module_removes_it() {
+        let (_, variables) = printed_with(
+            "sign-in-module-name",
+            vec![Change::Remove("history".into())],
+            &[("history", "x")],
+        );
+        assert!(
+            variables.contains(&"E6_KEPT=kept".to_owned()),
+            "{variables:?}"
+        );
+        assert!(
+            !variables.iter().any(|line| line.starts_with("history=")),
+            "{variables:?}"
+        );
+    }
+
+    /// A window variable named `parameters` hides the array that lists zsh's variables.
+    #[test]
+    fn a_clear_keeps_nothing_when_the_window_has_a_variable_named_parameters() {
+        let (_, variables) = printed_with(
+            "sign-in-parameters",
+            vec![Change::Clear],
+            &[("parameters", "x")],
+        );
+        assert!(
+            !variables.iter().any(|line| line.starts_with("E6_MARK=")),
+            "{variables:?}"
+        );
+    }
+
+    /// zsh refuses to unset its read-only `PPID`, which a window variable of that name would meet in a clear.
+    #[test]
+    fn a_clear_starts_the_program_when_the_window_has_a_read_only_name() {
+        let (words, variables) =
+            printed_with("sign-in-read-only", vec![Change::Clear], &[("PPID", "1")]);
+        assert_eq!(words, ["node", "login"]);
         assert!(
             !variables.iter().any(|line| line.starts_with("E6_MARK=")),
             "{variables:?}"
