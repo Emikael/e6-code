@@ -17,7 +17,7 @@ pub const FRESH_START_VAR: &str = "E6_CODE_FRESH_START";
 /// The stored file that holds the window's place.
 pub const WINDOW_FILE: &str = "window.json";
 
-/// How the window's place is upgraded from each older data version. Versions 2 and 3 keep it as it is.
+/// How the window's place is upgraded from each older data version. Versions 2, 3 and 4 keep it as it is.
 const WINDOW_UPGRADES: &[Upgrade] = &[
     Upgrade {
         from: 1,
@@ -25,6 +25,10 @@ const WINDOW_UPGRADES: &[Upgrade] = &[
     },
     Upgrade {
         from: 2,
+        step: Some,
+    },
+    Upgrade {
+        from: 3,
         step: Some,
     },
 ];

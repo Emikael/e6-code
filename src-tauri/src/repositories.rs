@@ -3,7 +3,7 @@
 //!
 //! ```json
 //! {
-//!   "dataVersion": 3,
+//!   "dataVersion": 4,
 //!   "data": {
 //!     "repositories": [{ "path": "/Users/someone/code/factory-app", "colour": "ocean" }],
 //!     "open": "/Users/someone/code/factory-app"
@@ -25,12 +25,18 @@ use crate::store::{Found, Store, Upgrade};
 /// The stored file that holds the repository list.
 pub const REPOSITORIES_FILE: &str = "repositories.json";
 
-/// How the list is upgraded from each older data version. The list is new in version 2, and version 3 keeps it as it
-/// is.
-const REPOSITORY_UPGRADES: &[Upgrade] = &[Upgrade {
-    from: 2,
-    step: Some,
-}];
+/// How the list is upgraded from each older data version. The list is new in version 2, and versions 3 and 4 keep it
+/// as it is.
+const REPOSITORY_UPGRADES: &[Upgrade] = &[
+    Upgrade {
+        from: 2,
+        step: Some,
+    },
+    Upgrade {
+        from: 3,
+        step: Some,
+    },
+];
 
 /// The 8 repository colours of design §5.2, in the order they are given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
