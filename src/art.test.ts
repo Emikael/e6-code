@@ -43,6 +43,42 @@ describe("the art in assets/", () => {
     );
   });
 
+  // BD-010, "The face": the Visor parts the looks of design §5.1 use. The happy face, the resting mood file and the
+  // sheet aren't drawn: resting shows the look's own face.
+  it("holds the Visor parts the eight looks use", () => {
+    const heads = [
+      "arch",
+      "bubble",
+      "circle",
+      "hex",
+      "oct",
+      "pill",
+      "shield",
+      "tile",
+    ];
+    expect(files.filter((file) => file.startsWith("visor/"))).toEqual(
+      [
+        ...["antenna", "earmuffs", "ears", "tuft"].map(
+          (name) => `visor/accessories/${name}.svg`,
+        ),
+        ...[
+          "attentive",
+          "curious",
+          "excited",
+          "neutral",
+          "proud",
+          "shy",
+          "surprised",
+        ].map((name) => `visor/faces/${name}.svg`),
+        ...["asking", "blocked", "finished", "running"].map(
+          (name) => `visor/moods/${name}.svg`,
+        ),
+        ...heads.map((name) => `visor/shapes/${name}.svg`),
+        ...heads.map((name) => `visor/small/${name}.svg`),
+      ].sort(),
+    );
+  });
+
   it.each(files)("has the SHA-256 listed for it in SHA256SUMS: %s", (file) => {
     expect(listed.has(file), `${file} isn't listed in SHA256SUMS`).toBe(true);
     expect(sha256(file)).toBe(listed.get(file));

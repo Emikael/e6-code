@@ -340,6 +340,71 @@ describe("Start (criteria 3 and 8)", () => {
   });
 });
 
+describe("the members' faces and names on 5b (BD-010, Looks)", () => {
+  it("shows each member's resting face at 30 px in its look's colour, and its name in that colour", async () => {
+    await start(view({ repositories: ONE, open: 0 }));
+    const members = (option: HTMLElement) =>
+      [...option.querySelectorAll(".who-member")].map((member) => {
+        const face = member.querySelector("svg");
+        const name = member.querySelector<HTMLElement>(".who-member-name");
+        return {
+          name: name?.textContent,
+          size: face?.getAttribute("width"),
+          head: face?.querySelector("g[fill]")?.getAttribute("fill"),
+          dark: name?.style.getPropertyValue("--who-name-dark"),
+          light: name?.style.getPropertyValue("--who-name-light"),
+        };
+      });
+    // Design §5.1: looks 1 to 5 for the team, look 1 alone; the names' dark colours are the 5b drawing's.
+    expect(members(team())).toEqual([
+      {
+        name: "Builder",
+        size: "30",
+        head: "#4697e4",
+        dark: "#59aaf8",
+        light: "#0060a6",
+      },
+      {
+        name: "Reviewer",
+        size: "30",
+        head: "#d084d5",
+        dark: "#d084d5",
+        light: "#833c88",
+      },
+      {
+        name: "Fixer",
+        size: "30",
+        head: "#e9884d",
+        dark: "#e9884d",
+        light: "#944300",
+      },
+      {
+        name: "Ops",
+        size: "30",
+        head: "#87b651",
+        dark: "#87b651",
+        light: "#446b00",
+      },
+      {
+        name: "Scout",
+        size: "30",
+        head: "#00c0a0",
+        dark: "#00c0a0",
+        light: "#006e5b",
+      },
+    ]);
+    expect(members(alone())).toEqual([
+      {
+        name: "Builder",
+        size: "30",
+        head: "#4697e4",
+        dark: "#59aaf8",
+        light: "#0060a6",
+      },
+    ]);
+  });
+});
+
 describe("keys and VoiceOver on 5b (criterion 9)", () => {
   it("speaks each option with its agents' names, roles and tools", async () => {
     await start(view({ repositories: ONE, open: 0 }));
