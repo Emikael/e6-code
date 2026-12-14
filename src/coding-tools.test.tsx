@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.tsx";
 import { openSettingsAt } from "./coding-tools.ts";
 import { declarations } from "./test-support/css.ts";
-import { view } from "./test-support/core.ts";
+import { CHOSEN, view } from "./test-support/core.ts";
 import { clearMarks, testTheme } from "./test-support/theme.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +65,8 @@ beforeEach(() => {
     (command, args) => {
       if (command === "repositories") return view();
       if (command === "shortcuts") return [];
+      // The choice of agents is made, so the space shows (BD-010).
+      if (command === "agents") return CHOSEN;
       if (command === "coding_tools") {
         sent.push({ command, args });
         if (answer === "refuse") throw new Error("the core gave no rows");

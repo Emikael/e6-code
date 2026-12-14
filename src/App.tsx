@@ -14,6 +14,7 @@ import {
 
 import loopOnDark from "../assets/loop/loop-mark-on-dark.svg";
 import loopOnLight from "../assets/loop/loop-mark.svg";
+import { type Start, useAgents } from "./agents.ts";
 import { OPEN_SETTINGS_EVENT, type Tool, toolAsked } from "./coding-tools.ts";
 import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
@@ -26,6 +27,7 @@ import { type OpenAt, Settings } from "./settings/Settings.tsx";
 import type { SpaceCrossfade } from "./space-crossfade.ts";
 import { Space } from "./space.tsx";
 import type { ThemeStore } from "./theme/appearance.ts";
+import { WhoWorks } from "./who-works.tsx";
 
 /** From this window width up, in points, the full dock shows; below it the dock is narrow (BD-002, narrow windows). */
 export const FULL_DOCK_FROM = 1120;
@@ -91,6 +93,13 @@ const selectedTab = (content: HTMLElement | null) =>
 function returnPoint(opener: Element | null): ReturnPoint {
   if (!(opener instanceof HTMLElement)) return () => null;
   if (opener.closest('[role="tablist"]')) return selectedTab;
+  // 5b's options, drawn anew as Settings closes: the chosen one.
+  if (opener.closest('[role="radiogroup"]')) {
+    return (content) =>
+      content?.querySelector<HTMLElement>(
+        '[role="radio"][aria-checked="true"]',
+      ) ?? null;
+  }
   if (opener.closest('[role="tabpanel"]')) {
     return (content) =>
       content?.querySelector<HTMLElement>('[role="tabpanel"]') ?? null;
@@ -139,6 +148,44 @@ function contentOf(shown: Shown | null): string | null {
  */
 const removalOf = (shown: Shown | null): number | null =>
   shown?.removed?.serial ?? null;
+
+/** The open repository, and whether it was just added rather than opened at a start or switched to (BD-010). */
+interface Arrival {
+  readonly shown: Shown | null;
+  readonly path: string | null;
+  readonly added: boolean;
+  /** The repositories' folders in the view before, or null before the first view. */
+  readonly paths: readonly string[] | null;
+}
+
+/**
+ * Whether the open repository was just added: it opened in a view whose repositories, the view before, didn't hold it.
+ * The first view a start shows says no: its repository opens after the choice. Each view keeps the last answer while
+ * the open repository stays.
+ */
+function useArrival(shown: Shown | null, openPath: string | null): boolean {
+  const [arrival, setArrival] = useState<Arrival>({
+    shown,
+    path: openPath,
+    added: false,
+    paths: shown?.repositories.map(({ path }) => path) ?? null,
+  });
+  if (arrival.shown !== shown) {
+    const added =
+      openPath === arrival.path
+        ? arrival.added
+        : openPath !== null &&
+          arrival.paths !== null &&
+          !arrival.paths.includes(openPath);
+    setArrival({
+      shown,
+      path: openPath,
+      added,
+      paths: shown?.repositories.map(({ path }) => path) ?? arrival.paths,
+    });
+  }
+  return arrival.added;
+}
 
 /** An announcement of a removal, with the number of that removal. */
 interface News {
@@ -243,6 +290,27 @@ export function App({
     setPlaceOf((before) => ({ ...before, place }));
   }, []);
 
+  // BD-010: until the choice is made, 5b stands in for the space. Until the core answers about the agents, neither
+  // shows; when it gives no answer the page can read, the space shows, as if the choice were made.
+  const agents = useAgents();
+  const [started, setStarted] = useState(false);
+  const [choice, setChoice] = useState<Start>("team");
+  const agentsView = typeof agents === "string" ? null : agents;
+  const chosen =
+    started ||
+    agents === "failed" ||
+    (agentsView !== null &&
+      (agentsView.chosen || agentsView.agents.length > 0));
+  const added = useArrival(shown, openPath);
+  /** 5b waits for the choice in place of the open repository's space. */
+  const waits = space !== null && !chosen;
+  const waiting = useRef(waits);
+  useLayoutEffect(() => {
+    waiting.current = waits;
+  });
+  const whoShows = waits && agentsView !== null && !settingsOpen;
+  const whoShowed = useRef(false);
+
   /**
    * Opens Settings, at one tool's row when `tool` names one, unless a dialog shows: the dialog is answered first, as a
    * modal one on the Mac. Settings that is open stays as it is, but moves to the tool's row when one is named.
@@ -331,9 +399,20 @@ export function App({
       ? (shown.repositories[shown.open]?.name ?? "Back")
       : "Back";
 
+  // After a start, the space opens on Overview with focus on its tab, which stands where the page was.
+  useLayoutEffect(() => {
+    const was = whoShowed.current;
+    whoShowed.current = whoShows;
+    if (was && !whoShows && !settingsOpen && space !== null) {
+      selectedTab(contentColumn.current)?.focus();
+    }
+  });
+
+  // While 5b waits, the Repository menu's places and ⌘1 to ⌘5 do nothing.
   useEffect(
     () =>
       listenForPlaces((place) => {
+        if (waiting.current) return;
         closeSettings("fromSettings");
         goTo(place);
       }),
@@ -392,6 +471,7 @@ export function App({
               if (index === shown.open) goTo(FIRST_PLACE);
             }}
             onChoose={(place) => {
+              if (waits) return;
               if (settingsOpen) closeSettings("stay");
               goTo(place);
             }}
@@ -443,8 +523,20 @@ export function App({
           />
         ) : (
           <>
-            {space && (
+            {space && chosen && (
               <Space repository={space} place={placeOf.place} onChoose={goTo} />
+            )}
+            {space && !chosen && agentsView !== null && (
+              <WhoWorks
+                key={space.path}
+                repository={space}
+                added={added}
+                view={agentsView}
+                choice={choice}
+                active={dialog === null}
+                onChoose={setChoice}
+                onStarted={() => setStarted(true)}
+              />
             )}
             {shown && firstRun && (
               <FirstRun

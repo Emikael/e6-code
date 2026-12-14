@@ -381,9 +381,10 @@ describe("keys and VoiceOver on 5b (criterion 9)", () => {
     expect(team().getAttribute("aria-checked")).toBe("true");
   });
 
-  it("starts with Return from an option and from the page", async () => {
+  it("starts with Return from an option, the one chosen", async () => {
     const { core } = await start(view({ repositories: ONE, open: 0 }));
-    alone().focus();
+    team().focus();
+    press("ArrowDown");
     press("Enter");
     await settle();
     expect(starts(core)).toEqual([

@@ -61,7 +61,7 @@ export const isTool = (value: unknown): value is Tool =>
   TOOLS.some(({ id }) => id === value);
 
 /** The five rows the core sent, or null when they aren't five rows of the known tools in order. */
-function readRows(value: unknown): readonly ToolRow[] | null {
+export function readRows(value: unknown): readonly ToolRow[] | null {
   if (!Array.isArray(value) || value.length !== TOOLS.length) return null;
   const read: ToolRow[] = [];
   for (const [index, row] of (value as unknown[]).entries()) {
