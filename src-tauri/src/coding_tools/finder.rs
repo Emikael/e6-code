@@ -736,6 +736,36 @@ mod tests {
         assert_eq!(judged(&top, &[&safe, &bin], &through_env), Ok(Some(node)));
     }
 
+    /// An interpreter other than `env` could find a word of the first line through the folder list, unjudged, so
+    /// each word after it must be an option that names no file.
+    #[test]
+    fn words_after_an_interpreter_other_than_env_must_be_options_that_name_no_file() {
+        let top = Folder::new("interpreter-words");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        program(&safe.join("e6-test-node"), "binary", 0o755);
+        let outcome = |line: &str| {
+            let tool = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+            (line.to_owned(), judged(&top, &[&safe, &bin], &tool).is_ok())
+        };
+        let lines = [
+            ("/bin/sh", true),
+            ("/bin/bash -e", true),
+            ("/bin/sh -e -x", true),
+            ("/usr/bin/env e6-test-node", true),
+            ("/bin/sh e6-test-node", false),
+            ("/usr/bin/nice e6-test-node", false),
+            ("/bin/sh -e e6-test-node", false),
+            ("/bin/sh -c/tmp/x", false),
+            ("/bin/sh -A=b", false),
+        ];
+        let got: Vec<_> = lines.iter().map(|(line, _)| outcome(line)).collect();
+        let expected: Vec<_> = lines
+            .iter()
+            .map(|(line, starts)| ((*line).to_owned(), *starts))
+            .collect();
+        assert_eq!(got, expected);
+    }
+
     /// The kernel reads the first line of a file that this user may run but not read, and would start what it names
     /// unjudged.
     #[test]
