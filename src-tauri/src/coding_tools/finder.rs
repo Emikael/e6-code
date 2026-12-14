@@ -154,12 +154,13 @@ pub enum Change {
 }
 
 /// Judges `program` and, when it is a script, its interpreter, and each script that `env` finds after it. A program
-/// found through a link starts under its name in the folder that holds the link, which the judgement of the real path
-/// doesn't reach, so that folder must be in the cleaned list: when it isn't, the program is blocked as a file planted
-/// there would be.
+/// reached through a link starts under its name in the folder that holds the link, which the judgement of the real path
+/// doesn't reach. For a tool that was found, that folder must be in the cleaned list; for a program named by its own
+/// path, such as the login shell, it must pass the judge. Otherwise the program is blocked as a file planted there
+/// would be.
 pub fn may_start(program: &Program, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
+    let folder = program.name.parent().unwrap_or(Path::new("/"));
     if program.name != program.path {
-        let folder = program.name.parent().unwrap_or(Path::new("/"));
         if !cleaned.folders().iter().any(|clean| clean == folder) {
             let why = judge.judge(folder).err().unwrap_or(Changeable {
                 path: folder.to_owned(),
@@ -167,6 +168,8 @@ pub fn may_start(program: &Program, cleaned: &Cleaned, judge: &Judge) -> Result<
             });
             return Err(Blocked::Changeable(why));
         }
+    } else if is_link(&program.path, folder, judge) {
+        judge.judge(folder).map_err(Blocked::Changeable)?;
     }
     let real = judge.judge(&program.path).map_err(Blocked::Changeable)?;
     let start = launch(
@@ -177,6 +180,19 @@ pub fn may_start(program: &Program, cleaned: &Cleaned, judge: &Judge) -> Result<
         0,
     )?;
     Ok(Judged { start })
+}
+
+/// Whether the last part of `path`, which sits in `folder`, is itself a link: its real path differs from the real
+/// folder joined with its name. A path that can't be followed counts as no link, as its own judgement blocks it.
+fn is_link(path: &Path, folder: &Path, judge: &Judge) -> bool {
+    let (Some(name), Ok(real), Ok(real_folder)) = (
+        path.file_name(),
+        judge.reader.real(path),
+        judge.reader.real(folder),
+    ) else {
+        return false;
+    };
+    real != real_folder.join(name)
 }
 
 /// The most levels of scripts in one start: the program and the scripts that `env` finds after it.
