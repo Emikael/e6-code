@@ -61,24 +61,27 @@ impl SignInFiles {
         text.extend_from_slice(b"#!/bin/zsh -f\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
         quoted(&mut text, path);
         text.extend_from_slice(b"\nexport PATH\n");
-        for change in start.changes() {
-            match change {
-                // Every exported variable goes, as with `env -i`; the shell's own count of levels isn't exported.
-                Change::Clear => text.extend_from_slice(
-                    b"for name in ${(k)parameters[(R)*export*]}; do unset -- $name; done\ntypeset +x SHLVL\n",
-                ),
-                // zsh passes on no variable whose name it can't hold, so such a name is gone already. The names zsh
-                // ties to another or keeps read-only are its own, never one passed on: unsetting `path` would clear
-                // PATH, and unsetting a read-only one would stop the file.
-                Change::Remove(name) if !shell_name(name) || ZSH_OWN.iter().any(|own| name == *own) => {}
-                Change::Remove(name) => {
-                    text.extend_from_slice(b"unset -- ");
-                    quoted(&mut text, name);
-                    text.extend_from_slice(b" || exit 1\n");
+        // `exec -c` starts the program with no variables, as `env -i` does; a clear makes every other change moot.
+        // zsh's own loop over its variables would stop at a read-only name or one that hides its list of names.
+        let clear = start
+            .changes()
+            .iter()
+            .any(|change| matches!(change, Change::Clear));
+        if !clear {
+            for change in start.changes() {
+                if let Change::Remove(name) = change {
+                    // zsh passes on no variable whose name it can't hold, so such a name is gone already. Unsetting a
+                    // name zsh ties to another would unset that one too (`path` clears PATH), and unsetting a
+                    // read-only one would stop the file; zsh never passes such a name on.
+                    if shell_name(name) && !ZSH_OWN.iter().any(|own| name == *own) {
+                        text.extend_from_slice(b"unset -- ");
+                        quoted(&mut text, name);
+                        text.extend_from_slice(b" || exit 1\n");
+                    }
                 }
             }
         }
-        text.extend_from_slice(b"exec -a ");
+        text.extend_from_slice(if clear { b"exec -c -a " } else { b"exec -a " });
         quoted(&mut text, start.name());
         text.push(b' ');
         quoted(&mut text, start.path().as_os_str());
@@ -137,7 +140,8 @@ impl SignInFiles {
 
 const EXTENSION: &str = "command";
 
-/// zsh 5.9's lower-case arrays tied to a variable, and its read-only names that a variable could have.
+/// zsh 5.9's lower-case arrays tied to a variable, and its read-only names that `unset` refuses. Its other own
+/// names, such as `history`, take a variable passed on and unset cleanly.
 const ZSH_OWN: &[&str] = &[
     "cdpath",
     "fignore",
@@ -154,34 +158,8 @@ const ZSH_OWN: &[&str] = &[
     "TTYIDLE",
     "ZSH_EVAL_CONTEXT",
     "ZSH_SUBSHELL",
-    "builtins",
-    "dis_builtins",
-    "dis_functions_source",
-    "dis_patchars",
-    "dis_reswords",
-    "funcfiletrace",
-    "funcsourcetrace",
-    "funcstack",
-    "functions_source",
-    "functrace",
-    "history",
-    "historywords",
-    "jobdirs",
-    "jobstates",
-    "jobtexts",
-    "keymaps",
-    "modules",
-    "parameters",
-    "patchars",
-    "reswords",
     "status",
-    "termcap",
-    "terminfo",
-    "userdirs",
-    "usergroups",
-    "widgets",
     "zsh_eval_context",
-    "zsh_scheduled_events",
 ];
 
 /// 32 hex digits from the system's random source, so that no one can guess the file's name.
