@@ -80,23 +80,31 @@ under a temporary home folder. The pull request sums up their results.
 - **Each filter that the base's files use and that runs a command on checkout is made required for the make,** through
   `filter.<driver>.required=true`. A `smudge` or `process` that fails then fails the make, which cleans up, whatever
   made it fail: a missing program that the check couldn't tell, or a program that fails later. In the user's checkout,
-  a filter that isn't required and fails leaves the file unfiltered, and the checkout goes on.
+  a filter that isn't required and fails leaves the file unfiltered, and the checkout goes on. A driver named `set`,
+  `unset` or `unspecified` counts as used when a file's `filter` reads that word, as `check-attr` gives the same words
+  for an attribute that is set, unset or not given.
 - **A command that the check can't read as the shell does isn't looked up,** and only the point above catches a
-  missing program in it. That is a command with:
+  missing program in it. The check reads the command's words up to and including its program, and can't read one
+  whose words there hold:
   - outside quotes, an ASCII character other than letters, digits and `-_./+,:@=`, such as `$`, a backtick, a
     backslash, a glob or a redirection;
   - an unclosed quote, or a `%` in quotes, which git fills in;
   - a path with a `/` that doesn't start with `/` or `~/`, a `~` before a user's name, or `~/` with no home folder;
   - `PATH=`, or another `NAME=value` word whose value can't be read;
-  - `exec` with an option, or a word that is the shell's own, such as `if` or `cd`, as the program;
-  - a `;`, `&`, `|` or line break anywhere after the program, even in quotes, or a `(` right after it: another program
-    could run.
+  - `exec` with an option, or a word that is the shell's own, such as `if` or `cd`, as the program.
+
+  After the program, the check reads no word. Only a `;`, `&`, `||` or line break anywhere there, even in quotes, or a
+  `(` right after the program, makes the command unclear: another program could run. Arguments and redirections
+  there, such as `%f` or `>/dev/null`, don't. After a single `|` the first program is still looked up: the shell
+  starts it either way and gives only the last program's status. In the experiments, with both gits, a missing first
+  program before `| cat`, made required, made the worktree with the file empty (exit status 0). The programs after the
+  `|` aren't looked up.
 
   A command whose first program is found and that runs another, such as `sh -c '…'`, `env filter` or `git lfs
   smudge`, passes the check, as only its first program is looked up.
 - **A driver with only a `clean` isn't made required.** Git, when making the worktree, fails a required driver that
   has nothing to run on checkout. In the experiments, with both gits, a driver with only a `clean`, made required,
-  failed the make with "smudge filter <driver> failed" (exit status 128), and the make worked when it wasn't required.
+  failed the make with `smudge filter <driver> failed` (exit status 128), and the make worked when it wasn't required.
   A `smudge` set to nothing gave the same two results.
 - **A `process` that is set wins, even when it is set to nothing.** One set to nothing runs nothing, so its driver's
   `clean` and `smudge` aren't looked up, and the driver isn't made required. In the experiments, with both gits, an
@@ -115,6 +123,11 @@ under a temporary home folder. The pull request sums up their results.
 
 - **A `clean` that the check can't read, or whose first program runs a missing one, isn't caught.** Nothing in the
   make runs a `clean`; git runs it later, when it reads a changed file in the worktree.
+- **A missing first program before a `;`, `&`, `||` or line break isn't caught when the command after it works.** The
+  check doesn't look such a program up, and the pin sees only the command's exit status, which is the last command's.
+  In the experiments, with both gits, a missing first program before `; cat`, `|| cat`, `& cat`, or a line break and
+  `cat`, made required, made the worktree with the file unfiltered (exit status 0). Before `&& cat` or `>/dev/null`,
+  and after `cat |`, it failed the make (exit status 128).
 - **A `process` filter that offers git only a `clean`** is made required. The tests don't show whether git then fails
   the make, as it does for a driver with only a `clean` setting.
 - **A git whose `check-attr` has no `--source` option** fails each make in a repository with a filter that runs a
