@@ -69,10 +69,26 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   | A child after `setsid` keeps its copy | would block: up | yes |
   | One child closes its copy, another keeps its own | would block: up | both |
   | A child after `setsid` calls `flock`'s unlock (error 45, not supported) and keeps its copy | would block: up | yes |
-  | node starts a detached `sleep` with `stdio: 'ignore'` and exits | end-of-file | the `sleep`, without a copy |
+  | node starts a detached `sleep` with `stdio: 'ignore'` and exits; round 9 shows the same for any child that node starts with `spawn` | end-of-file | the `sleep`, without a copy |
   | The only holder closes its copy | end-of-file | yes |
   | The probe's first read end is closed before the check (E6 killed); a child keeps its copy | would block: up | yes |
   | The only holder exits | end-of-file | no |
+- **Round 9 task message:** the Manager's message of 2026-12-13 with Security's pre-push report on `9655a3e` (one
+  must, one should, both low) and one nit of the Manager's. Security found that a Node parent hands an inherited write
+  end to no child it starts with `spawn`, in 8 of 8 cases on node 26.15.0. It contains no code of either tool. No page
+  was read for it.
+- **Round 9 probe,** on macOS 27.2.1 (Darwin 27.2.0), Python 3.15.3 and node v26.15.0, in a scratch folder outside
+  the repository; the script isn't committed. The probe hands the pipe's write end to a parent as an inherited
+  descriptor and closes its own copy. The parent starts a child that sleeps and exits; the probe then reads the pipe as
+  above. Every child was alive at the check, and the probe killed it afterwards.
+
+  | Parent and child | Read |
+  |---|---|
+  | node `spawn` of `/bin/sleep`, `stdio` `'pipe'`, `'inherit'` or `'ignore'`, each with and without `detached: true` | end-of-file in all 6 |
+  | node `spawn` of `/bin/sh` that execs `sleep`, the same 6 ways | end-of-file in all 6 |
+  | node `spawn` without `detached` of a child that calls `setsid` and sleeps | end-of-file |
+  | `/bin/sh` starts `sleep` in the background and exits | would block: up |
+  | `/bin/sh` starts a child that calls `setsid` and sleeps, and exits | would block: up |
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.

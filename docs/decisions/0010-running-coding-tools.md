@@ -740,22 +740,26 @@ the ruling wins. The facts they rest on carry the labels above.
   the write end and passes it to the tool's first process as an inherited descriptor. E6 closes its own copy of the
   write end once that process has started, and no other process E6 starts inherits it. A copy of the write end is
   dropped only by closing it, and closing drops only the closer's own copy: no holder can drop the others' copies, as
-  one holder of a `flock` lock can unlock it for all. To check, E6 opens the read end again without waiting and reads:
-  end-of-file means no process has a copy of the write end open; "would block" means one has. The check works after
-  E6 was killed and started again.
+  one holder of a `flock` lock can unlock it for all. To check, E6 opens the read end again without waiting and reads
+  until the read ends. Any holder of the write end can write to the pipe, and E6 keeps a read end, so bytes can be
+  waiting in it. E6 discards them and reads on: bytes say nothing. Only end-of-file reads "no copy open", and "would
+  block" after the bytes means a copy is open. The check works after E6 was killed and started again.
 - **What the probe shows.** A **Probe** on macOS 27.2.1, with stand-in processes, not the tools (provenance note):
   - A child that keeps its copy reads up, also after `setsid`, and also after E6 lost its read end.
   - One child that closes its copy while another keeps its own reads up.
   - A child that calls `flock`'s unlock on its copy gets error 45 (not supported) and reads up.
   - A holder that exits reads end-of-file.
-  - Two cases read end-of-file while a process lives: a Node parent that starts a detached child (`spawn` with
-    `detached: true` and `stdio: 'ignore'`) doesn't hand the descriptor on, and the child lives on after the parent
-    exits; and a holder that closes its only copy lives on.
+  - Two cases read end-of-file while a process lives: a Node parent hands the descriptor to no child it starts with
+    `spawn`, and the child lives on after the parent exits; and a holder that closes its only copy lives on. The Node
+    case holds whatever `stdio` is (`'pipe'`, `'inherit'` or `'ignore'`) and with or without `detached: true` (round 9
+    probe, 13 cases). A shell parent hands it on.
 - **What the signal can't see.** A process holds the signal only while it has a copy of the write end. Whether a tool
   passes the descriptor on to every process it starts is unknown for each tool until question 4 shows it for that
   tool and version. A process that drops its copy, or never got one, and stays in the run's group still reads up
   through the group check. A process that also leaves the group reads neither, and no check E6 has finds it. One
-  command the run is allowed to run can do both. That is a residual for the maintainer (question 4).
+  command the run is allowed to run can do both. For a tool that starts its commands through Node's `spawn`, the
+  signal covers only the tool's own process: its commands never get a copy, so a command that leaves the group is that
+  residual in one step, not two. That is a residual for the maintainer (question 4).
 - **Clear.** A run is clear in one of two cases; otherwise its end leaves it unknown.
   - **A later boot session.** The record is from an earlier boot session of the Mac, since a restart ends every
     process. That holds only when E6 can read the current boot session's id and it differs from the one recorded with
@@ -905,7 +909,9 @@ What outlives a stop: anything that leaves the process group (E7); for Claude, a
 the job goes on after the run ends ([headless](https://code.claude.com/docs/en/headless)); and files written so far.
 Whether either real tool starts processes outside its group is a **Real run** (question 4). E7's grandchild kept
 the stdout pipe open, so it would also have kept an inherited descriptor such as D10's run signal; that it does is
-**Inferred** until question 4's stand-in run. D10's probe shows a detached child that is never handed the descriptor.
+**Inferred** until question 4's stand-in run. The inference holds for the fake tool, a shell, which hands an inherited
+descriptor on. It doesn't hold for a Node parent: D10's probe shows that a child Node starts with `spawn` is never
+handed the descriptor.
 
 ## Open questions for the maintainer
 
@@ -958,9 +964,9 @@ the stdout pipe open, so it would also have kept an inherited descriptor such as
        stays alive;
      - a child that closes its copy of the write end while another process of the run keeps its own.
    - Stand-ins that D10 can't see, which must read as the record says: a detached grandchild that doesn't inherit the
-     descriptor (as Node's `spawn` with `detached: true` and `stdio: 'ignore'`) and leaves the group, and a grandchild
-     that leaves the group and closes every inherited descriptor. Both read clear under the checks while they live.
-     That is D10's residual.
+     descriptor (as Node's `spawn` with `detached: true`) and leaves the group; a grandchild started by Node's `spawn`
+     without `detached` that calls `setsid` and stays alive; and a grandchild that leaves the group and closes every
+     inherited descriptor. All three read clear under the checks while they live. That is D10's residual.
    - The unknown state with a stand-in: kill E6 while the stand-in's run is up, then start E6 again. A run of the
      other tool waits; its step names the tool and the task, says unknown or up, and names no process. The run starts
      only once the stand-in is gone and the run reads clear. Repeat with the pipe removed or made unreadable while E6
