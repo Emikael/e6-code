@@ -789,10 +789,14 @@ the ruling wins. The facts they rest on carry the labels above.
   the record must outlive the run; the record folder serves both tools. Claude's sandboxed commands write to the task's
   folder and the temporary folders, and Codex's `workspace-write` to the current folder and the temporary folders
   ([settings reference](https://code.claude.com/docs/en/settings-reference),
-  [agent approvals and security](https://learn.chatgpt.com/docs/agent-approvals-security)); **Docs**. That neither
-  tool's run can write in the record folder is **Inferred** from that, and part of question 8. A command the user lets
-  run outside Claude's sandbox can write there, as anywhere the user can (S1, "The limit"). A record or pipe that
-  changed reads unknown, so a change can hold a run back but never clears one.
+  [agent approvals and security](https://learn.chatgpt.com/docs/agent-approvals-security)); **Docs**. That no tool's
+  run can write in the record folder `runs/` is **Inferred** from that, and question 8 checks it for each tool. A
+  program outside both sandboxes can write there, as anywhere the user can (S1, "The limit"): the user's own, or a
+  Claude command that matches a managed `sandbox.excludedCommands` entry, the only way S3 leaves for a command to run
+  outside Claude's sandbox. A record or pipe changed in place reads unknown, so such a change holds a run back. Two
+  changes can clear one: removing a whole `runs/<run id>` folder makes E6 forget the run, and an edit in place of the
+  boot session id or the version recorded can make the run read clear. Only a program outside both sandboxes can make
+  either.
 - **The record.** E6 writes it in steps. Before the tool's first process starts: the tool, the task, the boot session
   id, and the pipe's device and inode. Right after the start returns the first process's id, which is the group id,
   since that process leads a new group (R3): the group id. Once E6 reads the version (S12): the version. A record
@@ -1003,7 +1007,10 @@ handed the descriptor.
    rules again mid-run, and whether `auto_review.ignore_rules` applies under `approvals_reviewer = "user"` (D5);
    whether a worktree inherits the main repository's trust (D5, R-INJ-5); whether E6 can tell from Claude's stream
    that `blockWritesOutsideWorkingDirectories` refused a `Write` or `Edit` (D1); and that a sandboxed Claude command
-   can't write in the `e6-codex` folder (S1, S3). Each also has a QA check above where the record names one.
+   can't write in the `e6-codex` folder (S1, S3). Round 10 adds, for each tool: that its run can't write in E6's
+   record folder `runs/` (D10, "Where records live"); the check has a sandboxed Claude command, and a Codex command,
+   each try to create, change, rename and delete a file and a folder there, and every attempt fails. Each also has a
+   QA check above where the record names one.
 9. **Codex web search is off, not asking (D7).** Ruling D7 says a web search asks first. E6 can't make Codex's hosted
    search ask, so it turns it off with `-c web_search="disabled"`. Accept "never" for Codex in this release, or name
    another way.
