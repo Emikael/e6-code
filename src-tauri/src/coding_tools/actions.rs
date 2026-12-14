@@ -57,8 +57,9 @@ impl SignInFiles {
         let file = self.folder.join(format!("{}.{EXTENSION}", (self.name)()));
         let mut text = Vec::new();
         // zsh, because `sh` can't start a program under another name; `-f` reads none of the user's start files.
-        // The file removes itself first; `cd` alone goes to the home folder of the window's shell.
-        text.extend_from_slice(b"#!/bin/zsh -f\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
+        // The file removes itself first; `cd` alone goes to the home folder of the window's shell. zsh starts each
+        // command under the name an exported `ARGV0` gives, so that goes before anything starts.
+        text.extend_from_slice(b"#!/bin/zsh -f\nunset ARGV0\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
         quoted(&mut text, path);
         text.extend_from_slice(b"\nexport PATH\n");
         // `exec -c` starts the program with no variables, as `env -i` does; a clear makes every other change moot.
