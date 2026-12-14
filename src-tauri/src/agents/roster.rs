@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use super::looks::Look;
 use super::offer::Offer;
 use crate::coding_tools::Runs;
-use crate::store::Store;
+use crate::store::{Found, Store};
 
 /// The stored file that holds the agents.
 pub const AGENTS_FILE: &str = "agents.json";
@@ -57,10 +57,43 @@ pub struct Proposed {
     pub look: Look,
 }
 
+/// A member of a start: name, role, the tool of the team table and the look number.
+type Member = (&'static str, &'static str, Runs, u8);
+
+/// The ready-made team, in the order it is created.
+const TEAM: [Member; 5] = [
+    ("Builder", "Builds features", Runs::Codex, 1),
+    ("Reviewer", "Reviews pull requests", Runs::ClaudeCode, 2),
+    ("Fixer", "Fixes bugs", Runs::Codex, 3),
+    ("Ops", "Dependencies and CI", Runs::ClaudeCode, 4),
+    ("Scout", "Explores and plans", Runs::ClaudeCode, 5),
+];
+
+/// The one agent: Builder, with Codex in the table.
+const ONE: [Member; 1] = [("Builder", "Builds, fixes and reviews", Runs::Codex, 1)];
+
 /// The agents that `start` creates with the tools of `offer`.
 pub fn proposed(start: Start, offer: Offer) -> Vec<Proposed> {
-    let _ = (start, offer);
-    Vec::new()
+    let members: &[Member] = match start {
+        Start::Team => &TEAM,
+        Start::One => &ONE,
+    };
+    members
+        .iter()
+        .map(|&(name, role, table_tool, look)| Proposed {
+            name,
+            role,
+            tool: offer.tool_for(table_tool),
+            look: Look::numbered(look).expect("the starts use looks 1 to 5"),
+        })
+        .collect()
+}
+
+/// The stored form of the roster.
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    chosen: bool,
+    agents: Vec<Agent>,
 }
 
 /// What a press of **Start** did.
@@ -88,11 +121,32 @@ impl Roster {
     /// Reads the roster from `folder`, or starts with none chosen when there is no folder. A fresh start sets the file
     /// aside.
     pub fn load(folder: Option<&Path>, fresh: bool) -> Roster {
-        let _ = (folder, fresh);
+        let Some(folder) = folder else {
+            return Roster {
+                store: None,
+                chosen: false,
+                agents: Vec::new(),
+            };
+        };
+        // New in data version 4: there is nothing older to upgrade.
+        let (store, found) = if fresh {
+            Store::open_fresh::<Stored>(folder, AGENTS_FILE, &[])
+        } else {
+            Store::open::<Stored>(folder, AGENTS_FILE)
+        };
+        let stored = match found {
+            Found::Data(stored) | Found::Upgraded { data: stored, .. } => Some(stored),
+            Found::Nothing
+            | Found::SetAside { .. }
+            | Found::Newer { .. }
+            | Found::LeftAlone { .. } => None,
+        };
+        let (chosen, agents) =
+            stored.map_or((false, Vec::new()), |stored| (stored.chosen, stored.agents));
         Roster {
-            store: None,
-            chosen: false,
-            agents: Vec::new(),
+            store: Some(store),
+            chosen,
+            agents,
         }
     }
 
@@ -108,8 +162,40 @@ impl Roster {
 
     /// Creates the agents of `start` with the tools of `offer` and records the choice, both or neither.
     pub fn start(&mut self, start: Start, offer: Offer) -> Started {
-        let _ = (start, offer, &self.store);
-        Started::NotSaved
+        if self.chosen {
+            return Started::AlreadyChosen;
+        }
+        if !offer.can_create() {
+            return Started::CantCreate;
+        }
+        let agents: Vec<Agent> = proposed(start, offer)
+            .into_iter()
+            .filter_map(|member| {
+                Some(Agent {
+                    name: member.name.to_owned(),
+                    role: member.role.to_owned(),
+                    tool: member.tool?,
+                    look: member.look,
+                })
+            })
+            .collect();
+        let stored = Stored {
+            chosen: true,
+            agents,
+        };
+        let saved = self.store.as_ref().map(|store| store.save(&stored));
+        match saved {
+            Some(Ok(true)) => {
+                self.chosen = true;
+                self.agents = stored.agents;
+                Started::Created
+            }
+            Some(Ok(false)) | None => Started::NotSaved,
+            Some(Err(err)) => {
+                eprintln!("E6 Code could not save the agents: {err}");
+                Started::NotSaved
+            }
+        }
     }
 }
 
@@ -155,7 +241,14 @@ mod tests {
         roster
             .agents()
             .iter()
-            .map(|agent| (agent.name.as_str(), agent.role.as_str(), agent.tool, agent.look))
+            .map(|agent| {
+                (
+                    agent.name.as_str(),
+                    agent.role.as_str(),
+                    agent.tool,
+                    agent.look,
+                )
+            })
             .collect()
     }
 
@@ -166,7 +259,12 @@ mod tests {
     fn team_table() -> Vec<(&'static str, &'static str, Runs, Look)> {
         vec![
             ("Builder", "Builds features", Runs::Codex, look(1)),
-            ("Reviewer", "Reviews pull requests", Runs::ClaudeCode, look(2)),
+            (
+                "Reviewer",
+                "Reviews pull requests",
+                Runs::ClaudeCode,
+                look(2),
+            ),
             ("Fixer", "Fixes bugs", Runs::Codex, look(3)),
             ("Ops", "Dependencies and CI", Runs::ClaudeCode, look(4)),
             ("Scout", "Explores and plans", Runs::ClaudeCode, look(5)),
@@ -213,7 +311,12 @@ mod tests {
             roster.start(Start::Team, Offer::Every(Runs::ClaudeCode)),
             Started::Created
         );
-        assert!(roster.agents().iter().all(|agent| agent.tool == Runs::ClaudeCode));
+        assert!(
+            roster
+                .agents()
+                .iter()
+                .all(|agent| agent.tool == Runs::ClaudeCode)
+        );
 
         let folder = Folder::new("every-one");
         let mut roster = load(&folder);
@@ -226,8 +329,14 @@ mod tests {
         let folder = Folder::new("twice");
         let mut roster = load(&folder);
         roster.start(Start::Team, Offer::Table);
-        assert_eq!(roster.start(Start::Team, Offer::Table), Started::AlreadyChosen);
-        assert_eq!(roster.start(Start::One, Offer::Table), Started::AlreadyChosen);
+        assert_eq!(
+            roster.start(Start::Team, Offer::Table),
+            Started::AlreadyChosen
+        );
+        assert_eq!(
+            roster.start(Start::One, Offer::Table),
+            Started::AlreadyChosen
+        );
         assert_eq!(roster.agents().len(), 5);
         assert_eq!(load(&folder).agents().len(), 5);
     }
@@ -261,19 +370,24 @@ mod tests {
     #[test]
     fn newer_data_is_left_alone_and_a_start_is_not_saved_over_it() {
         let folder = Folder::new("newer");
-        let newer = json!({ "dataVersion": DATA_VERSION + 1, "data": { "future": true } }).to_string();
+        let newer =
+            json!({ "dataVersion": DATA_VERSION + 1, "data": { "future": true } }).to_string();
         fs::write(folder.0.join(AGENTS_FILE), &newer).unwrap();
         let mut roster = load(&folder);
         assert!(!roster.chosen());
         assert_eq!(roster.start(Start::Team, Offer::Table), Started::NotSaved);
         assert!(roster.agents().is_empty());
-        assert_eq!(fs::read_to_string(folder.0.join(AGENTS_FILE)).unwrap(), newer);
+        assert_eq!(
+            fs::read_to_string(folder.0.join(AGENTS_FILE)).unwrap(),
+            newer
+        );
     }
 
     #[test]
     fn the_choice_stays_made_after_every_agent_is_gone() {
         let folder = Folder::new("empty");
-        let stored = json!({ "dataVersion": DATA_VERSION, "data": { "chosen": true, "agents": [] } });
+        let stored =
+            json!({ "dataVersion": DATA_VERSION, "data": { "chosen": true, "agents": [] } });
         fs::write(folder.0.join(AGENTS_FILE), stored.to_string()).unwrap();
         let roster = load(&folder);
         assert!(roster.chosen());
@@ -315,7 +429,10 @@ mod tests {
     #[test]
     fn the_proposed_agents_show_the_tools_they_would_get() {
         let tools = |start, offer| -> Vec<Option<Runs>> {
-            proposed(start, offer).iter().map(|agent| agent.tool).collect()
+            proposed(start, offer)
+                .iter()
+                .map(|agent| agent.tool)
+                .collect()
         };
         let names: Vec<_> = proposed(Start::Team, Offer::Table)
             .iter()
@@ -324,7 +441,10 @@ mod tests {
         assert_eq!(names, team_table());
         assert_eq!(tools(Start::Team, Offer::Nothing), vec![None; 5]);
         assert_eq!(tools(Start::One, Offer::Table), vec![Some(Runs::Codex)]);
-        assert_eq!(tools(Start::One, Offer::Every(Runs::ClaudeCode)), vec![Some(Runs::ClaudeCode)]);
+        assert_eq!(
+            tools(Start::One, Offer::Every(Runs::ClaudeCode)),
+            vec![Some(Runs::ClaudeCode)]
+        );
         assert_eq!(proposed(Start::One, Offer::Waiting)[0].name, "Builder");
     }
 }

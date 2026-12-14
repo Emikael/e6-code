@@ -90,7 +90,10 @@ mod tests {
     fn with_neither_tool_to_give_no_agent_can_be_created() {
         for claude_code in [NotFound, Changeable] {
             for codex in [NotFound, Changeable] {
-                assert_eq!(Offer::from_answers(Some(claude_code), Some(codex)), Offer::Nothing);
+                assert_eq!(
+                    Offer::from_answers(Some(claude_code), Some(codex)),
+                    Offer::Nothing
+                );
             }
         }
     }
@@ -118,7 +121,10 @@ mod tests {
             (Found, Found),
             (Found, Ready),
         ] {
-            assert_eq!(Offer::from_answers(Some(claude_code), Some(codex)), Offer::Table);
+            assert_eq!(
+                Offer::from_answers(Some(claude_code), Some(codex)),
+                Offer::Table
+            );
         }
     }
 
@@ -135,8 +141,14 @@ mod tests {
     fn each_place_in_the_table_gets_the_offered_tool() {
         for table_tool in [Runs::ClaudeCode, Runs::Codex] {
             assert_eq!(Offer::Table.tool_for(table_tool), Some(table_tool));
-            assert_eq!(Offer::Every(Runs::Codex).tool_for(table_tool), Some(Runs::Codex));
-            assert_eq!(Offer::Every(Runs::ClaudeCode).tool_for(table_tool), Some(Runs::ClaudeCode));
+            assert_eq!(
+                Offer::Every(Runs::Codex).tool_for(table_tool),
+                Some(Runs::Codex)
+            );
+            assert_eq!(
+                Offer::Every(Runs::ClaudeCode).tool_for(table_tool),
+                Some(Runs::ClaudeCode)
+            );
             assert_eq!(Offer::Nothing.tool_for(table_tool), None);
             assert_eq!(Offer::Waiting.tool_for(table_tool), None);
         }

@@ -116,7 +116,10 @@ impl Look {
             character_uses[look.character.index()] += 1;
         }
         let fewest = colour_uses.iter().min().copied().unwrap_or(0);
-        let colour = Hue::ALL[colour_uses.iter().position(|&uses| uses == fewest).unwrap_or(0)];
+        let colour = Hue::ALL[colour_uses
+            .iter()
+            .position(|&uses| uses == fewest)
+            .unwrap_or(0)];
 
         // Each character has its own head, so a head taken in this colour is that character taken in it.
         let free = |character: Character| !taken.contains(&Look { character, colour });
@@ -129,9 +132,13 @@ impl Look {
         } else if free(own.partner()) {
             own.partner()
         } else {
-            fewest_among(&mut Character::ALL.into_iter().filter(|&character| free(character)))
-                .or_else(|| fewest_among(&mut Character::ALL.into_iter()))
-                .unwrap_or(own)
+            fewest_among(
+                &mut Character::ALL
+                    .into_iter()
+                    .filter(|&character| free(character)),
+            )
+            .or_else(|| fewest_among(&mut Character::ALL.into_iter()))
+            .unwrap_or(own)
         };
         Look { character, colour }
     }
@@ -210,7 +217,9 @@ mod tests {
         let mut looks = team();
         add(&mut looks, 11);
         looks.retain(|&each| {
-            each != pair(1, Hue::Hue250) && each != pair(4, Hue::Hue130) && each != pair(4, Hue::Hue50)
+            each != pair(1, Hue::Hue250)
+                && each != pair(4, Hue::Hue130)
+                && each != pair(4, Hue::Hue50)
         });
         assert_eq!(looks.len(), 13);
         assert_eq!(Look::next(&looks), look(1));
@@ -235,9 +244,17 @@ mod tests {
     #[test]
     fn a_look_is_saved_as_its_character_number_and_colour_name() {
         let saved = serde_json::to_value(pair(6, Hue::Hue250)).unwrap();
-        assert_eq!(saved, serde_json::json!({ "character": 6, "colour": "hue-250" }));
+        assert_eq!(
+            saved,
+            serde_json::json!({ "character": 6, "colour": "hue-250" })
+        );
         let read: Look = serde_json::from_value(saved).unwrap();
         assert_eq!(read, pair(6, Hue::Hue250));
-        assert!(serde_json::from_value::<Look>(serde_json::json!({ "character": 9, "colour": "hue-250" })).is_err());
+        assert!(
+            serde_json::from_value::<Look>(
+                serde_json::json!({ "character": 9, "colour": "hue-250" })
+            )
+            .is_err()
+        );
     }
 }
