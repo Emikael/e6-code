@@ -76,12 +76,29 @@ function readRows(value: unknown): readonly ToolRow[] | null {
   return read;
 }
 
+const send = (command: string, args?: Record<string, unknown>) => {
+  invoke(command, args).catch((error: unknown) => {
+    console.error(`Could not ${command.replaceAll("_", " ")}.`, error);
+  });
+};
+
+/** The rows while Settings is open, and what Check again does. */
+export interface CodingTools {
+  readonly rows: readonly ToolRow[];
+  /** The core gave no rows: none of them is being checked. */
+  readonly unanswered: boolean;
+  readonly checkAgain: () => void;
+}
+
 /**
  * The rows while Settings is open. The page listens for the core's rows before it asks, so no look is missed, and
  * drops the answer to its ask once a look has told it newer rows. Asking is what starts the look as Settings opens.
+ * When the core gives no rows, Check again asks for them again.
  */
-export function useCodingTools(): readonly ToolRow[] {
+export function useCodingTools(): CodingTools {
   const [rows, setRows] = useState<readonly ToolRow[]>(CHECKING);
+  const [unanswered, setUnanswered] = useState(false);
+  const [asks, setAsks] = useState(0);
 
   useEffect(() => {
     let stopped = false;
@@ -95,6 +112,7 @@ export function useCodingTools(): readonly ToolRow[] {
       if (read === null)
         throw new Error("The core sent rows the page can't read.");
       setRows(read);
+      setUnanswered(false);
     };
 
     listen<unknown>(ROWS_EVENT, (event) => {
@@ -116,25 +134,26 @@ export function useCodingTools(): readonly ToolRow[] {
           if (!stopped && !told) take(answer);
         });
       })
-      .catch(report);
+      .catch((error: unknown) => {
+        report(error);
+        if (!stopped && !told) setUnanswered(true);
+      });
 
     return () => {
       stopped = true;
       stopListening?.();
     };
-  }, []);
+  }, [asks]);
 
-  return rows;
+  const checkAgain = () => {
+    if (unanswered) {
+      setUnanswered(false);
+      setAsks((count) => count + 1);
+    } else send("check_tools_again");
+  };
+
+  return { rows, unanswered, checkAgain };
 }
-
-const send = (command: string, args?: Record<string, unknown>) => {
-  invoke(command, args).catch((error: unknown) => {
-    console.error(`Could not ${command.replaceAll("_", " ")}.`, error);
-  });
-};
-
-/** Looks for the tools again: each row reads "Checking…" until its new answer arrives. */
-export const checkAgain = () => send("check_tools_again");
 
 /** Opens the tool's own page in the default browser. */
 export const getTool = (tool: Tool) => send("get_tool", { tool });

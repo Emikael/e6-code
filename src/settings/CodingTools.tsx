@@ -14,7 +14,6 @@ import {
 } from "react";
 
 import {
-  checkAgain,
   getTool,
   type Shown,
   signIn,
@@ -91,14 +90,15 @@ const NAMES: Record<Tool, string> = Object.fromEntries(
  * Settings › Coding tools (BD-009): five rows, then Check again. Each row's parts are in the order a screen reader
  * reads them, the name, the chip, the version and the line, then its action; the style sheet draws the version after
  * the name. A row with no result yet shows no chip for half a second, then "Checking…"; a row that had a result reads
- * "Checking…" at once when a look clears it.
+ * "Checking…" at once when a look clears it. When the core gave no rows, none reads "Checking…", and Check again asks
+ * for them again.
  */
 export function CodingToolsSection({
   sectionRef,
 }: {
   readonly sectionRef: RefObject<HTMLElement | null>;
 }) {
-  const rows = useCodingTools();
+  const { rows, unanswered, checkAgain } = useCodingTools();
   const titleId = useId();
   const [waited, setWaited] = useState(false);
   // The tools that have shown a result while Settings is open, kept as the rows change, as React's derived state is.
@@ -130,7 +130,8 @@ export function CodingToolsSection({
           const name = NAMES[tool];
           const chip = CHIPS[state];
           const showsChip =
-            state !== "checking" || waited || hadResult.has(tool);
+            state !== "checking" ||
+            (!unanswered && (waited || hadResult.has(tool)));
           const line = LINES[state];
           return (
             <li key={tool} className="tool-row" data-tool={tool} tabIndex={-1}>
