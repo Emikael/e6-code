@@ -118,6 +118,10 @@ fn interpreter(
     let real = judge.judge(named).map_err(Blocked::Changeable)?;
     let is_env = real.file_name().is_some_and(|name| name == "env");
     if !is_env {
+        // The kernel would start a script here by its own first line, which isn't judged.
+        if starts_as_script(&real) {
+            return Err(Blocked::NoInterpreter);
+        }
         let start = Launch {
             path: real,
             name: OsString::from(first),
@@ -149,6 +153,15 @@ fn interpreter(
         changes: line.changes,
     };
     Ok((start, found))
+}
+
+/// Whether the file at `path` starts with `#!`. One that can't be read counts as one.
+fn starts_as_script(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0_u8; 2];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .map_or(true, |()| head == *b"#!")
 }
 
 /// The most of a script's first line that E6 Code reads.
