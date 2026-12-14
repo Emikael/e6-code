@@ -150,9 +150,11 @@ pub enum Opened {
     Terminal(PathBuf),
 }
 
-/// A stand-in Mac: a login shell that lists one folder of stand-in tools, and what it was asked to open.
+/// A stand-in Mac: a login shell that lists one folder of stand-in tools, and what it was asked to open. The bench owns
+/// its folder, and the Macs it gives hold only paths in it, so the folder goes when the test drops the bench, even when
+/// an app keeps a Mac.
 pub struct Bench {
-    top: Arc<Folder>,
+    top: Folder,
     bin: PathBuf,
     opened: Arc<Mutex<Vec<Opened>>>,
     /// How often a look was asked for.
@@ -163,8 +165,11 @@ pub struct Bench {
 
 impl Bench {
     pub fn new(label: &str) -> Bench {
-        let top = Arc::new(Folder::new(label));
+        let top = Folder::new(label);
         let bin = top.folder("bin");
+        for made in ["home", "tmp", "empty"] {
+            top.folder(made);
+        }
         script(
             &top.path().join("shell"),
             &format!("PATH='{}'; export PATH\n/bin/sh -c \"$4\"", bin.display()),
@@ -202,7 +207,7 @@ impl Bench {
 
     pub fn mac(&self) -> Box<dyn Mac> {
         Box::new(Fake {
-            top: Arc::clone(&self.top),
+            top: self.top.path().to_owned(),
             bin: self.bin.clone(),
             opened: Arc::clone(&self.opened),
             looks: Arc::clone(&self.looks),
@@ -217,7 +222,7 @@ impl Bench {
 }
 
 struct Fake {
-    top: Arc<Folder>,
+    top: PathBuf,
     bin: PathBuf,
     opened: Arc<Mutex<Vec<Opened>>>,
     looks: Arc<Mutex<usize>>,
@@ -226,17 +231,17 @@ struct Fake {
 
 impl Fake {
     fn with<T>(&self, using: impl FnOnce(&Setup) -> T) -> T {
-        let shell = self.top.path().join("shell");
+        let shell = self.top.join("shell");
         let users = Users::this_mac();
-        let reader = Below::new(self.top.path());
+        let reader = Below::new(&self.top);
         let basics = Basics {
-            home: self.top.folder("home"),
+            home: self.top.join("home"),
             user: "e6-test".into(),
-            tmpdir: self.top.folder("tmp"),
+            tmpdir: self.top.join("tmp"),
             lang: "en_US.UTF-8".into(),
             shell: "/bin/zsh".into(),
         };
-        let empty = self.top.folder("empty");
+        let empty = self.top.join("empty");
         let fallback = OsString::from(&self.bin);
         using(&Setup {
             shell: &shell,
