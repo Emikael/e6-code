@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::changeable::{Accounts, Changeable, Judge, Reader};
-use super::finder::{Blocked, find, may_start};
+use super::finder::{Blocked, Judged, find, may_start};
 use super::folders::{Cleaned, Searched};
 use super::login_shell;
 use super::start::{self, Answer, Basics, SignedIn, Start};
@@ -239,12 +239,13 @@ impl Looks {
     }
 
     /// Right before a later start of `tool` (**Sign in**, a run): the program that the last look settled, judged again,
-    /// with the folders of that look judged again into a cleaned list. None when no program is settled.
+    /// with the folders of that look judged again into a cleaned list. What starts is the judged `start`. None when no
+    /// program is settled.
     pub fn before_start(
         &self,
         tool: Runs,
         judge: &Judge,
-    ) -> Option<Result<(PathBuf, Cleaned), Blocked>> {
+    ) -> Option<Result<(Judged, Cleaned), Blocked>> {
         let (program, searched) = {
             let inner = self.lock();
             (
@@ -253,7 +254,7 @@ impl Looks {
             )
         };
         let cleaned = searched.cleaned(judge);
-        Some(may_start(&program, &cleaned, judge).map(|judged| (judged.program, cleaned)))
+        Some(may_start(&program, &cleaned, judge).map(|judged| (judged, cleaned)))
     }
 }
 
@@ -898,11 +899,11 @@ mod tests {
                 .is_none()
         );
         assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
-        let (program, cleaned) = bench
+        let (judged, cleaned) = bench
             .judge(|judge| looks.before_start(Runs::Codex, judge))
             .unwrap()
             .unwrap();
-        assert_eq!(program, codex);
+        assert_eq!(judged.start, ["/bin/sh".into(), codex.into_os_string()]);
         assert_eq!(cleaned.folders(), std::slice::from_ref(&bench.bin));
         assert!(
             bench
@@ -928,10 +929,10 @@ mod tests {
         let other = bench.tool(&moved, "codex", "0.99.0", 1);
         std::fs::remove_file(&codex).unwrap();
         std::os::unix::fs::symlink(&other, &codex).unwrap();
-        let (program, _) = bench
+        let (judged, _) = bench
             .judge(|judge| looks.before_start(Runs::Codex, judge))
             .unwrap()
             .unwrap();
-        assert_eq!(program, other);
+        assert_eq!(judged.start, ["/bin/sh".into(), other.into_os_string()]);
     }
 }

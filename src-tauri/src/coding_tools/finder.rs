@@ -42,63 +42,77 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
 /// A program that may start, as judged right now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
-    /// The program's real path, which is what E6 Code starts, so that a link can't be changed between the judgement
-    /// and the start.
+    /// The program's real path.
     pub program: PathBuf,
     /// The interpreter that a script finds through the cleaned list, judged too, when there is one.
     pub interpreter: Option<PathBuf>,
-    /// What E6 Code starts, before the tool's own arguments: the program to start first, then its arguments.
+    /// What E6 Code starts, before the tool's own arguments: a real path that was judged, then its arguments. For a
+    /// script, that is its interpreter, the interpreter's words and the script, so that no link named on the first
+    /// line can be changed between the judgement and the start.
     pub start: Vec<OsString>,
 }
 
 /// Judges `program` and, when it is a script, its interpreter.
 pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
     let real = judge.judge(program).map_err(Blocked::Changeable)?;
-    let interpreter = interpreter(&real, cleaned, judge)?;
+    let (mut start, interpreter) = match first_line(&real) {
+        None => (Vec::new(), None),
+        Some(line) => interpreter(&words(&line)?, cleaned, judge)?,
+    };
+    start.push(real.clone().into_os_string());
     Ok(Judged {
-        start: vec![real.clone().into_os_string()],
         program: real,
         interpreter,
+        start,
     })
 }
 
-/// Judges the interpreter of the script at `real`, when it is one. The kernel or `env` starts the interpreter by the
-/// path that the script names, so a link there is judged where it leads, as BD-009 asks.
-fn interpreter(real: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Option<PathBuf>, Blocked> {
-    let Some(line) = first_line(real) else {
-        return Ok(None);
-    };
-    let mut words = line.split_whitespace();
-    let interpreter = Path::new(words.next().ok_or(Blocked::NoInterpreter)?);
-    if !interpreter.is_absolute() {
+/// What starts the script whose first line has `words`, all judged, and the interpreter that `env` finds through the
+/// cleaned list, when it does. `env` is told by the real path of the first word, not by the name the script gives it.
+fn interpreter(
+    words: &[&str],
+    cleaned: &Cleaned,
+    judge: &Judge,
+) -> Result<(Vec<OsString>, Option<PathBuf>), Blocked> {
+    let (first, words) = words.split_first().ok_or(Blocked::NoInterpreter)?;
+    let named = Path::new(first);
+    if !named.is_absolute() {
         return Err(Blocked::NoInterpreter);
     }
-    judge.judge(interpreter).map_err(Blocked::Changeable)?;
-    if interpreter.file_name().is_none_or(|name| name != "env") {
-        return Ok(None);
+    let real = judge.judge(named).map_err(Blocked::Changeable)?;
+    let is_env = real.file_name().is_some_and(|name| name == "env");
+    let mut start = vec![real.into_os_string()];
+    if !is_env {
+        start.extend(words.iter().map(OsString::from));
+        return Ok((start, None));
     }
-    let name = env_program(words)?;
-    if name.contains('/') {
-        let path = Path::new(&name);
+    let line = env_line(words)?;
+    start.extend(line.kept.iter().map(OsString::from));
+    let (program, found) = if line.program.contains('/') {
+        let path = Path::new(line.program);
         if !path.is_absolute() {
             return Err(Blocked::NoInterpreter);
         }
-        judge.judge(path).map_err(Blocked::Changeable)?;
-        return Ok(None);
-    }
-    let found = cleaned
-        .folders()
-        .iter()
-        .find_map(|folder| runnable(&folder.join(&name), judge.reader))
-        .ok_or(Blocked::NoInterpreter)?;
-    judge.judge(&found).map_err(Blocked::Changeable).map(Some)
+        (judge.judge(path).map_err(Blocked::Changeable)?, None)
+    } else {
+        let found = cleaned
+            .folders()
+            .iter()
+            .find_map(|folder| runnable(&folder.join(line.program), judge.reader))
+            .ok_or(Blocked::NoInterpreter)?;
+        let real = judge.judge(&found).map_err(Blocked::Changeable)?;
+        (real.clone(), Some(real))
+    };
+    start.push(program.into_os_string());
+    start.extend(line.after.iter().map(OsString::from));
+    Ok((start, found))
 }
 
 /// The most of a script's first line that E6 Code reads.
 const LINE_CAP: usize = 512;
 
-/// The text after `#!` on the first line of `path`, when the file is a script.
-fn first_line(path: &Path) -> Option<String> {
+/// The bytes after `#!` on the first line of `path`, when the file is a script.
+fn first_line(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut head = Vec::with_capacity(LINE_CAP);
     std::fs::File::open(path)
@@ -107,31 +121,73 @@ fn first_line(path: &Path) -> Option<String> {
         .read_to_end(&mut head)
         .ok()?;
     let rest = head.strip_prefix(b"#!")?;
-    let line = rest.split(|byte| *byte == b'\n').next().unwrap_or(rest);
-    Some(String::from_utf8_lossy(line).into_owned())
+    Some(
+        rest.split(|byte| *byte == b'\n')
+            .next()
+            .unwrap_or(rest)
+            .to_vec(),
+    )
 }
 
-/// The program that `env` runs, given the words after `env` on the first line. Only the forms whose meaning is plain
-/// are read, and anything else gives no interpreter: `-i`, `-`, `-u NAME`, a `NAME=value` setting of a variable other
-/// than `PATH`, and `-S` text without quotes, backslashes or `$`, which is split into more words. Other options, such
-/// as `-P` and `-C`, could name folders that E6 Code doesn't judge.
-fn env_program<'a>(words: impl Iterator<Item = &'a str>) -> Result<String, Blocked> {
-    let mut words = words.peekable();
-    while let Some(word) = words.next() {
-        if word == "-i" || word == "-" {
-            continue;
-        }
-        if word == "-u" {
-            words.next().ok_or(Blocked::NoInterpreter)?;
-            continue;
-        }
-        if let Some(text) = word.strip_prefix("-S") {
-            let rest: Vec<&str> = words.collect();
-            let plain = |word: &&str| !word.contains(['\'', '"', '\\', '$']);
-            if !plain(&text) || !rest.iter().all(plain) {
-                return Err(Blocked::NoInterpreter);
+/// The words of a first line, split as the kernel and `env -S` split it: only at spaces and tabs. A line with any other
+/// byte that isn't printable ASCII can't start, as another split would read it otherwise.
+fn words(line: &[u8]) -> Result<Vec<&str>, Blocked> {
+    if !line
+        .iter()
+        .all(|byte| *byte == b'\t' || (b' '..=b'~').contains(byte))
+    {
+        return Err(Blocked::NoInterpreter);
+    }
+    let line = std::str::from_utf8(line).map_err(|_| Blocked::NoInterpreter)?;
+    Ok(line
+        .split([' ', '\t'])
+        .filter(|word| !word.is_empty())
+        .collect())
+}
+
+/// The words after `env` on a first line, read as `env` reads them.
+struct EnvLine<'a> {
+    /// The options and settings, which E6 Code passes on to `env` as they are.
+    kept: Vec<&'a str>,
+    /// The program that `env` runs, as the line names it.
+    program: &'a str,
+    /// The program's own words.
+    after: Vec<&'a str>,
+}
+
+/// Reads the words after `env` on a first line. Only the forms whose meaning is plain are read, and anything else gives
+/// no interpreter: `-i`, `-`, `-u NAME`, a `NAME=value` setting of a variable other than `PATH`, and `-S` text without
+/// quotes, backslashes, `$` or a word that starts with `#`, whose words are read as more words. Other options, such as
+/// `-P` and `-C`, could name folders that E6 Code doesn't judge. `env` reads no option after the first setting, so a
+/// word that starts with `-` there gives no interpreter either.
+fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
+    let mut words: std::collections::VecDeque<&'a str> = words.iter().copied().collect();
+    let mut kept = Vec::new();
+    let mut options = true;
+    while let Some(word) = words.pop_front() {
+        if options {
+            if word == "-i" || word == "-" {
+                kept.push(word);
+                continue;
             }
-            return env_program(text.split_whitespace().chain(rest));
+            if word == "-u" {
+                kept.push(word);
+                kept.push(words.pop_front().ok_or(Blocked::NoInterpreter)?);
+                continue;
+            }
+            if let Some(text) = word.strip_prefix("-S") {
+                let text = match text {
+                    "" => words.pop_front().ok_or(Blocked::NoInterpreter)?,
+                    text => text,
+                };
+                let plain =
+                    |word: &&str| !word.contains(['\'', '"', '\\', '$']) && !word.starts_with('#');
+                if !plain(&text) || !words.iter().all(plain) {
+                    return Err(Blocked::NoInterpreter);
+                }
+                words.push_front(text);
+                continue;
+            }
         }
         if word.starts_with('-') {
             return Err(Blocked::NoInterpreter);
@@ -140,9 +196,15 @@ fn env_program<'a>(words: impl Iterator<Item = &'a str>) -> Result<String, Block
             if name == "PATH" || !is_name(name) {
                 return Err(Blocked::NoInterpreter);
             }
+            kept.push(word);
+            options = false;
             continue;
         }
-        return Ok(word.to_owned());
+        return Ok(EnvLine {
+            kept,
+            program: word,
+            after: words.into(),
+        });
     }
     Err(Blocked::NoInterpreter)
 }

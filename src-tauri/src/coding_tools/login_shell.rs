@@ -22,7 +22,7 @@ pub const FALLBACK: [&str; 4] = [
 /// The folder list that `shell` sets up when it starts as a login shell, or none when it gives no answer within the
 /// limit. Only the list is taken from what the shell prints.
 pub fn ask(shell: &Path, start: &Start, judge: &Judge) -> Option<OsString> {
-    let shell = may_start(shell, &Cleaned::default(), judge).ok()?.program;
+    let shell = may_start(shell, &Cleaned::default(), judge).ok()?.start;
     let mark = mark();
     let script = format!("printf '%s%s%s' '{mark}' \"$PATH\" '{mark}'");
     let answer = match run(

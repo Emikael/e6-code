@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use super::Runs;
 use super::account::{Account, login_shell};
 use super::changeable::Judge;
-use super::finder::{Blocked, may_start};
+use super::finder::{Blocked, Judged, may_start};
 use super::folders::{Cleaned, Searched};
 
 /// The basic variables that a started tool gets, besides the cleaned folder list.
@@ -76,7 +76,7 @@ pub fn version(
 ) -> Result<Option<String>, Blocked> {
     let (program, cleaned) = judged(program, searched, judge)?;
     let ended = run(
-        &program,
+        &program.start,
         tool.version_question(),
         &cleaned,
         start,
@@ -98,7 +98,7 @@ pub fn signed_in(
 ) -> Result<SignedIn, Blocked> {
     let (program, cleaned) = judged(program, searched, judge)?;
     Ok(
-        match run(&program, tool.check(), &cleaned, start, Keep::Nothing) {
+        match run(&program.start, tool.check(), &cleaned, start, Keep::Nothing) {
             Ended::Exited(0, _) => SignedIn::Yes,
             Ended::Exited(1, _) => SignedIn::No,
             _ => SignedIn::CantTell,
@@ -152,16 +152,16 @@ impl Runs {
     }
 }
 
-/// Judges the program and the folders of the list again, right before a start, and gives the program's real path to
-/// start and the cleaned list.
+/// Judges the program and the folders of the list again, right before a start, and gives what to start and the
+/// cleaned list.
 fn judged(
     program: &Path,
     searched: &Searched,
     judge: &Judge,
-) -> Result<(PathBuf, Cleaned), Blocked> {
+) -> Result<(Judged, Cleaned), Blocked> {
     let cleaned = searched.cleaned(judge);
     let judged = may_start(program, &cleaned, judge)?;
-    Ok((judged.program, cleaned))
+    Ok((judged, cleaned))
 }
 
 /// The most of a version answer that E6 Code reads.
@@ -187,17 +187,21 @@ pub(super) enum Ended {
     NotStarted,
 }
 
-/// Starts `program` with `arguments` and the cleaned folder list, cleanly, and ends its whole process group once it
-/// ends or the limit passes.
+/// Starts `what`, a judged program and its own words, with `arguments` and the cleaned folder list, cleanly, and ends
+/// its whole process group once it ends or the limit passes.
 pub(super) fn run(
-    program: &Path,
+    what: &[OsString],
     arguments: &[&str],
     cleaned: &Cleaned,
     start: &Start,
     keep: Keep,
 ) -> Ended {
+    let Some((program, words)) = what.split_first() else {
+        return Ended::NotStarted;
+    };
     let mut command = crate::program::command(program);
     command
+        .args(words)
         .args(arguments)
         .env_clear()
         .envs(start.basics.variables())
