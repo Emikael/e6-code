@@ -2,8 +2,7 @@
 
 Status: approved by the maintainer on 2026-12-05, and the changes of the later rounds on 2026-12-07. Task ENG-414, for
 [BD-003](../behaviour/BD-003-add-repository.md) version 1, released on `main` at `ce99a8e` with the design in
-`docs/design/`. The ENG-423 amendment of 2026-12-14 (first run at the minimum size) waits for the maintainer's
-approval.
+`docs/design/`. The ENG-423 amendment (first run at the minimum size) was approved by the maintainer on 2026-12-14.
 
 This slice adds one crate and one npm package, both shipped: tauri-plugin-dialog, Tauri's own plugin, for the macOS
 folder chooser, and @phosphor-icons/react, the icon set the design names. The rest uses the git already on the Mac,
