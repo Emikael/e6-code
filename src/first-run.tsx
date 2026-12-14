@@ -3,7 +3,7 @@
 import { FolderOpenIcon } from "@phosphor-icons/react/FolderOpen";
 import type { Event as CoreEvent } from "@tauri-apps/api/event";
 import { type DragDropEvent, getCurrentWebview } from "@tauri-apps/api/webview";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 
 import loopOnDark from "../assets/loop/loop-mark-on-dark.svg";
 import loopOnLight from "../assets/loop/loop-mark.svg";
@@ -48,10 +48,24 @@ function useDropsOn(zone: RefObject<HTMLElement | null>) {
   }, [zone]);
 }
 
+/** Up to this window height, in points, first run shows the compact hero (screen 5, short windows). */
+export const COMPACT_HERO_UP_TO = 600;
+
+type Hero = "full" | "compact";
+
+const heroFor = (): Hero =>
+  window.innerHeight <= COMPACT_HERO_UP_TO ? "compact" : "full";
+
+function followResize(changed: () => void): () => void {
+  window.addEventListener("resize", changed);
+  return () => window.removeEventListener("resize", changed);
+}
+
 /**
  * First run (BD-003, screen 5): shown while the app holds no repository. The Loop over its Iris glow, the title and
  * line, and one card for a local folder, with its drop zone, Choose folder… and its key. An offer or message about the
- * folder being added shows under the card.
+ * folder being added shows under the card. A window at most 600 px tall gets the compact hero, the Loop beside the
+ * title, so the minimum size, 600 × 400, needs no scrolling; the switch follows each resize at once.
  */
 export function FirstRun({
   prompt,
@@ -62,24 +76,27 @@ export function FirstRun({
 }) {
   const zone = useRef<HTMLDivElement>(null);
   useDropsOn(zone);
+  const hero = useSyncExternalStore(followResize, heroFor);
 
   return (
-    <div className="first-run">
+    <div className="first-run" data-hero={hero}>
       <div className="first-run-hero">
         <div className="hero-glow" aria-hidden="true" />
-        <img
-          className="hero-loop loop-on-light"
-          src={loopOnLight}
-          alt=""
-          draggable={false}
-        />
-        <img
-          className="hero-loop loop-on-dark"
-          src={loopOnDark}
-          alt=""
-          draggable={false}
-        />
-        <h1 className="first-run-title">Bring your first repository</h1>
+        <div className="first-run-head">
+          <img
+            className="hero-loop loop-on-light"
+            src={loopOnLight}
+            alt=""
+            draggable={false}
+          />
+          <img
+            className="hero-loop loop-on-dark"
+            src={loopOnDark}
+            alt=""
+            draggable={false}
+          />
+          <h1 className="first-run-title">Bring your first repository</h1>
+        </div>
         <p className="first-run-line">
           Agents work in your own folders. Nothing is pushed without you.
         </p>
