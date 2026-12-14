@@ -714,10 +714,13 @@ mod tests {
         }
     }
 
-    /// The main group of the web server's account, `_www`, which the group's own member list leaves out. Uses the
-    /// reentrant calls, as other tests list accounts at the same time.
-    fn main_group_of_www() -> u32 {
-        let name = std::ffi::CString::new("_www").unwrap();
+    /// The account whose main group the main-group test uses.
+    const MAIN_GROUP_ACCOUNT: &str = "_www";
+
+    /// The main group of another account whose group has an empty member list, so that only main-group counting finds
+    /// that account in it. Uses the reentrant calls, as other tests list accounts at the same time.
+    fn main_group_with_no_listed_members() -> u32 {
+        let name = std::ffi::CString::new(MAIN_GROUP_ACCOUNT).unwrap();
         let mut buffer = vec![0 as libc::c_char; 16384];
         // SAFETY: the records and the buffer outlive the calls, and each found pointer points into the buffer.
         unsafe {
@@ -730,7 +733,10 @@ mod tests {
                 buffer.len(),
                 &mut found,
             );
-            assert!(!found.is_null(), "this Mac has no _www account");
+            assert!(
+                !found.is_null(),
+                "this Mac has no {MAIN_GROUP_ACCOUNT} account"
+            );
             let gid = account.pw_gid;
             let mut group: libc::group = std::mem::zeroed();
             let mut found = std::ptr::null_mut();
@@ -741,17 +747,17 @@ mod tests {
                 buffer.len(),
                 &mut found,
             );
-            assert!(!found.is_null(), "_www's main group doesn't exist");
-            let mut member = group.gr_mem;
+            assert!(
+                !found.is_null(),
+                "{MAIN_GROUP_ACCOUNT}'s main group doesn't exist"
+            );
             // macOS packs the member list into the buffer without aligning it.
-            while !member.read_unaligned().is_null() {
-                assert_ne!(
-                    std::ffi::CStr::from_ptr(member.read_unaligned()),
-                    name.as_c_str(),
-                    "_www is listed in its own group"
-                );
-                member = member.add(1);
-            }
+            let first = group.gr_mem.read_unaligned();
+            assert!(
+                first.is_null(),
+                "{MAIN_GROUP_ACCOUNT}'s main group lists {:?}",
+                std::ffi::CStr::from_ptr(first)
+            );
             gid
         }
     }
@@ -762,7 +768,9 @@ mod tests {
         let mut bench = Bench::new("look-main-group");
         let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
         let bin = bench.bin.clone();
-        bench.reader.pretend(&bin, mine(main_group_of_www(), 0o775));
+        bench
+            .reader
+            .pretend(&bin, mine(main_group_with_no_listed_members(), 0o775));
         let rows = bench.rows();
         assert_eq!(rows[0], changeable(claude, &bin, Why::Group));
         assert_eq!(bench.runs(), Vec::<String>::new());

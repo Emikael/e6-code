@@ -332,7 +332,7 @@ mod tests {
     use super::{Answer, Basics, SignedIn, Start, ask, signed_in, version, version_number};
     use crate::coding_tools::Runs;
     use crate::coding_tools::account::Account;
-    use crate::coding_tools::changeable::{Judge, Why};
+    use crate::coding_tools::changeable::{Facts, Judge, Reader, Why};
     use crate::coding_tools::finder::Blocked;
     use crate::coding_tools::folders::Searched;
     use crate::coding_tools::mac::Users;
@@ -340,6 +340,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::{Duration, Instant};
 
     /// Stand-in tools in a safe folder, a folder they record into, and E6 Code's empty start folder.
@@ -388,17 +389,27 @@ mod tests {
             limit: Duration,
             asking: impl FnOnce(&Searched, &Judge, &Start) -> T,
         ) -> T {
-            let reader = Below::new(self.top.path());
+            self.ask_reading(&Below::new(self.top.path()), folders, limit, asking)
+        }
+
+        /// As `ask`, with the files read through `reader`.
+        fn ask_reading<T>(
+            &self,
+            reader: &dyn Reader,
+            folders: &[&Path],
+            limit: Duration,
+            asking: impl FnOnce(&Searched, &Judge, &Start) -> T,
+        ) -> T {
             let users = Users::this_mac();
             // SAFETY: getuid can't fail.
             let user = unsafe { libc::getuid() };
             let judge = Judge {
                 user,
                 accounts: &users,
-                reader: &reader,
+                reader,
             };
             let list = std::env::join_paths(folders).unwrap();
-            let searched = Searched::new(&list, &[], &reader);
+            let searched = Searched::new(&list, &[], reader);
             let start = Start {
                 basics: &self.basics,
                 folder: &self.empty,
@@ -450,6 +461,63 @@ mod tests {
         assert!(answer.is_ok());
         let line = format!("{}\n", tool.display());
         assert_eq!(bench.recorded("zero"), Some(line.repeat(2)));
+    }
+
+    /// Reads as `Below` does, but once it has told where `link` leads, points the link at `then`: another user who can
+    /// change a link would do this between the judgement and the start.
+    struct Swapping {
+        below: Below,
+        link: PathBuf,
+        then: PathBuf,
+        swapped: AtomicBool,
+    }
+
+    impl Reader for Swapping {
+        fn facts(&self, path: &Path) -> std::io::Result<Facts> {
+            self.below.facts(path)
+        }
+
+        fn real(&self, path: &Path) -> std::io::Result<PathBuf> {
+            let real = self.below.real(path);
+            if path == self.link && !self.swapped.swap(true, Ordering::SeqCst) {
+                std::fs::remove_file(&self.link).unwrap();
+                std::os::unix::fs::symlink(&self.then, &self.link).unwrap();
+            }
+            real
+        }
+    }
+
+    #[test]
+    fn a_scripts_interpreter_is_started_at_the_real_path_that_was_judged_not_by_the_name_in_the_script()
+     {
+        let bench = Bench::new("start-interpreter-link");
+        let links = bench.top.folder("links");
+        let sh = links.join("sh");
+        std::os::unix::fs::symlink("/bin/sh", &sh).unwrap();
+        let tool = bench.bin.join("codex");
+        let text = format!(
+            "#!{}\necho ran > '{}/ran'\n",
+            sh.display(),
+            bench.record.display()
+        );
+        std::fs::write(&tool, text).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let reader = Swapping {
+            below: Below::new(bench.top.path()),
+            link: sh.clone(),
+            then: PathBuf::from("/usr/bin/false"),
+            swapped: AtomicBool::new(false),
+        };
+        let answer = bench.ask_reading(&reader, &[&bench.bin], LIMIT, |searched, judge, start| {
+            signed_in(Runs::Codex, &tool, searched, judge, start)
+        });
+        assert!(reader.swapped.load(Ordering::SeqCst), "the link was judged");
+        assert_eq!(
+            std::fs::read_link(&sh).unwrap(),
+            Path::new("/usr/bin/false")
+        );
+        assert_eq!(answer, Ok(SignedIn::Yes));
+        assert_eq!(bench.recorded("ran"), Some("ran\n".to_owned()));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Finds a tool's program in the searched folders, and judges it right before each start (BD-009, "Finding a tool" and
 //! "Programs that another user can change").
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use super::Tool;
@@ -46,6 +47,8 @@ pub struct Judged {
     pub program: PathBuf,
     /// The interpreter that a script finds through the cleaned list, judged too, when there is one.
     pub interpreter: Option<PathBuf>,
+    /// What E6 Code starts, before the tool's own arguments: the program to start first, then its arguments.
+    pub start: Vec<OsString>,
 }
 
 /// Judges `program` and, when it is a script, its interpreter.
@@ -53,6 +56,7 @@ pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Jud
     let real = judge.judge(program).map_err(Blocked::Changeable)?;
     let interpreter = interpreter(&real, cleaned, judge)?;
     Ok(Judged {
+        start: vec![real.clone().into_os_string()],
         program: real,
         interpreter,
     })
@@ -160,7 +164,7 @@ mod tests {
     use crate::coding_tools::folders::Searched;
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder};
-    use std::ffi::OsString;
+    use std::ffi::{OsStr, OsString};
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
 
@@ -181,6 +185,19 @@ mod tests {
 
     /// Judges with this Mac's accounts, from `top` down.
     fn judged(top: &Folder, folders: &[&Path], path: &Path) -> Result<Option<PathBuf>, Blocked> {
+        judged_whole(top, folders, path).map(|judged| judged.interpreter)
+    }
+
+    /// What E6 Code starts for `path`, as judged with this Mac's accounts from `top` down.
+    fn started(top: &Folder, folders: &[&Path], path: &Path) -> Result<Vec<OsString>, Blocked> {
+        judged_whole(top, folders, path).map(|judged| judged.start)
+    }
+
+    fn judged_whole(
+        top: &Folder,
+        folders: &[&Path],
+        path: &Path,
+    ) -> Result<super::Judged, Blocked> {
         let reader = Below::new(top.path());
         let users = Users::this_mac();
         // SAFETY: getuid can't fail.
@@ -191,7 +208,97 @@ mod tests {
             reader: &reader,
         };
         let cleaned = searched(folders, &reader).cleaned(&judge);
-        may_start(path, &cleaned, &judge).map(|judged| judged.interpreter)
+        may_start(path, &cleaned, &judge)
+    }
+
+    fn words(words: &[&dyn AsRef<OsStr>]) -> Vec<OsString> {
+        words.iter().map(|word| word.as_ref().to_owned()).collect()
+    }
+
+    /// The kernel and `env` start the interpreter and the program by the paths that the script names, which a link can
+    /// change after the judgement. E6 Code starts the real paths that were judged instead, and tells `env` by the real
+    /// path of the file, not by the name that the script gives it.
+    #[test]
+    fn what_starts_is_what_was_judged_the_real_interpreter_and_for_env_the_real_program() {
+        let top = Folder::new("judged-start");
+        let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
+        program(&shared.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        open_to_all(&shared);
+        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let list: [&Path; 3] = [&shared, &safe, &bin];
+
+        let binary = program(&bin.join("claude"), "binary", 0o755);
+        assert_eq!(started(&top, &list, &binary), Ok(words(&[&binary])));
+
+        let sh = safe.join("sh");
+        symlink("/bin/sh", &sh).unwrap();
+        let script = program(
+            &bin.join("codex"),
+            &format!("#!{} -e\n", sh.display()),
+            0o755,
+        );
+        assert_eq!(
+            started(&top, &list, &script),
+            Ok(words(&[&"/bin/sh", &"-e", &script]))
+        );
+
+        let env = |line: &str| {
+            let script = program(&bin.join("codex"), &format!("#!{line}\n"), 0o755);
+            started(&top, &list, &script).map(|start| {
+                assert_eq!(start.last(), Some(&script.clone().into_os_string()));
+                start[..start.len() - 1].to_vec()
+            })
+        };
+        assert_eq!(
+            env("/usr/bin/env -i A=b e6-test-node --flag"),
+            Ok(words(&[&"/usr/bin/env", &"-i", &"A=b", &node, &"--flag"]))
+        );
+        assert_eq!(
+            env("/usr/bin/env -S e6-test-node --flag"),
+            Ok(words(&[&"/usr/bin/env", &node, &"--flag"]))
+        );
+        assert_eq!(
+            env(&format!("/usr/bin/env {}", node.display())),
+            Ok(words(&[&"/usr/bin/env", &node]))
+        );
+
+        // A link with another name that leads to env is env.
+        let renamed = safe.join("myenv");
+        symlink("/usr/bin/env", &renamed).unwrap();
+        assert_eq!(
+            env(&format!("{} e6-test-node", renamed.display())),
+            Ok(words(&[&"/usr/bin/env", &node]))
+        );
+    }
+
+    /// The kernel and `env` split a first line only at spaces and tabs. A line with any other byte that isn't
+    /// printable ASCII can't start.
+    #[test]
+    fn a_first_line_splits_only_at_spaces_and_tabs_and_other_unprintable_bytes_block() {
+        let top = Folder::new("line-bytes");
+        let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
+        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let tool = bin.join("codex");
+        let line = |bytes: &[u8]| {
+            std::fs::write(&tool, [b"#!", bytes, b"\n"].concat()).unwrap();
+            std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+            judged(&top, &[&safe, &bin], &tool)
+        };
+        assert_eq!(line(b"/usr/bin/env\t-i\te6-test-node"), Ok(Some(node)));
+        for bytes in [
+            "/usr/bin/env -S\u{a0}e6-test-node".as_bytes(),
+            "/usr/bin/env e6-test-node\u{a0}".as_bytes(),
+            b"/usr/bin/env e6-test-node\xff",
+            b"/usr/bin/env e6-test-node\r",
+            b"/usr/bin/env\x0be6-test-node",
+        ] {
+            assert_eq!(
+                line(bytes),
+                Err(Blocked::NoInterpreter),
+                "{}",
+                String::from_utf8_lossy(bytes)
+            );
+        }
     }
 
     #[test]
@@ -366,6 +473,15 @@ mod tests {
             format!("{safe_text}/a=b e6-test-node"),
             "-S $X e6-test-node".to_owned(),
             "-u".to_owned(),
+            // env reads no option after the first setting: it would start a file with the option's name.
+            "A=b -i e6-test-node".to_owned(),
+            "A=b - e6-test-node".to_owned(),
+            "A=b -u HOME e6-test-node".to_owned(),
+            "A=b -S e6-test-node".to_owned(),
+            "-S A=b -i e6-test-node".to_owned(),
+            // env drops -S text from a word that starts with # on.
+            "-S #e6-test-node e6-test-node".to_owned(),
+            "-S e6-test-node #c".to_owned(),
         ];
         let blocked: Vec<_> = blocked.iter().map(|words| outcome(words)).collect();
         let expected: Vec<_> = blocked
