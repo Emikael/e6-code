@@ -104,7 +104,7 @@ pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Jud
 }
 
 /// How the script whose first line has `words` starts, all judged, and the interpreter that `env` finds through the
-/// cleaned list, when it does. `env` is told by the real path of the first word, not by the name the script gives it.
+/// cleaned list, when it does. The first word is `env` when its name or the name of its real file is `env`.
 fn interpreter(
     words: &[&str],
     cleaned: &Cleaned,
@@ -116,7 +116,10 @@ fn interpreter(
         return Err(Blocked::NoInterpreter);
     }
     let real = judge.judge(named).map_err(Blocked::Changeable)?;
-    let is_env = real.file_name().is_some_and(|name| name == "env");
+    // Homebrew's gnubin/env leads to a file named genv, so the name as written counts too.
+    let is_env = [named, real.as_path()]
+        .iter()
+        .any(|path| path.file_name().is_some_and(|name| name == "env"));
     if !is_env {
         // The kernel would start a script here by its own first line, which isn't judged.
         if starts_as_script(&real) {
