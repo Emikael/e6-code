@@ -284,7 +284,8 @@ pub(crate) fn message(output: &Output) -> String {
     }
 }
 
-fn runnable(program: &Path) -> bool {
+/// Whether `program` is a file that can run.
+pub(crate) fn runnable(program: &Path) -> bool {
     std::fs::metadata(program)
         .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }

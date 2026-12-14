@@ -1154,10 +1154,27 @@ fn filters_as_checked(defined: &[Defined]) -> Vec<(String, String)> {
 /// the command runs nothing, or its program is a file that can run. A name with no `/` is looked for in `folders`, in
 /// order, as the shell looks in `PATH`. A path must start at `/`. A program that the shell would change, through a
 /// variable or quotes for example, can't be found.
-#[allow(dead_code, reason = "a sketch: the next commits test it and call it")]
+#[allow(dead_code, reason = "check() calls it in the next commit")]
 fn missing_program(command: &str, folders: &[PathBuf]) -> Option<String> {
-    let _ = (command, folders);
-    None
+    let blank = |character: char| matches!(character, ' ' | '\t' | '\n');
+    let program = command.trim_start_matches(blank).split(blank).next()?;
+    if program.is_empty() {
+        return None;
+    }
+    let plain = program.chars().all(|character| {
+        !character.is_ascii()
+            || character.is_ascii_alphanumeric()
+            || matches!(character, '-' | '_' | '.' | '/' | '+' | ',' | ':' | '@')
+    });
+    let found = plain
+        && if program.contains('/') {
+            program.starts_with('/') && git::runnable(Path::new(program))
+        } else {
+            folders
+                .iter()
+                .any(|folder| git::runnable(&folder.join(program)))
+        };
+    (!found).then(|| program.to_owned())
 }
 
 /// Settings that turn off each hook the settings define by name.
