@@ -80,7 +80,7 @@ pub enum Change {
 /// Judges `program` and, when it is a script, its interpreter.
 pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
     let real = judge.judge(program).map_err(Blocked::Changeable)?;
-    let (start, interpreter) = match first_line(&real) {
+    let (start, interpreter) = match first_line(&real)? {
         None => (
             Launch {
                 path: real.clone(),
@@ -170,22 +170,27 @@ fn starts_as_script(path: &Path) -> bool {
 /// The most of a script's first line that E6 Code reads.
 const LINE_CAP: usize = 512;
 
-/// The bytes after `#!` on the first line of `path`, when the file is a script.
-fn first_line(path: &Path) -> Option<Vec<u8>> {
+/// The bytes after `#!` on the first line of `path`, when the file is a script, read as the kernel reads them: up to
+/// the first `#` or the line's end. A line that doesn't end within the first 512 bytes blocks. A file that can't be
+/// read isn't taken for a script.
+fn first_line(path: &Path) -> Result<Option<Vec<u8>>, Blocked> {
     use std::io::Read;
     let mut head = Vec::with_capacity(LINE_CAP);
-    std::fs::File::open(path)
-        .ok()?
-        .take(LINE_CAP as u64)
-        .read_to_end(&mut head)
-        .ok()?;
-    let rest = head.strip_prefix(b"#!")?;
-    Some(
-        rest.split(|byte| *byte == b'\n')
-            .next()
-            .unwrap_or(rest)
-            .to_vec(),
-    )
+    let read = std::fs::File::open(path)
+        .and_then(|file| file.take(LINE_CAP as u64).read_to_end(&mut head));
+    let Some(rest) = read.ok().and(head.strip_prefix(b"#!")) else {
+        return Ok(None);
+    };
+    let end = rest
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .ok_or(Blocked::NoInterpreter)?;
+    let line = &rest[..end];
+    let line = line
+        .iter()
+        .position(|byte| *byte == b'#')
+        .map_or(line, |hash| &line[..hash]);
+    Ok(Some(line.to_vec()))
 }
 
 /// The words of a first line, split as the kernel and `env -S` split it: only at spaces and tabs. A line with any other
@@ -216,7 +221,7 @@ struct EnvLine<'a> {
 
 /// Reads the words after `env` on a first line. Only the forms whose meaning is plain are read, and anything else gives
 /// no interpreter: `-i`, `-`, `-u NAME`, a `NAME=value` setting of a variable other than `PATH`, and `-S` text without
-/// quotes, backslashes, `$` or a word that starts with `#`, which is dropped and whose text is read as more words. Other
+/// quotes, backslashes or `$`, which is dropped and whose text is read as more words. Other
 /// options, such as `-P` and `-C`, could name folders that E6 Code doesn't judge. `env` reads no option after the first
 /// setting, so a word that starts with `-` there gives no interpreter either.
 fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
@@ -239,8 +244,7 @@ fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
                     "" => words.pop_front().ok_or(Blocked::NoInterpreter)?,
                     text => text,
                 };
-                let plain =
-                    |word: &&str| !word.contains(['\'', '"', '\\', '$']) && !word.starts_with('#');
+                let plain = |word: &&str| !word.contains(['\'', '"', '\\', '$']);
                 if !plain(&text) || !words.iter().all(plain) {
                     return Err(Blocked::NoInterpreter);
                 }
