@@ -1,10 +1,10 @@
 //! The two actions of a row: **Get** opens the tool's own page, and **Sign in** opens a Terminal window that runs the
 //! tool's own sign-in (BD-009, "Settings, Coding tools" and "Sign in").
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use super::{Runs, Tool};
 
@@ -38,9 +38,9 @@ impl SignInFiles {
         SignInFiles { folder }
     }
 
-    /// Writes a new file that, opened in Terminal, starts `program` with `tool`'s own sign-in in the home folder, with
-    /// `path` as its folder list. Gives where it is.
-    pub fn write(&self, tool: Runs, program: &Path, path: &OsStr) -> io::Result<PathBuf> {
+    /// Writes a new file that, opened in Terminal, starts what was judged (`start`: a real path, then its own words)
+    /// with `tool`'s own sign-in in the home folder, with `path` as its folder list. Gives where it is.
+    pub fn write(&self, tool: Runs, start: &[OsString], path: &OsStr) -> io::Result<PathBuf> {
         self.own_folder()?;
         let file = self.folder.join(format!("{}.{EXTENSION}", random_name()));
         let mut text = Vec::new();
@@ -48,7 +48,8 @@ impl SignInFiles {
         text.extend_from_slice(b"#!/bin/sh\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
         quoted(&mut text, path);
         text.extend_from_slice(b"\nexport PATH\nexec ");
-        quoted(&mut text, program.as_os_str());
+        let program = start.first().ok_or(io::ErrorKind::InvalidInput)?;
+        quoted(&mut text, program);
         for word in sign_in_words(tool) {
             text.push(b' ');
             text.extend_from_slice(word.as_bytes());
@@ -194,7 +195,9 @@ mod tests {
             let files = SignInFiles::new(top.path().join("sign-in"));
             let cleaned = OsString::from(format!("{}:/usr/bin:/bin", bin.display()));
 
-            let file = files.write(tool, &program, &cleaned).unwrap();
+            // A script starts as judged: its interpreter, the interpreter's words, then the script.
+            let start = ["/bin/sh".into(), "-e".into(), program.into_os_string()];
+            let file = files.write(tool, &start, &cleaned).unwrap();
             let meta = std::fs::metadata(&file).unwrap();
             assert_eq!(meta.permissions().mode() & 0o777, 0o700);
             let folder = std::fs::metadata(file.parent().unwrap()).unwrap();
@@ -222,10 +225,10 @@ mod tests {
         let files = SignInFiles::new(top.path().join("sign-in"));
         let path = OsString::from("/usr/bin:/bin");
         let first = files
-            .write(Runs::Codex, Path::new("/bin/echo"), &path)
+            .write(Runs::Codex, &["/bin/echo".into()], &path)
             .unwrap();
         let second = files
-            .write(Runs::Codex, Path::new("/bin/echo"), &path)
+            .write(Runs::Codex, &["/bin/echo".into()], &path)
             .unwrap();
         assert_ne!(first, second);
         let name = first.file_stem().unwrap().to_string_lossy().into_owned();
@@ -245,7 +248,7 @@ mod tests {
         let files = SignInFiles::new(folder);
         assert!(
             files
-                .write(Runs::Codex, Path::new("/bin/echo"), &OsString::from("/bin"))
+                .write(Runs::Codex, &["/bin/echo".into()], &OsString::from("/bin"))
                 .is_err()
         );
     }

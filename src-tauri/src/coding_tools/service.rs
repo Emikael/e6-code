@@ -1,6 +1,7 @@
 //! The coding tools of a running app: its looks, the rows they leave, **Get** and **Sign in**. What it needs from this
 //! Mac comes from a `Mac`, which the app makes in `run()` and tests replace.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::time::Instant;
 
@@ -69,13 +70,13 @@ impl CodingTools {
         let mut judged = None;
         self.mac
             .judge(&mut |judge| judged = self.looks.before_start(tool, judge, &[]));
-        let Some(Ok((program, cleaned))) = judged else {
+        let Some(Ok((judged, cleaned))) = judged else {
             return;
         };
-        match self
-            .files
-            .write(tool, program.start.path(), &cleaned.to_path())
-        {
+        let start: Vec<OsString> = std::iter::once(judged.start.path().as_os_str().to_owned())
+            .chain(judged.start.words().iter().cloned())
+            .collect();
+        match self.files.write(tool, &start, &cleaned.to_path()) {
             Ok(file) => self.mac.open_in_terminal(&file),
             Err(err) => eprintln!("E6 Code could not make the file that opens Sign in: {err}"),
         }
@@ -96,7 +97,6 @@ mod tests {
     use crate::coding_tools::{Runs, Tool};
     use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
-    use std::path::Path;
     use std::sync::{Arc, Mutex};
 
     fn tools(bench: &Bench, told: &Arc<Mutex<Vec<Vec<RowView>>>>) -> CodingTools {
@@ -149,7 +149,7 @@ mod tests {
         assert!(file.starts_with(bench.sign_in_folder()));
         let text = std::fs::read_to_string(file).unwrap();
         assert!(
-            text.contains(&format!("exec '{}' login", codex.display())),
+            text.contains(&format!("exec '/bin/sh' '{}' login", codex.display())),
             "{text}"
         );
 
@@ -171,14 +171,14 @@ mod tests {
         let files = bench.files();
         let path = OsString::from("/bin");
         let left = files
-            .write(Runs::Codex, Path::new("/bin/echo"), &path)
+            .write(Runs::Codex, &["/bin/echo".into()], &path)
             .unwrap();
         let told = Arc::default();
         let tools = tools(&bench, &told);
         assert!(!left.exists());
 
         let left = files
-            .write(Runs::Codex, Path::new("/bin/echo"), &path)
+            .write(Runs::Codex, &["/bin/echo".into()], &path)
             .unwrap();
         tools.quit();
         assert!(!left.exists());
