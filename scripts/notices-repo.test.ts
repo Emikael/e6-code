@@ -8,14 +8,19 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // BD-008 on E6 Code itself: the notices command run on this repository, its lockfiles and its pinned toolchain.
 // scripts/notices.test.ts tests the same rules on a made-up project.
 const repo = join(import.meta.dirname, "..");
 const RULE = "=".repeat(80);
 const ENTRY = /^(.+) (\S+), (Rust crate|npm package|Rust toolchain)$/;
-const SLOW = 300_000;
+// Time limits. On a Mac slowed down to about an eighth of its speed (ENG-447), the tests that run cargo, pnpm or rustc
+// took up to 48 s, and those that write the whole notices file, or clone the repository, up to 222 s. Each limit is
+// more than twice that, as that work is slow by nature; deleting the clone afterwards gets the longer one.
+const TOOLS = 120_000;
+const SLOW = 600_000;
+vi.setConfig({ testTimeout: TOOLS });
 
 interface Section {
   /** Each package's lines: its first line, then the indented lines under it. */
@@ -71,7 +76,7 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(scratch, { recursive: true, force: true });
-});
+}, SLOW);
 
 function section(entry: string): Section {
   const found = sections(text).find((s) =>
@@ -103,8 +108,10 @@ interface Metadata {
   }[];
 }
 
+// cargo metadata and pnpm's licence list each run once per file, the first time a test asks: they take seconds.
+let metadataRead: Metadata | undefined;
 const metadata = () =>
-  JSON.parse(
+  (metadataRead ??= JSON.parse(
     execFileSync(
       "cargo",
       [
@@ -117,22 +124,31 @@ const metadata = () =>
       ],
       { cwd: repo, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 },
     ),
-  ) as Metadata;
+  ) as Metadata);
+
+type NpmPackage = { name: string; versions: string[]; paths: string[] };
 
 interface NpmReport {
-  [licence: string]: { name: string; versions: string[]; paths: string[] }[];
+  [licence: string]: NpmPackage[];
 }
 
-const npmReport = (scope: "--prod" | "--dev") =>
-  Object.values(
-    JSON.parse(
-      execFileSync("pnpm", ["licenses", "list", "--json", scope], {
-        cwd: repo,
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      }),
-    ) as NpmReport,
-  ).flat();
+const npmReports = new Map<"--prod" | "--dev", NpmPackage[]>();
+function npmReport(scope: "--prod" | "--dev") {
+  let packages = npmReports.get(scope);
+  if (packages === undefined) {
+    packages = Object.values(
+      JSON.parse(
+        execFileSync("pnpm", ["licenses", "list", "--json", scope], {
+          cwd: repo,
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+        }),
+      ) as NpmReport,
+    ).flat();
+    npmReports.set(scope, packages);
+  }
+  return packages;
+}
 
 const isLicenceFile = (name: string) =>
   !name.startsWith(".") &&

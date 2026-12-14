@@ -1,5 +1,15 @@
 // Runs before each test file (vite.config.ts). The app never imports this file.
 
+import { vi } from "vitest";
+
+// Every test in a page test file, one that runs in jsdom, gets 30 s, not vitest's 5 s. The first test in a file draws
+// the page for the first time in its worker, which under real load took up to 11.1 s. A test long after the first
+// draw can pass 5 s too: on a Mac slowed down about 3.5 times (scripts/tests-under-load.ts --paused=0.75), one in
+// src/settings.test.tsx took 6.3 s. So drawing once before the first test would not let every test keep 5 s (ENG-447).
+if (typeof window !== "undefined") {
+  vi.setConfig({ testTimeout: 30_000 });
+}
+
 // jsdom has no resize observer, which the dock's list uses (dock-list.tsx). One that never reports stands in, as for a
 // list whose room never changes. A test can put its own in its place.
 class QuietResizeObserver implements ResizeObserver {
