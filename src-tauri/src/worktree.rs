@@ -1672,9 +1672,14 @@ mod tests {
             ("if true; then e6-code-test-no-such-program; fi", None),
             ("{ e6-code-test-no-such-program; }", None),
             ("e6-code-test-no-such-program () (cat)", None),
-            // More than one command: the others may run when the first one's program is missing.
+            // A pipe: its first program runs, and git sees only the last one's status. The programs after it aren't
+            // looked up.
+            ("e6-code-test-no-such-program | cat", Some(missing)),
+            ("e6-code-test-no-such-program %f|cat", Some(missing)),
             ("cat | e6-code-test-no-such-program", None),
-            ("e6-code-test-no-such-program | cat", None),
+            ("e6-code-test-no-such-program |& cat", None),
+            ("e6-code-test-no-such-program | cat || cat", None),
+            // More than one command: the others may run when the first one's program is missing.
             ("e6-code-test-no-such-program || cat", None),
             ("e6-code-test-no-such-program && cat", None),
             ("e6-code-test-no-such-program ; cat", None),
