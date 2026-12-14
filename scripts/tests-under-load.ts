@@ -15,7 +15,10 @@
 //
 // Everything the helper writes goes into a new folder under the system's temporary folder, whose path it prints:
 // vitest's JSON report and its own output of each run, and a summary.json. It stops vitest and every process vitest
-// started when a run passes --limit-minutes (default 30), and on Ctrl-C, SIGTERM, SIGHUP or SIGALRM.
+// started when a run passes --limit-minutes (default 30), and on Ctrl-C, SIGTERM, SIGHUP, SIGQUIT or SIGALRM.
+//
+// It exits 1 when a run had a failure: vitest exited with another code than 0, a test or a file failed, or a file vitest
+// lists didn't report. Otherwise it exits 0.
 
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -29,6 +32,8 @@ import {
 import { loadavg, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
+
+import { onStopSignal } from "./stop-signals.ts";
 
 interface TestResult {
   fullName: string;
@@ -198,12 +203,7 @@ function pauseInSteps(group: number) {
   return stopped;
 }
 
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGALRM"] as const) {
-  process.on(signal, () => {
-    stopRunning();
-    process.exit(130);
-  });
-}
+onStopSignal(stopRunning);
 process.on("exit", stopRunning);
 
 const isTimeLimit = (message: string) => /timed out in \d+ms/i.test(message);
@@ -362,3 +362,10 @@ console.log("\nslowest 25 tests: max s, median s");
 for (const { key, max, median } of tests.slice(0, 25)) {
   console.log(`  ${key}: ${fixed(max)}, ${fixed(median)}`);
 }
+
+const hadFailure = (run: Run) =>
+  run.exitCode !== 0 ||
+  run.failed > 0 ||
+  run.otherFailures.length > 0 ||
+  run.absentFiles.length > 0;
+process.exitCode = done.some(hadFailure) ? 1 : 0;

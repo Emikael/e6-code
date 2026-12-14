@@ -6,13 +6,16 @@
 // It runs each command N times (default 3), one at a time, and prints the fastest, middle and slowest wall time, and
 // the load average before and after, since on a busy Mac the times follow the load. The commands only read the
 // repository; the one that writes (the notices command) writes into a new folder under the system's temporary
-// folder, which the helper deletes at the end. Ctrl-C, SIGTERM, SIGHUP and SIGALRM stop the running command too.
+// folder, which the helper deletes at the end. Ctrl-C, SIGTERM, SIGHUP, SIGQUIT and SIGALRM stop the running command
+// too, and the helper deletes the folder then as well.
 
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+
+import { onStopSignal } from "./stop-signals.ts";
 
 const repo = join(import.meta.dirname, "..");
 const { values } = parseArgs({
@@ -125,12 +128,7 @@ function cleanUp() {
   rmSync(scratch, { recursive: true, force: true });
 }
 
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGALRM"] as const) {
-  process.on(signal, () => {
-    cleanUp();
-    process.exit(130);
-  });
-}
+onStopSignal(cleanUp);
 
 /** The processor seconds, user and system, that `time -p` printed last for the command and the processes it waited for. */
 function cpuSeconds(timeOutput: string) {
