@@ -182,21 +182,34 @@ mod tests {
     use std::process::Command;
     use std::sync::Mutex;
 
-    /// A new folder under the temporary folder, removed when dropped.
+    /// A new folder under the temporary folder, removed when dropped. Its name holds the process, the time and a count,
+    /// so a folder left by an earlier run under a reused process number can't collide with it.
     struct Folder(PathBuf);
 
     impl Folder {
         fn new(label: &str) -> Folder {
-            let path = std::env::temp_dir()
-                .join(format!("e6-code-test-mac-{label}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&path);
+            static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let count = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let time = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "e6-code-test-mac-{label}-{}-{time}-{count}",
+                std::process::id()
+            ));
             std::fs::create_dir(&path).unwrap();
             Folder(std::fs::canonicalize(path).unwrap())
         }
     }
 
     impl Drop for Folder {
+        /// Removes every access-list entry first, as an entry that denies deleting would keep the folder.
         fn drop(&mut self) {
+            let _ = Command::new("/bin/chmod")
+                .args(["-R", "-N"])
+                .arg(&self.0)
+                .status();
             let _ = std::fs::remove_dir_all(&self.0);
         }
     }
