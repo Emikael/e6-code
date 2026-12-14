@@ -91,6 +91,7 @@ impl CodingTools {
 #[cfg(test)]
 mod tests {
     use super::CodingTools;
+    use crate::coding_tools::finder::Launch;
     use crate::coding_tools::look::Reason;
     use crate::coding_tools::testing::{Bench, Opened};
     use crate::coding_tools::view::{RowView, Shown};
@@ -170,16 +171,18 @@ mod tests {
         let bench = Bench::new("service-sweep");
         let files = bench.files();
         let path = OsString::from("/bin");
-        let left = files
-            .write(Runs::Codex, &["/bin/echo".into()], &path)
-            .unwrap();
+        let echo = Launch {
+            path: "/bin/echo".into(),
+            name: "echo".into(),
+            words: Vec::new(),
+            changes: Vec::new(),
+        };
+        let left = files.write(Runs::Codex, &echo, &path).unwrap();
         let told = Arc::default();
         let tools = tools(&bench, &told);
         assert!(!left.exists());
 
-        let left = files
-            .write(Runs::Codex, &["/bin/echo".into()], &path)
-            .unwrap();
+        let left = files.write(Runs::Codex, &echo, &path).unwrap();
         tools.quit();
         assert!(!left.exists());
     }

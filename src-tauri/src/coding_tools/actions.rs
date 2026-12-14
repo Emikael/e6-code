@@ -1,11 +1,12 @@
 //! The two actions of a row: **Get** opens the tool's own page, and **Sign in** opens a Terminal window that runs the
 //! tool's own sign-in (BD-009, "Settings, Coding tools" and "Sign in").
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::PathBuf;
 
+use super::finder::Launch;
 use super::{Runs, Tool};
 
 /// The page that **Get** opens for `tool`, from the table of BD-009. Gemini's is the Antigravity page.
@@ -38,9 +39,9 @@ impl SignInFiles {
         SignInFiles { folder }
     }
 
-    /// Writes a new file that, opened in Terminal, starts what was judged (`start`: a real path, then its own words)
-    /// with `tool`'s own sign-in in the home folder, with `path` as its folder list. Gives where it is.
-    pub fn write(&self, tool: Runs, start: &[OsString], path: &OsStr) -> io::Result<PathBuf> {
+    /// Writes a new file that, opened in Terminal, starts what was judged with `tool`'s own sign-in in the home
+    /// folder, with `path` as its folder list. Gives where it is.
+    pub fn write(&self, tool: Runs, start: &Launch, path: &OsStr) -> io::Result<PathBuf> {
         self.own_folder()?;
         let file = self.folder.join(format!("{}.{EXTENSION}", random_name()));
         let mut text = Vec::new();
@@ -48,13 +49,9 @@ impl SignInFiles {
         text.extend_from_slice(b"#!/bin/sh\n/bin/rm -f -- \"$0\"\ncd || exit 1\nPATH=");
         quoted(&mut text, path);
         text.extend_from_slice(b"\nexport PATH\nexec ");
-        if start.is_empty() {
-            return Err(io::ErrorKind::InvalidInput.into());
-        }
-        for (index, word) in start.iter().enumerate() {
-            if index > 0 {
-                text.push(b' ');
-            }
+        quoted(&mut text, start.path.as_os_str());
+        for word in &start.words {
+            text.push(b' ');
             quoted(&mut text, word);
         }
         for word in sign_in_words(tool) {
@@ -133,6 +130,7 @@ fn quoted(out: &mut Vec<u8>, text: &OsStr) {
 #[cfg(test)]
 mod tests {
     use super::{SignInFiles, page};
+    use crate::coding_tools::finder::{Change, Launch};
     use crate::coding_tools::testing::Folder;
     use crate::coding_tools::{Runs, Tool};
     use std::ffi::OsString;
@@ -152,6 +150,15 @@ mod tests {
                 "https://opencode.ai/docs/",
             ]
         );
+    }
+
+    fn launch(path: &str, name: &str, words: &[OsString], changes: Vec<Change>) -> Launch {
+        Launch {
+            path: PathBuf::from(path),
+            name: name.into(),
+            words: words.to_vec(),
+            changes,
+        }
     }
 
     /// A stand-in tool that records its arguments, its folder list and the folder it starts in, one per line.
@@ -203,7 +210,12 @@ mod tests {
             let cleaned = OsString::from(format!("{}:/usr/bin:/bin", bin.display()));
 
             // A script starts as judged: its interpreter, the interpreter's words, then the script.
-            let start = ["/bin/sh".into(), "-e".into(), program.into_os_string()];
+            let start = launch(
+                "/bin/sh",
+                "sh",
+                &["-e".into(), program.into_os_string()],
+                Vec::new(),
+            );
             let file = files.write(tool, &start, &cleaned).unwrap();
             let meta = std::fs::metadata(&file).unwrap();
             assert_eq!(meta.permissions().mode() & 0o777, 0o700);
@@ -232,10 +244,18 @@ mod tests {
         let files = SignInFiles::new(top.path().join("sign-in"));
         let path = OsString::from("/usr/bin:/bin");
         let first = files
-            .write(Runs::Codex, &["/bin/echo".into()], &path)
+            .write(
+                Runs::Codex,
+                &launch("/bin/echo", "echo", &[], Vec::new()),
+                &path,
+            )
             .unwrap();
         let second = files
-            .write(Runs::Codex, &["/bin/echo".into()], &path)
+            .write(
+                Runs::Codex,
+                &launch("/bin/echo", "echo", &[], Vec::new()),
+                &path,
+            )
             .unwrap();
         assert_ne!(first, second);
         let name = first.file_stem().unwrap().to_string_lossy().into_owned();
@@ -255,8 +275,115 @@ mod tests {
         let files = SignInFiles::new(folder);
         assert!(
             files
-                .write(Runs::Codex, &["/bin/echo".into()], &OsString::from("/bin"))
+                .write(
+                    Runs::Codex,
+                    &launch("/bin/echo", "echo", &[], Vec::new()),
+                    &OsString::from("/bin")
+                )
                 .is_err()
         );
+    }
+
+    /// A built stand-in that prints the name it was started under, each of its words, then each of its variables,
+    /// one per line. (A script can't show its name: the system gives it the script's path.)
+    fn printer(folder: &Path) -> PathBuf {
+        let source = folder.join("printer.c");
+        std::fs::write(
+            &source,
+            "#include <stdio.h>\nextern char **environ;\nint main(int count, char **words) {\n\
+             for (int at = 0; at < count; at++) printf(\"%s\\n\", words[at]);\n\
+             printf(\"--\\n\");\n\
+             for (char **each = environ; *each; each++) printf(\"%s\\n\", *each);\nreturn 0;\n}\n",
+        )
+        .unwrap();
+        let path = folder.join("printer");
+        let built = Command::new("/usr/bin/cc")
+            .arg(&source)
+            .arg("-o")
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(built.success());
+        path
+    }
+
+    /// Runs the file as Terminal would and gives what the printer printed: its words, then its variables.
+    fn printed(file: &Path, home: &Path) -> (Vec<String>, Vec<String>) {
+        let out = Command::new(file)
+            .env_clear()
+            .env("HOME", home)
+            .env("PATH", "/usr/bin:/bin")
+            .env("E6_MARK", "from the terminal")
+            .env("E6_KEPT", "kept")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut lines = text.lines().map(str::to_owned);
+        let words = lines.by_ref().take_while(|line| line != "--").collect();
+        (words, lines.collect())
+    }
+
+    #[test]
+    fn sign_in_starts_the_program_under_its_own_name_with_the_changes_that_env_would_make() {
+        let top = Folder::new("sign-in-launch");
+        let program = printer(top.path());
+        let home = top.folder("home");
+        let files = SignInFiles::new(top.path().join("sign-in"));
+        let start = Launch {
+            path: program,
+            name: "node".into(),
+            words: vec!["--first".into(), "it's".into()],
+            changes: vec![
+                Change::Remove("E6_MARK".into()),
+                Change::Set("E6_SET".into(), "it's \"set\"".into()),
+            ],
+        };
+        let file = files
+            .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
+            .unwrap();
+        let (words, variables) = printed(&file, &home);
+        assert_eq!(words, ["node", "--first", "it's", "login"]);
+        assert!(
+            variables.contains(&"E6_SET=it's \"set\"".to_owned()),
+            "{variables:?}"
+        );
+        assert!(
+            variables.contains(&"E6_KEPT=kept".to_owned()),
+            "{variables:?}"
+        );
+        assert!(
+            variables.contains(&"PATH=/usr/bin:/bin".to_owned()),
+            "{variables:?}"
+        );
+        assert!(
+            !variables.iter().any(|line| line.starts_with("E6_MARK=")),
+            "{variables:?}"
+        );
+    }
+
+    #[test]
+    fn a_cleared_environment_keeps_only_what_env_sets_after_it() {
+        let top = Folder::new("sign-in-clear");
+        let program = printer(top.path());
+        let home = top.folder("home");
+        let files = SignInFiles::new(top.path().join("sign-in"));
+        let start = Launch {
+            path: program,
+            name: "node".into(),
+            words: Vec::new(),
+            changes: vec![Change::Clear, Change::Set("ONLY".into(), "this".into())],
+        };
+        let file = files
+            .write(Runs::ClaudeCode, &start, "/usr/bin:/bin".as_ref())
+            .unwrap();
+        let (words, variables) = printed(&file, &home);
+        assert_eq!(words, ["node", "auth", "login"]);
+        // The shell always tells a program its own path in `_`; nothing else of the window's is left.
+        let left: Vec<&String> = variables
+            .iter()
+            .filter(|line| !line.starts_with("_="))
+            .collect();
+        assert_eq!(left, ["ONLY=this"]);
     }
 }
