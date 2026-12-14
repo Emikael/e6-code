@@ -5,6 +5,142 @@ use std::ffi::OsString;
 use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
+use std::process::Stdio;
+
+use super::account::{Account, etc_shells, language, user_temp_dir};
+use super::actions::SignInFiles;
+use super::changeable::Judge;
+use super::login_shell;
+use super::look::{SHELL_LIMIT, Setup, TOOL_LIMIT};
+use super::mac::{Files, Users};
+use super::service::Mac;
+use super::start::Basics;
+use crate::program::command;
+
+/// This Mac, as the coding tools see it. Making one reads nothing: each look reads the account, the login shells and
+/// the added repositories afresh.
+pub struct RealMac {
+    identifier: String,
+    data: PathBuf,
+    exe: Option<PathBuf>,
+    added: Box<dyn Fn() -> Vec<PathBuf> + Send + Sync>,
+}
+
+impl RealMac {
+    /// This Mac, for the app `identifier` whose data is in `data` and whose program is `exe`. `added` gives the folders
+    /// of the added repositories.
+    pub fn new(
+        identifier: String,
+        data: PathBuf,
+        exe: Option<PathBuf>,
+        added: impl Fn() -> Vec<PathBuf> + Send + Sync + 'static,
+    ) -> RealMac {
+        RealMac {
+            identifier,
+            data,
+            exe,
+            added: Box::new(added),
+        }
+    }
+
+    /// Where **Sign in** writes its files.
+    pub fn sign_in_files(&self) -> SignInFiles {
+        SignInFiles::new(self.data.join("sign-in"))
+    }
+}
+
+impl Mac for RealMac {
+    /// Without this user's account, temporary folder or an empty folder to start in, there is no look, and the rows
+    /// stay as they are.
+    fn look(&self, using: &mut dyn FnMut(&Setup)) {
+        let Some(account) = Account::this_user() else {
+            eprintln!(
+                "E6 Code could not read this user's account, so it can't look for the coding tools"
+            );
+            return;
+        };
+        let Some(tmpdir) = user_temp_dir() else {
+            eprintln!(
+                "E6 Code could not find this user's temporary folder, so it can't look for the coding tools"
+            );
+            return;
+        };
+        let folder = self.data.join("empty");
+        if let Err(err) = made_for_user(&folder) {
+            eprintln!(
+                "E6 Code could not make its empty folder, so it can't look for the coding tools: {err}"
+            );
+            return;
+        }
+        let shells = etc_shells();
+        let basics = Basics::of(
+            &account,
+            &shells,
+            tmpdir,
+            language(std::env::var_os("LANG").as_deref()),
+        );
+        let own = own_folders(&account.home, &self.identifier, self.exe.as_deref());
+        let skipped = skipped(&own, (self.added)());
+        let fallback = login_shell::fallback(&account.home);
+        using(&Setup {
+            shell: &basics.shell,
+            fallback: &fallback,
+            skipped: &skipped,
+            user: user(),
+            accounts: &Users::this_mac(),
+            reader: &Files,
+            basics: &basics,
+            folder: &folder,
+            shell_limit: SHELL_LIMIT,
+            tool_limit: TOOL_LIMIT,
+        });
+    }
+
+    fn judge(&self, using: &mut dyn FnMut(&Judge)) {
+        using(&Judge {
+            user: user(),
+            accounts: &Users::this_mac(),
+            reader: &Files,
+        });
+    }
+
+    fn open_page(&self, url: &str) {
+        opened(in_browser(url));
+    }
+
+    fn open_in_terminal(&self, file: &Path) {
+        opened(in_terminal(file));
+    }
+}
+
+fn user() -> u32 {
+    // SAFETY: getuid can't fail.
+    unsafe { libc::getuid() }
+}
+
+/// Starts `program` with `words` and no variables, input or output, and waits for it on another thread, so that it
+/// leaves nothing behind when it ends.
+fn opened((program, words): (PathBuf, Vec<OsString>)) {
+    let started = command(&program)
+        .args(&words)
+        .env_clear()
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    match started {
+        Ok(mut child) => {
+            let waited = std::thread::Builder::new()
+                .name("waiting for open".to_owned())
+                .spawn(move || child.wait());
+            if let Err(err) = waited {
+                eprintln!("E6 Code could not wait for open: {err}");
+            }
+        }
+        Err(err) => eprintln!("E6 Code could not run open: {err}"),
+    }
+}
 
 /// The folders of E6 Code's own under `home` for the app `identifier`: its data, its caches, its web view's data and,
 /// when `exe` is inside an app bundle, that bundle.
