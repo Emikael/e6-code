@@ -743,6 +743,22 @@ mod tests {
         assert_eq!(judged(&top, &[&safe, &bin], &through_env), Ok(Some(node)));
     }
 
+    /// The kernel reads the first line of a file that this user may run but not read, and would start what it names
+    /// unjudged.
+    #[test]
+    fn a_program_whose_first_line_cant_be_read_blocks() {
+        let top = Folder::new("unreadable");
+        let [shared, bin] = ["shared", "bin"].map(|name| top.folder(name));
+        let node = program(&shared.join("e6-test-node"), "binary", 0o755);
+        open_to_all(&shared);
+        let tool = program(
+            &bin.join("codex"),
+            &format!("#!/usr/bin/env {}\n", node.display()),
+            0o311,
+        );
+        assert_eq!(judged(&top, &[&bin], &tool), Err(Blocked::NoInterpreter));
+    }
+
     #[test]
     fn a_script_naming_an_interpreter_others_can_change_by_full_path_may_not_start() {
         let top = Folder::new("interpreter");
