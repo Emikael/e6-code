@@ -174,29 +174,29 @@ mod tests {
                 .push(serde_json::from_str(event.payload()).unwrap());
         });
 
-        // The start's look waits while the test holds the Mac, and start returns all the same.
+        // The start's look waits while the test holds the Mac, and start returns all the same. Each step waits for its
+        // own look to be asked for, so a late one can't stand in for it or remove the Sign in file below.
+        let asked = || *bench.looks.lock().unwrap();
         let held = bench.held.lock().unwrap();
         start(app.handle(), bench.mac(), bench.files());
         let rows = sends(&main, "coding_tools", json!({}));
         assert_eq!(states(&rows), ["checking"; 5]);
+        eventually("looked at start and as Settings opened", || asked() == 2);
         drop(held);
         let signed_out = |rows: &Value| states(rows)[1] == "signedOut";
         eventually("told the settled rows", || {
             told.lock().unwrap().last().is_some_and(signed_out)
         });
         assert!(signed_out(&sends(&main, "coding_tools", json!({}))));
+        eventually("looked as Settings opened again", || asked() == 3);
 
         // Opening Settings, Check again and focus each ask for a look on another thread.
-        let asked = || *bench.looks.lock().unwrap();
-        let before = asked();
         sends(&main, "coding_tools", json!({}));
-        eventually("looked as Settings opened", || asked() > before);
-        let before = asked();
+        eventually("looked as Settings opened", || asked() == 4);
         sends(&main, "check_tools_again", json!({}));
-        eventually("looked on Check again", || asked() > before);
-        let before = asked();
+        eventually("looked on Check again", || asked() == 5);
         main_window_event(&main.as_ref().window(), &WindowEvent::Focused(true));
-        eventually("looked on focus", || asked() > before);
+        eventually("looked on focus", || asked() == 6);
 
         sends(&main, "get_tool", json!({ "tool": "openCode" }));
         assert_eq!(
