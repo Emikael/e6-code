@@ -17,6 +17,8 @@ const COMMANDS: &[&str] = &[
     "check_tools_again",
     "get_tool",
     "sign_in_tool",
+    "agents",
+    "start_agents",
 ];
 
 fn main() {
