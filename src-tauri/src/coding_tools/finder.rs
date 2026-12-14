@@ -1,7 +1,7 @@
 //! Finds a tool's program in the searched folders, and judges it right before each start (BD-009, "Finding a tool" and
 //! "Programs that another user can change").
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
 use super::Tool;
@@ -18,13 +18,33 @@ pub enum Blocked {
     NoInterpreter,
 }
 
-/// The first program of `tool` in the searched folders that can be run, after links are followed. In each folder, the
-/// tool's first program name comes first.
-pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<PathBuf> {
+/// A program to judge: the path that is judged, after links are followed, and the name it gets as its first argument.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Program {
+    pub path: PathBuf,
+    pub name: PathBuf,
+}
+
+impl Program {
+    /// A program named by the path that is judged, such as the login shell.
+    pub fn at(path: &Path) -> Program {
+        Program {
+            path: path.to_owned(),
+            name: path.to_owned(),
+        }
+    }
+}
+
+/// The first program of `tool` in the searched folders that can be run: its real path, after links are followed, named
+/// by its path in the folder list, as a new Terminal window would start it. In each folder, the tool's first program
+/// name comes first.
+pub fn find(tool: Tool, searched: &Searched, reader: &dyn Reader) -> Option<Program> {
     searched.folders().iter().find_map(|folder| {
-        tool.programs()
-            .iter()
-            .find_map(|name| runnable(&folder.join(name), reader))
+        tool.programs().iter().find_map(|name| {
+            let name = folder.join(name);
+            let path = runnable(&name, reader)?;
+            Some(Program { path, name })
+        })
     })
 }
 
@@ -49,7 +69,7 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
 /// }
 /// ```
 ///
-/// It holds no interpreter apart from what starts either:
+/// Nor does it hold the interpreter apart from what starts:
 ///
 /// ```compile_fail
 /// fn interpreter(judged: &e6_code::coding_tools::finder::Judged) -> &Option<std::path::PathBuf> {
@@ -58,8 +78,6 @@ fn runnable(path: &Path, reader: &dyn Reader) -> Option<PathBuf> {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
-    /// The interpreter that a script finds through the cleaned list, judged too, when there is one.
-    pub interpreter: Option<PathBuf>,
     /// What E6 Code starts, before the tool's own arguments.
     pub start: Launch,
 }
@@ -80,15 +98,50 @@ pub struct Judged {
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
+    path: PathBuf,
+    name: OsString,
+    words: Vec<OsString>,
+    changes: Vec<Change>,
+}
+
+impl Launch {
     /// The real path that was judged.
-    pub path: PathBuf,
-    /// The name the program gets as its first argument: the tool's path, or the interpreter as the script names it.
-    pub name: OsString,
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The name the program gets as its first argument: the tool's path in the folder list, or the interpreter as the
+    /// script names it.
+    pub fn name(&self) -> &OsStr {
+        &self.name
+    }
+
     /// Its words, before the tool's own arguments: the path of each script that starts through it.
-    pub words: Vec<OsString>,
-    /// What the words after `env` on a script's first line do to the variables, in order. E6 Code applies them
-    /// itself, after it sets the basic variables and the folder list, and doesn't start `env`.
-    pub changes: Vec<Change>,
+    pub fn words(&self) -> &[OsString] {
+        &self.words
+    }
+
+    /// What the words after `env` on a script's first line do to the variables, in order. E6 Code applies them itself,
+    /// after it sets the basic variables and the folder list, and doesn't start `env`.
+    pub fn changes(&self) -> &[Change] {
+        &self.changes
+    }
+
+    /// A launch made by hand, for tests of what starts it.
+    #[cfg(test)]
+    pub(crate) fn made(
+        path: PathBuf,
+        name: OsString,
+        words: Vec<OsString>,
+        changes: Vec<Change>,
+    ) -> Launch {
+        Launch {
+            path,
+            name,
+            words,
+            changes,
+        }
+    }
 }
 
 /// A change that a word after `env` makes to the variables.
@@ -101,52 +154,50 @@ pub enum Change {
 }
 
 /// Judges `program` and, when it is a script, its interpreter, and each script that `env` finds after it.
-pub fn may_start(program: &Path, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
-    let real = judge.judge(program).map_err(Blocked::Changeable)?;
-    let (start, interpreter) = launch(
+pub fn may_start(program: &Program, cleaned: &Cleaned, judge: &Judge) -> Result<Judged, Blocked> {
+    let real = judge.judge(&program.path).map_err(Blocked::Changeable)?;
+    let start = launch(
         real,
-        program.as_os_str().to_owned(),
+        program.name.clone().into_os_string(),
         cleaned,
         judge,
-        &mut Vec::new(),
+        0,
     )?;
-    Ok(Judged { interpreter, start })
+    Ok(Judged { start })
 }
 
 /// The most levels of scripts in one start: the program and the scripts that `env` finds after it.
 const LEVELS: usize = 4;
 
 /// How the judged file at `real`, named `name`, starts: as itself when it isn't a script, and otherwise through its
-/// interpreter, judged in turn, with the script's real path after the interpreter's words. `scripts` holds the scripts
-/// read so far, so that a loop or a level past the fourth blocks.
+/// interpreter, judged in turn, with the script's real path after the interpreter's words. `scripts` counts the scripts
+/// read so far, so that a level past the fourth blocks, and so does a loop.
 fn launch(
     real: PathBuf,
     name: OsString,
     cleaned: &Cleaned,
     judge: &Judge,
-    scripts: &mut Vec<PathBuf>,
-) -> Result<(Launch, Option<PathBuf>), Blocked> {
+    scripts: usize,
+) -> Result<Launch, Blocked> {
     let Some(line) = first_line(&real)? else {
-        let start = Launch {
+        return Ok(Launch {
             path: real,
             name,
             words: Vec::new(),
             changes: Vec::new(),
-        };
-        return Ok((start, None));
+        });
     };
-    if scripts.len() == LEVELS || scripts.contains(&real) {
+    if scripts == LEVELS {
         return Err(Blocked::NoInterpreter);
     }
-    scripts.push(real.clone());
-    let (mut start, interpreter) = interpreter(&words(&line)?, cleaned, judge, scripts)?;
+    let mut start = interpreter(&words(&line)?, cleaned, judge, scripts + 1)?;
     start.words.push(real.into_os_string());
-    Ok((start, interpreter))
+    Ok(start)
 }
 
-/// How the script whose first line has `words` starts, all judged, before the script's own path, and the program that
-/// `env` finds through the cleaned list, when it does. The first word is `env` when its name or the name of its real
-/// file is `env`. Any word after an interpreter other than `env`, or after the program that `env` starts, blocks: the
+/// How the script whose first line has `words` starts, all judged, before the script's own path. The first word is
+/// `env` when its name or the name of its real file is `env`, and the program that `env` starts can't be `env` in turn,
+/// as that `env` would read the script's path as its own words. Any word after an interpreter other than `env`, or after the program that `env` starts, blocks: the
 /// program could read it as a program or file to find, unjudged, as a copy of `env` under another name reads `-Sname`.
 /// The program that `env` starts may be a script in turn: what its own `env` changes comes after what this `env`
 /// changes, as they run in that order.
@@ -154,19 +205,15 @@ fn interpreter(
     words: &[&str],
     cleaned: &Cleaned,
     judge: &Judge,
-    scripts: &mut Vec<PathBuf>,
-) -> Result<(Launch, Option<PathBuf>), Blocked> {
+    scripts: usize,
+) -> Result<Launch, Blocked> {
     let (first, words) = words.split_first().ok_or(Blocked::NoInterpreter)?;
     let named = Path::new(first);
     if !named.is_absolute() {
         return Err(Blocked::NoInterpreter);
     }
     let real = judge.judge(named).map_err(Blocked::Changeable)?;
-    // Homebrew's gnubin/env leads to a file named genv, so the name as written counts too.
-    let is_env = [named, real.as_path()]
-        .iter()
-        .any(|path| path.file_name().is_some_and(|name| name == "env"));
-    if !is_env {
+    if !is_env(named, &real) {
         if !words.is_empty() {
             return Err(Blocked::NoInterpreter);
         }
@@ -174,33 +221,42 @@ fn interpreter(
         if first_line(&real)?.is_some() {
             return Err(Blocked::NoInterpreter);
         }
-        let start = Launch {
+        return Ok(Launch {
             path: real,
             name: OsString::from(first),
             words: Vec::new(),
             changes: Vec::new(),
-        };
-        return Ok((start, None));
+        });
     }
     let line = env_line(words)?;
-    let (path, found) = if line.program.contains('/') {
-        let path = Path::new(line.program);
-        if !path.is_absolute() {
+    let named = Path::new(line.program);
+    let found = if line.program.contains('/') {
+        if !named.is_absolute() {
             return Err(Blocked::NoInterpreter);
         }
-        (judge.judge(path).map_err(Blocked::Changeable)?, None)
+        named.to_owned()
     } else {
-        let found = cleaned
+        cleaned
             .folders()
             .iter()
             .find_map(|folder| runnable(&folder.join(line.program), judge.reader))
-            .ok_or(Blocked::NoInterpreter)?;
-        let real = judge.judge(&found).map_err(Blocked::Changeable)?;
-        (real.clone(), Some(real))
+            .ok_or(Blocked::NoInterpreter)?
     };
-    let (mut start, _) = launch(path, OsString::from(line.program), cleaned, judge, scripts)?;
+    let real = judge.judge(&found).map_err(Blocked::Changeable)?;
+    if is_env(named, &real) {
+        return Err(Blocked::NoInterpreter);
+    }
+    let mut start = launch(real, OsString::from(line.program), cleaned, judge, scripts)?;
     start.changes.splice(0..0, line.changes);
-    Ok((start, found))
+    Ok(start)
+}
+
+/// Whether the program `named`, whose real path is `real`, is `env`: by the name as written or the name of its real
+/// file, as Homebrew's gnubin/env leads to a file named genv.
+fn is_env(named: &Path, real: &Path) -> bool {
+    [named, real]
+        .iter()
+        .any(|path| path.file_name().is_some_and(|name| name == "env"))
 }
 
 /// The most of a script's first line that E6 Code reads.
@@ -302,7 +358,7 @@ fn env_line<'a>(words: &[&'a str]) -> Result<EnvLine<'a>, Blocked> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Blocked, Change, Launch, find, may_start};
+    use super::{Blocked, Change, Launch, Program, find, may_start};
     use crate::coding_tools::Tool;
     use crate::coding_tools::changeable::{Changeable, Judge, Why};
     use crate::coding_tools::folders::Searched;
@@ -327,21 +383,14 @@ mod tests {
         Searched::new(&list, &[], reader)
     }
 
-    /// Judges with this Mac's accounts, from `top` down.
-    fn judged(top: &Folder, folders: &[&Path], path: &Path) -> Result<Option<PathBuf>, Blocked> {
-        judged_whole(top, folders, path).map(|judged| judged.interpreter)
+    /// The real path that starts for `path`, as judged with this Mac's accounts from `top` down: the program itself,
+    /// or the interpreter that its first line leads to.
+    fn judged(top: &Folder, folders: &[&Path], path: &Path) -> Result<PathBuf, Blocked> {
+        started(top, folders, path).map(|start| start.path)
     }
 
     /// What E6 Code starts for `path`, as judged with this Mac's accounts from `top` down.
     fn started(top: &Folder, folders: &[&Path], path: &Path) -> Result<Launch, Blocked> {
-        judged_whole(top, folders, path).map(|judged| judged.start)
-    }
-
-    fn judged_whole(
-        top: &Folder,
-        folders: &[&Path],
-        path: &Path,
-    ) -> Result<super::Judged, Blocked> {
         let reader = Below::new(top.path());
         let users = Users::this_mac();
         // SAFETY: getuid can't fail.
@@ -352,7 +401,7 @@ mod tests {
             reader: &reader,
         };
         let cleaned = searched(folders, &reader).cleaned(&judge);
-        may_start(path, &cleaned, &judge)
+        may_start(&Program::at(path), &cleaned, &judge).map(|judged| judged.start)
     }
 
     fn words(words: &[&dyn AsRef<OsStr>]) -> Vec<OsString> {
@@ -365,12 +414,12 @@ mod tests {
         words: Vec<OsString>,
         changes: Vec<Change>,
     ) -> Launch {
-        Launch {
-            path: path.as_ref().to_owned(),
-            name: name.as_ref().to_owned(),
+        Launch::made(
+            path.as_ref().to_owned(),
+            name.as_ref().to_owned(),
             words,
             changes,
-        }
+        )
     }
 
     /// The kernel and `env` start the interpreter and the program by the paths that the script names, which a link can
@@ -472,14 +521,14 @@ mod tests {
     fn a_first_line_splits_only_at_spaces_and_tabs_and_other_unprintable_bytes_block() {
         let top = Folder::new("line-bytes");
         let [safe, bin] = ["safe", "bin"].map(|name| top.folder(name));
-        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
         let tool = bin.join("codex");
         let line = |bytes: &[u8]| {
             std::fs::write(&tool, [b"#!", bytes, b"\n"].concat()).unwrap();
             std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
             judged(&top, &[&safe, &bin], &tool)
         };
-        assert_eq!(line(b"/usr/bin/env\t-i\te6-test-node"), Ok(Some(node)));
+        assert_eq!(line(b"/usr/bin/env\t-i\te6-test-node"), Ok(node));
         for bytes in [
             "/usr/bin/env -S\u{a0}e6-test-node".as_bytes(),
             "/usr/bin/env e6-test-node\u{a0}".as_bytes(),
@@ -533,8 +582,17 @@ mod tests {
         program(&third.join("codex"), "#!/bin/sh\n", 0o755);
         let reader = Below::new(top.path());
         let list = searched(&[&first, &second, &third], &reader);
-        assert_eq!(find(Tool::ClaudeCode, &list, &reader), Some(real));
-        assert_eq!(find(Tool::Codex, &list, &reader), Some(third.join("codex")));
+        assert_eq!(
+            find(Tool::ClaudeCode, &list, &reader),
+            Some(Program {
+                path: real,
+                name: second.join("claude")
+            })
+        );
+        assert_eq!(
+            find(Tool::Codex, &list, &reader),
+            Some(Program::at(&third.join("codex")))
+        );
         assert_eq!(find(Tool::Grok, &list, &reader), None);
     }
 
@@ -548,7 +606,10 @@ mod tests {
         let runnable = program(&third.join("claude"), "#!/bin/sh\n", 0o755);
         let reader = Below::new(top.path());
         let list = searched(&[&first, &second, &third], &reader);
-        assert_eq!(find(Tool::ClaudeCode, &list, &reader), Some(runnable));
+        assert_eq!(
+            find(Tool::ClaudeCode, &list, &reader),
+            Some(Program::at(&runnable))
+        );
     }
 
     #[test]
@@ -560,11 +621,11 @@ mod tests {
         let reader = Below::new(top.path());
         assert_eq!(
             find(Tool::Gemini, &searched(&[&one], &reader), &reader),
-            Some(one.join("agy"))
+            Some(Program::at(&one.join("agy")))
         );
         assert_eq!(
             find(Tool::Gemini, &searched(&[&two], &reader), &reader),
-            Some(two.join("gemini"))
+            Some(Program::at(&two.join("gemini")))
         );
     }
 
@@ -573,9 +634,9 @@ mod tests {
         let top = Folder::new("safe");
         let bin = top.folder("bin");
         let tool = program(&bin.join("claude"), "\x7fELF or Mach-O", 0o755);
-        assert_eq!(judged(&top, &[&bin], &tool), Ok(None));
+        assert_eq!(judged(&top, &[&bin], &tool), Ok(tool.clone()));
         let script = program(&bin.join("codex"), "#!/bin/sh\necho\n", 0o755);
-        assert_eq!(judged(&top, &[&bin], &script), Ok(None));
+        assert_eq!(judged(&top, &[&bin], &script), Ok(PathBuf::from("/bin/sh")));
     }
 
     #[test]
@@ -611,7 +672,7 @@ mod tests {
         let real = program(&safe.join("claude"), "binary", 0o755);
         symlink(&real, shared.join("claude")).unwrap();
         open_to_all(&shared);
-        assert_eq!(judged(&top, &[], &shared.join("claude")), Ok(None));
+        assert_eq!(judged(&top, &[], &shared.join("claude")), Ok(real));
 
         let other = top.folder("other");
         let inside = top.folder("other/inside");
@@ -633,9 +694,9 @@ mod tests {
         let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
         program(&shared.join("e6-test-node"), "#!/bin/sh\n", 0o755);
         open_to_all(&shared);
-        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
         let tool = program(&bin.join("codex"), "#!/usr/bin/env e6-test-node\n", 0o755);
-        assert_eq!(judged(&top, &[&shared, &safe, &bin], &tool), Ok(Some(node)));
+        assert_eq!(judged(&top, &[&shared, &safe, &bin], &tool), Ok(node));
 
         let flags = program(
             &bin.join("claude"),
@@ -644,7 +705,7 @@ mod tests {
         );
         assert_eq!(
             judged(&top, &[&shared, &safe, &bin], &flags),
-            Ok(Some(safe.join("e6-test-node")))
+            Ok(safe.join("e6-test-node"))
         );
         // env given its own folder list would search folders that E6 Code didn't judge.
         let own_list = program(
@@ -669,7 +730,7 @@ mod tests {
         let top = Folder::new("env-words");
         let [shared, safe, bin] = ["shared", "safe", "bin"].map(|name| top.folder(name));
         open_to_all(&shared);
-        let node = program(&safe.join("e6-test-node"), "#!/bin/sh\n", 0o755);
+        let node = program(&safe.join("e6-test-node"), "binary", 0o755);
         // env would drop this name as a comment, so it mustn't be judged as the program.
         program(&safe.join("#e6-test-node"), "#!/bin/sh\n", 0o755);
         let (shared, safe_text) = (shared.display(), safe.display());
@@ -731,7 +792,7 @@ mod tests {
         let plain: Vec<_> = plain.iter().map(|words| outcome(words)).collect();
         let expected: Vec<_> = plain
             .iter()
-            .map(|(words, _)| (words.clone(), Ok(Some(node.clone()))))
+            .map(|(words, _)| (words.clone(), Ok(node.clone())))
             .collect();
         assert_eq!(plain, expected);
     }
@@ -753,7 +814,15 @@ mod tests {
             Err(Blocked::NoInterpreter)
         );
         let through_env = program(&bin.join("claude"), "#!/usr/bin/env e6-test-node\n", 0o755);
-        assert_eq!(judged(&top, &[&safe, &bin], &through_env), Ok(Some(node)));
+        assert_eq!(
+            started(&top, &[&safe, &bin], &through_env),
+            Ok(launch(
+                &"/bin/sh",
+                &"/bin/sh",
+                words(&[&node, &through_env]),
+                vec![]
+            ))
+        );
     }
 
     /// The kernel starts a script that `env` finds by that script's own first line, so each level is judged too, and
@@ -807,7 +876,7 @@ mod tests {
         wrapper("e6-level-3", "/usr/bin/env e6-level-2");
         wrapper("e6-level-4", "/usr/bin/env e6-level-3");
         assert_eq!(
-            started(&top, &list, &tool("/usr/bin/env e6-level-3")).map(|start| start.path),
+            judged(&top, &list, &tool("/usr/bin/env e6-level-3")),
             Ok(node.clone())
         );
         assert_eq!(

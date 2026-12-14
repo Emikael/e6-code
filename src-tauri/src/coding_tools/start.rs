@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use super::Runs;
 use super::account::{Account, login_shell};
 use super::changeable::Judge;
-use super::finder::{Blocked, Change, Judged, Launch, may_start};
+use super::finder::{Blocked, Change, Judged, Launch, Program, may_start};
 use super::folders::{Cleaned, Searched};
 
 /// The basic variables that a started tool gets, besides the cleaned folder list.
@@ -69,12 +69,12 @@ pub enum SignedIn {
 /// nothing when either fails.
 pub fn version(
     tool: Runs,
-    program: &Path,
+    program: &Program,
     searched: &Searched,
     judge: &Judge,
     start: &Start,
 ) -> Result<Option<String>, Blocked> {
-    let (judged, cleaned) = judged(program, searched, judge)?;
+    let (judged, cleaned) = judged_again(program, searched, judge)?;
     let ended = run(
         &judged.start,
         tool.version_question(),
@@ -91,12 +91,12 @@ pub fn version(
 /// Whether the tool is signed in, from how its documented check ended. Judges as `version` does.
 pub fn signed_in(
     tool: Runs,
-    program: &Path,
+    program: &Program,
     searched: &Searched,
     judge: &Judge,
     start: &Start,
 ) -> Result<SignedIn, Blocked> {
-    let (judged, cleaned) = judged(program, searched, judge)?;
+    let (judged, cleaned) = judged_again(program, searched, judge)?;
     Ok(
         match run(&judged.start, tool.check(), &cleaned, start, Keep::Nothing) {
             Ended::Exited(0, _) => SignedIn::Yes,
@@ -116,7 +116,7 @@ pub struct Answer {
 /// Asks the tool its version and then whether it is signed in, both within the one limit of `start`.
 pub fn ask(
     tool: Runs,
-    program: &Path,
+    program: &Program,
     searched: &Searched,
     judge: &Judge,
     start: &Start,
@@ -154,8 +154,8 @@ impl Runs {
 
 /// Judges the program and the folders of the list again, right before a start, and gives what to start and the
 /// cleaned list.
-fn judged(
-    program: &Path,
+fn judged_again(
+    program: &Program,
     searched: &Searched,
     judge: &Judge,
 ) -> Result<(Judged, Cleaned), Blocked> {
@@ -196,15 +196,15 @@ pub(super) fn run(
     start: &Start,
     keep: Keep,
 ) -> Ended {
-    let mut command = crate::program::command(&what.path);
+    let mut command = crate::program::command(what.path());
     command
-        .arg0(&what.name)
-        .args(&what.words)
+        .arg0(what.name())
+        .args(what.words())
         .args(arguments)
         .env_clear()
         .envs(start.basics.variables())
         .env("PATH", cleaned.to_path());
-    for change in &what.changes {
+    for change in what.changes() {
         match change {
             Change::Clear => command.env_clear(),
             Change::Remove(name) => command.env_remove(name),
@@ -344,7 +344,7 @@ mod tests {
     use crate::coding_tools::Runs;
     use crate::coding_tools::account::Account;
     use crate::coding_tools::changeable::{Facts, Judge, Reader, Why};
-    use crate::coding_tools::finder::{Blocked, may_start};
+    use crate::coding_tools::finder::{Blocked, Program, may_start};
     use crate::coding_tools::folders::Searched;
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder, name_printer};
@@ -479,7 +479,7 @@ mod tests {
         let printed = |tool: &Path| -> Vec<String> {
             bench.ask(&[&safe, &bench.bin], LIMIT, |searched, judge, start| {
                 let cleaned = searched.cleaned(judge);
-                let judged = may_start(tool, &cleaned, judge).unwrap();
+                let judged = may_start(&Program::at(tool), &cleaned, judge).unwrap();
                 match run(&judged.start, &[], &cleaned, start, Keep::Answer(4096)) {
                     Ended::Exited(0, answer) => String::from_utf8(answer)
                         .unwrap()
@@ -514,7 +514,7 @@ mod tests {
         std::os::unix::fs::symlink(&tool, &link).unwrap();
         open_to_all(&shared);
         let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
-            ask(Runs::Codex, &link, searched, judge, start)
+            ask(Runs::Codex, &Program::at(&link), searched, judge, start)
         });
         assert!(answer.is_ok());
         let line = format!("{}\n", tool.display());
@@ -567,7 +567,7 @@ mod tests {
             swapped: AtomicBool::new(false),
         };
         let answer = bench.ask_reading(&reader, &[&bench.bin], LIMIT, |searched, judge, start| {
-            signed_in(Runs::Codex, &tool, searched, judge, start)
+            signed_in(Runs::Codex, &Program::at(&tool), searched, judge, start)
         });
         assert!(reader.swapped.load(Ordering::SeqCst), "the link was judged");
         assert_eq!(
@@ -625,7 +625,15 @@ mod tests {
         let answer = bench.ask(
             &[&bench.bin],
             Duration::from_millis(2000),
-            |searched, judge, start| ask(Runs::ClaudeCode, &tool, searched, judge, start),
+            |searched, judge, start| {
+                ask(
+                    Runs::ClaudeCode,
+                    &Program::at(&tool),
+                    searched,
+                    judge,
+                    start,
+                )
+            },
         );
         assert_eq!(
             answer,
@@ -646,7 +654,7 @@ mod tests {
             "case \"$1\" in --version) echo 'codex-cli 0.98.0';; *) exit 1;; esac",
         );
         let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
-            ask(Runs::Codex, &tool, searched, judge, start)
+            ask(Runs::Codex, &Program::at(&tool), searched, judge, start)
         });
         assert_eq!(
             answer,
@@ -669,7 +677,13 @@ mod tests {
         let tool = bench.stand_in(&bench.bin, "claude", body);
         let began = Instant::now();
         let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
-            version(Runs::ClaudeCode, &tool, searched, judge, start)
+            version(
+                Runs::ClaudeCode,
+                &Program::at(&tool),
+                searched,
+                judge,
+                start,
+            )
         });
         let helper: libc::pid_t = bench.recorded("helper").unwrap().trim().parse().unwrap();
         // SAFETY: the helper is this test's own; SIGKILL only ends it.
@@ -722,7 +736,13 @@ mod tests {
         let answer = bench.ask(&[&bench.bin, &extra], LIMIT, |searched, judge, start| {
             // The list is judged again right before the start.
             open_to_all(&extra);
-            version(Runs::ClaudeCode, &tool, searched, judge, start)
+            version(
+                Runs::ClaudeCode,
+                &Program::at(&tool),
+                searched,
+                judge,
+                start,
+            )
         });
         assert_eq!(answer, Ok(Some("2.1.89".to_owned())));
 
@@ -768,6 +788,7 @@ mod tests {
         let codex = bench.stand_in(&bench.bin, "codex", body);
         bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
             for (tool, program) in [(Runs::ClaudeCode, &claude), (Runs::Codex, &codex)] {
+                let program = &Program::at(program);
                 version(tool, program, searched, judge, start).unwrap();
                 signed_in(tool, program, searched, judge, start).unwrap();
             }
@@ -797,13 +818,19 @@ mod tests {
         for (body, expected) in cases {
             let tool = bench.stand_in(&bench.bin, "claude", body);
             let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
-                signed_in(Runs::ClaudeCode, &tool, searched, judge, start)
+                signed_in(
+                    Runs::ClaudeCode,
+                    &Program::at(&tool),
+                    searched,
+                    judge,
+                    start,
+                )
             });
             assert_eq!(answer, Ok(expected), "{body}");
         }
         let missing = bench.bin.join("codex");
         let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
-            signed_in(Runs::Codex, &missing, searched, judge, start)
+            signed_in(Runs::Codex, &Program::at(&missing), searched, judge, start)
         });
         assert!(answer.is_err());
     }
@@ -814,7 +841,7 @@ mod tests {
         for body in ["exit 3", "echo 'not a version'", "echo 1.2.3 >&2"] {
             let tool = bench.stand_in(&bench.bin, "codex", body);
             let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
-                version(Runs::Codex, &tool, searched, judge, start)
+                version(Runs::Codex, &Program::at(&tool), searched, judge, start)
             });
             assert_eq!(answer, Ok(None), "{body}");
         }
@@ -829,7 +856,15 @@ mod tests {
         let answer = bench.ask(
             &[&bench.bin],
             Duration::from_millis(500),
-            |searched, judge, start| signed_in(Runs::ClaudeCode, &tool, searched, judge, start),
+            |searched, judge, start| {
+                signed_in(
+                    Runs::ClaudeCode,
+                    &Program::at(&tool),
+                    searched,
+                    judge,
+                    start,
+                )
+            },
         );
         assert_eq!(answer, Ok(SignedIn::CantTell));
         assert!(began.elapsed() < Duration::from_secs(5));
@@ -839,7 +874,9 @@ mod tests {
         let answer = bench.ask(
             &[&bench.bin],
             Duration::from_millis(500),
-            |searched, judge, start| version(Runs::Codex, &tool, searched, judge, start),
+            |searched, judge, start| {
+                version(Runs::Codex, &Program::at(&tool), searched, judge, start)
+            },
         );
         assert_eq!(answer, Ok(None));
         assert!(gone(&bench.recorded("child").unwrap()));
@@ -852,7 +889,13 @@ mod tests {
         let tool = bench.stand_in(&bench.bin, "claude", body);
         let began = Instant::now();
         let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
-            version(Runs::ClaudeCode, &tool, searched, judge, start)
+            version(
+                Runs::ClaudeCode,
+                &Program::at(&tool),
+                searched,
+                judge,
+                start,
+            )
         });
         assert_eq!(answer, Ok(Some("1.2.3".to_owned())));
         assert!(began.elapsed() < Duration::from_secs(5));
@@ -866,7 +909,13 @@ mod tests {
         let tool = bench.stand_in(&shared, "claude", "echo ran > \"$R/ran\"\nexit 0");
         let answer = bench.ask(&[&shared], LIMIT, |searched, judge, start| {
             open_to_all(&shared);
-            signed_in(Runs::ClaudeCode, &tool, searched, judge, start)
+            signed_in(
+                Runs::ClaudeCode,
+                &Program::at(&tool),
+                searched,
+                judge,
+                start,
+            )
         });
         match answer {
             Err(Blocked::Changeable(changeable)) => {

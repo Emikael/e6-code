@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use super::changeable::{Accounts, Changeable, Judge, Reader};
-use super::finder::{Blocked, Judged, find, may_start};
+use super::finder::{Blocked, Judged, Program, find, may_start};
 use super::folders::{Cleaned, Searched};
 use super::login_shell;
 use super::start::{self, Answer, Basics, SignedIn, Start};
@@ -78,8 +78,12 @@ pub struct Setup<'a> {
     pub tool_limit: Duration,
 }
 
-/// One look. Reports each tool's finding as it settles, and gives the folders it searched.
-pub fn look(setup: &Setup, report: &(dyn Fn(Tool, Finding) + Sync)) -> Searched {
+/// One look. Reports each tool's finding as it settles, and gives the folders it searched and the program it found
+/// for each tool, in the order of `Tool::ALL`.
+pub fn look(
+    setup: &Setup,
+    report: &(dyn Fn(Tool, Finding) + Sync),
+) -> (Searched, [Option<Program>; 5]) {
     let judge = setup.judge();
     let shell = Start {
         basics: setup.basics,
@@ -91,8 +95,9 @@ pub fn look(setup: &Setup, report: &(dyn Fn(Tool, Finding) + Sync)) -> Searched 
     let searched = Searched::new(&list, setup.skipped, setup.reader);
     let cleaned = searched.cleaned(&judge);
     let mut asks = Vec::new();
-    for tool in Tool::ALL {
-        let Some(program) = find(tool, &searched, setup.reader) else {
+    let programs = Tool::ALL.map(|tool| find(tool, &searched, setup.reader));
+    for (tool, program) in Tool::ALL.into_iter().zip(&programs) {
+        let Some(program) = program else {
             report(tool, Finding::NotFound);
             continue;
         };
@@ -100,13 +105,13 @@ pub fn look(setup: &Setup, report: &(dyn Fn(Tool, Finding) + Sync)) -> Searched 
             report(
                 tool,
                 Finding::Found {
-                    program,
+                    program: program.path.clone(),
                     state: State::CantRunYet,
                 },
             );
             continue;
         };
-        match may_start(&program, &cleaned, &judge) {
+        match may_start(program, &cleaned, &judge) {
             Ok(_) => asks.push((tool, runs, program)),
             Err(blocked) => report(tool, blocked_finding(program, blocked)),
         }
@@ -120,9 +125,9 @@ pub fn look(setup: &Setup, report: &(dyn Fn(Tool, Finding) + Sync)) -> Searched 
                     folder: setup.folder,
                     limit: setup.tool_limit,
                 };
-                let finding = match start::ask(runs, &program, searched, &setup.judge(), &start) {
+                let finding = match start::ask(runs, program, searched, &setup.judge(), &start) {
                     Ok(answer) => Finding::Found {
-                        program,
+                        program: program.path.clone(),
                         state: State::Asked(answer),
                     },
                     Err(blocked) => blocked_finding(program, blocked),
@@ -131,11 +136,11 @@ pub fn look(setup: &Setup, report: &(dyn Fn(Tool, Finding) + Sync)) -> Searched 
             });
         }
     });
-    searched
+    (searched, programs)
 }
 
 /// A program E6 Code won't start: the reason, or, when its interpreter can't be found safely, an answer of nothing.
-fn blocked_finding(program: PathBuf, blocked: Blocked) -> Finding {
+fn blocked_finding(program: &Program, blocked: Blocked) -> Finding {
     let state = match blocked {
         Blocked::Changeable(changeable) => State::Changeable(changeable),
         Blocked::NoInterpreter => State::Asked(Answer {
@@ -143,7 +148,10 @@ fn blocked_finding(program: PathBuf, blocked: Blocked) -> Finding {
             signed_in: SignedIn::CantTell,
         }),
     };
-    Finding::Found { program, state }
+    Finding::Found {
+        program: program.path.clone(),
+        state,
+    }
 }
 
 impl Setup<'_> {
@@ -177,7 +185,7 @@ struct Inner {
     /// The folders that the last look searched.
     settled: Option<Searched>,
     /// The program that the last look found for each tool.
-    programs: [Option<PathBuf>; 5],
+    programs: [Option<Program>; 5],
 }
 
 impl Default for Looks {
@@ -223,15 +231,11 @@ impl Looks {
                 inner.rows = std::array::from_fn(|_| Row::Checking);
             }
         }
-        let searched = look(setup, &|tool, finding| {
-            let mut inner = self.lock();
-            inner.programs[tool.index()] = match &finding {
-                Finding::Found { program, .. } => Some(program.clone()),
-                Finding::NotFound => None,
-            };
-            inner.rows[tool.index()] = Row::Done(finding);
+        let (searched, programs) = look(setup, &|tool, finding| {
+            self.lock().rows[tool.index()] = Row::Done(finding);
         });
         let mut inner = self.lock();
+        inner.programs = programs;
         inner.settled = Some(searched);
         inner.ended = Some(Instant::now());
         inner.running = false;
@@ -392,7 +396,7 @@ mod tests {
             self.setup(|setup| {
                 look(setup, &|tool, finding| {
                     found.lock().unwrap().push((tool, finding, began.elapsed()));
-                })
+                });
             });
             found.into_inner().unwrap()
         }
@@ -904,8 +908,8 @@ mod tests {
             .judge(|judge| looks.before_start(Runs::Codex, judge))
             .unwrap()
             .unwrap();
-        assert_eq!(judged.start.path, Path::new("/bin/sh"));
-        assert_eq!(judged.start.words, [codex.into_os_string()]);
+        assert_eq!(judged.start.path(), Path::new("/bin/sh"));
+        assert_eq!(judged.start.words(), [codex.into_os_string()]);
         assert_eq!(cleaned.folders(), std::slice::from_ref(&bench.bin));
         assert!(
             bench
@@ -935,8 +939,8 @@ mod tests {
             .judge(|judge| looks.before_start(Runs::Codex, judge))
             .unwrap()
             .unwrap();
-        assert_eq!(judged.start.path, Path::new("/bin/sh"));
-        assert_eq!(judged.start.words, [other.into_os_string()]);
+        assert_eq!(judged.start.path(), Path::new("/bin/sh"));
+        assert_eq!(judged.start.words(), [other.into_os_string()]);
     }
 
     /// A tool reached through a link in the folder list settles at its real path, which is judged and starts, and gets
