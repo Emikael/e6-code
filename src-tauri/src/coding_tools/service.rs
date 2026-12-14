@@ -301,6 +301,21 @@ mod tests {
         );
     }
 
+    /// A repository added after the look counts at Sign in: a program inside it isn't started.
+    #[test]
+    fn sign_in_refuses_a_program_inside_a_repository_added_after_the_look() {
+        let bench = Bench::new("service-added");
+        bench.tool("codex", 1);
+        let told = Arc::default();
+        let tools = tools(&bench, &told);
+        assert!(tools.look(Reason::AppStart));
+        assert_eq!(state(&tools, Tool::Codex), Shown::SignedOut);
+        bench.skipped.lock().unwrap().push(bench.bin().to_owned());
+        tools.sign_in(Runs::Codex);
+        assert_eq!(bench.opened(), []);
+        assert_ne!(state(&tools, Tool::Codex), Shown::SignedOut);
+    }
+
     #[test]
     fn a_second_sign_in_for_the_same_tool_within_two_seconds_opens_nothing() {
         let bench = Bench::new("service-twice");

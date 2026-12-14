@@ -163,6 +163,8 @@ pub struct Bench {
     pub held: Arc<Mutex<()>>,
     /// While set, a look is asked for but gets no setup, as when the real Mac can't make its empty folder.
     pub gives_no_setup: Arc<Mutex<bool>>,
+    /// The skipped folders as they are now, such as a repository added after a look.
+    pub skipped: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl Bench {
@@ -183,6 +185,7 @@ impl Bench {
             looks: Arc::default(),
             held: Arc::default(),
             gives_no_setup: Arc::default(),
+            skipped: Arc::default(),
         }
     }
 
@@ -216,6 +219,7 @@ impl Bench {
             looks: Arc::clone(&self.looks),
             held: Arc::clone(&self.held),
             gives_no_setup: Arc::clone(&self.gives_no_setup),
+            skipped: Arc::clone(&self.skipped),
         })
     }
 
@@ -232,6 +236,7 @@ struct Fake {
     looks: Arc<Mutex<usize>>,
     held: Arc<Mutex<()>>,
     gives_no_setup: Arc<Mutex<bool>>,
+    skipped: Arc<Mutex<Vec<PathBuf>>>,
 }
 
 impl Fake {
@@ -248,10 +253,11 @@ impl Fake {
         };
         let empty = self.top.join("empty");
         let fallback = OsString::from(&self.bin);
+        let skipped = self.skipped.lock().unwrap().clone();
         using(&Setup {
             shell: &shell,
             fallback: &fallback,
-            skipped: &[],
+            skipped: &skipped,
             // SAFETY: getuid can't fail.
             user: unsafe { libc::getuid() },
             accounts: &users,
