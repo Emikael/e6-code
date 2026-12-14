@@ -357,7 +357,7 @@ impl Dock {
 
     /// The folders of the added repositories, in order.
     pub fn folders(&self) -> Vec<PathBuf> {
-        Vec::new()
+        self.lock().flow.folders()
     }
 
     /// The view the window shows now.

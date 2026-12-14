@@ -3,31 +3,74 @@
 
 use std::ffi::OsString;
 use std::io;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
 /// The folders of E6 Code's own under `home` for the app `identifier`: its data, its caches, its web view's data and,
 /// when `exe` is inside an app bundle, that bundle.
-pub fn own_folders(_home: &Path, _identifier: &str, _exe: Option<&Path>) -> Vec<PathBuf> {
-    Vec::new()
+pub fn own_folders(home: &Path, identifier: &str, exe: Option<&Path>) -> Vec<PathBuf> {
+    let library = home.join("Library");
+    let mut own = vec![
+        library.join("Application Support").join(identifier),
+        library.join("Caches").join(identifier),
+        library.join("WebKit").join(identifier),
+    ];
+    own.extend(exe.and_then(bundle));
+    own
+}
+
+/// The app bundle that holds `exe`, which sits at `<bundle>.app/Contents/MacOS/<name>`.
+fn bundle(exe: &Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let bundle = contents.parent()?;
+    (macos.file_name()? == "MacOS"
+        && contents.file_name()? == "Contents"
+        && bundle.extension()? == "app")
+        .then(|| bundle.to_owned())
 }
 
 /// The folders a look skips: E6 Code's own, then the added repositories.
-pub fn skipped(_own: &[PathBuf], _added: Vec<PathBuf>) -> Vec<PathBuf> {
-    Vec::new()
+pub fn skipped(own: &[PathBuf], added: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut skipped = own.to_vec();
+    skipped.extend(added);
+    skipped
 }
 
+/// The program that opens files and pages through macOS, as a double click would.
+const OPEN: &str = "/usr/bin/open";
+/// Terminal, named by its path so that no other app of that name is picked.
+const TERMINAL: &str = "/System/Applications/Utilities/Terminal.app";
+
 /// The program and the words that open `file` in Terminal.
-pub fn in_terminal(_file: &Path) -> (PathBuf, Vec<OsString>) {
-    (PathBuf::new(), Vec::new())
+pub fn in_terminal(file: &Path) -> (PathBuf, Vec<OsString>) {
+    (
+        PathBuf::from(OPEN),
+        vec!["-a".into(), TERMINAL.into(), file.as_os_str().to_owned()],
+    )
 }
 
 /// The program and the words that open `url` in the default browser.
-pub fn in_browser(_url: &str) -> (PathBuf, Vec<OsString>) {
-    (PathBuf::new(), Vec::new())
+pub fn in_browser(url: &str) -> (PathBuf, Vec<OsString>) {
+    (PathBuf::from(OPEN), vec![url.into()])
 }
 
-/// Makes `folder`, and the folders above it, for the user alone, when it isn't there yet.
-pub fn made_for_user(_folder: &Path) -> io::Result<()> {
+/// Makes `folder`, and the folders above it, for the user alone, when it isn't there yet. A folder that is there
+/// already must be a folder, not a link, of the user's, that no one else may enter.
+pub fn made_for_user(folder: &Path) -> io::Result<()> {
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(folder)?;
+    let meta = std::fs::symlink_metadata(folder)?;
+    // SAFETY: getuid can't fail.
+    let user = unsafe { libc::getuid() };
+    if !meta.is_dir() || meta.uid() != user || meta.mode() & 0o077 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the folder isn't the user's alone",
+        ));
+    }
     Ok(())
 }
 
