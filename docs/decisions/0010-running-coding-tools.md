@@ -399,17 +399,32 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   starts, and no record is written; above the tested top it warns. The refused run's step says only that the tool's
   version couldn't be read, or that the version read is below the lowest one E6 supports, with that version and the
   floor; it never shows `--version`'s output.
-- **Claude Code:** `claude_code_version` from the `init` event. A `--settings` key the tool doesn't know may be
-  ignored without a word, which would leave the sandbox off or `failIfUnavailable` unset. So the floor is the lowest
-  version the maintainer's QA has shown to honour every key and flag E6 relies on (S3, S4, S5), each with a check
-  that fails when the key is ignored. It can't be lower than v2.1.314 (R4's key; S5's `--restricted` needs
-  v2.1.248); the pages read give no version for the sandbox keys of S3. The top of the range is the newest version
-  the maintainer's QA has run. Whether `init` comes before or after E6 writes the first prompt in R1's stream-json
-  input, the pages read don't say: **Real run** (question 6). E6 doesn't wait for `init` before writing the first
-  prompt, so under either order `init` never refuses a run before it starts. D10's record keeps
-  the `--version` one, and E6 also writes the version that `init` reports. Neither one wins: if the two differ, or
-  `init` never arrives, the run reads unknown and holds the other tool back (D10, "The record"). A different version
-  means the tool's file changed between the check and the start.
+- **Claude Code:** the version that `--version` gives before the start decides, as for Codex (S13). E6 also reads
+  `claude_code_version` from the `system`/`init` event
+  ([TypeScript](https://code.claude.com/docs/en/agent-sdk/typescript)) as a second read, which must be the same. A
+  `--settings` key the tool doesn't know may be ignored without a word, which would leave the sandbox off or
+  `failIfUnavailable` unset. So the floor is the lowest version the maintainer's QA has shown to honour every key and
+  flag E6 relies on (S3, S4, S5), each with a check that fails when the key is ignored. It can't be lower than v2.1.314
+  (R4's key; S5's `--restricted` needs v2.1.248); the pages read give no version for the sandbox keys of S3. The top of
+  the range is the newest version the maintainer's QA has run.
+  - **The `init` version.** E6 reads it through S13's pattern, as one word, before it compares, records or shows it; a
+    value the pattern doesn't keep counts as a different version. If it differs from the `--version` one, E6 ends the
+    run with R3's stop as soon as `init` arrives, and answers no approval request of that run after that. The run's step
+    says that the version the tool reported differed from the one checked before the start, with both. Whether `init`
+    comes before or after E6 writes the first prompt in R1's stream-json input, the pages read don't say: **Real run**
+    (question 6). E6 doesn't wait for `init` before writing the first prompt, so the first prompt may already have been
+    sent, and the tool may have started on it, when the stop comes. D10's record keeps the `--version` one, and E6 also
+    writes the version that `init` reports. A stopped run with a different version reads unknown and holds the other
+    tool back (D10, "The record"). A different version means the tool's file changed between the check and the start, or
+    the tool started another version.
+  - **No `init`.** Once question 6 shows that `init` comes before the first turn, a run whose first turn starts with no
+    `init` is treated as a different version: stopped the same way. Until then, a run whose `init` never arrives isn't
+    stopped for it, and reads unknown (D10, "The record").
+  - **Comparing with the floor and the top.** Versions compare part by part as numbers, left to right; a missing part
+    counts as 0, so `2.2` equals `2.2.0`. A version with a `-suffix` comes before the same version without one, as a
+    pre-release does, and two suffixes of one version compare as text; so `2.1.314-beta` is below a floor of `2.1.314`.
+    Equal means equal after these rules for the `init` check too, so `2.2` from one read and `2.2.0` from the other are
+    the same.
 - **Codex:** `codex --version` (S13). The `initialize` response returns the user-agent string the server presents
   ([app-server](https://learn.chatgpt.com/docs/app-server)); that it holds the version is **Inferred**. The range
   comes from the maintainer's QA (question 3). Codex has no second version read: E6 reads no version after the start,
@@ -425,15 +440,15 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   variables; `TMPDIR` is the per-user temp folder, as for a Claude Code run, since no run's folder exists for such a
   start), as the leader of their own process group, stdin from `/dev/null`, signals at their default action with an
   empty mask (S8), and a 10-second limit, then R3's stop.
-- From `--version`, E6 reads the first line only and splits it at spaces and tabs. It keeps the version when exactly
-  one of those words matches the whole pattern `^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]{1,16})?$` and is at most 32
-  characters long. No such word, or two or more, reads unknown: the row shows no version, and a run isn't started
-  (S12). So a name next to the number, such as `2.1.89 (Claude Code)`, keeps `2.1.89`. What the real first line of
-  `claude --version` and `codex --version` holds is a **Real run** (question 3), as no page read for this record
-  shows it.
+- From `--version`, E6 reads the first line only and splits it at spaces and tabs. It keeps the version when exactly one
+  of those words matches the whole pattern `^[0-9]+(\.[0-9]+)+(-[0-9A-Za-z.]{1,16})?$` and is at most 32 characters
+  long. The pattern needs at least one dot, so a bare number such as `2026` is no version. No such word, or two or more,
+  reads unknown: the row shows no version, and a run isn't started (S12). So a name next to the number, such as `2.1.89
+  (Claude Code)`, keeps `2.1.89`, while `2.1.89 2.1.90` keeps none. What the real first line of `claude --version` and
+  `codex --version` holds is a **Real run** (question 3), as no page read for this record shows it.
 - From the two sign-in commands, E6 reads the exit status only, never the output.
-- Before each run, E6 starts `--version` this way for D10's record. For Claude Code, the version that `init` then
-  reports must be the same (S12); otherwise the run reads unknown.
+- Before each run, E6 starts `--version` this way. The version it keeps decides the floor and the warning (S12) and goes
+  into D10's record. For Claude Code, the version that `init` then reports is checked against it (S12).
 
 The limits on E6's own app commands, which the page may call, are covered by ENG-444.
 
@@ -830,12 +845,14 @@ the ruling wins. The facts they rest on carry the labels above.
   writes the record in two steps. Before the tool's first process starts: the tool, the task, the boot session id, the
   version, and the pipe's device and inode. A start whose `--version` gives no version never gets this far (S12), so
   every record holds a version. Right after the start returns: the group id. It is the first process's id, since that
-  process leads a new process group (R3). For Claude Code, E6 also writes the version that the `init` event reports
-  (S12). Neither version wins: if the two differ, or `init` never arrives, the run reads unknown and holds the other
-  tool back, as any unknown run does. A different version means the tool's file changed between the check and the start.
-  Codex has no second version read, so for Codex such a change isn't caught (S12). A start that returns an error removes
-  its record and its pipe. A record without a group id reads unknown. At start-up E6 checks every record it finds; a run
-  that isn't clear keeps holding the other tool back. The record and the pipe are removed only when the run is clear.
+  process leads a new process group (R3). For Claude Code, E6 also writes the version that the `init` event reports, as
+  S12 keeps it. If the two differ, E6 ends the run with R3's stop (S12), and the run reads unknown and holds the other
+  tool back, as any unknown run does; so does a run whose `init` never arrives, until question 6 settles when `init`
+  comes. A different version means the tool's file changed between the check and the start, or the tool started another
+  version. Codex has no second version read, so for Codex such a change isn't caught (S12). A start that returns an
+  error removes its record and its pipe. A record without a group id reads unknown. At start-up E6 checks every record
+  it finds; a run that isn't clear keeps holding the other tool back. The record and the pipe are removed only when the
+  run is clear.
 - **The wait.** A run that can't start waits. Its step names the other tool and the task, and says whether that run is
   up or unknown. It lists only what E6 recorded. It names no process to end: E6 can't tell which processes hold the
   write end, and within one boot a group id can be reused by an unrelated process after the run's group has ended. A
@@ -997,8 +1014,11 @@ handed the descriptor, unless `stdio` names it.
 3. **Codex app-server is labelled experimental.** Accept the risk that it changes, with E6 pinning a tested version
    range? A real run would show where app-server reports its version.
    - QA check, for each tool, at the floor and at the tested top: the real `--version`'s first line, recorded here,
-     gives a version that S13 keeps, equal to the version QA installed. A first line it doesn't keep blocks every run
-     of that tool (S12), so a failing check holds the release.
+     gives a version that S13 keeps, equal to the version QA installed. A first line it doesn't keep blocks every run of
+     that tool (S12), so a failing check holds the release. For Claude Code, QA also records the `init` event's
+     `claude_code_version` from a real run at each of those versions, and checks that S13's pattern keeps it and that it
+     equals the `--version` one; if it doesn't, every Claude Code run is stopped at `init` (S12), so a failing check
+     holds the release too.
 4. **What a real stop leaves behind, and D10's clearance.** Evidence needed, recorded per pinned tool version. Until
    it passes for a tool version, a run of that version never reads clear before a Mac restart (D10, "Before question 4
    passes").
@@ -1013,9 +1033,14 @@ handed the descriptor, unless `stdio` names it.
      Claude Code's run, the stand-in answers `--version` with that version and sends an `init` with the same
      `claude_code_version`; E1's `init` line has no version, so the stand-in adds it.
    - Versions, with a stand-in as Claude Code's run: one whose `init` reports a version other than its `--version`
-     answer, and one that sends no `init`. Each run, once stopped, reads unknown, and a run of the other tool waits
-     until the Mac restarts. Then a stand-in, as either tool, whose `--version` answer isn't a version S13 keeps: the
-     run is refused before the run's first process starts, and no record is written.
+     answer. E6 ends the run with R3's stop as soon as `init` arrives, answers no approval request after that, and the
+     run's step says that the version differed; the run is stopped, not left running, and once stopped it reads unknown,
+     and a run of the other tool waits until the Mac restarts. Then one that sends no `init`: until question 6 settles
+     the order, it reads unknown once stopped, as above. Then a stand-in, as either tool, whose `--version` answer isn't
+     a version S13 keeps, and one whose first line holds two words that match S13's pattern (`2.1.89 2.1.90`): each run
+     is refused before the run's first process starts, no record is written, and the step shows no word of the
+     stand-in's output. Then one whose `--version` is below the floor: refused the same way, with the version read and
+     the floor, and nothing else of the output.
    - Stand-ins (the fake tool of E1 to E8), each run as one tool's run while a run of the other tool is asked for.
      Each keeps the other run waiting, after the stop and after E6 is killed and started again, until the stand-in's
      processes are gone:

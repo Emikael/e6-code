@@ -102,6 +102,11 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
   `--version`'s first line the version is taken from, a QA check of each real tool's first line, and what a refused
   run's step shows), with the ruling that an unknown `--version` refuses the run. It contains no code. No page was read
   for it.
+- **Round 15 task message:** the Manager's message of 2026-12-14 passing on the Factory Reviewer's findings on
+  `9277c3d` (one must, four nits: a different `init` version stops the run and its approvals, a missing `init` once
+  question 6 settles the order, the `init` value read through S13's pattern and compared with the floor, a QA check of
+  `init` against `--version`, a pattern that needs a dot, and two QA cases). It contains no code. No page was read for
+  it.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.
