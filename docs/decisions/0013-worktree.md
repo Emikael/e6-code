@@ -50,9 +50,11 @@ under a temporary home folder. The pull request sums up their results.
 ## Open questions for the maintainer
 
 1. **A user's filter named without a path,** such as `git-lfs filter-process`, isn't found with git's fixed search
-   path. In the experiment git said "cannot run", made the worktree, and left the file unfiltered. The criterion 23 test
-   uses a filter named by its full path. Giving git the user's own search path would follow BD-009's login shell, which
-   isn't on `main` yet.
+   path. In the experiments, with both gits, as a smudge and as a process filter: when the filter isn't required, git
+   said "cannot run", made the worktree, and left the file unfiltered. When it is required, `worktree add` failed
+   ("smudge filter … failed"), so the make fails and its cleanup runs: such a user can't make a worktree in a
+   repository that uses the filter. The criterion 23 test uses a filter named by its full path. Giving git the user's
+   own search path would follow BD-009's login shell, which isn't on `main` yet.
 
 ## Known limits
 
