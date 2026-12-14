@@ -148,11 +148,7 @@ fn interpreter(
         .iter()
         .any(|path| path.file_name().is_some_and(|name| name == "env"));
     if !is_env {
-        // Such an interpreter could find a word through the folder list, unjudged, or read a file that it names.
-        if !words
-            .iter()
-            .all(|word| word.starts_with('-') && !word.contains(['/', '=']))
-        {
+        if !plain_options(words) {
             return Err(Blocked::NoInterpreter);
         }
         // The kernel would start a script here by its own first line, which isn't judged.
@@ -168,6 +164,9 @@ fn interpreter(
         return Ok((start, None));
     }
     let line = env_line(words)?;
+    if !plain_options(&line.after) {
+        return Err(Blocked::NoInterpreter);
+    }
     let (path, found) = if line.program.contains('/') {
         let path = Path::new(line.program);
         if !path.is_absolute() {
@@ -187,6 +186,15 @@ fn interpreter(
     start.words.extend(line.after.iter().map(OsString::from));
     start.changes.splice(0..0, line.changes);
     Ok((start, found))
+}
+
+/// Whether each word is an option that names no file: it starts with `-` and holds no `/` or `=`. Any other word after
+/// an interpreter, or after the program that `env` starts, could be found through the folder list, or read as a file,
+/// unjudged.
+fn plain_options(words: &[&str]) -> bool {
+    words
+        .iter()
+        .all(|word| word.starts_with('-') && !word.contains(['/', '=']))
 }
 
 /// The most of a script's first line that E6 Code reads.
