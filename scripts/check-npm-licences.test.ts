@@ -9,8 +9,10 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { format } from "node:util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { checkNpmLicences } from "./check-npm-licences.ts";
 import type { LicenceReport } from "./licence-policy.ts";
 
 const script = join(import.meta.dirname, "check-npm-licences.ts");
@@ -50,30 +52,63 @@ function report(packages: Record<string, string>): string {
   return JSON.stringify(grouped);
 }
 
-function runCheck(shipped: string, devOnly: string) {
+/**
+ * Saves the two reports pnpm prints, then runs the check. It runs in this process, with what it prints caught, since
+ * starting Node is most of a run's time; `asProcess` starts it as a program, as `pnpm check:licences` does.
+ */
+function runCheck(
+  shipped: string,
+  devOnly: string,
+  { asProcess = false } = {},
+) {
   writeFileSync(join(folder, "shipped.json"), shipped);
   writeFileSync(join(folder, "dev-only.json"), devOnly);
-  const result = spawnSync(process.execPath, [script], {
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${folder}${delimiter}${process.env.PATH ?? ""}`,
-    },
-  });
+  const PATH = `${folder}${delimiter}${process.env.PATH ?? ""}`;
+  const result = asProcess ? runAsProcess(PATH) : runInProcess(PATH);
   const calls = join(folder, "calls.txt");
   return {
-    status: result.status,
-    stdout: result.stdout,
-    stderr: result.stderr,
+    ...result,
     calls: existsSync(calls)
       ? readFileSync(calls, "utf8").trim().split("\n")
       : [],
   };
 }
 
-// Each test starts the check, which starts pnpm twice: three programs. On a busy Mac they took up to 5.3 s together,
-// past vitest's 5 s, and on a Mac slowed down about 3.5 times up to 17.3 s (ENG-447). This limit leaves room for more.
-describe("the npm licence check", { timeout: 60_000 }, () => {
+function runAsProcess(PATH: string) {
+  const result = spawnSync(process.execPath, [script], {
+    encoding: "utf8",
+    env: { ...process.env, PATH },
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
+  };
+}
+
+function runInProcess(PATH: string) {
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((...line) => {
+    stdout.push(`${format(...line)}\n`);
+  });
+  const error = vi.spyOn(console, "error").mockImplementation((...line) => {
+    stderr.push(`${format(...line)}\n`);
+  });
+  const pathBefore = process.env.PATH;
+  process.env.PATH = PATH;
+  try {
+    const status = checkNpmLicences();
+    return { status, stdout: stdout.join(""), stderr: stderr.join("") };
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  }
+}
+
+describe("the npm licence check", () => {
   it("lists shipped packages with --prod and dev-only packages with --dev", () => {
     const result = runCheck(
       report({ react: "MIT" }),
@@ -92,14 +127,22 @@ describe("the npm licence check", { timeout: 60_000 }, () => {
     expect(result.status, result.stderr).toBe(0);
   });
 
-  it("exits 1 and names the package when a shipped package's licence is not allowed", () => {
-    const result = runCheck(
-      report({ "sample-gpl": "GPL-3.0-only" }),
-      report({ vite: "MIT" }),
-    );
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("sample-gpl@1.0.0 (shipped)");
-  });
+  // This test starts the check as a program, so that its exit code stays tested. A run as a program took up to 5.3 s on
+  // a busy Mac, past vitest's 5 s, and up to 17.3 s on a Mac slowed down about 3.5 times (scripts/tests-under-load.ts
+  // --paused=0.75). This limit leaves more than three times that (ENG-447).
+  it(
+    "exits 1 and names the package when a shipped package's licence is not allowed",
+    { timeout: 60_000 },
+    () => {
+      const result = runCheck(
+        report({ "sample-gpl": "GPL-3.0-only" }),
+        report({ vite: "MIT" }),
+        { asProcess: true },
+      );
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("sample-gpl@1.0.0 (shipped)");
+    },
+  );
 
   it("allows a dev-only package a licence that shipped packages may not use", () => {
     const result = runCheck(
@@ -119,7 +162,8 @@ describe("the npm licence check", { timeout: 60_000 }, () => {
   });
 
   it("fails when pnpm lists no packages", () => {
-    const result = runCheck("{}", report({ vite: "MIT" }));
-    expect(result.status).not.toBe(0);
+    expect(() => runCheck("{}", report({ vite: "MIT" }))).toThrow(
+      "pnpm licenses list listed no packages",
+    );
   });
 });
