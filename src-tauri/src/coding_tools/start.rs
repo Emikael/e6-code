@@ -753,6 +753,37 @@ mod tests {
         );
     }
 
+    /// Review r2 of part A, nit 1: once the tool has ended and the 200 ms for its answer have passed, the output is no
+    /// longer read, so a process outside the group that keeps writing to it is cut off, and the reader ends.
+    #[test]
+    fn the_output_is_no_longer_read_after_the_tool_ends_and_its_answer_is_taken() {
+        let bench = Bench::new("detached-writer");
+        // The helper leaves the group before the stand-in answers, waits until the answer is taken, then writes until its
+        // output is closed.
+        let body = "/usr/bin/perl -MPOSIX -e 'setsid(); $| = 1; open(my $f, \">\", $ARGV[0]); close($f); \
+                    select(undef, undef, undef, 1); while (1) { print \"x\" x 4096; select(undef, undef, undef, 0.02) }' \"$R/detached\" &\n\
+                    echo $! > \"$R/helper\"\n\
+                    while [ ! -f \"$R/detached\" ]; do /bin/sleep 0.05; done\n\
+                    echo 1.2.3";
+        let tool = bench.stand_in(&bench.bin, "claude", body);
+        let answer = bench.ask(&[&bench.bin], LIMIT, |searched, judge, start| {
+            version(
+                Runs::ClaudeCode,
+                &Program::at(&tool),
+                searched,
+                judge,
+                start,
+            )
+        });
+        let helper = bench.recorded("helper").unwrap();
+        let cut_off = gone(&helper);
+        let pid: libc::pid_t = helper.trim().parse().unwrap();
+        // SAFETY: the helper is this test's own; SIGKILL only ends it.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        assert_eq!(answer, Ok(Some("1.2.3".to_owned())));
+        assert!(cut_off, "the helper still writes to an output that is read");
+    }
+
     #[test]
     fn only_a_version_number_of_a_short_fixed_shape_is_kept() {
         assert_eq!(
