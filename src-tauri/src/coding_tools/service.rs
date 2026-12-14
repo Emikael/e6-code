@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 use super::actions::{SignInFiles, page};
 use super::changeable::Judge;
+use super::finder::Judged;
+use super::folders::Cleaned;
 use super::look::{Looks, Reason, Row, Setup};
 use super::view::{self, RowView};
 use super::{Runs, Tool};
@@ -27,8 +29,17 @@ pub struct CodingTools {
     looks: Looks,
     mac: Box<dyn Mac>,
     files: SignInFiles,
-    /// When **Sign in** was last taken for each tool that has it, in the order of `Runs`.
-    pressed: Mutex<[Option<Instant>; 2]>,
+    /// Each tool's **Sign in**, in the order of `Runs`.
+    pressed: Mutex<[Press; 2]>,
+}
+
+/// One tool's **Sign in**.
+#[derive(Default)]
+struct Press {
+    /// A press waits for a look, or judges, right now.
+    busy: bool,
+    /// When the last press that opened a window was taken, counting the time it waited for a look.
+    opened: Option<Instant>,
 }
 
 /// How long a second **Sign in** for the same tool is ignored, so that two quick clicks open one Terminal window.
@@ -77,35 +88,66 @@ impl CodingTools {
         self.mac.open_page(page(tool));
     }
 
-    /// **Sign in**: judges the program that the last look settled again, and when it may start, opens a Terminal
-    /// window that runs the tool's own sign-in with it. A program that is refused shows the reason in its row.
+    /// **Sign in**: waits for a look that runs to end, then judges the program that the last look settled again, and
+    /// when it may start, opens a Terminal window that runs the tool's own sign-in with it. A program that is refused
+    /// shows the reason in its row.
     pub fn sign_in(&self, tool: Runs) {
         self.sign_in_at(tool, Instant::now());
     }
 
-    /// **Sign in**, pressed at `now`. A second press for the same tool within two seconds does nothing.
+    /// **Sign in**, pressed at `now`. A press for the same tool while another waits or judges does nothing, and so does
+    /// one within two seconds of a press that opened a window.
     fn sign_in_at(&self, tool: Runs, now: Instant) {
         {
-            let mut pressed = self
-                .pressed
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            let last = &mut pressed[tool as usize];
-            if last.is_some_and(|last| now.saturating_duration_since(last) < SIGN_IN_PAUSE) {
+            let mut pressed = self.pressed();
+            let press = &mut pressed[tool as usize];
+            if press.busy
+                || press
+                    .opened
+                    .is_some_and(|opened| now.saturating_duration_since(opened) < SIGN_IN_PAUSE)
+            {
                 return;
             }
-            *last = Some(now);
+            press.busy = true;
         }
-        let mut judged = None;
-        self.mac
-            .judge(&mut |judge, skipped| judged = self.looks.before_start(tool, judge, skipped));
-        let Some(Ok((judged, cleaned))) = judged else {
+        let _busy = Busy { tools: self, tool };
+        let (judged, waited) = self.judged(tool);
+        let Some((judged, cleaned)) = judged else {
             return;
         };
         match self.files.write(tool, &judged.start, &cleaned.to_path()) {
-            Ok(file) => self.mac.open_in_terminal(&file),
+            Ok(file) => {
+                self.mac.open_in_terminal(&file);
+                self.pressed()[tool as usize].opened = Some(now + waited);
+            }
             Err(err) => eprintln!("E6 Code could not make the file that opens Sign in: {err}"),
         }
+    }
+
+    /// The program that the last look settled for `tool`, judged after any look that runs, and how long that took. A
+    /// look that starts while the program is judged is waited for in turn. A look ends within its limits for the
+    /// login shell and the tools, so the wait is bounded.
+    fn judged(&self, tool: Runs) -> (Option<(Judged, Cleaned)>, Duration) {
+        let mut waited = Duration::ZERO;
+        loop {
+            // Waited for outside the Mac's judgement, so that the skipped folders are read after the look.
+            let idle = self.looks.when_idle();
+            waited += idle.waited();
+            let mut judged = None;
+            self.mac
+                .judge(&mut |judge, skipped| judged = self.looks.before_start(tool, judge, skipped));
+            match judged {
+                Some(judged) => return (judged.ok(), waited),
+                None if self.looks.ran_since(&idle) => continue,
+                None => return (None, waited),
+            }
+        }
+    }
+
+    fn pressed(&self) -> std::sync::MutexGuard<'_, [Press; 2]> {
+        self.pressed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Lets the next focus look at once, as if the last look ended long ago.
@@ -117,6 +159,18 @@ impl CodingTools {
     /// As the app quits: removes what **Sign in** left.
     pub fn quit(&self) {
         self.files.sweep();
+    }
+}
+
+/// A press that waits or judges: the next press for the tool may come once it is dropped.
+struct Busy<'a> {
+    tools: &'a CodingTools,
+    tool: Runs,
+}
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.tools.pressed()[self.tool as usize].busy = false;
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::changeable::{Accounts, Changeable, Judge, Reader};
@@ -197,6 +197,7 @@ impl Started<'_> {
 impl Drop for Started<'_> {
     fn drop(&mut self) {
         self.looks.lock().running = false;
+        self.looks.idle.notify_all();
     }
 }
 
@@ -212,6 +213,8 @@ impl Runs {
 /// The looks of a running app: one at a time, and the rows that they leave.
 pub struct Looks {
     inner: Mutex<Inner>,
+    /// Told each time a look ends.
+    idle: Condvar,
     tell: Option<Box<Tell>>,
 }
 
@@ -220,6 +223,8 @@ type Tell = dyn Fn(&[Row; 5]) + Send + Sync;
 struct Inner {
     rows: [Row; 5],
     running: bool,
+    /// How many looks have started, so that a look that starts and ends while a start is judged is seen.
+    started: u64,
     ended: Option<Instant>,
     /// The folders that the last look searched.
     settled: Option<Searched>,
@@ -233,10 +238,12 @@ impl Default for Looks {
             inner: Mutex::new(Inner {
                 rows: std::array::from_fn(|_| Row::Checking),
                 running: false,
+                started: 0,
                 ended: None,
                 settled: None,
                 programs: Default::default(),
             }),
+            idle: Condvar::new(),
             tell: None,
         }
     }
@@ -266,7 +273,7 @@ impl Looks {
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
         self.inner
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Starts a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
@@ -282,6 +289,7 @@ impl Looks {
             return None;
         }
         inner.running = true;
+        inner.started += 1;
         Some(Started {
             looks: self,
             reason,
@@ -302,17 +310,42 @@ impl Looks {
         self.lock().ended = None;
     }
 
+    /// Waits until no look runs. Gives what a later `ran_since` compares with, and how long it waited.
+    pub fn when_idle(&self) -> Idle {
+        let inner = self.lock();
+        let began = Instant::now();
+        let running = inner.running;
+        let inner = self
+            .idle
+            .wait_while(inner, |inner| inner.running)
+            .unwrap_or_else(PoisonError::into_inner);
+        Idle {
+            started: inner.started,
+            waited: if running {
+                began.elapsed()
+            } else {
+                Duration::ZERO
+            },
+        }
+    }
+
+    /// Whether a look has started since `idle` was given.
+    pub fn ran_since(&self, idle: &Idle) -> bool {
+        self.lock().started != idle.started
+    }
+
     /// Right before a later start of `tool` (**Sign in**, a run): the program that the last look settled, judged again,
     /// with the folders of that look judged again into a cleaned list. `skipped` is the list of skipped folders as it is
-    /// now. What starts is the judged `start`. None when no program is settled, or while a look runs, which may settle
-    /// another: the rows are then left to that look.
+    /// now, and replaces the list that the look skipped. What starts is the judged `start`. A refusal is shown in the
+    /// tool's row. None when no program is settled, or when a look runs or starts before the judgement ends, as it may
+    /// settle another program: the rows are then left to that look.
     pub fn before_start(
         &self,
         tool: Runs,
         judge: &Judge,
         skipped: &[PathBuf],
     ) -> Option<Result<(Judged, Cleaned), Blocked>> {
-        let (program, settled) = {
+        let (program, settled, started) = {
             let inner = self.lock();
             if inner.running {
                 return None;
@@ -320,14 +353,15 @@ impl Looks {
             (
                 inner.programs[tool.tool().index()].clone()?,
                 inner.settled.clone()?,
+                inner.started,
             )
         };
         let searched = settled.without(Skipped::new(skipped, judge.reader));
         let cleaned = searched.cleaned(judge);
         let judged = may_start(&program, &cleaned, searched.skipped(), judge);
-        // A look may have started while the program was judged.
+        // A look that started while the program was judged runs, or has ended and settled what it found.
         let mut inner = self.lock();
-        if inner.running {
+        if inner.started != started {
             return None;
         }
         if let Err(blocked) = &judged {
@@ -335,6 +369,19 @@ impl Looks {
             self.told_of(&inner);
         }
         Some(judged.map(|judged| (judged, cleaned)))
+    }
+}
+
+/// When the looks were last idle, as `Looks::when_idle` gives it.
+pub struct Idle {
+    started: u64,
+    waited: Duration,
+}
+
+impl Idle {
+    /// How long `when_idle` waited for a look to end.
+    pub fn waited(&self) -> Duration {
+        self.waited
     }
 }
 
