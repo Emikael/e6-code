@@ -333,11 +333,13 @@ fn shaped(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Answer, Basics, SignedIn, Start, ask, signed_in, version, version_number};
+    use super::{
+        Answer, Basics, Ended, Keep, SignedIn, Start, ask, run, signed_in, version, version_number,
+    };
     use crate::coding_tools::Runs;
     use crate::coding_tools::account::Account;
     use crate::coding_tools::changeable::{Facts, Judge, Reader, Why};
-    use crate::coding_tools::finder::Blocked;
+    use crate::coding_tools::finder::{Blocked, may_start};
     use crate::coding_tools::folders::Searched;
     use crate::coding_tools::mac::Users;
     use crate::coding_tools::testing::{Below, Folder};
@@ -422,6 +424,35 @@ mod tests {
             asking(&searched, &judge, &start)
         }
 
+        /// A compiled stand-in at `path` that prints the name it was started by, then each of its variables, one a
+        /// line. A script can't stand in: the kernel gives a script's interpreter the script's path, not its name.
+        fn name_printer(&self, path: &Path) -> PathBuf {
+            let source = self.top.path().join("printer.c");
+            std::fs::write(
+                &source,
+                "#include <stdio.h>\nextern char **environ;\nint main(int count, char **words) {\n\
+                 printf(\"%s\\n\", words[0]);\n\
+                 for (char **each = environ; *each; each++) printf(\"%s\\n\", *each);\nreturn 0;\n}\n",
+            )
+            .unwrap();
+            let built = std::process::Command::new("/usr/bin/cc")
+                .arg(&source)
+                .arg("-o")
+                .arg(path)
+                .status()
+                .unwrap();
+            assert!(built.success());
+            path.to_owned()
+        }
+
+        /// A script named `name` in the tools' folder whose first line is `line`.
+        fn script(&self, name: &str, line: &str) -> PathBuf {
+            let path = self.bin.join(name);
+            std::fs::write(&path, format!("{line}\n")).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        }
+
         fn recorded(&self, name: &str) -> Option<String> {
             std::fs::read_to_string(self.record.join(name)).ok()
         }
@@ -445,6 +476,41 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         false
+    }
+
+    /// Version-manager shims pick their program by the name they were started by, so a program gets the name as it is
+    /// written while the real path that was judged is what starts. E6 Code applies `env`'s words itself and doesn't
+    /// start `env`.
+    #[test]
+    fn a_program_gets_the_name_as_written_while_the_judged_real_path_starts() {
+        let bench = Bench::new("start-name");
+        let safe = bench.top.folder("safe");
+        let printer = bench.name_printer(&safe.join("printer"));
+        let node = safe.join("node");
+        std::os::unix::fs::symlink(&printer, &node).unwrap();
+        let printed = |tool: &Path| -> Vec<String> {
+            bench.ask(&[&safe, &bench.bin], LIMIT, |searched, judge, start| {
+                let cleaned = searched.cleaned(judge);
+                let judged = may_start(tool, &cleaned, judge).unwrap();
+                match run(&judged.start, &[], &cleaned, start, Keep::Answer(4096)) {
+                    Ended::Exited(0, answer) => String::from_utf8(answer)
+                        .unwrap()
+                        .lines()
+                        .map(str::to_owned)
+                        .collect(),
+                    _ => panic!("{tool:?} didn't end well"),
+                }
+            })
+        };
+        let through_env = bench.script("codex", "#!/usr/bin/env -i A=b node");
+        assert_eq!(printed(&through_env), ["node", "A=b"]);
+        let plain_env = bench.script("grok", "#!/usr/bin/env node");
+        assert_eq!(printed(&plain_env)[0], "node");
+        let direct = bench.script("claude", &format!("#!{}", node.display()));
+        assert_eq!(printed(&direct)[0], node.display().to_string());
+        let linked_tool = bench.bin.join("opencode");
+        std::os::unix::fs::symlink(&node, &linked_tool).unwrap();
+        assert_eq!(printed(&linked_tool)[0], linked_tool.display().to_string());
     }
 
     #[test]
