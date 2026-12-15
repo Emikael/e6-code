@@ -14,7 +14,7 @@ choices that are its own (see "Open points"). The code is in `src-tauri/src/agen
 |---|---|---|---|
 | How the agents are stored, and how older data is upgraded | `agents.json` in the app's data folder, through `store`, at data version 4: `chosen` and the list of agents (name, role, tool, look). **Start** writes both in one save. With no file, nothing is chosen. The other files move from version 3 to 4 unchanged, with the copy that `store` keeps. | One file makes a start save both or neither (criterion 8), with no second file to fall out of step. A start from before this slice has no file, so it shows 5b (criterion 2). | `chosen` in `settings.json` beside the theme: a failed second save would leave agents with no choice, or a choice with no agents. |
 | How the face is drawn from the art files | The art in `assets/visor/`, copied unchanged, is read at build time as text (Vite's `?raw`) and put together in React as SVG elements: the accessory, the head, its highlight and shade, the visor and the face. Lagoon's part colours, read from the art itself, are swapped for the look's. The face and the moods, drawn for the circle's visor, are moved onto the look's own head. | No art is redrawn, so the face matches the art, and an art update is a copy. Reading lagoon from the art keeps one source of truth. | Hand-written SVG per look: 8 heads × 8 colours × 5 moods to keep in step with the art. An `<img>` per file: its colours can't change. |
-| Colours of a look | Worked out in OKLCH from `colours.json`'s rules and brought into sRGB by lowering chroma until the colour fits, as §5.1 says. | It gives all 8 hexes of §5.1. CSS Color 4's gamut mapping gives `#00b9db` for hue-215 against §5.1's `#00b8d6`. | CSS Color 4's gamut mapping, for the hue-215 miss. |
+| Colours of a look | Worked out in OKLCH from `colours.json`'s rules and brought into sRGB by lowering chroma until the colour fits, as §5.1 says. The parts lower it in steps of 0.002 until each channel, after the transfer curve, lies within −0.0005 and 1.0005; OKLab goes to sRGB through CSS Color 4's XYZ matrices. The shade keeps lightness 0.30 or more and chroma 0.14 or less. | It gives all 8 head hexes of §5.1, and every part of §5.1's part-colour table (on `main` at `59e001d`) exactly, which the tests check with no tolerance. CSS Color 4's gamut mapping gives `#00b9db` for hue-215 against §5.1's `#00b8d6`; the shorter OKLab matrices leave two parts 1/255 off. | CSS Color 4's gamut mapping, for the hue-215 miss. |
 | A limit on the length of a name and a role, and how long text is shortened | Part 1 only shows the names and roles of the team table and of Builder. On 5b a role that doesn't fit ends in an ellipsis. The limits come with part 2, where names are typed. | Nothing in part 1 takes typed text. | Limits now, with no field that could reach them. |
 | Which tool chips the agents on 5b show when neither tool can be given | None: each agent shows its face, name and role. | An agent with no tool to give has no tool; a chip would name a tool it won't get. The tools row below says why. | The table's tools, dimmed: they read as the tools the agents will get. |
 | How 5b hears Return | One key-down listener on the document, while 5b shows. It acts on Return with no modifier and no repeat, when nothing handled the key first, and when focus isn't in the dock, on a button or link, or in a text field. It is off while a dialog shows on the page, gone while Settings is open, and removed when 5b goes. The failed-start alert is a native alert, modal, whose only button is OK, on Return. The key scan in `src-tauri/tests/menu.rs` lets through this one listener, by its file and its two lines, each once, and no other. | BD-010 makes Return the page's default key from anywhere on 5b, the page itself included, and no focused element hears a key on the page's body. BD-002 asks only that ⌘, ⌃ and ⌥ combinations are menu items; plain Return isn't one. | A key-down prop on 5b's wrapper: Return on the page's body, after a click on empty space, would do nothing. A menu item for Return: BD-002's menus carry no plain keys. |
@@ -33,7 +33,8 @@ choices that are its own (see "Open points"). The code is in `src-tauri/src/agen
 - **A failed or refused answer to the agents request** counts as chosen, so 5b doesn't trap a user whose data can't
   be read. The places then show as before this slice.
 - **The face's placement:** each head's visor centre and top come from §5.1 and move the face by a translation.
-  Running's scan line keeps its clip on the head's own visor, and asking's badge dot moves with the top.
+  Earmuffs move with the face, by the visor centre; antenna, ears and tuft move with the top. Running's scan line
+  keeps its clip on the head's own visor, and asking's badge dot moves with the top.
 - **The small variant** shows from 16 to 24 px, as §6 says, with no mood. 5b's faces are 30 px.
 - **Name colours** come from `colours.json`'s name rule: dark is the colour with L at least 0.72, light with L at most
   0.48. They are set as CSS variables per name, and the appearance picks one.
@@ -57,15 +58,17 @@ choices that are its own (see "Open points"). The code is in `src-tauri/src/agen
 
 ## Open points
 
-1. **Install links.** BD-010 names two ("Install a coding tool" with Claude Code's and Codex's pages); DIRECTION's 5b
-   states list the five tools' pages. The Manager ruled for BD-010's two, as built; the designer is to bring the
-   design in line.
-2. **Lagoon's accessory and shade.** The colour rule gives `#006262` and `#004d4d`; the art draws `#046262` and
-   `#024d4d`, 4/255 and 2/255 apart in red. The face draws the rule's two, in place of the art's; the tests allow
-   4/255. The Manager ruled to keep what was built; the designer is to settle the art or the rule.
-3. **The light name rule.** Only the dark name colours were matched to the drawing; the light ones follow
+1. **The light name rule.** Only the dark name colours were matched to the drawing; the light ones follow
    `colours.json` and aren't checked against a drawing.
-4. **Part 2's criteria.** 11 to 17, 21 and the Settings parts of 10 and 22 come with part 2, as do the Settings
+2. **Part 2's criteria.** 11 to 17, 21 and the Settings parts of 10 and 22 come with part 2, as do the Settings
    order of BD-005 and BD-009, criteria 24 and 26 for Agents, and three of BD-010's choices: the name and role limits,
    an open edit when the user clicks elsewhere or leaves Settings, and Agents in narrow windows.
-5. **Layout checks.** 5b at 600 × 400 and 1440 × 900 (criteria 24 and 25) is for QA, with screenshots.
+3. **Layout checks.** 5b at 600 × 400 and 1440 × 900 (criteria 24 and 25) is for QA, with screenshots.
+
+## Closed points
+
+- **Install links.** BD-010 names two ("Install a coding tool" with Claude Code's and Codex's pages); DIRECTION's 5b
+  states list the five tools' pages. Closed as built: BD-010's two, by the Manager's ruling.
+- **Lagoon's accessory and shade.** The first colour rule gave `#006262` and `#004d4d` against the art's `#046262`
+  and `#024d4d`. Closed: the released rule (§5.1's part-colour table, `main` at `59e001d`) gives the art's
+  `#046262` and `#024d4d`, and the tests check every part with no tolerance.
