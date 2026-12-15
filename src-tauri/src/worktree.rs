@@ -359,10 +359,7 @@ impl Drop for Running<'_> {
 }
 
 /// What the checks found, for making the worktree.
-struct Plan<'a> {
-    repository: InRepository<'a>,
-    /// The repository's git common folder, real path.
-    common: PathBuf,
+struct Plan {
     /// The commit the branch starts at.
     base: String,
     /// The settings git gets over every other one.
@@ -523,14 +520,21 @@ impl Worktrees {
             }
             self.recover(&git, &record, stop)?;
         }
-        let plan = self.check(&git, request, agreed)?;
+        let (repository, common) = open(&git, &request.repository)?;
+        // Checked during the turn, so that the settings that git then reads are the ones checked.
+        let turn = self.busy.take(&common, stop).ok_or(Made::Stopped)?;
+        let in_turn = InTurn {
+            repository: &repository,
+            turn: &turn,
+        };
+        let plan = self.check(&in_turn, request, agreed)?;
         if !self.store.can_save() {
             return Err(Made::Failed(
                 "E6 Code can't save its list of worktrees".to_owned(),
             ));
         }
-        let record = self.begin(request, &plan, stop)?;
-        self.fill(&plan, &record, stop)
+        let record = self.begin(request, &in_turn, &plan, stop)?;
+        self.fill(&in_turn, &plan, &record, stop)
     }
 
     /// Whether the worktrees folder is there. Refused when something is there that E6 Code didn't make: a folder that
@@ -553,33 +557,13 @@ impl Worktrees {
         }
     }
 
-    /// Checks `request` against the repository, and finds what git needs to make the worktree. Changes nothing.
-    fn check<'a>(
-        &self,
-        git: &'a Git,
-        request: &Request,
-        agreed: &[Filter],
-    ) -> Result<Plan<'a>, Made> {
+    /// Checks `request` against the repository, during its turn, and finds what git needs to make the worktree.
+    /// Changes nothing.
+    fn check(&self, in_turn: &InTurn, request: &Request, agreed: &[Filter]) -> Result<Plan, Made> {
         let refused = |refusal| Err(Made::Refused(refusal));
-        let Some(folder) = fs::canonicalize(&request.repository)
-            .ok()
-            .filter(|folder| folder.is_dir())
-        else {
-            return refused(Refusal::RepositoryGone);
-        };
-        let repository = InRepository::new(git, folder);
+        let repository = in_turn.repository;
+        let git = repository.git;
         let read = |args: &[&str]| repository.read(args).map_err(Made::Failed);
-
-        let top = read(&["rev-parse", "--show-toplevel"])?;
-        let top = top
-            .status
-            .success()
-            .then(|| fs::canonicalize(path(&top.stdout)).ok())
-            .flatten();
-        if top.as_ref() != Some(&repository.folder) {
-            return refused(Refusal::RepositoryGone);
-        }
-        let common = common_folder(&repository).map_err(Made::Failed)?;
 
         let branch = &request.branch;
         if !branch_allowed(branch)
@@ -688,26 +672,28 @@ impl Worktrees {
         pins.extend(filters_as_checked(&filters));
         pins.extend(required(&filters, &used));
         pins.extend(fixed());
-        Ok(Plan {
-            repository,
-            common,
-            base,
-            pins,
-        })
+        Ok(Plan { base, pins })
     }
 
     /// Makes the worktrees folder if it isn't there, picks the worktree's folder and makes it, and records the worktree
     /// as being made. All under the lock, so two makes can't pick one folder or one branch name.
-    fn begin(&self, request: &Request, plan: &Plan, stop: &Stop) -> Result<Record, Made> {
+    fn begin(
+        &self,
+        request: &Request,
+        in_turn: &InTurn,
+        plan: &Plan,
+        stop: &Stop,
+    ) -> Result<Record, Made> {
         let mut shared = self.lock();
         if shared.quitting || stop.stopped() {
             return Err(Made::Stopped);
         }
-        if taken(&shared.records, request, &plan.repository.folder) {
+        let repository = &in_turn.repository.folder;
+        if taken(&shared.records, request, repository) {
             return Err(Made::Refused(Refusal::Taken));
         }
         self.make_folder()?;
-        let folder = self.pick_folder(&shared.records, &plan.repository.folder, &request.branch)?;
+        let folder = self.pick_folder(&shared.records, repository, &request.branch)?;
         let record = Record {
             worktree: Worktree {
                 task: request.task.clone(),
@@ -801,20 +787,18 @@ impl Worktrees {
         ))
     }
 
-    /// Waits for the repository's turn, then makes the branch at the base and fills the worktree's folder from it.
-    /// Cleans up when either fails or is stopped. The turn lasts until the worktree is recorded or cleaned up.
-    fn fill(&self, plan: &Plan, record: &Record, stop: &Stop) -> Result<Worktree, Made> {
-        let repository = &plan.repository;
+    /// Makes the branch at the base and fills the worktree's folder from it, during the repository's turn. Cleans up
+    /// when either fails or is stopped.
+    fn fill(
+        &self,
+        turn: &InTurn,
+        plan: &Plan,
+        record: &Record,
+        stop: &Stop,
+    ) -> Result<Worktree, Made> {
+        let repository = turn.repository;
         let worktree = &record.worktree;
-        let Some(turn) = self.busy.take(&plan.common, stop) else {
-            // Git hasn't run: only the empty folder is there.
-            return Err(self.undo(record, None, Made::Stopped));
-        };
-        let in_turn = Some(InTurn {
-            repository,
-            turn: &turn,
-        });
-        let in_turn = in_turn.as_ref();
+        let in_turn = Some(turn);
         let branch = format!("refs/heads/{}", worktree.branch);
         let limit = Some(repository.git.time_limit());
         // An empty old value: only a branch that isn't there is made.
@@ -1101,6 +1085,32 @@ fn remove(
         }
     }
     Ok(Some(turn.common.join("worktrees")))
+}
+
+/// The repository whose top folder is `folder`, and the real path of its git common folder. Refused when the folder
+/// is gone or isn't a repository's top folder.
+fn open<'a>(git: &'a Git, folder: &Path) -> Result<(InRepository<'a>, PathBuf), Made> {
+    let gone = Err(Made::Refused(Refusal::RepositoryGone));
+    let Some(folder) = fs::canonicalize(folder)
+        .ok()
+        .filter(|folder| folder.is_dir())
+    else {
+        return gone;
+    };
+    let repository = InRepository::new(git, folder);
+    let top = repository
+        .read(&["rev-parse", "--show-toplevel"])
+        .map_err(Made::Failed)?;
+    let top = top
+        .status
+        .success()
+        .then(|| fs::canonicalize(path(&top.stdout)).ok())
+        .flatten();
+    if top.as_ref() != Some(&repository.folder) {
+        return gone;
+    }
+    let common = common_folder(&repository).map_err(Made::Failed)?;
+    Ok((repository, common))
 }
 
 /// The real path of `repository`'s git common folder, which holds the data that its worktrees share. One path for one

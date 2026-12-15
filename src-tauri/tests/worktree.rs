@@ -1055,15 +1055,6 @@ fn a_stop_while_waiting_for_another_make_in_the_repository_leaves_nothing_new() 
         let names = mac.in_worktrees_folder();
 
         let second = scope.spawn(|| worktrees.make(&waiting, &agreed, &stop));
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while mac.in_worktrees_folder() == names {
-            assert!(
-                !second.is_finished(),
-                "the second make ended without waiting for the first"
-            );
-            assert!(Instant::now() < deadline, "the second make has no folder");
-            std::thread::sleep(Duration::from_millis(20));
-        }
         let waited = Instant::now() + Duration::from_secs(1);
         while Instant::now() < waited {
             assert!(
@@ -1072,6 +1063,11 @@ fn a_stop_while_waiting_for_another_make_in_the_repository_leaves_nothing_new() 
             );
             std::thread::sleep(Duration::from_millis(20));
         }
+        assert_eq!(
+            mac.branches_and_worktrees(&repository),
+            listed,
+            "the second make changed the repository while it waited"
+        );
         stop.stop();
 
         assert_eq!(second.join().unwrap(), Made::Stopped);
