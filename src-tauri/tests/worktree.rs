@@ -439,6 +439,10 @@ fn each_refusal_gives_its_reason() {
         ),
         (Refusal::SpaceInHome, "The home folder's path holds a space"),
         (Refusal::NoGit, "E6 Code can't find git on this Mac"),
+        (
+            Refusal::ConditionalSettings(Vec::new()),
+            "This repository's git settings include more settings under a condition",
+        ),
     ];
     for (refusal, reason) in reasons {
         assert_eq!(refusal.reason(), reason);
@@ -2167,6 +2171,16 @@ fn a_hook_or_filter_that_the_repository_includes_under_a_condition_never_runs() 
         let left: Vec<PathBuf> = files(&marks).into_keys().collect();
         if !left.is_empty() {
             wrong.push(format!("{kind}: making the worktree left {left:?}"));
+        }
+        match &made {
+            Made::Refused(Refusal::ConditionalSettings(settings))
+                if !settings.is_empty()
+                    && settings.iter().all(|setting| {
+                        setting.key.starts_with("includeif.")
+                            && setting.key.ends_with(".path")
+                            && setting.value.ends_with("conditional.gitconfig")
+                    }) => {}
+            _ => wrong.push(format!("{kind}: {made:?}")),
         }
         if matches!(made, Made::Ready(_)) {
             wrong.push(format!("{kind}: the worktree was made"));

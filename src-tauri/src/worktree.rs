@@ -90,7 +90,7 @@ pub enum Made {
 }
 
 /// Why a worktree isn't made.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// The repository has a branch with that name.
     BranchExists,
@@ -112,11 +112,23 @@ pub enum Refusal {
     SpaceInHome,
     /// No git on this Mac.
     NoGit,
+    /// The repository's own settings, these, include more settings under a condition. Git checks the condition in
+    /// the new worktree, where it may hold when it doesn't in the repository folder, and the settings it adds there,
+    /// a hook or a filter for example, aren't checked.
+    ConditionalSettings(Vec<ConditionalSetting>),
+}
+
+/// A setting of the repository's own that includes more settings under a condition: its key, which holds the
+/// condition, and its value, as git gives them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConditionalSetting {
+    pub key: String,
+    pub value: String,
 }
 
 impl Refusal {
     /// The reason, for the user.
-    pub fn reason(self) -> &'static str {
+    pub fn reason(&self) -> &'static str {
         match self {
             Refusal::BranchExists => "A branch with this name exists",
             Refusal::Taken => "Another task's worktree has a branch with this name",
@@ -130,6 +142,9 @@ impl Refusal {
             }
             Refusal::SpaceInHome => "The home folder's path holds a space",
             Refusal::NoGit => "E6 Code can't find git on this Mac",
+            Refusal::ConditionalSettings(_) => {
+                "This repository's git settings include more settings under a condition"
+            }
         }
     }
 }
@@ -219,6 +234,9 @@ const FIXED: [(&str, &str); 4] = [
 
 /// The settings that define a hook, by name.
 const HOOK_SETTINGS: &str = r"^hook\..*\.(command|event)$";
+
+/// The settings that include more settings under a condition (`includeIf.<condition>.path`), whatever the condition.
+const CONDITIONAL_SETTINGS: &str = r"^includeif\.";
 
 /// The settings that define a filter's commands.
 const FILTER_SETTINGS: &str = r"^filter\..*\.(clean|smudge|process)$";
@@ -564,6 +582,20 @@ impl Worktrees {
         let repository = in_turn.repository;
         let git = repository.git;
         let read = |args: &[&str]| repository.read(args).map_err(Made::Failed);
+
+        // Of every kind: git may add new kinds, and what each one holds in the new worktree isn't checked here.
+        let conditional: Vec<ConditionalSetting> = read_settings(repository, CONDITIONAL_SETTINGS)
+            .map_err(Made::Failed)?
+            .into_iter()
+            .filter(|setting| matches!(setting.scope.as_str(), "local" | "worktree"))
+            .map(|setting| ConditionalSetting {
+                key: setting.key,
+                value: setting.value,
+            })
+            .collect();
+        if !conditional.is_empty() {
+            return refused(Refusal::ConditionalSettings(conditional));
+        }
 
         let branch = &request.branch;
         if !branch_allowed(branch)
