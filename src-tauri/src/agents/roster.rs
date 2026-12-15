@@ -89,6 +89,24 @@ pub fn proposed(start: Start, offer: Offer) -> Vec<Proposed> {
         .collect()
 }
 
+/// The longest name, in characters, once the spaces at its ends are dropped.
+pub const NAME_LIMIT: usize = 40;
+
+/// The longest role, in characters, once the spaces at its ends are dropped.
+pub const ROLE_LIMIT: usize = 80;
+
+/// What a change in Settings › Agents did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Changed {
+    /// The change was saved, or there was nothing to change.
+    Saved,
+    /// The change isn't allowed, or names no agent: nothing changed.
+    Refused,
+    /// The save failed: nothing changed.
+    NotSaved,
+}
+
 /// The stored form of the roster.
 #[derive(Serialize, Deserialize)]
 struct Stored {
@@ -196,6 +214,36 @@ impl Roster {
                 eprintln!("E6 Code could not save the agents: {err}");
                 Started::NotSaved
             }
+        }
+    }
+
+    /// Renames the agent `name` to `to`, without the spaces at its ends.
+    pub fn rename(&mut self, _name: &str, _to: &str) -> Changed {
+        Changed::Refused
+    }
+
+    /// Gives the agent `name` the coding tool `tool`.
+    pub fn set_tool(&mut self, _name: &str, _tool: Runs) -> Changed {
+        Changed::Refused
+    }
+
+    /// Removes the agent `name`. Its look is free again; the choice stays made.
+    pub fn remove(&mut self, _name: &str) -> Changed {
+        Changed::Refused
+    }
+
+    /// Adds an agent with the look `Look::next` gives, after the others, and records the choice.
+    pub fn add(&mut self, _name: &str, _role: &str, _tool: Runs) -> Changed {
+        Changed::Refused
+    }
+
+    /// What **Add an agent** starts with when new agents get the tools of `offer`.
+    pub fn next_member(&self, offer: Offer) -> Proposed {
+        Proposed {
+            name: "",
+            role: "",
+            tool: offer.tool_for(Runs::Codex),
+            look: Look::next(&[]),
         }
     }
 }
@@ -425,6 +473,228 @@ mod tests {
                 }
             })
         );
+    }
+
+    /// A roster in `folder` after a start with `start`.
+    fn started(folder: &Folder, start: Start) -> Roster {
+        let mut roster = load(folder);
+        assert_eq!(roster.start(start, Offer::Table), Started::Created);
+        roster
+    }
+
+    fn names(roster: &Roster) -> Vec<&str> {
+        roster
+            .agents()
+            .iter()
+            .map(|agent| agent.name.as_str())
+            .collect()
+    }
+
+    /// Criterion 12: a new name is saved without the spaces at its ends, and stays after a restart.
+    #[test]
+    fn a_rename_drops_the_spaces_at_the_ends_and_stays_after_a_restart() {
+        let folder = Folder::new("rename");
+        let mut roster = started(&folder, Start::Team);
+        assert_eq!(roster.rename("Fixer", "  Mender \t"), Changed::Saved);
+        assert_eq!(
+            names(&roster),
+            ["Builder", "Reviewer", "Mender", "Ops", "Scout"]
+        );
+        let again = load(&folder);
+        assert_eq!(
+            names(&again),
+            ["Builder", "Reviewer", "Mender", "Ops", "Scout"]
+        );
+        assert_eq!(again.agents()[2].look, look(3));
+        assert_eq!(again.agents()[2].role, "Fixes bugs");
+    }
+
+    /// Criterion 12: an agent's own name in other case is saved; an empty name, spaces, another agent's name in any
+    /// case, a name over the limit and an agent that isn't there are refused.
+    #[test]
+    fn a_rename_is_refused_for_an_empty_used_or_long_name() {
+        let folder = Folder::new("rename-refused");
+        let mut roster = started(&folder, Start::Team);
+        for to in ["", "   ", "reviewer", " OPS ", &"n".repeat(NAME_LIMIT + 1)] {
+            assert_eq!(roster.rename("Fixer", to), Changed::Refused, "{to:?}");
+        }
+        assert_eq!(roster.rename("Nobody", "Mender"), Changed::Refused);
+        assert_eq!(
+            names(&load(&folder)),
+            ["Builder", "Reviewer", "Fixer", "Ops", "Scout"]
+        );
+
+        assert_eq!(roster.rename("Fixer", "FIXER"), Changed::Saved);
+        assert_eq!(
+            roster.rename("FIXER", &"n".repeat(NAME_LIMIT)),
+            Changed::Saved
+        );
+        assert_eq!(load(&folder).agents()[2].name, "n".repeat(NAME_LIMIT));
+    }
+
+    /// Criterion 13: a new tool is kept after a restart, and the look stays.
+    #[test]
+    fn a_new_tool_stays_after_a_restart_with_the_look() {
+        let folder = Folder::new("tool");
+        let mut roster = started(&folder, Start::Team);
+        assert_eq!(roster.set_tool("Builder", Runs::ClaudeCode), Changed::Saved);
+        let again = load(&folder);
+        assert_eq!(again.agents()[0].tool, Runs::ClaudeCode);
+        assert_eq!(again.agents()[0].look, look(1));
+        assert_eq!(roster.set_tool("Nobody", Runs::Codex), Changed::Refused);
+    }
+
+    /// Criteria 14 and 18: a removed agent is gone after a restart, the others keep their looks, the choice stays,
+    /// and its look goes to the next agent.
+    #[test]
+    fn a_removed_agent_is_gone_after_a_restart_and_frees_its_look() {
+        let folder = Folder::new("remove");
+        let mut roster = started(&folder, Start::Team);
+        assert_eq!(roster.remove("Reviewer"), Changed::Saved);
+        assert_eq!(roster.remove("Reviewer"), Changed::Refused);
+        let again = load(&folder);
+        assert!(again.chosen());
+        assert_eq!(names(&again), ["Builder", "Fixer", "Ops", "Scout"]);
+        assert_eq!(again.agents()[1].look, look(3));
+        assert_eq!(roster.add("Critic", "", Runs::Codex), Changed::Saved);
+        assert_eq!(roster.agents()[4].look, look(2));
+
+        let folder = Folder::new("remove-builder");
+        let mut roster = started(&folder, Start::Team);
+        roster.remove("Builder");
+        roster.add("Maker", "Makes", Runs::Codex);
+        assert_eq!(roster.agents()[4].look, look(1));
+    }
+
+    /// Criteria 15 and 18: an added agent comes last with the look of the picking rule, also after a restart. An
+    /// empty role is accepted, and the name follows the rename's rules.
+    #[test]
+    fn an_added_agent_comes_last_with_the_next_look() {
+        let folder = Folder::new("add");
+        let mut roster = started(&folder, Start::Team);
+        assert_eq!(
+            roster.add(" Critic ", "  ", Runs::ClaudeCode),
+            Changed::Saved
+        );
+        let again = load(&folder);
+        let critic = &again.agents()[5];
+        assert_eq!(
+            (
+                critic.name.as_str(),
+                critic.role.as_str(),
+                critic.tool,
+                critic.look
+            ),
+            ("Critic", "", Runs::ClaudeCode, look(6))
+        );
+        for name in ["", "  ", "critic", "SCOUT", &"n".repeat(NAME_LIMIT + 1)] {
+            assert_eq!(
+                roster.add(name, "", Runs::Codex),
+                Changed::Refused,
+                "{name:?}"
+            );
+        }
+        assert_eq!(
+            roster.add("Long", &"r".repeat(ROLE_LIMIT + 1), Runs::Codex),
+            Changed::Refused
+        );
+        assert_eq!(
+            roster.add("Long", &"r".repeat(ROLE_LIMIT), Runs::Codex),
+            Changed::Saved
+        );
+        assert_eq!(load(&folder).agents().len(), 7);
+
+        let folder = Folder::new("add-one");
+        let mut roster = started(&folder, Start::One);
+        roster.add("Second", "", Runs::Codex);
+        assert_eq!(roster.agents()[1].look, look(2));
+    }
+
+    /// Criterion 10: an agent added before the choice is made counts as the choice, in the same save.
+    #[test]
+    fn an_agent_added_before_the_choice_makes_it() {
+        let folder = Folder::new("add-first");
+        let mut roster = load(&folder);
+        assert_eq!(
+            roster.add("Solo", "Does it all", Runs::Codex),
+            Changed::Saved
+        );
+        assert!(roster.chosen());
+        let again = load(&folder);
+        assert!(again.chosen());
+        assert_eq!(names(&again), ["Solo"]);
+        assert_eq!(again.agents()[0].look, look(1));
+    }
+
+    /// Criterion 15: Add an agent fills Reviewer, Fixer, Ops and Scout in turn, skipping a name an agent has in other
+    /// case, then nothing; Reviewer again once it is removed. The tool is the one 5b would give that member now.
+    #[test]
+    fn the_next_member_is_the_first_team_name_not_used() {
+        let folder = Folder::new("next");
+        let mut roster = started(&folder, Start::One);
+        let next = |roster: &Roster, offer| {
+            let member = roster.next_member(offer);
+            (member.name, member.role, member.tool, member.look)
+        };
+        assert_eq!(
+            next(&roster, Offer::Table),
+            (
+                "Reviewer",
+                "Reviews pull requests",
+                Some(Runs::ClaudeCode),
+                look(2)
+            )
+        );
+        roster.add("Reviewer", "Reviews pull requests", Runs::ClaudeCode);
+        assert_eq!(
+            next(&roster, Offer::Table),
+            ("Fixer", "Fixes bugs", Some(Runs::Codex), look(3))
+        );
+        roster.add("fixer", "", Runs::Codex);
+        assert_eq!(next(&roster, Offer::Table).0, "Ops");
+        assert_eq!(
+            next(&roster, Offer::Every(Runs::Codex)).2,
+            Some(Runs::Codex)
+        );
+        roster.add("Ops", "", Runs::ClaudeCode);
+        assert_eq!(next(&roster, Offer::Table).0, "Scout");
+        roster.add("Scout", "", Runs::ClaudeCode);
+        assert_eq!(
+            next(&roster, Offer::Table),
+            ("", "", Some(Runs::Codex), look(6))
+        );
+        assert_eq!(
+            next(&roster, Offer::Every(Runs::ClaudeCode)).2,
+            Some(Runs::ClaudeCode)
+        );
+        assert_eq!(next(&roster, Offer::Waiting).2, None);
+        roster.remove("Reviewer");
+        assert_eq!(next(&roster, Offer::Table).0, "Reviewer");
+        assert_eq!(next(&roster, Offer::Table).3, look(2));
+    }
+
+    /// Criterion 17: when a rename, a tool change, a removal or a new agent can't be saved, nothing changes, also
+    /// after a restart.
+    #[test]
+    fn a_change_that_cant_be_saved_changes_nothing() {
+        let folder = Folder::new("change-fails");
+        let mut roster = started(&folder, Start::Team);
+        fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o555)).unwrap();
+        assert_eq!(roster.rename("Fixer", "Mender"), Changed::NotSaved);
+        assert_eq!(
+            roster.set_tool("Fixer", Runs::ClaudeCode),
+            Changed::NotSaved
+        );
+        assert_eq!(roster.remove("Fixer"), Changed::NotSaved);
+        assert_eq!(roster.add("Critic", "", Runs::Codex), Changed::NotSaved);
+        assert_eq!(named(&roster), team_table());
+        fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(named(&load(&folder)), team_table());
+
+        let mut unsaved = Roster::load(None, false);
+        assert_eq!(unsaved.add("Critic", "", Runs::Codex), Changed::NotSaved);
+        assert!(!unsaved.chosen());
+        assert!(unsaved.agents().is_empty());
     }
 
     #[test]
