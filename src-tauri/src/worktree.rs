@@ -29,6 +29,9 @@ use crate::git::{self, Git};
 pub use crate::group::Stop;
 use crate::group::{self, Ran};
 use crate::store::{self, Store};
+use branch_name::NewBranch;
+use recorded_folder::Folder;
+use repository_key::{RepositoryKey, common_folder};
 
 /// The worktrees folder in the home folder.
 pub const WORKTREES_FOLDER: &str = "E6CodeWorktrees";
@@ -881,7 +884,7 @@ impl Worktrees {
         let repository = turn.repository;
         let worktree = &record.worktree;
         let in_turn = Some(turn);
-        let branch = format!("refs/heads/{}", plan.branch.0);
+        let branch = format!("refs/heads/{}", plan.branch.name());
         let limit = Some(repository.git.time_limit());
         // An empty old value: only a branch that isn't there is made.
         let made = repository.change(
@@ -916,7 +919,7 @@ impl Worktrees {
             OsStr::new("add"),
             OsStr::new("--quiet"),
             worktree.folder.as_os_str(),
-            OsStr::new(&plan.branch.0),
+            OsStr::new(plan.branch.name()),
         ];
         // No time limit: filters may take long. A Stop and quitting still end it.
         let filled = repository.change(&plan.pins, &args, stop, None, &mut |group| {
@@ -1120,13 +1123,13 @@ impl<'a> InRepository<'a> {
         }))
     }
 
-    /// Whether a worktree has the branch `name`, a full ref name, checked out.
-    fn checks_out(&self, name: &str) -> Result<bool, String> {
-        let line = format!("branch {name}");
-        Ok(self
-            .worktree_lines()?
-            .iter()
-            .any(|listed| listed == line.as_bytes()))
+    /// Whether a worktree has the branch `branch` checked out, as a disk that ignores case compares names.
+    fn checks_out(&self, branch: &str) -> Result<bool, String> {
+        Ok(self.worktree_lines()?.iter().any(|line| {
+            line.strip_prefix(b"branch refs/heads/")
+                .and_then(|listed| std::str::from_utf8(listed).ok())
+                .is_some_and(|listed| branch_name::same(listed, branch))
+        }))
     }
 }
 
@@ -1141,31 +1144,44 @@ fn hold(data: &Path) -> Option<File> {
     locked.then_some(folder)
 }
 
-/// What is at the folder of a recorded worktree.
-enum Folder {
-    /// A folder in the worktrees folder, as E6 Code makes one.
-    Own(OwnFolder),
-    /// Nothing.
-    Gone,
-    /// Something E6 Code didn't make: a link, a file, or a path outside the worktrees folder.
-    Foreign,
-}
+/// What is at the folder of a recorded worktree. In a module of its own, so that nothing else makes an `OwnFolder`.
+mod recorded_folder {
+    use std::fs;
+    use std::io;
+    use std::path::{Path, PathBuf};
 
-/// A real folder, not a link, in the worktrees folder. Only `Folder::of` makes one, so that only such a folder is
-/// removed with its worktree.
-struct OwnFolder(PathBuf);
+    /// What is at the folder of a recorded worktree.
+    pub(super) enum Folder {
+        /// A folder in the worktrees folder, as E6 Code makes one.
+        Own(OwnFolder),
+        /// Nothing.
+        Gone,
+        /// Something E6 Code didn't make: a link, a file, or a path outside the worktrees folder.
+        Foreign,
+    }
 
-impl Folder {
-    /// What is at `folder`, which E6 Code made in `root`.
-    fn of(root: &Path, folder: &Path) -> Folder {
-        if folder.parent() != Some(root) {
-            return Folder::Foreign;
+    /// A real folder, not a link, in the worktrees folder. Only `Folder::of` makes one, so that only such a folder is
+    /// removed with its worktree.
+    pub(super) struct OwnFolder(PathBuf);
+
+    impl OwnFolder {
+        pub(super) fn path(&self) -> &Path {
+            &self.0
         }
-        match fs::symlink_metadata(folder) {
-            Ok(metadata) if metadata.is_dir() => Folder::Own(OwnFolder(folder.to_path_buf())),
-            Ok(_) => Folder::Foreign,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Folder::Gone,
-            Err(_) => Folder::Foreign,
+    }
+
+    impl Folder {
+        /// What is at `folder`, which E6 Code made in `root`.
+        pub(super) fn of(root: &Path, folder: &Path) -> Folder {
+            if folder.parent() != Some(root) {
+                return Folder::Foreign;
+            }
+            match fs::symlink_metadata(folder) {
+                Ok(metadata) if metadata.is_dir() => Folder::Own(OwnFolder(folder.to_path_buf())),
+                Ok(_) => Folder::Foreign,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Folder::Gone,
+                Err(_) => Folder::Foreign,
+            }
         }
     }
 }
@@ -1218,8 +1234,8 @@ fn remove(
     }
 
     // Git removes the folder of a worktree that it lists.
-    if let Some(OwnFolder(folder)) = own {
-        match fs::remove_dir_all(folder) {
+    if let Some(own) = own {
+        match fs::remove_dir_all(own.path()) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.to_string()),
             _ => {}
         }
@@ -1228,10 +1244,10 @@ fn remove(
     let Some(InTurn { repository, turn }) = in_turn else {
         return Ok(None);
     };
-    let data = turn.common.0.join("worktrees");
+    let data = turn.common.path().join("worktrees");
     let name = format!("refs/heads/{}", worktree.branch);
     // A branch that a worktree has checked out, as the user may have meanwhile, isn't the make's alone.
-    if repository.checks_out(&name)? {
+    if repository.checks_out(&worktree.branch)? {
         return Ok(Some(data));
     }
     let args = ["update-ref", "-d", &name, &record.base];
@@ -1272,23 +1288,40 @@ fn open<'a>(git: &'a Git, folder: &Path) -> Result<(InRepository<'a>, Repository
     Ok((repository, common))
 }
 
-/// The real path of a repository's git common folder, which holds the data that its worktrees share: one key for one
-/// repository, however it is reached, so that its makes take turns and don't take one branch name. Only
-/// `common_folder` makes one, and the records file holds them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-struct RepositoryKey(PathBuf);
+/// A repository's key. In a module of its own, so that only `common_folder` makes one.
+mod repository_key {
+    use std::fs;
+    use std::path::{Path, PathBuf};
 
-/// The key of `repository`, from the real path of its git common folder.
-fn common_folder(repository: &InRepository) -> Result<RepositoryKey, String> {
-    let found = repository.read(&["rev-parse", "--git-common-dir"])?;
-    if !found.status.success() {
-        return Err(git::message(&found));
+    use serde::{Deserialize, Serialize};
+
+    use super::{InRepository, git, path};
+
+    /// The real path of a repository's git common folder, which holds the data that its worktrees share: one key for
+    /// one repository, however it is reached, so that its makes take turns and don't take one branch name. Only
+    /// `common_folder` makes one, and the records file holds them.
+    #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(transparent)]
+    pub(super) struct RepositoryKey(PathBuf);
+
+    impl RepositoryKey {
+        /// The git common folder.
+        pub(super) fn path(&self) -> &Path {
+            &self.0
+        }
     }
-    // Relative to the repository folder, unless it is elsewhere.
-    fs::canonicalize(repository.folder.join(path(&found.stdout)))
-        .map(RepositoryKey)
-        .map_err(|error| error.to_string())
+
+    /// The key of `repository`, from the real path of its git common folder.
+    pub(super) fn common_folder(repository: &InRepository) -> Result<RepositoryKey, String> {
+        let found = repository.read(&["rev-parse", "--git-common-dir"])?;
+        if !found.status.success() {
+            return Err(git::message(&found));
+        }
+        // Relative to the repository folder, unless it is elsewhere.
+        fs::canonicalize(repository.folder.join(path(&found.stdout)))
+            .map(RepositoryKey)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// The settings for cleaning up in `repository`: no hook and no filter.
@@ -1831,12 +1864,12 @@ fn fixed() -> impl Iterator<Item = (String, String)> {
 }
 
 /// Whether another task's worktree, made or being made, has the branch name `request` asks for in the repository
-/// `common`.
+/// `common`, as a disk that ignores case compares names.
 fn taken(records: &[Record], request: &Request, common: &RepositoryKey) -> bool {
     records.iter().any(|record| {
         let worktree = &record.worktree;
         worktree.task != request.task
-            && worktree.branch == request.branch
+            && branch_name::same(&worktree.branch, &request.branch)
             && record.common.as_ref() == Some(common)
     })
 }
@@ -1847,44 +1880,58 @@ fn record_of<'a>(records: &'a mut [Record], task: &str) -> Option<&'a mut Record
         .find(|record| record.worktree.task == task)
 }
 
-/// A branch name that no branch of the repository has, nor `HEAD`, also on a disk that ignores case, as git keeps
-/// some branches in files named after them and others in one file. Only `check` makes one.
-struct NewBranch(String);
+/// Branch names as a disk that ignores case compares them. In a module of its own, so that only the check makes a
+/// `NewBranch`.
+mod branch_name {
+    use objc2_foundation::{NSString, NSStringCompareOptions};
 
-impl NewBranch {
-    /// `name`, unless, compared after case folding and Unicode normalisation, it equals one of `branches` or `HEAD`,
-    /// lies under or above one of `branches`, or shares a leading part with one that differs only in case or
-    /// normalisation. Parts are split at `/`.
-    fn check(name: &str, branches: &[&str]) -> Option<NewBranch> {
-        if folded(name) == folded("HEAD") {
-            return None;
+    /// A branch name that no branch of the repository has, nor `HEAD`, also on a disk that ignores case, as git keeps
+    /// some branches in files named after them and others in one file. Only `check` makes one.
+    pub(super) struct NewBranch(String);
+
+    impl NewBranch {
+        /// `name`, unless, compared after case folding and Unicode normalisation, it equals one of `branches` or
+        /// `HEAD`, lies under or above one of `branches`, or shares a leading part with one that differs only in case
+        /// or normalisation. Parts are split at `/`.
+        pub(super) fn check(name: &str, branches: &[&str]) -> Option<NewBranch> {
+            if same(name, "HEAD") {
+                return None;
+            }
+            let parts: Vec<&str> = name.split('/').collect();
+            let folded_parts: Vec<String> = parts.iter().map(|part| folded(part)).collect();
+            let clashes = |branch: &&str| {
+                let other: Vec<&str> = branch.split('/').collect();
+                let alike = folded_parts
+                    .iter()
+                    .zip(&other)
+                    .take_while(|(part, other)| **part == folded(other))
+                    .count();
+                alike == parts.len() || alike == other.len() || parts[..alike] != other[..alike]
+            };
+            if branches.iter().any(clashes) {
+                None
+            } else {
+                Some(NewBranch(name.to_owned()))
+            }
         }
-        let parts: Vec<&str> = name.split('/').collect();
-        let folded_parts: Vec<String> = parts.iter().map(|part| folded(part)).collect();
-        let clashes = |branch: &&str| {
-            let other: Vec<&str> = branch.split('/').collect();
-            let same = folded_parts
-                .iter()
-                .zip(&other)
-                .take_while(|(part, other)| **part == folded(other))
-                .count();
-            same == parts.len() || same == other.len() || parts[..same] != other[..same]
-        };
-        if branches.iter().any(clashes) {
-            None
-        } else {
-            Some(NewBranch(name.to_owned()))
+
+        pub(super) fn name(&self) -> &str {
+            &self.0
         }
     }
-}
 
-/// `text` as a disk that ignores case compares it: case folded, then in Unicode's canonical decomposition.
-fn folded(text: &str) -> String {
-    use objc2_foundation::{NSString, NSStringCompareOptions};
-    NSString::from_str(text)
-        .stringByFoldingWithOptions_locale(NSStringCompareOptions::CaseInsensitiveSearch, None)
-        .decomposedStringWithCanonicalMapping()
-        .to_string()
+    /// Whether a disk that ignores case takes the names `one` and `other` as one.
+    pub(super) fn same(one: &str, other: &str) -> bool {
+        folded(one) == folded(other)
+    }
+
+    /// `text` as a disk that ignores case compares it: case folded, then in Unicode's canonical decomposition.
+    fn folded(text: &str) -> String {
+        NSString::from_str(text)
+            .stringByFoldingWithOptions_locale(NSStringCompareOptions::CaseInsensitiveSearch, None)
+            .decomposedStringWithCanonicalMapping()
+            .to_string()
+    }
 }
 
 /// Whether `name` can be a branch's name, before git checks it: git's own checks let these through, and the empty
