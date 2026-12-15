@@ -210,12 +210,17 @@ describe("the offer (criteria 4 and 6)", () => {
     expect(team().getAttribute("aria-disabled")).toBe("true");
     expect(alone().getAttribute("aria-disabled")).toBe("true");
     expect(within(content()).getByText("Install a coding tool")).toBeDefined();
-    fireEvent.click(
-      within(content()).getByRole("button", { name: "Get Claude Code" }),
-    );
-    fireEvent.click(
-      within(content()).getByRole("button", { name: "Get Codex" }),
-    );
+    // The links speak as BD-009's Get button does, with its arrow-square-out icon hidden from VoiceOver.
+    for (const name of ["Claude Code", "Codex"]) {
+      const link = within(content()).getByRole("button", {
+        name: `Get ${name}, opens in your browser`,
+      });
+      expect(link.textContent).toBe(`Get ${name}`);
+      expect(link.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+        "true",
+      );
+      fireEvent.click(link);
+    }
     await settle();
     expect(core.sent).toEqual([
       { command: "get_tool", args: { tool: "claudeCode" } },
