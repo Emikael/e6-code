@@ -654,12 +654,25 @@ fn page_key_listeners() -> Vec<String> {
 /// The lines of the page's file `file`, whose code is `code`, that hear keys other than through a focused element's
 /// key-down prop, and the file itself when it has a different number of key-down props than `FOCUSED_KEY_SITES` names.
 fn key_listeners_in(file: &Path, code: &str) -> Vec<String> {
+    // Each of 5b's two lines passes once; a second copy is found like any other listener.
+    let mut excepted = [false; 2];
     let mut found: Vec<String> = code
         .lines()
         .enumerate()
         .filter(|(_, line)| hears_keys_beyond_focus(line))
         .filter(|(_, line)| {
-            !(path(RETURN_ON_5B.0) == file && RETURN_ON_5B.1.contains(&line.trim()))
+            let Some(at) = RETURN_ON_5B
+                .1
+                .iter()
+                .position(|named| *named == line.trim())
+            else {
+                return true;
+            };
+            if path(RETURN_ON_5B.0) != file || excepted[at] {
+                return true;
+            }
+            excepted[at] = true;
+            false
         })
         .map(|(number, line)| format!("page {}:{}: {}", file.display(), number + 1, line.trim()))
         .collect();
