@@ -10,6 +10,8 @@ use tauri::utils::acl::capability::Capability;
 const RELEASE_CONFIG: &str = "tauri.conf.json";
 const DEV_CONFIG: &str = "tauri.dev.conf.json";
 
+include!("../commands.rs");
+
 fn read_config(file_name: &str) -> Value {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file_name);
     let text = std::fs::read_to_string(&path)
@@ -307,9 +309,9 @@ fn between<'a>(text: &'a str, start: &str, end: &str, file: &str) -> &'a str {
         .unwrap_or_else(|| panic!("{file} has no `{start}` ... `{end}`"))
 }
 
-/// The command names are kept by hand in three places: the handler in `lib.rs`, the app manifest in `build.rs` and the
-/// main window's capability. A command registered in the handler alone builds, and the app refuses it at run time, so
-/// the three lists must name the same commands.
+/// The command names are kept by hand in three places: the handler in `lib.rs`, the app manifest's list in
+/// `commands.rs` and the main window's capability. A command registered in the handler alone builds, and the app
+/// refuses it at run time, so the three lists must name the same commands.
 #[test]
 fn the_registered_commands_are_listed_in_the_build_and_allowed_in_the_capability() {
     let lib = read_text("src/lib.rs");
@@ -326,12 +328,7 @@ fn the_registered_commands_are_listed_in_the_build_and_allowed_in_the_capability
         .collect();
     registered.sort();
 
-    let build = read_text("build.rs");
-    let mut built: Vec<String> = between(&build, "const COMMANDS: &[&str] = &[", "];", "build.rs")
-        .split(',')
-        .map(|name| name.trim().trim_matches('"').to_owned())
-        .filter(|name| !name.is_empty())
-        .collect();
+    let mut built: Vec<String> = COMMANDS.iter().map(|name| (*name).to_owned()).collect();
     built.sort();
 
     let capability = read_config("capabilities/main-window.json");
@@ -348,7 +345,7 @@ fn the_registered_commands_are_listed_in_the_build_and_allowed_in_the_capability
     assert!(!registered.is_empty(), "lib.rs registers no commands");
     assert_eq!(
         registered, built,
-        "the commands lib.rs registers differ from the ones build.rs lists"
+        "the commands lib.rs registers differ from the ones commands.rs lists"
     );
     assert_eq!(
         registered, allowed,

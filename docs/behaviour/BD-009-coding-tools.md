@@ -1,8 +1,8 @@
 # BD-009: coding tools on this Mac
 
-Version 3.2, final (2026-12-13). Only Claude Code and Codex are ever started. A link's own folder isn't judged. Either
-Google program counts as Gemini, and a program with the same name counts. Version 3.2 says exactly when another user can
-change a file or a folder. Spec:
+Version 3.3, final (2026-12-14). Only Claude Code and Codex are ever started. E6 Code also judges the folder where it
+finds a tool's name. Either Google program counts as Gemini, and a program with the same name counts. Version 3.3 blocks
+a program reached through a link in a folder that another user can change, and names two limits of the judgement. Spec:
 [Core flows](../SPEC.md#core-flows-release-1) 7, feature AGT-2 (coding tools signed in with the user's accounts).
 Design: [direction A](../design/DIRECTION.md) §4 ("Phase 3 build": "Settings › Coding tools" and the Coding tools
 states, and screen 5b), §6 (Tool chip, Settings · section list) and §8 (accessibility). Feature: which coding tools are
@@ -56,10 +56,14 @@ program is there. **Get** opens the Antigravity page, because Google stopped ser
 ### Programs that another user can change
 
 - E6 Code doesn't run a program that another user of this Mac can change. It judges the program's file and every folder
-  from `/` down to it. It judges them after links are followed, so the folder that holds a link doesn't count.
+  from `/` down to it. It judges them after links are followed. It also judges, from `/` down, the folder where it found
+  the tool's name, because a link in that folder could be pointed somewhere else. A tool found in a folder that another
+  user can change, or in a folder outside the cleaned folder list, is treated like a program that another user can
+  change.
 - A program can be a script that names the program that runs it, its interpreter. E6 Code judges the interpreter's file
   and its folders in the same way. That holds when the script names it by full path, and when E6 Code finds it through
-  the folder list.
+  the folder list. When a script names its interpreter through a link, E6 Code judges the link's folder in the same way,
+  from `/` down.
 - Another user is any account except the user's own and the administrator account of macOS (root). The accounts that
   macOS makes for itself count as other users.
 - A file or a folder counts as one that another user can change when one of these is true:
@@ -159,7 +163,12 @@ These are for Claude Code and Codex only.
 - **Nothing from a repository runs.** A look runs no program that lies in an added repository or a worktree, or that is
   found only relative to the current folder.
 - **Limit of the judgement.** E6 Code judges what "Programs that another user can change" names. It doesn't judge what a
-  tool itself loads or starts later.
+  tool itself loads or starts later. The rule for links covers the link where E6 Code finds a tool's name and the link
+  that a script names as its interpreter. It doesn't cover a link further down a chain of links. Another user who can
+  change the folder of such a link can point it at another program. E6 Code still judges that program before it starts
+  it, and starts it with E6 Code's own words. A script can also name a renamed copy of `env`, the system program that
+  finds another program by name, as its interpreter. The look then waits for that tool until the time limit, and the
+  tool's signed-in answer is "can't tell".
 - **Nothing left running.** When a look ends, every process in the process groups that E6 Code started has ended. A
   process that deliberately detaches itself can outlive the look.
 - **Network.** A look makes no network request of E6 Code's own. A tool's check and the shell's start-up files may.
@@ -252,17 +261,18 @@ QA records another ending, criterion 3 changes. Tell the Manager.
     the shell is ended. Skipped entries are never searched, and no other variable reaches a tool or a log.
 23. (test) A program that another user can change reads "Found" with that reason, is never run, and later slices get
     that E6 Code can't run it. The same holds for a program in a safe folder under a folder that others can change. A
-    link in a folder that others can change is used as usual when they can't change the file or any folder above it. A
-    link to a file that others can change, or to a place under a folder that they can change, is never run. A folder
-    that others can change holds a planted interpreter early in the list. A script that finds its interpreter through
-    the list never runs the planted one, and no tool gets that folder in its list. A script that names, by full path, an
-    interpreter that others can change reads "Found" with the reason. A program that becomes changeable after a look
-    isn't started by the next **Sign in**. A group's right to write counts when another user belongs to the group, and
-    doesn't count otherwise. In each of these cases the program reads "Found" with the reason and doesn't start: a
-    second account belongs to the group only as its main group. An access control list entry lets another user write to
-    a folder that others otherwise can't write to. Every account may write to a folder. Another user owns a file. macOS
-    can't answer who belongs to the group. A script finds, through the list, an interpreter file in a safe folder, and a
-    group with another user may write to the file. A test may stand in for what macOS answers about accounts.
+    program or interpreter reached through a link in a folder that others can change reads "Found" with that reason and
+    is never run. A link to a file that others can change, or to a place under a folder that they can change, is never
+    run. A folder that others can change holds a planted interpreter early in the list. A script that finds its
+    interpreter through the list never runs the planted one, and no tool gets that folder in its list. A script that
+    names, by full path, an interpreter that others can change reads "Found" with the reason. A program that becomes
+    changeable after a look isn't started by the next **Sign in**. A group's right to write counts when another user
+    belongs to the group, and doesn't count otherwise. In each of these cases the program reads "Found" with the reason
+    and doesn't start: a second account belongs to the group only as its main group. An access control list entry lets
+    another user write to a folder that others otherwise can't write to. Every account may write to a folder. Another
+    user owns a file. macOS can't answer who belongs to the group. A script finds, through the list, an interpreter file
+    in a safe folder, and a group with another user may write to the file. A test may stand in for what macOS answers
+    about accounts.
 24. (test) A "Signed out" row says that keys set in a Terminal aren't used.
 25. (live) With a stand-in tool that reads signed out, **Sign in** opens a Terminal window that runs it, and macOS asks
     for no permission.

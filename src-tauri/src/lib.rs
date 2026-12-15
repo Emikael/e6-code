@@ -896,25 +896,8 @@ mod permissions {
 
     use super::MAIN_WINDOW;
 
-    /// The commands the page sends, as `commands` registers them.
-    const COMMANDS: [&str; 16] = [
-        "title_bar_double_click",
-        "repositories",
-        "add_repository",
-        "choose_another_folder",
-        "add_dropped",
-        "accept_offer",
-        "leave_offer",
-        "open_added",
-        "open_repository",
-        "repository_menu",
-        "choose_theme",
-        "shortcuts",
-        "coding_tools",
-        "check_tools_again",
-        "get_tool",
-        "sign_in_tool",
-    ];
+    // The commands the build lists, so the test sends each one the build gives a permission.
+    include!("../commands.rs");
 
     /// The app with the build's permissions. It answers every command it is let through to.
     fn app() -> App<MockRuntime> {
@@ -961,7 +944,8 @@ mod permissions {
     #[test]
     fn a_command_with_no_permission_is_refused() {
         let app = app();
-        assert!(allowed(&app, MAIN_WINDOW, "shortcuts"));
+        // A command the build lists is let through, so a refusal below is the permission check's.
+        assert!(allowed(&app, MAIN_WINDOW, COMMANDS[0]));
         assert!(
             !allowed(&app, MAIN_WINDOW, "left_off_the_list"),
             "a command the build doesn't list was let through"

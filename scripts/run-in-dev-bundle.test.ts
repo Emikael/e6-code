@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const repo = join(import.meta.dirname, "..");
 const script = join(repo, "scripts", "run-in-dev-bundle.sh");
@@ -60,6 +60,10 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(folder, { recursive: true, force: true });
 });
+
+// Each test runs the script, which copies the build into a bundle and starts it; on a slowed-down Mac one took up to
+// 5.2 s, past vitest's 5 s (ENG-447). This limit leaves room for a busier one.
+vi.setConfig({ testTimeout: 30_000 });
 
 describe("running a development build from a development bundle", () => {
   it("runs the executable from inside the bundle, with the same arguments and exit status", () => {

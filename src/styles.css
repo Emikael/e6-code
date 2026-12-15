@@ -601,8 +601,9 @@ button {
   backdrop-filter: blur(var(--e6-glass-blur));
 }
 
-/* First run (screen 5) fills the content column and scrolls in it when the window is too low for it, as at the
-   minimum size, 600 × 400 (decision 0004). The hero is centred in what shows. A scroll view cuts off what lies outside
+/* First run (screen 5) fills the content column and scrolls in it when it is taller than the window: with an offer or
+   message under the card, or at a larger text size. At the minimum size, 600 × 400, the compact hero fits without
+   scrolling (decision 0004). The hero is centred in what shows. A scroll view cuts off what lies outside
    it, so first run's reaches under the dock and across the column's right margin to the window's edges, and its
    padding keeps the hero in the column: the hero's glow is cut only where the window ends, as the shell's is. */
 .first-run {
@@ -660,6 +661,51 @@ button {
   margin: 20px 0 0;
   font-size: var(--e6-type-first-run-title-size);
   font-weight: var(--e6-type-first-run-title-weight);
+}
+
+/* The Loop above the title in the full hero; the compact hero puts them side by side. */
+.first-run-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* The compact hero, for a window at most 600 px tall (screen 5, short windows): 24 px above the Loop and title and
+   under the card, the Loop at 48 px left of the title, 12 px apart, the pair centred, and the title in the space
+   title's type on one line. The line, the card and the gaps around them keep the full hero's values. The glow keeps
+   its centre 42 px above the title's top, as in the full hero: the title's line box sits in the middle of the 48 px
+   row. Nothing animates, so the switch is immediate. */
+.first-run[data-hero="compact"] .first-run-hero {
+  padding: 24px 0;
+}
+
+.first-run[data-hero="compact"] .first-run-head {
+  flex-direction: row;
+  justify-content: center;
+  gap: 12px;
+}
+
+.first-run[data-hero="compact"] .hero-loop {
+  width: 48px;
+  height: 48px;
+}
+
+.first-run[data-hero="compact"] .first-run-title {
+  margin: 0;
+  font-size: var(--e6-type-space-title-size);
+  font-weight: var(--e6-type-space-title-weight);
+  letter-spacing: var(--e6-type-space-title-tracking);
+  white-space: nowrap;
+}
+
+.first-run[data-hero="compact"] .hero-glow {
+  top: calc(
+    24px +
+      (
+        48px - var(--e6-type-space-title-size) * var(--e6-type-body-line-height)
+      ) /
+      2 - 42px - 210px
+  );
 }
 
 .first-run-line {

@@ -43,6 +43,7 @@ Run these from the repository root.
 | Start it with no stored data | `pnpm dev:fresh` |
 | Run all tests, Rust and UI | `pnpm test` |
 | Run all checks: formatting, lint, type checks and the licence check | `pnpm check` |
+| Check the dependencies for known vulnerabilities and unknown sources (needs the network) | `pnpm check:advisories` |
 | Build a macOS app bundle (unsigned) | `pnpm bundle` |
 
 - `pnpm install` installs the npm packages from the lockfile, then fetches the Rust crates, so the licence check can
