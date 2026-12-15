@@ -1051,7 +1051,17 @@ mod tests {
             std::thread::sleep(Duration::from_millis(300));
             // An app-started look keeps the row's result.
             assert_eq!(looks.rows()[0], ready);
+            let not_found = Row::Done(Finding::NotFound);
+            assert_eq!(looks.rows()[1], not_found);
+            // Check again during the look starts no second one. At once, the row that has no answer from the running
+            // look yet reads Checking until that answer arrives; the rows it has answered keep their new answers.
             assert!(!bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup)));
+            let rows = looks.rows();
+            assert_eq!(rows[0], Row::Checking);
+            assert_eq!(
+                rows[1..],
+                std::array::from_fn::<_, 4, _>(|_| not_found.clone())
+            );
             assert!(running.join().unwrap());
         });
         assert_eq!(
@@ -1069,6 +1079,30 @@ mod tests {
             assert!(running.join().unwrap());
         });
         assert_ne!(looks.rows()[0], Row::Checking);
+    }
+
+    /// Check again while a look has started but gets no setup: the rows read Checking, and as that look never runs, they
+    /// get their results back when it is dropped, and are told so.
+    #[test]
+    fn check_again_during_a_look_that_never_runs_gives_the_rows_back() {
+        let bench = Bench::new("looks-again-no-setup");
+        bench.tool(&bench.bin, "claude", "2.1.89", 0);
+        let told = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let looks = {
+            let told = told.clone();
+            Looks::told(move |rows: &[Row; 5]| told.lock().unwrap().push(rows.clone()))
+        };
+        assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
+        let settled = looks.rows();
+        assert!(settled.iter().all(|row| *row != Row::Checking));
+
+        let started = looks.start(Reason::Focus, Instant::now() + Duration::from_secs(11));
+        assert!(started.is_some());
+        assert!(looks.start(Reason::CheckAgain, Instant::now()).is_none());
+        assert_eq!(looks.rows(), std::array::from_fn(|_| Row::Checking));
+        drop(started);
+        assert_eq!(looks.rows(), settled);
+        assert_eq!(told.lock().unwrap().last(), Some(&settled));
     }
 
     #[test]
