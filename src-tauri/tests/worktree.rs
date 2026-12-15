@@ -2611,3 +2611,64 @@ fn a_second_holder_of_the_same_data_folder_makes_nothing() {
     drop(first);
     ready(mac.worktrees().make(&ask, &[], &Stop::new()));
 }
+
+/// Decision 0013: the cleanup compares branch names as a disk that ignores case does, so it keeps a branch that a
+/// worktree has checked out and whose name differs from the made one only in case.
+#[test]
+fn a_cleanup_keeps_a_checked_out_branch_whose_name_differs_only_in_case() {
+    let mac = Mac::new("worktree-cleanup-case");
+    let repository = mac.repository("factory-app");
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+    let users = mac.root.path().join("users");
+    mac.run_git(
+        &repository,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "Feature",
+            users.to_str().unwrap(),
+            "main",
+        ],
+    );
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        mac.branches_and_worktrees(&repository),
+        listed,
+        "the cleanup changed the branches or worktrees: {made:?}"
+    );
+    assert_eq!(made, Made::Refused(Refusal::BranchExists));
+}
+
+/// Decision 0013: a branch name that another task's worktree has, made or being made, in another case is taken, as the
+/// two branches would be one on a disk that ignores case.
+#[test]
+fn a_branch_name_that_another_tasks_worktree_has_in_another_case_is_refused() {
+    let mac = Mac::new("worktree-taken-case");
+    let repository = mac.repository("factory-app");
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = mac.worktrees().make(
+        &request("task-2", &repository, "FEATURE", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(made, Made::Refused(Refusal::Taken));
+    assert_eq!(mac.branches_and_worktrees(&repository), listed);
+}
