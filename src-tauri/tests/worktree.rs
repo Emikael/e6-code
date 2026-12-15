@@ -1114,22 +1114,30 @@ fn a_worktree_folder_deleted_by_hand_is_missing_and_is_not_made_again() {
         Made::Ready(worktree.clone())
     );
     assert_eq!(worktrees.find("task-1"), found(true));
+    // One run of the app holds the data folder at a time.
+    drop(worktrees);
+    let later = mac.worktrees();
     assert_eq!(
-        mac.worktrees().make(&ask, &[], &Stop::new()),
+        later.make(&ask, &[], &Stop::new()),
         Made::Ready(worktree.clone())
     );
 
     std::fs::remove_dir_all(&worktree.folder).unwrap();
 
-    for app in [worktrees, mac.worktrees()] {
+    let missing = |app: &Worktrees| {
         assert_eq!(app.find("task-1"), found(false));
         assert_eq!(
             app.make(&ask, &[], &Stop::new()),
             Made::Missing(worktree.clone())
         );
         assert!(!worktree.folder.exists(), "the folder is made again");
-    }
-    assert_eq!(mac.worktrees().find("task-2"), None);
+    };
+    // The run that saw the folder, then a later one.
+    missing(&later);
+    drop(later);
+    let last = mac.worktrees();
+    missing(&last);
+    assert_eq!(last.find("task-2"), None);
 }
 
 /// Criterion 22: with the user's settings asking git to fill submodules, the submodule's folder stays empty and nothing

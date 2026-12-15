@@ -13,8 +13,9 @@
 
 use std::ffi::OsStr;
 use std::fmt;
-use std::fs::{self, DirBuilder, OpenOptions};
+use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io;
+use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -301,6 +302,9 @@ pub struct Worktrees {
     /// Told each time a make ends.
     ended: Condvar,
     busy: Busy,
+    /// The data folder, held for this run so that no other run changes its records meanwhile. `None` when another
+    /// run holds it: then nothing is made.
+    held: Option<File>,
 }
 
 /// The repositories whose worktrees a git of this app changes or lists, by their git common folder, which holds the
@@ -397,6 +401,7 @@ impl Worktrees {
         data: &Path,
         git: impl Fn() -> Option<Git> + Send + Sync + 'static,
     ) -> Worktrees {
+        let held = hold(data);
         let (store, found) = Store::open::<Records>(data, RECORDS_FILE);
         let records = match found {
             store::Found::Data(records) => records.worktrees,
@@ -419,6 +424,7 @@ impl Worktrees {
             }),
             ended: Condvar::new(),
             busy: Busy::default(),
+            held,
         }
     }
 
@@ -430,6 +436,13 @@ impl Worktrees {
     /// Makes a worktree for `request`, with a yes for the filters in `agreed`. Waits until it is made, refused,
     /// failed or stopped. A task that has a worktree gets it back, made once.
     pub fn make(&self, request: &Request, agreed: &[Filter], stop: &Stop) -> Made {
+        if self.held.is_none() {
+            return Made::Failed(
+                "Another copy of E6 Code uses this data folder, so this one makes no worktree. Quit both copies, then \
+                 open one again"
+                    .to_owned(),
+            );
+        }
         let _running = match self.start(&request.task, stop) {
             Ok(running) => running,
             Err(made) => return made,
@@ -1115,6 +1128,17 @@ impl<'a> InRepository<'a> {
             .iter()
             .any(|listed| listed == line.as_bytes()))
     }
+}
+
+/// Holds the folder `data` for this run with flock(2), which the system lets go when the run ends, however it ends.
+/// `None` when another run, in this process or another one, holds it.
+fn hold(data: &Path) -> Option<File> {
+    // Store makes the folder when it first saves.
+    let _ = fs::create_dir_all(data);
+    let folder = File::open(data).ok()?;
+    // SAFETY: flock only reads the descriptor, which `folder` keeps open.
+    let locked = unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
+    locked.then_some(folder)
 }
 
 /// What is at the folder of a recorded worktree.
