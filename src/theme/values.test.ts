@@ -227,6 +227,12 @@ describe("the shared set of values", () => {
     });
   });
 
+  it("has the keycap's fill inside a primary button, white at 18% in both themes (§6 Keycap)", () => {
+    expect(Object.fromEntries(block(":root"))).toMatchObject({
+      "--e6-keycap-on-primary": "rgba(255, 255, 255, 0.18)",
+    });
+  });
+
   it("makes every glass value a solid surface colour and hides the glow under Reduce Transparency", () => {
     // BD-002 "Reduce Transparency", with the Manager's answer of 2026-12-04: the panel's top, bottom and highlight
     // become bg-surface, the border border-subtle, and there is no shadow, backdrop blur or glow.
