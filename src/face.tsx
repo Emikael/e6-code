@@ -216,6 +216,9 @@ function compose(
     };
   const accessory =
     character.accessory === null ? [] : accessoryOf(character.accessory);
+  const dyVisor = place.visor - CIRCLE.visor;
+  // Design §5.1: earmuffs move with the face; the other accessories with the head's top.
+  const dyAccessory = character.accessory === "earmuffs" ? dyVisor : dyTop;
   const face =
     mood === "resting"
       ? faceOf(`faces/${character.face}`)
@@ -227,9 +230,9 @@ function compose(
     throw new Error(`shapes/${character.head} has no clips`);
   return {
     parts: [
-      ...(accessory.length > 0 ? [moved(dyTop, accessory)] : []),
+      ...(accessory.length > 0 ? [moved(dyAccessory, accessory)] : []),
       ...headOf(character.head),
-      ...placeFace(face, place.visor - CIRCLE.visor, dyTop),
+      ...placeFace(face, dyVisor, dyTop),
     ],
     clips: { h: head, s: visor },
   };
