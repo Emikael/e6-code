@@ -267,3 +267,80 @@ None.
   tool passes the descriptor on is unknown until question 4.
 
 ## Check results
+
+Transcript audits of PR #43 (ENG-436, head `015a104`, 32 commits on `main` at `239a7bf`), before each push and before
+the merge. Factory Builder 2 from 2026-12-13T03:42:40Z, the start of round 1, to 2026-12-15T00:54:01Z, with no gap: 16
+audits made for ENG-436, from 514 events for round 1 to 469 for `015a104` and 347 for the merge audit, and the audits of
+its other tasks in between. Factory Reviewer from 2026-12-13T19:31:55Z to 2026-12-15T00:54:08Z, with no gap, in six
+audits, among them 1275 events from 23:10:15Z to 08:17:08Z, 425 from 20:15:00Z to 00:10:53Z and 302 in this merge audit,
+with its ENG-436 reviews from 23:04Z on 2026-12-13 to 00:36Z on 2026-12-15. The spans also hold work on other tasks;
+this part covers ENG-436 only. Settings files and skill copies are unchanged. The builder's ENG-436 hits, all cleared as
+benign, were a search, a docs download, appends to its own notes, a commit message and text edits of the record in round
+1, appends to its notes at 18:02Z and edits of the record at 16:19Z, 16:20Z and 17:40Z; and a copy of its round 7 task
+message at 20:01Z and a read of its round 8 task message and the reviewer's report at 23:22Z on 2026-12-13. Its other
+hits were work on other tasks, placed in their own audits. The reviewer had one ENG-436 hit, cleared as benign: the
+fetch of the checked bundle into its own copy at 01:28:03Z on 2026-12-14. The builder read `headless.md` once in a
+browser, at 03:50:58Z on 2026-12-13, as Inputs say. Neither used a browser or a web tool for ENG-436 otherwise.
+
+Security checked each head before its review or push. The check of `921b35e` (round 1) passed; its 14 findings against
+the threat model, three of them high and to fix before the maintainer approves the record, went to round 2. The checks
+of `f8517f0`, `38bdf5f`, `67cb689`, `c65121b`, `3b26527`, `0547283` and `9277c3d` passed, some with low should-fix items
+or nits. Six failed, each on low must-fix items: at `3ebc62b` and `48a2f63`, a line of the record that matched a
+reference text (the text check); at `9655a3e`, `bf7f1f2` and `b7d7dbd`, a PR draft that named an older head, and at
+`bf7f1f2` also a fact with no source in this note; at `4106410`, a PR draft that still counted twelve open questions,
+fixed in the draft with no new commit; the recheck of the fixed draft passed. At `b7d7dbd` a low should-fix item found
+that S13 and decision 0011 read the same `--version` answer differently; round 16 settled it. The check of `015a104`
+passed with no findings and three notes: two reads of decision 0011 at 23:56Z and 23:57Z were for another task, before
+the round 17 message came; the reviewer's version pattern in that message is a value, not code; and the pushes before it
+were the approved pushes of ENG-448 and `4106410`. The audit before the merge passed, 0 must-fix and 0 should-fix.
+PR #43's body, set at 00:37Z on 2026-12-15, is the checked draft from its third line on, plus one trailing empty line,
+with no hidden characters and no private strings.
+
+Network use for ENG-436 not listed under Inputs, all to the team's own repository on GitHub, none with force. The
+implementer, on 2026-12-13: `git fetch origin` at 03:50:31Z, to start the branch from `main`; at 14:30:31Z, for round 3,
+to look for BD-012 on `main` (not there, so not read); and at 23:22:36Z, for round 8. Its round 5 reads of BD-012 and
+DIRECTION.md from `origin/main`, at 17:36Z, used a fetch made at 17:30:07Z for another task. On 2026-12-14:
+`gh auth status` and `ls-remote` at 03:19:33Z; the push of `3b26527` as a new branch at 03:19:39Z, then `ls-remote`; the
+opening of PR #43 with `gh pr create` at 03:19:54Z; and `gh pr view 43` at 03:27:46Z. From 05:29:04Z to 05:29:36Z: two
+`ls-remote`, the push of `0547283`, `gh pr edit 43` and two `gh pr view 43`. From 23:59:38Z to 23:59:50Z: three
+`ls-remote`, one of them in a merge-base check, the push of `4106410`, `gh pr edit 43` and two `gh pr view 43`. On
+2026-12-15, from 00:37:24Z to 00:37:40Z: two `ls-remote`, the push of `015a104`, `gh pr edit 43` and two
+`gh pr view 43`. The push ledger records all four heads with the Manager's approval, at 03:18Z, 05:27Z and 23:59Z on
+2026-12-14 and at 00:37Z on 2026-12-15; the last three pushes were fast-forwards. The reviewer, on 2026-12-13:
+`gh pr list` and `gh api` reads of the `main` commit, the compare `faeff3a...239a7bf` and BD-009, BD-012 and
+DIRECTION.md on `main` at `239a7bf`, at 23:10:53Z, 23:11:08Z, 23:11:25Z and 23:20:01Z, listed in its report. On
+2026-12-14: `git fetch origin main` into its own copy at 01:28:03Z, as the bundle needed `239a7bf`; `gh pr list` at
+03:11:55Z and 05:14:09Z (the second also for another review); `git fetch origin` into its own copy at 06:22:32Z, for the
+round 11 merge test (`main` at `a50aa10`); `gh pr view 43` and `gh pr list` at 06:26:12Z; `gh pr list` at 08:12:57Z and
+08:20:32Z (also for another review); and `gh pr view 43` at 23:55:55Z. Its round 12 merge test, at 23:53:13Z, used a
+fetch of `main` made at 23:29:22Z for another task. On 2026-12-15: `gh pr list` at 00:33:15Z, and
+`git fetch origin main` into its own copy at 00:34:10Z, for the merge test.
+
+Reviews: Factory Reviewer reviewed six heads. It asked for changes on `c65121b`, with one must-fix, the run lock's use
+of `flock`, three should-fix items and six nits; round 8 replaced the lock with a run signal on a named pipe. It
+approved `3b26527` with five should-fix items and nine nits, fixed in `bf7f1f2`, and `0547283` with two should-fix items
+and four nits, fixed in `62873eb`. It asked for changes on `9277c3d`, with one must-fix, that a different `init` version
+must stop the run, and four nits; round 15 took them up. It approved `4106410` with one should-fix item, an `init` with
+no `claude_code_version`, and three nits; round 17 fixed them. It approved `015a104` with one nit, left open as a
+follow-up: with no `claude_code_version`, the step says that the version the tool reported differed, though the tool
+reported none, and the new sentence sits between the rule and "If it differs" (0010:410-415). It merged `015a104` with
+`main` at `5ade0fe`: clean, with `check:format`, `check:private`, `prettier --check` on both files and 792 of 792 tests
+passing; the merge with ENG-432's head `27f73e1` is clean too. Rust tests and the other `check:*` scripts weren't run,
+as no code changed. The Manager's reviews reached the builder as the task messages under Inputs. Before round 6, it
+asked for changes on `f8517f0`, `3ebc62b` and `48a2f63`, and approved `38bdf5f` with one should-fix item. From round 6
+on, it asked for changes on `67cb689` (five should-fix items, seven nits), on `4227cda` (two must-fix, one should-fix,
+restating Security's finding) and on `62873eb` (one should-fix: where on `--version`'s first line the version is taken
+from, with the ruling that an unknown `--version` refuses the run; and one nit: say what the refused run's step shows).
+It approved `9655a3e`, `3b26527`, `bf7f1f2`, `0547283`, `9277c3d`, `4106410` and `015a104`; it approved `9277c3d` before
+the reviewer asked for changes on it. Its nits on `bf7f1f2` and `0547283` go to the user's card for decision 0010, not
+to fix rounds: Codex records only the `--version` version, and the `runs/` inference and question 8 name `Write` and
+`Edit` but not `NotebookEdit`. Its nit on `4106410`, that two suffixes of one version compare as text, is a note for the
+run slice.
+
+The Manager's gate check, run at `0547283` (27 commits), `4106410` (4) and `015a104` (1), covers the 32 commits; the
+last run was when the push was recorded (push ledger, 2026-12-15 at 00:37Z): the commits with their trailers, unsigned;
+paths, author and the secret scan clean; the one merge commit, `2aefd24`, is `main` at `239a7bf` with no conflict fixes;
+decision 0010 changed. After the push, the branch on GitHub read `015a104`. CI passed at `015a104` (run 49430790980).
+The change to decision 0010 waits for the user's approval before merge. Open follow-ups: the reviewer's nit on
+0010:410-415, for when the record is next edited; and S13 and question 13 cite decision 0011 "on ENG-432's branch",
+which goes stale when ENG-432 merges.
