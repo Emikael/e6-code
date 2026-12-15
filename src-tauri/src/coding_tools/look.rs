@@ -1075,7 +1075,11 @@ mod tests {
         let mut bench = Bench::new("looks");
         bench.tool_limit = Duration::from_millis(800);
         let claude = bench.tool(&bench.bin, "claude", "2.1.89", 0);
-        let looks = Looks::default();
+        let told: std::sync::Arc<Mutex<Vec<[Row; 5]>>> = Default::default();
+        let looks = Looks::told({
+            let told = std::sync::Arc::clone(&told);
+            move |rows| told.lock().unwrap().push(rows.clone())
+        });
         assert_eq!(looks.rows(), std::array::from_fn(|_| Row::Checking));
         assert!(bench.setup(|setup| looks.run(Reason::AppStart, Instant::now(), setup)));
         let ready = Row::Done(asked(claude.clone(), Some("2.1.89"), SignedIn::Yes));
@@ -1098,7 +1102,9 @@ mod tests {
             let not_found = Row::Done(Finding::NotFound);
             assert_eq!(looks.rows()[1], not_found);
             // Check again during the look starts no second one. At once, the row that has no answer from the running
-            // look yet reads Checking until that answer arrives; the rows it has answered keep their new answers.
+            // look yet reads Checking until that answer arrives; the rows it has answered keep their new answers. The
+            // page is told those rows at once.
+            let before = told.lock().unwrap().len();
             assert!(!bench.setup(|setup| looks.run(Reason::CheckAgain, Instant::now(), setup)));
             let rows = looks.rows();
             assert_eq!(rows[0], Row::Checking);
@@ -1106,6 +1112,8 @@ mod tests {
                 rows[1..],
                 std::array::from_fn::<_, 4, _>(|_| not_found.clone())
             );
+            let told_then = told.lock().unwrap().get(before).cloned();
+            assert_eq!(told_then, Some(rows));
             assert!(running.join().unwrap());
         });
         assert_eq!(
