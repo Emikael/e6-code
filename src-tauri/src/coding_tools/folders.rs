@@ -5,19 +5,24 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use super::changeable::{Judge, Reader};
+use super::changeable::{Changeable, Judge, Reader};
 
 /// The folders E6 Code searches for a tool, in order: each a full path after links are followed, each once. It keeps
-/// the skipped folders that it left out.
+/// each folder's entry as the list wrote it, and the skipped folders that it left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Searched {
     folders: Vec<PathBuf>,
+    written: Vec<PathBuf>,
     skipped: Skipped,
 }
 
-/// The folders a tool gets as its `PATH`: the searched folders that no other user can change, judged from `/` down.
+/// The folders a tool gets as its `PATH`: the searched folders that no other user can change, judged from `/` down,
+/// and whose entries no other user can point elsewhere. It keeps why each other searched folder was left out.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Cleaned(Vec<PathBuf>);
+pub struct Cleaned {
+    folders: Vec<PathBuf>,
+    left_out: Vec<(PathBuf, Changeable)>,
+}
 
 /// The folders that nothing E6 Code starts may come from: the added repositories, their worktrees, and E6 Code's own
 /// folders, each by its path, its real path, and its device and file number.
@@ -56,6 +61,7 @@ impl Searched {
     /// into two folders.
     pub fn new(list: &OsStr, skipped: &Skipped, reader: &dyn Reader) -> Searched {
         let mut folders: Vec<PathBuf> = Vec::new();
+        let mut written = Vec::new();
         for entry in std::env::split_paths(list) {
             if !entry.is_absolute() || skipped.holds(&entry) {
                 continue;
@@ -67,9 +73,11 @@ impl Searched {
                 continue;
             }
             folders.push(real);
+            written.push(entry);
         }
         Searched {
             folders,
+            written,
             skipped: skipped.clone(),
         }
     }
@@ -86,38 +94,57 @@ impl Searched {
     /// The same folders without those that lie inside one of `skipped`, which replaces the skipped folders of the list,
     /// as the repositories may have changed since the list was made.
     pub fn without(&self, skipped: Skipped) -> Searched {
+        let (folders, written) = self
+            .folders
+            .iter()
+            .zip(&self.written)
+            .filter(|(folder, _)| !skipped.holds(folder))
+            .map(|(folder, entry)| (folder.clone(), entry.clone()))
+            .unzip();
         Searched {
-            folders: self
-                .folders
-                .iter()
-                .filter(|folder| !skipped.holds(folder))
-                .cloned()
-                .collect(),
+            folders,
+            written,
             skipped,
         }
     }
 
-    /// The searched folders that no other user can change, judged now.
+    /// The searched folders that no other user can change, judged now, nor the folders of their entries as written: a
+    /// link there could be pointed somewhere else (BD-009, "Programs that another user can change"). Each part of an
+    /// entry is judged, link or not, as the real path of each is judged from `/` down.
     pub fn cleaned(&self, judge: &Judge) -> Cleaned {
-        Cleaned(
-            self.folders
-                .iter()
-                .filter(|folder| judge.judge(folder).is_ok())
-                .cloned()
-                .collect(),
-        )
+        let mut cleaned = Cleaned::default();
+        for (folder, entry) in self.folders.iter().zip(&self.written) {
+            let found = entry
+                .ancestors()
+                .skip(1)
+                .try_for_each(|above| judge.judge(above).map(drop))
+                .and_then(|()| judge.judge(folder).map(drop));
+            match found {
+                Ok(()) => cleaned.folders.push(folder.clone()),
+                Err(why) => cleaned.left_out.push((folder.clone(), why)),
+            }
+        }
+        cleaned
     }
 }
 
 impl Cleaned {
     pub fn folders(&self) -> &[PathBuf] {
-        &self.0
+        &self.folders
+    }
+
+    /// Why the searched folder `folder` was left out, when it was.
+    pub fn left_out(&self, folder: &Path) -> Option<&Changeable> {
+        self.left_out
+            .iter()
+            .find(|(left, _)| left == folder)
+            .map(|(_, why)| why)
     }
 
     /// The list as a `PATH` value.
     pub fn to_path(&self) -> OsString {
         let mut path = OsString::new();
-        for (index, folder) in self.0.iter().enumerate() {
+        for (index, folder) in self.folders.iter().enumerate() {
             if index > 0 {
                 path.push(":");
             }
@@ -276,7 +303,10 @@ mod tests {
 
     #[test]
     fn a_cleaned_list_joins_its_folders_with_colons() {
-        let cleaned = Cleaned(vec![PathBuf::from("/a/bin"), PathBuf::from("/b")]);
+        let cleaned = Cleaned {
+            folders: vec![PathBuf::from("/a/bin"), PathBuf::from("/b")],
+            left_out: Vec::new(),
+        };
         assert_eq!(cleaned.to_path(), "/a/bin:/b");
         assert_eq!(Cleaned::default().to_path(), "");
     }

@@ -169,8 +169,9 @@ pub enum Change {
 /// reached through a link starts under its name in the folder that holds the link, which the judgement of the real path
 /// doesn't reach. For a tool that was found, that folder must be in the cleaned list; for a program named by its own
 /// path, such as the login shell, it must pass the judge. Otherwise the program is blocked as a file planted there
-/// would be. Nothing that starts may lie inside one of `skipped`, by the path as written or the real path; that is
-/// checked first.
+/// would be. So is a tool found in a searched folder that the cleaned list left out, with the reason it was left out,
+/// such as a list entry that is a link in a folder another user can change. Nothing that starts may lie inside one of
+/// `skipped`, by the path as written or the real path; that is checked first.
 pub fn may_start(
     program: &Program,
     cleaned: &Cleaned,
@@ -181,6 +182,9 @@ pub fn may_start(
         return Err(Blocked::Skipped);
     }
     let folder = program.name.parent().unwrap_or(Path::new("/"));
+    if let Some(why) = cleaned.left_out(folder) {
+        return Err(Blocked::Changeable(why.clone()));
+    }
     if program.name != program.path && !cleaned.folders().iter().any(|clean| clean == folder) {
         let why = judge.judge(folder).err().unwrap_or(Changeable {
             path: folder.to_owned(),
