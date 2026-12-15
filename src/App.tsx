@@ -15,7 +15,7 @@ import {
 import loopOnDark from "../assets/loop/loop-mark-on-dark.svg";
 import loopOnLight from "../assets/loop/loop-mark.svg";
 import { type Start, useAgents } from "./agents.ts";
-import { OPEN_SETTINGS_EVENT, type Tool, toolAsked } from "./coding-tools.ts";
+import { OPEN_SETTINGS_EVENT } from "./coding-tools.ts";
 import { DockList } from "./dock-list.tsx";
 import { ThemeChip } from "./dock/ThemeChip.tsx";
 import { FirstRun } from "./first-run.tsx";
@@ -23,7 +23,8 @@ import { focusWithRing } from "./focus-ring.ts";
 import { FIRST_PLACE, listenForPlaces, type Place } from "./places.ts";
 import { PromptView } from "./prompt.tsx";
 import { type Shown, useRepositories } from "./repositories.ts";
-import { type OpenAt, Settings } from "./settings/Settings.tsx";
+import { askedAt, type OpenAt } from "./settings/open-at.ts";
+import { Settings } from "./settings/Settings.tsx";
 import type { SpaceCrossfade } from "./space-crossfade.ts";
 import { Space } from "./space.tsx";
 import type { ThemeStore } from "./theme/appearance.ts";
@@ -260,7 +261,7 @@ export function App({
   const firstRun = shown?.repositories.length === 0;
   const dialog = shown && !firstRun ? shown.prompt : null;
   const [settingsOpen, setSettingsOpen] = useState(false);
-  /** The tool's row Settings was last asked to open at, or null to open at the top (BD-009). */
+  /** Where Settings was last asked to open, or null to open at the top (BD-009, BD-010). */
   const [settingsAt, setSettingsAt] = useState<OpenAt | null>(null);
   /** Where focus returns as Settings closes, set while it is open. */
   const openedFrom = useRef<ReturnPoint | null>(null);
@@ -312,18 +313,18 @@ export function App({
   const whoShowed = useRef(false);
 
   /**
-   * Opens Settings, at one tool's row when `tool` names one, unless a dialog shows: the dialog is answered first, as a
-   * modal one on the Mac. Settings that is open stays as it is, but moves to the tool's row when one is named.
+   * Opens Settings, at the place `at` names, unless a dialog shows: the dialog is answered first, as a modal one on the
+   * Mac. Settings that is open stays as it is, but moves to the place when one is named.
    */
   const openSettings = useCallback(
-    (opener: Element | null, tool: Tool | null = null) => {
+    (opener: Element | null, at: OpenAt | null = null) => {
       if (dialog !== null) return;
       if (settingsOpen) {
-        if (tool !== null) setSettingsAt({ tool });
+        if (at !== null) setSettingsAt(at);
         return;
       }
       openedFrom.current = returnPoint(opener);
-      setSettingsAt(tool === null ? null : { tool });
+      setSettingsAt(at);
       setSettingsOpen(true);
     },
     [settingsOpen, dialog],
@@ -421,7 +422,7 @@ export function App({
 
   useEffect(() => {
     const openFromMenu = (event: Event) =>
-      openSettings(document.activeElement, toolAsked(event));
+      openSettings(document.activeElement, askedAt(event));
     window.addEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, openFromMenu);
   }, [openSettings]);
@@ -519,6 +520,7 @@ export function App({
             theme={theme}
             back={back}
             at={settingsAt}
+            agents={agents}
             onClose={() => closeSettings("return")}
           />
         ) : (

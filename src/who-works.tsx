@@ -29,14 +29,14 @@ import { Face } from "./face.tsx";
 import { letterOf } from "./letter.ts";
 import { nameColours } from "./visor.ts";
 
-const toolName = (tool: Tool) =>
+export const toolName = (tool: Tool) =>
   TOOLS.find(({ id }) => id === tool)?.name ?? tool;
 
 /** A member's face on 5b, as the drawing has it (design §5.1). */
 const FACE_SIZE = 30;
 
 /** A name in its look's colour (colours.json, name_rule); the stylesheet picks the appearance's. */
-function nameStyle(look: Look): CSSProperties {
+export function nameStyle(look: Look): CSSProperties {
   const { dark, light } = nameColours(look.colour);
   return {
     "--who-name-dark": dark,
@@ -50,11 +50,31 @@ const spoken = ({ name, role, tool }: Member) =>
     .filter((part) => part !== null && part !== "")
     .join(", ");
 
+/** A tool in the words of 5b's chips (design §4): its name when it can run, else its name and what stops it. */
+export function toolWords({ tool, state }: Pick<ToolRow, "tool" | "state">) {
+  const name = toolName(tool);
+  switch (state) {
+    case "ready":
+    case "found":
+      return name;
+    case "signedOut":
+      return `${name} · sign in`;
+    case "changeable":
+      return `${name} · can't run`;
+    case "cantRunYet":
+      return `${name} · can't run yet`;
+    case "notFound":
+      return `${name} · not found`;
+    case "checking":
+      return `${name} · checking…`;
+  }
+}
+
 /** One tool's chip in the tools row, in the design's words for 5b (design §4). */
 function ToolChip({ row }: { readonly row: ToolRow }) {
-  const name = toolName(row.tool);
-  const plain = (words: string, tone = "neutral") => (
-    <span className="tool-chip" data-tone={tone}>
+  const words = toolWords(row);
+  const plain = (
+    <span className="tool-chip" data-tone="neutral">
       {words}
     </span>
   );
@@ -64,7 +84,7 @@ function ToolChip({ row }: { readonly row: ToolRow }) {
       return (
         <span className="tool-chip" data-tone="ok">
           <CheckIcon aria-hidden="true" size={12} weight="bold" />
-          {name}
+          {words}
         </span>
       );
     case "signedOut":
@@ -78,17 +98,11 @@ function ToolChip({ row }: { readonly row: ToolRow }) {
               signIn(row.tool);
           }}
         >
-          {`${name} · sign in`}
+          {words}
         </button>
       );
-    case "changeable":
-      return plain(`${name} · can't run`);
-    case "cantRunYet":
-      return plain(`${name} · can't run yet`);
-    case "notFound":
-      return plain(`${name} · not found`);
-    case "checking":
-      return plain(`${name} · checking…`);
+    default:
+      return plain;
   }
 }
 

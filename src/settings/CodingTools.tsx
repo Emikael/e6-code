@@ -122,7 +122,7 @@ export function CodingToolsSection({
       className="glass-card settings-card"
       aria-labelledby={titleId}
     >
-      <h2 id={titleId} className="settings-card-title">
+      <h2 id={titleId} className="settings-card-title" tabIndex={-1}>
         Coding tools
       </h2>
       <ul className="tool-rows">

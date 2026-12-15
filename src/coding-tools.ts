@@ -167,12 +167,3 @@ export function openSettingsAt(tool: Tool) {
     new CustomEvent(OPEN_SETTINGS_EVENT, { detail: { tool } }),
   );
 }
-
-/** The tool a request to open Settings names, if it names one this page knows. */
-export function toolAsked(event: Event): Tool | null {
-  if (!(event instanceof CustomEvent)) return null;
-  const detail: unknown = event.detail;
-  if (typeof detail !== "object" || detail === null) return null;
-  const { tool } = detail as Record<string, unknown>;
-  return isTool(tool) ? tool : null;
-}

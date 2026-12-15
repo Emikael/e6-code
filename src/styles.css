@@ -1365,6 +1365,124 @@ button {
   margin-top: 12px;
 }
 
+/* BD-010, Settings › Agents: one row per agent, as a coding tool's row is drawn. The face, then the name over the role,
+   which take the room left, then Rename, the tool menu and Remove…. A narrow row wraps instead of cutting anything
+   off; a long name or role breaks within the row. Every target is at least 24 × 24 px. */
+.agent-rows {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-height: 37px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--e6-border-subtle);
+}
+
+.agent-row > svg {
+  flex: none;
+}
+
+.agent-text {
+  display: flex;
+  flex: 1 1 160px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-name {
+  font-weight: 600;
+}
+
+.agent-role,
+.agent-empty {
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+}
+
+.agent-empty {
+  margin: 12px 0 0;
+}
+
+.agent-used {
+  margin: 0;
+  color: var(--e6-attention-fg);
+  font-size: var(--e6-type-meta-size);
+}
+
+.agent-actions {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.agent-field {
+  box-sizing: border-box;
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: var(--e6-radius-small-button);
+  background: var(--e6-glass-panel-top);
+  color: var(--e6-text-primary);
+  font: inherit;
+}
+
+.agent-button {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.agent-tool {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+.agent-button,
+.agent-tool {
+  padding: 0 10px;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: var(--e6-radius-small-button);
+  background: var(--e6-glass-panel-top);
+  color: var(--e6-text-primary);
+  font: inherit;
+  font-size: var(--e6-type-meta-size);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.agent-button:disabled,
+.agent-button[aria-disabled="true"],
+.agent-tool:disabled {
+  opacity: 0.55;
+}
+
+.agent-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 12px;
+}
+
+.agent-link {
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--e6-iris);
+  font: inherit;
+  font-size: var(--e6-type-meta-size);
+  text-decoration: underline;
+  cursor: default;
+}
+
 /* Below 1120 px the section list becomes one row above the page, and the tiles wrap (decision 0005). */
 .shell[data-dock="narrow"] .settings-body {
   flex-direction: column;
@@ -1520,11 +1638,13 @@ button {
 
 /* 5b: a member's name in its look's colour, by the name rule (BD-010, design/art/visor/colours.json). The page sets
    both appearances' colours on the name; the appearance picks one. */
-:root[data-appearance="dark"] .who-member-name {
+:root[data-appearance="dark"] .who-member-name,
+:root[data-appearance="dark"] .agent-name {
   color: var(--who-name-dark);
 }
 
-:root[data-appearance="light"] .who-member-name {
+:root[data-appearance="light"] .who-member-name,
+:root[data-appearance="light"] .agent-name {
   color: var(--who-name-light);
 }
 

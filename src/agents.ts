@@ -3,7 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 
-import { readRows, type Runs, type ToolRow } from "./coding-tools.ts";
+import {
+  readRows,
+  type Runs,
+  type Shown,
+  type ToolRow,
+} from "./coding-tools.ts";
 
 /** The head colours, in look order (src-tauri/src/agents/looks.rs, `Hue`). */
 const HUES: ReadonlySet<string> = new Set([
@@ -48,6 +53,8 @@ export interface AgentsView {
   readonly tools: readonly ToolRow[];
   readonly team: readonly Member[];
   readonly one: readonly Member[];
+  /** What **Add an agent** starts with: no tool while none can be given. */
+  readonly next: Member;
 }
 
 /** The two starts of screen 5b. */
@@ -126,12 +133,14 @@ export function readAgents(value: unknown): AgentsView | null {
   const tools = readRows(view.tools);
   const team = readMembers(view.team, true);
   const one = readMembers(view.one, true);
+  const next = readMembers([view.next], true)?.[0];
   if (
     agents === null ||
     offer === null ||
     tools === null ||
     team === null ||
-    one === null
+    one === null ||
+    next === undefined
   ) {
     return null;
   }
@@ -143,6 +152,7 @@ export function readAgents(value: unknown): AgentsView | null {
     tools,
     team,
     one,
+    next,
   };
 }
 
@@ -228,3 +238,76 @@ export async function startAgents(start: Start): Promise<Started | null> {
   }
   return null;
 }
+
+/** The longest name and role, in characters, once the spaces at their ends are dropped (src-tauri/src/agents/roster.rs). */
+export const NAME_LIMIT = 40;
+export const ROLE_LIMIT = 80;
+
+/** Whether an agent can be given a tool in this state: found and runnable, also signed out (src-tauri/src/agents/offer.rs). */
+export const canBeGiven = (state: Shown) =>
+  state === "ready" || state === "signedOut" || state === "found";
+
+/** The agent whose name `name` is once its ends' spaces are dropped, ignoring case, other than `except`, if any. */
+export function namedLike(
+  agents: readonly Member[],
+  name: string,
+  except: string | null,
+): Member | undefined {
+  const wanted = name.trim().toLowerCase();
+  return agents.find(
+    (agent) => agent.name !== except && agent.name.toLowerCase() === wanted,
+  );
+}
+
+/** What a change in Settings › Agents did (src-tauri/src/agents/roster.rs, `Changed`). */
+export type Changed = "saved" | "refused" | "notSaved";
+
+/** What a removal did (src-tauri/src/agents/app.rs, `Removed`). */
+export type Removed = "removed" | "cancelled" | "notSaved" | "gone";
+
+const CHANGED: ReadonlySet<string> = new Set<Changed>([
+  "saved",
+  "refused",
+  "notSaved",
+]);
+const REMOVED: ReadonlySet<string> = new Set<Removed>([
+  "removed",
+  "cancelled",
+  "notSaved",
+  "gone",
+]);
+
+/** Sends `command` and gives its answer when it is one of `known`, else null, which the page takes as nothing done. */
+async function ask<T extends string>(
+  command: string,
+  args: Record<string, unknown>,
+  known: ReadonlySet<string>,
+): Promise<T | null> {
+  try {
+    const answer = await invoke<unknown>(command, args);
+    if (typeof answer === "string" && known.has(answer)) return answer as T;
+    console.error(
+      `The core sent an answer to ${command} the page can't read.`,
+      answer,
+    );
+  } catch (error) {
+    console.error(`Could not ${command.replaceAll("_", " ")}.`, error);
+  }
+  return null;
+}
+
+/** Renames the agent `name` to `to`. The core shows the alert of a failed save itself, here and below. */
+export const renameAgent = (name: string, to: string) =>
+  ask<Changed>("rename_agent", { name, to }, CHANGED);
+
+/** Gives the agent `name` the tool `tool`. */
+export const setAgentTool = (name: string, tool: Runs) =>
+  ask<Changed>("set_agent_tool", { name, tool }, CHANGED);
+
+/** Adds an agent with the look the core picks. */
+export const addAgent = (name: string, role: string, tool: Runs) =>
+  ask<Changed>("add_agent", { name, role, tool }, CHANGED);
+
+/** Asks in a native alert whether to remove the agent `name`, and removes it on Remove. */
+export const removeAgent = (name: string) =>
+  ask<Removed>("remove_agent", { name }, REMOVED);
