@@ -587,15 +587,17 @@ const FOCUSED_KEY_PROP: &str = "onKeyDown={";
 
 /// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
 /// Return), an offer or message (Esc), the shell while Settings is open (Esc), the theme chip's menu, the space's
-/// tabs (← and →, BD-004) and 5b's options (the arrow keys, BD-010). Another one, in these files or any other, is a
+/// tabs (← and →, BD-004), 5b's options (the arrow keys, BD-010) and Settings › Agents' edits (Return and Esc in a
+/// rename's field and its buttons, and in a new agent's row, BD-010). Another one, in these files or any other, is a
 /// change to this list, for review.
-const FOCUSED_KEY_SITES: [(&str, usize); 6] = [
+const FOCUSED_KEY_SITES: [(&str, usize); 7] = [
     ("../src/dock-list.tsx", 1),
     ("../src/prompt.tsx", 1),
     ("../src/App.tsx", 1),
     ("../src/dock/ThemeChip.tsx", 1),
     ("../src/space.tsx", 1),
     ("../src/who-works.tsx", 1),
+    ("../src/settings/Agents.tsx", 3),
 ];
 
 /// The one listener on the document that the page may have: 5b's Return, as its lines read. BD-010 makes Return the
