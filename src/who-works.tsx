@@ -1,3 +1,4 @@
+import { ArrowSquareOutIcon } from "@phosphor-icons/react/ArrowSquareOut";
 import { CheckIcon } from "@phosphor-icons/react/Check";
 import {
   type CSSProperties,
@@ -334,18 +335,20 @@ export function WhoWorks({
             <button
               type="button"
               className="who-link"
-              title="Opens in your browser"
+              aria-label="Get Claude Code, opens in your browser"
               onClick={() => getTool("claudeCode")}
             >
               Get Claude Code
+              <ArrowSquareOutIcon aria-hidden="true" size={14} />
             </button>
             <button
               type="button"
               className="who-link"
-              title="Opens in your browser"
+              aria-label="Get Codex, opens in your browser"
               onClick={() => getTool("codex")}
             >
               Get Codex
+              <ArrowSquareOutIcon aria-hidden="true" size={14} />
             </button>
           </div>
         )}
