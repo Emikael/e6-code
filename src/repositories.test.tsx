@@ -1326,8 +1326,9 @@ describe("the styles of first run and the dock", () => {
     });
   });
 
-  // The test setup (jsdom) doesn't lay pages out: at the minimum size, 600 × 400, screen 5 is taller than the window,
-  // so first run scrolls in the content column (decision 0004).
+  // The test setup (jsdom) doesn't lay pages out. First run scrolls in the content column when it is taller than the
+  // window: with an offer under the card, or at a larger text size (decision 0004). At the minimum size, 600 × 400, the
+  // compact hero fits (first-run-short.test.tsx).
   it("lets first run scroll in the content column when the window is too low for it", () => {
     expect(rule(".first-run")).toMatchObject({ "overflow-y": "auto" });
   });

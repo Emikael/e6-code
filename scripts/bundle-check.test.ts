@@ -159,6 +159,8 @@ describe("the notices in the built app (BD-008, criterion 7)", () => {
     ]);
   });
 
+  // It starts the command twice; on a busy Mac that took up to 6.9 s, past vitest's 5 s (ENG-447). This limit leaves
+  // room for a busier one.
   it("is part of the bundle check command, which fails on an app whose notices file differs", () => {
     const check = (): { status: number | null; stderr: string } =>
       spawnSync(
@@ -177,7 +179,7 @@ describe("the notices in the built app (BD-008, criterion 7)", () => {
     expect(changed.stderr).toContain(
       "Contents/Resources/THIRD-PARTY-NOTICES.txt isn't byte for byte the repository's src-tauri/THIRD-PARTY-NOTICES.txt",
     );
-  });
+  }, 30_000);
 });
 
 describe("the app's build", () => {

@@ -18,6 +18,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import parseSpdx from "spdx-expression-parse";
 
+import { isMain } from "./is-main.ts";
+
 const TARGET = "aarch64-apple-darwin";
 const BUNDLE_FEATURES = "tauri/custom-protocol";
 /** Vite builds the page with Rolldown, whose own helpers end up in it. */
@@ -606,8 +608,9 @@ function differences(
     : [`its entry differs (edited by hand?): ${several(section.entries)}`];
 }
 
-function main(): number {
+function main(args: string[]): number {
   const { values } = parseArgs({
+    args,
     options: {
       check: { type: "boolean", default: false },
       root: { type: "string" },
@@ -656,10 +659,19 @@ function main(): number {
   return 1;
 }
 
-try {
-  process.exitCode = main();
-} catch (error) {
-  if (!(error instanceof NoticesError)) throw error;
-  console.error(error.message);
-  process.exitCode = 1;
+/**
+ * Runs the command with these arguments, as `node scripts/notices.ts` does: it prints what it did or why it stopped,
+ * and returns the exit code. The tests call it in their own process, which saves starting Node for each run.
+ */
+export function notices(args: string[]): number {
+  try {
+    return main(args);
+  } catch (error) {
+    if (!(error instanceof NoticesError)) throw error;
+    console.error(error.message);
+    return 1;
+  }
 }
+
+if (isMain(import.meta, process.argv[1]))
+  process.exitCode = notices(process.argv.slice(2));

@@ -9,11 +9,19 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { format } from "node:util";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { notices } from "./notices.ts";
 
 // BD-008: the notices file. These tests run scripts/notices.ts on a made-up project in a temporary folder. Stand-ins for
 // cargo, rustc and pnpm, first on PATH, print the project's saved answers and record how they were called.
 const script = join(import.meta.dirname, "notices.ts");
+
+// On a Mac slowed down about eight times (scripts/tests-under-load.ts --paused=0.9), a test here took up to 10 s, and one
+// that runs the command in a process of its own up to 23 s: each run starts the stand-ins, and a busy Mac is slow to start
+// a program. This limit leaves more than twice that (ENG-447).
+vi.setConfig({ testTimeout: 60_000 });
 
 const RULE = "=".repeat(80);
 const ENTRY = /^(.+) (\S+), (Rust crate|npm package|Rust toolchain)$/;
@@ -332,28 +340,51 @@ afterEach(() => {
 const noticesPath = (at = root) =>
   join(at, "src-tauri", "THIRD-PARTY-NOTICES.txt");
 
-/** Writes the project under a root, then runs the notices command on it. */
-function runAt(at: string, args: string[]) {
+/**
+ * Writes the project under a root, then runs the notices command on it. The command runs in this process, with what it
+ * prints caught, since starting Node for each run is most of a test's time; `asProcess` runs it as `pnpm notices` does.
+ */
+function runAt(at: string, args: string[], { asProcess = false } = {}) {
   writeProject(at, project);
-  const result = spawnSync(process.execPath, [script, "--root", at, ...args], {
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: `${join(at, "bin")}${delimiter}${process.env.PATH ?? ""}`,
-    },
+  const PATH = `${join(at, "bin")}${delimiter}${process.env.PATH ?? ""}`;
+  if (asProcess) {
+    const result = spawnSync(
+      process.execPath,
+      [script, "--root", at, ...args],
+      { encoding: "utf8", env: { ...process.env, PATH } },
+    );
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+    };
+  }
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const log = vi.spyOn(console, "log").mockImplementation((...line) => {
+    stdout.push(`${format(...line)}\n`);
   });
-  return {
-    status: result.status,
-    stdout: result.stdout,
-    stderr: result.stderr,
-  };
+  const error = vi.spyOn(console, "error").mockImplementation((...line) => {
+    stderr.push(`${format(...line)}\n`);
+  });
+  const pathBefore = process.env.PATH;
+  process.env.PATH = PATH;
+  try {
+    const status = notices(["--root", at, ...args]);
+    return { status, stdout: stdout.join(""), stderr: stderr.join("") };
+  } finally {
+    log.mockRestore();
+    error.mockRestore();
+    if (pathBefore === undefined) delete process.env.PATH;
+    else process.env.PATH = pathBefore;
+  }
 }
 
 const run = (...args: string[]) => runAt(root, args);
 
 /** Runs the command to write the notices file and returns its text. */
-function generate(at = root): string {
-  const result = runAt(at, []);
+function generate(at = root, options = {}): string {
+  const result = runAt(at, [], options);
   expect(result.status, result.stderr).toBe(0);
   return readFileSync(noticesPath(at), "utf8");
 }
@@ -730,7 +761,7 @@ describe("the Rust standard library's entry (criterion 4)", () => {
 describe("the same file every time (criterion 5)", () => {
   it("writes the same bytes when run twice", () => {
     const first = generate();
-    expect(generate()).toBe(first);
+    expect(generate(root, { asProcess: true })).toBe(first);
   });
 
   it("writes the same bytes from another folder, whatever order the tools list the packages in", () => {
@@ -876,7 +907,7 @@ describe("the check (criterion 6)", () => {
   it("fails, naming the command, when the file is missing", () => {
     generate();
     rmSync(noticesPath());
-    const result = run("--check");
+    const result = runAt(root, ["--check"], { asProcess: true });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("THIRD-PARTY-NOTICES.txt");
     expect(result.stderr).toContain(FIX);
