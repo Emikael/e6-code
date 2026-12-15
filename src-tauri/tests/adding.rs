@@ -12,7 +12,8 @@ use std::time::{Duration, Instant};
 use common::{TempFolder, snapshot};
 use e6_code::adding::{Busy, BusyStep, Flow, Job, Prompt, Tools};
 use e6_code::agents::offer::Offer;
-use e6_code::agents::roster::{Roster, Start, Started};
+use e6_code::agents::roster::{AGENTS_FILE, Changed, Roster, Start, Started};
+use e6_code::coding_tools::Runs;
 use e6_code::folder::{Places, Refusal};
 use e6_code::git::{Git, Search, TIME_LIMIT};
 use e6_code::repositories::{Colour, REPOSITORIES_FILE, Repositories};
@@ -222,6 +223,49 @@ fn starting_with_the_team_or_one_agent_leaves_the_repository_folder_unchanged() 
         bench.restart();
         assert_eq!(bench.names(), ["factory-app"]);
     }
+}
+
+/// BD-010 criterion 22, for Settings › Agents: a rename, a tool change, a new agent and a removal write nothing into
+/// the repository, and the agents' file then holds the choice and each agent's name, role, tool and look, nothing more,
+/// also after a restart.
+#[test]
+fn changes_in_settings_leave_the_repository_folder_unchanged_and_store_no_more_than_the_agents() {
+    let mut bench = Bench::new("agents-settings");
+    let top = bench.repository("code/factory-app");
+    bench.choose(&top);
+    let before = snapshot(&top);
+    let mut roster = Roster::load(Some(bench.data.path()), false);
+    assert_eq!(roster.start(Start::Team, Offer::Table), Started::Created);
+    assert_eq!(roster.rename("Fixer", "Mender"), Changed::Saved);
+    assert_eq!(roster.set_tool("Ops", Runs::ClaudeCode), Changed::Saved);
+    assert_eq!(roster.add("Tester", "", Runs::Codex), Changed::Saved);
+    assert_eq!(roster.remove("Scout"), Changed::Saved);
+    assert_eq!(
+        snapshot(&top),
+        before,
+        "a change in Settings wrote into the repository folder or its git data"
+    );
+
+    bench.restart();
+    assert_eq!(bench.names(), ["factory-app"]);
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(bench.data.path().join(AGENTS_FILE)).unwrap())
+            .unwrap();
+    assert_eq!(stored["dataVersion"], DATA_VERSION);
+    assert_eq!(stored["data"]["chosen"], true);
+    let data: Vec<&String> = stored["data"].as_object().unwrap().keys().collect();
+    assert_eq!(data, ["agents", "chosen"]);
+    let agents = stored["data"]["agents"].as_array().unwrap();
+    let names: Vec<&str> = agents
+        .iter()
+        .map(|agent| agent["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Builder", "Reviewer", "Mender", "Ops", "Tester"]);
+    for agent in agents {
+        let fields: Vec<&String> = agent.as_object().unwrap().keys().collect();
+        assert_eq!(fields, ["look", "name", "role", "tool"], "{agent}");
+    }
+    assert_eq!(snapshot(&top), before);
 }
 
 #[test]
