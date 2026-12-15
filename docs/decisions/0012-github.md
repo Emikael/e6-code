@@ -214,16 +214,22 @@ credential helper.
   ```
 
   In E15, on both gits, this made the branch and pointed `HEAD` at it, and the default branch and the folder's files
-  stayed as they were. It refused, and moved nothing, when `HEAD` had moved meanwhile ("cannot lock ref 'HEAD': is
-  at … but expected …") or the name was taken ("reference already exists"). With no branch checked out it worked the
-  same way. Without `option no-deref` the same `symref-update` exited 0 but made the default branch itself point to
-  the new one. A check of the default branch's own value can't join the transaction: git refused any `verify` of it
-  next to a change of `HEAD` ("multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are
-  not allowed"). So the transaction checks `HEAD`'s value only, and when `HEAD` has meanwhile moved to another
-  branch at the same commit, it goes ahead and leaves that branch alone (E15). When it refuses, the core puts the
-  index back as in step 3. A task on any other branch, and every worktree task, uses step 3 as written. Once the
-  transaction has gone through, the task's stored branch name (BD-011) becomes the new name, so point 6 pushes that
-  branch, never the default one.
+  stayed as they were. It refused, and moved nothing, when `HEAD` had moved meanwhile ("cannot lock ref 'HEAD': is at
+  … but expected …") or the name was taken ("reference already exists"). With no branch checked out it worked the
+  same way. Without `option no-deref` the same `symref-update` exited 0 but made the default branch itself point to the
+  new one. A check of the default branch's own value can't join the transaction: git refused any `verify` of it next to
+  a change of `HEAD` ("multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed").
+  So the transaction checks `HEAD`'s value only, and when `HEAD` has meanwhile moved to another branch at the same
+  commit, it goes ahead and leaves that branch alone (E15). When it refuses, the core puts the index back as in step 3.
+  Before the transaction, the core lists the branches with `for-each-ref --format=%(refname) refs/heads/` and, comparing
+  names after case folding and Unicode normalisation, refuses a name that equals a branch or `HEAD` (`MAIN` or `head`
+  next to `main`), lies under one (`Main/x` next to `main`), lies above one (`FEATURE` next to `feature/a`), or shares a
+  leading part with one that differs only in case or normalisation (`Feature/b` next to `feature/a`). git's own check
+  isn't enough: Security's check of this record found that on a disk that ignores case, with the default branch kept
+  only in `packed-refs`, `create refs/heads/MAIN` moves the default branch. No experiment here tried it. A name that
+  passed is kept as a type that only this check makes, and the transaction takes only that type. A task on any other
+  branch, and every worktree task, uses step 3 as written. Once the transaction has gone through, the task's stored
+  branch name (BD-011) becomes the new name, so point 6 pushes that branch, never the default one.
 - **Why not `read-tree -m`.** In E7, with a file that was changed but not staged, `read-tree -m <tree>` failed on both
   gits with "Entry 'a' not uptodate. Cannot merge." It left the old entries, so the commit's changes showed as staged
   in reverse. The three steps above left only the file the user had staged. When `update-ref` refused, putting the
@@ -260,10 +266,13 @@ credential helper.
   E14, the test fails. Test, `worktree_git_file_pointing_elsewhere_is_refused`: a worktree whose `.git` file names
   another git folder, or whose git folder's `gitdir` names another folder, is refused before the first step, and
   nothing moves.
-- Test, `commit_from_default_branch_goes_on_new_branch`: a task in the repository folder on its default branch, and
-  one on no branch, each commit on the branch the sheet named, `HEAD` names it, and the default branch and the files
-  stay as they were. With the default branch moved after the press, or the name taken, the commit is refused, no ref
-  moves, and the index lists the entries it listed before.
+- Test, `commit_from_default_branch_goes_on_new_branch`: a task in the repository folder on its default branch, and one
+  on no branch, each commit on the branch the sheet named, `HEAD` names it, and the default branch and the files stay as
+  they were. With the default branch moved after the press, or the name taken, the commit is refused, no ref moves, and
+  the index lists the entries it listed before. On a disk that ignores case, with `main` only in `packed-refs`, a sheet
+  that names `MAIN`, `Main/x` or `head` is refused before the transaction, and so are `FEATURE` and `Feature/b` next to
+  a branch `feature/a`. `main` stays where it was. With `main` as a loose ref the same names are refused too, and a name
+  that matches no branch goes ahead.
 - Test, `repository_another_user_owns_is_refused`: the owner check, given a user ID other than the one that owns the
   folders, refuses the task's folder, its git folder and the shared git folder each before the first step, and
   nothing moves. A test can't make a folder another user owns, so a live check does, on a Mac with a second
@@ -491,10 +500,10 @@ credential helper.
   pattern gets a test.
 - **The words.** The title, description, branch name and commit message start from the app's template and the task's
   title only, and the user can edit them: a worktree's branch name in the dispatch form (BD-011), the others on the
-  sheet. Before the user sees them, and again after any edit, the core blocks any that holds the home folder's
-  path, the repository's path, the Mac's user name or the GitHub login. Transcripts, agent memory and notes never
-  enter them. The branch name passes git's ref rules ([git-check-ref-format][git-check-ref-format]) and may not start
-  with `-`.
+  sheet. Before the user sees them, and again after any edit, the core blocks any that holds the home folder's path, the
+  repository's path, the Mac's user name or the GitHub login. Transcripts, agent memory and notes never enter them. The
+  branch name passes git's ref rules ([git-check-ref-format][git-check-ref-format]) and may not start with `-`; a new
+  branch's name also passes point 5's check against the branches already there.
 - **Through the agent.** SPEC.md has the user commit, push and open a pull request by hand or through the agent. This
   record covers the user's own press; the agent's route is left to a later decision. Under BD-013 the agent's commands
   get no network and can't write the repository's git data, so for now a commit the agent makes fails, and BD-020 leaves
