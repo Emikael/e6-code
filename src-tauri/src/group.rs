@@ -1,5 +1,6 @@
 //! Runs a program in a process group of its own, so that Stop, quitting and a forced quit end it and everything it
-//! started (BD-012, "Nothing left running").
+//! started (BD-012, "Nothing left running"). A program that leaves the group, by `setsid` for example, isn't in it, and
+//! outlives it.
 //!
 //! The group's first process is a shell, the watchdog. Its input is a pipe whose other end only the app holds. It
 //! runs the program, and in the background it waits for that pipe to close and then ends the whole group. The pipe

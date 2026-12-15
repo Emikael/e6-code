@@ -1,15 +1,19 @@
 //! A worktree per task (BD-012, first pull request): a second working folder of a repository, on a new branch, made in
 //! E6 Code's own worktrees folder in the home folder. Making one runs no hook, no file watcher and no filter that the
-//! repository defines without the user's yes, fetches nothing, and leaves the repository folder as it was.
+//! repository defines without the user's yes, fetches nothing, and leaves the repository folder as it was. It refuses a
+//! repository whose own settings include more settings under a condition, as git checks that condition in the new
+//! worktree.
 //!
 //! Each worktree is recorded in the app's data folder from before git changes anything until it is cleaned up, with the
 //! process group of the git that fills its folder while that git runs, and when the Mac started. A run of the app that
 //! ends while it makes one, by a forced quit for example, leaves the record. The next start for that task waits until
 //! that group is gone, unless the Mac has started again since or the group is another user's, then cleans up. Cleaning
-//! up runs no hook and no filter, and removes the branch only while it is at the commit it was made at.
+//! up runs no hook and no filter, leaves everything as it is when something other than the folder it made is at the
+//! folder's path, and removes the branch only while it is at the commit it was made at and no worktree has it checked
+//! out. One run of the app at a time holds the data folder.
 //!
 //! Git reads the data that a repository's worktrees share without a lock of its own, and can fail on a file that
-//! another git is writing there. So the gits of this app that change or list a repository's worktrees take turns.
+//! another git is writing there. So the gits of this app that change a repository's worktrees take turns.
 
 use std::ffi::OsStr;
 use std::fmt;
@@ -80,7 +84,9 @@ pub enum Made {
     Ready(Worktree),
     /// The task has a worktree, but its folder is gone. It isn't made again.
     Missing(Worktree),
-    /// The repository defines these filters, and the user hasn't said yes to their commands. Nothing changed.
+    /// The repository defines these filters, and the user hasn't said yes to their commands. Nothing changed. A command
+    /// that has the yes can start a program that leaves the process group, by `setsid` for example, and so outlives a
+    /// Stop or quitting.
     NeedsYes(Vec<Filter>),
     /// These filters run a program that E6 Code can't find where git looks for it, or can't tell from the command.
     /// Git would leave files without their filter, or fail. Nothing changed.
