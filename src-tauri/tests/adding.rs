@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use common::{TempFolder, snapshot};
 use e6_code::adding::{Busy, BusyStep, Flow, Job, Prompt, Tools};
+use e6_code::agents::offer::Offer;
+use e6_code::agents::roster::{Roster, Start, Started};
 use e6_code::folder::{Places, Refusal};
 use e6_code::git::{Git, Search, TIME_LIMIT};
 use e6_code::repositories::{Colour, REPOSITORIES_FILE, Repositories};
@@ -197,6 +199,29 @@ fn the_top_folder_of_a_git_repository_is_added_and_opens_and_its_folder_is_uncha
         "adding wrote into the folder or its git data"
     );
     assert_eq!(bench.stored_names(), ["factory-app"]);
+}
+
+/// BD-010 criterion 22: creating the agents, the team or one agent, writes nothing into the repository that was added
+/// and opened before the choice, beside the agents' own file in the app's data folder.
+#[test]
+fn starting_with_the_team_or_one_agent_leaves_the_repository_folder_unchanged() {
+    for (label, start) in [("agents-team", Start::Team), ("agents-one", Start::One)] {
+        let mut bench = Bench::new(label);
+        let top = bench.repository("code/factory-app");
+        bench.choose(&top);
+        assert_eq!(bench.names(), ["factory-app"]);
+        let before = snapshot(&top);
+        let mut roster = Roster::load(Some(bench.data.path()), false);
+        assert_eq!(roster.start(start, Offer::Table), Started::Created);
+        assert!(!roster.agents().is_empty());
+        assert_eq!(
+            snapshot(&top),
+            before,
+            "{label}: the start wrote into the repository folder or its git data"
+        );
+        bench.restart();
+        assert_eq!(bench.names(), ["factory-app"]);
+    }
 }
 
 #[test]
