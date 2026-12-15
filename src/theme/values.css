@@ -55,6 +55,9 @@
      Iris the same in both themes. Proposed in docs/decisions/0004-repositories.md. */
   --e6-button-primary-shadow: 0 4px 14px #655ce454;
 
+  /* §6 Keycap: inside a primary or stop button, white at 18%, under the button's own ink. */
+  --e6-keycap-on-primary: rgba(255, 255, 255, 0.18);
+
   /* §5.3: panels blur what is behind them; glows are blurred. */
   --e6-glass-blur: 28px;
   --e6-glow-blur: 90px;

@@ -1527,3 +1527,268 @@ button {
 :root[data-appearance="light"] .who-member-name {
   color: var(--who-name-light);
 }
+
+/* Screen 5b, "Who works for you?" (BD-010; design, screen 5b and §6 Option card, Tool chip, Button and Keycap). The
+   page fills the content column and scrolls in it, never sideways; nothing on it shrinks. Its parts sit in a column of
+   at most 860 px, centred. The action row stays at the bottom of what shows, on the glass panel, which is at least
+   66% opaque in both appearances, and an option that gets focus scrolls clear of it. */
+.who {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-padding-bottom: 72px;
+}
+
+.who > * {
+  box-sizing: border-box;
+  width: min(860px, 100%);
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.who-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 40px 0 0;
+  text-align: center;
+}
+
+.who-chip {
+  margin-left: 0;
+}
+
+/* §5.3 type: the first-run title, at 30/780 on step 5b. */
+.who-title {
+  margin: 4px 0 0;
+  font-size: 30px;
+  font-weight: var(--e6-type-first-run-title-weight);
+}
+
+.who-line {
+  margin: 0;
+  color: var(--e6-text-secondary);
+}
+
+/* The two options side by side; when the column is narrower than drawn they stack, the team first. */
+.who-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+  margin-top: 28px;
+}
+
+/* §6 Option card: radius 14, padding 12 × 14, a 16 px radio, the title 13/650 and the line 12.5. Selected: a 1.5 px
+   Iris border, the Iris soft fill and a halo. */
+.who-option {
+  position: relative;
+  box-sizing: border-box;
+  padding: 12px 14px 12px 40px;
+  border: 1.5px solid var(--e6-border-subtle);
+  border-radius: var(--e6-radius-option-card);
+  background: var(--e6-bg-surface);
+  cursor: default;
+}
+
+.who-option::before {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--e6-border-strong);
+  border-radius: var(--e6-radius-pill);
+  content: "";
+}
+
+.who-option[aria-checked="true"] {
+  border-color: var(--e6-iris);
+  background: var(--e6-iris-soft-on-surface);
+  box-shadow: 0 0 0 3px var(--e6-iris-soft-on-base);
+}
+
+.who-option[aria-checked="true"]::before {
+  border: 5px solid var(--e6-iris);
+}
+
+.who-option[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+.who-option-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.who-option-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+/* §6 Chip, neutral: the Ready-made tag. */
+.who-option-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--e6-radius-pill);
+  background: var(--e6-bg-pressed);
+  color: var(--e6-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.who-option-line {
+  margin: 4px 0 0;
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-row-size);
+}
+
+/* Team card (5b): a row per agent, with its Visor at 30 px, its name, its role and its tool. */
+.who-members {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.who-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.who-member svg {
+  flex: none;
+}
+
+.who-member-name {
+  flex: none;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.who-member-role {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who-member-tool {
+  flex: none;
+  padding: 0 8px;
+  border-radius: var(--e6-radius-pill);
+  background: var(--e6-bg-pressed);
+  color: var(--e6-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/* The tools row: an eyebrow, then the §6 Tool chips, 22 high, which wrap. */
+.who-tools {
+  margin-top: 24px;
+}
+
+.who-tools-title {
+  margin: 0;
+  color: var(--e6-text-tertiary);
+  font-size: var(--e6-type-eyebrow-size);
+  font-weight: var(--e6-type-eyebrow-weight);
+  letter-spacing: var(--e6-type-eyebrow-tracking);
+  text-transform: uppercase;
+}
+
+.who-tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.who-tool-chips .tool-chip {
+  margin-left: 0;
+}
+
+/* A signed-out tool's chip is a button: at least 24 px high, as every target on the page. */
+.who-sign-in {
+  min-height: 24px;
+  border: 0;
+  font-family: inherit;
+}
+
+.who-install {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 12px;
+}
+
+.who-install-title {
+  margin: 0;
+  font-weight: 650;
+}
+
+/* Links: Iris text, at least 24 px high. */
+.who-link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--e6-iris-text);
+  font: inherit;
+  text-decoration: underline;
+}
+
+.who-action {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding: 16px 0;
+  background: linear-gradient(
+    var(--e6-glass-panel-top),
+    var(--e6-glass-panel-bottom)
+  );
+  -webkit-backdrop-filter: blur(var(--e6-glass-blur));
+  backdrop-filter: blur(var(--e6-glass-blur));
+}
+
+.who-action .button {
+  gap: 8px;
+}
+
+.who-action .button:disabled {
+  opacity: 0.55;
+}
+
+/* §6 Keycap inside a primary button: the button's ink over a faint fill of it. */
+.who-key {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--e6-radius-keycap);
+  background: var(--e6-keycap-on-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
