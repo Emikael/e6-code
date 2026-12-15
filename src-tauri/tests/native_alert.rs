@@ -194,9 +194,20 @@ mod macos {
         assert_eq!(keys(&alert), ["\r"]);
     }
 
+    /// BD-010: a failed **Start** shows its message with OK alone, and Return presses OK, not 5b's **Start**.
+    fn the_agents_message_has_ok_alone_on_return(main_thread: MainThreadMarker) {
+        let alert = alert::agents_not_created(main_thread);
+        assert_eq!(
+            alert.messageText().to_string(),
+            "The agents couldn't be created. Try again."
+        );
+        assert_eq!(titles(&alert), ["OK"]);
+        assert_eq!(keys(&alert), ["\r"]);
+    }
+
     pub fn run() {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
-        let checks: [Check; 7] = [
+        let checks: [Check; 8] = [
             (
                 "the_confirmation_names_the_repository_and_says_the_folder_stays",
                 the_confirmation_names_the_repository_and_says_the_folder_stays,
@@ -224,6 +235,10 @@ mod macos {
             (
                 "the_failure_message_names_the_repository_and_has_ok",
                 the_failure_message_names_the_repository_and_has_ok,
+            ),
+            (
+                "the_agents_message_has_ok_alone_on_return",
+                the_agents_message_has_ok_alone_on_return,
             ),
         ];
         let mut failed = 0;
