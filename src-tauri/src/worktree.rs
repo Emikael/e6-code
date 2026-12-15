@@ -742,8 +742,8 @@ impl Worktrees {
             return refused(Refusal::FilesMissing);
         }
 
-        let hooks = read_settings(&repository, HOOK_SETTINGS).map_err(Made::Failed)?;
-        let filters = read_filters(&repository).map_err(Made::Failed)?;
+        let hooks = read_settings(repository, HOOK_SETTINGS).map_err(Made::Failed)?;
+        let filters = read_filters(repository).map_err(Made::Failed)?;
         let exec_path = read(&["--exec-path"])?;
         if !exec_path.status.success() {
             return Err(Made::Failed(git::message(&exec_path)));
@@ -752,7 +752,7 @@ impl Worktrees {
         let folders: Vec<PathBuf> = std::iter::once(path(&exec_path.stdout))
             .chain(git::SYSTEM_PATH.split(':').map(PathBuf::from))
             .collect();
-        let used = used_drivers(&repository, &base, &filters).map_err(Made::Failed)?;
+        let used = used_drivers(repository, &base, &filters).map_err(Made::Failed)?;
         let missing = missing_programs(&filters, &used, &folders, git.home());
         if !missing.is_empty() {
             return Err(Made::ProgramMissing(missing));
