@@ -175,6 +175,10 @@ describe("the main window's permissions", () => {
       "allow-sign-in-tool",
       "allow-agents",
       "allow-start-agents",
+      "allow-rename-agent",
+      "allow-set-agent-tool",
+      "allow-add-agent",
+      "allow-remove-agent",
     ]);
   });
 });
