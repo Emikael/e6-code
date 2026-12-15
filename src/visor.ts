@@ -28,21 +28,55 @@ const toLinear = (value: number) =>
 const fromLinear = (value: number) =>
   value <= 0.0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055;
 
+type Matrix = readonly [Rgb, Rgb, Rgb];
+
+const times = (matrix: Matrix, [x, y, z]: Rgb): Rgb =>
+  matrix.map(([a, b, c]) => a * x + b * y + c * z) as unknown as Rgb;
+
+// CSS Color 4's matrices, through CIE XYZ (D65). They give every value of §5.1's part colour table exactly; the
+// shorter linear-sRGB-to-LMS matrices are 1/255 off on two of them.
+const SRGB_TO_XYZ: Matrix = [
+  [506752 / 1228815, 87881 / 245763, 12673 / 70218],
+  [87098 / 409605, 175762 / 245763, 12673 / 175545],
+  [7918 / 409605, 87881 / 737289, 1001167 / 1053270],
+];
+const XYZ_TO_SRGB: Matrix = [
+  [12831 / 3959, -329 / 214, -1974 / 3959],
+  [-851781 / 878810, 1648619 / 878810, 36519 / 878810],
+  [705 / 12673, -2585 / 12673, 705 / 667],
+];
+const XYZ_TO_LMS: Matrix = [
+  [0.819022437996703, 0.3619062600528904, -0.1288737815209879],
+  [0.0329836539323885, 0.9292868615863434, 0.0361446663506424],
+  [0.0481771893596242, 0.2642395317527308, 0.6335478284694309],
+];
+const LMS_TO_XYZ: Matrix = [
+  [1.2268798758459243, -0.5578149944602171, 0.2813910456659647],
+  [-0.0405757452148008, 1.112286803280317, -0.0717110580655164],
+  [-0.0763729366746601, -0.4214933324022432, 1.5869240198367816],
+];
+const LMS_TO_OKLAB: Matrix = [
+  [0.210454268309314, 0.7936177747023054, -0.0040720430116193],
+  [1.9779985324311684, -2.4285922420485799, 0.450593709617411],
+  [0.0259040424655478, 0.7827717124575296, -0.8086757549230774],
+];
+const OKLAB_TO_LMS: Matrix = [
+  [1, 0.3963377773761749, 0.2158037573099136],
+  [1, -0.1055613458156586, -0.0638541728258133],
+  [1, -0.0894841775298119, -1.2914855480194092],
+];
+
 /** Linear sRGB of an OKLCH colour; channels outside 0 to 1 are out of gamut. */
 function linear({ l, c, h }: Lch): Rgb {
-  const a = c * Math.cos((h * Math.PI) / 180);
-  const b = c * Math.sin((h * Math.PI) / 180);
-  const lms = [
-    l + 0.3963377774 * a + 0.2158037573 * b,
-    l - 0.1055613458 * a - 0.0638541728 * b,
-    l - 0.0894841775 * a - 1.291485548 * b,
-  ].map((value) => value ** 3) as unknown as Rgb;
-  const [x, y, z] = lms;
-  return [
-    4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z,
-    -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z,
-    -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z,
+  const lab: Rgb = [
+    l,
+    c * Math.cos((h * Math.PI) / 180),
+    c * Math.sin((h * Math.PI) / 180),
   ];
+  const lms = times(OKLAB_TO_LMS, lab).map(
+    (value) => value ** 3,
+  ) as unknown as Rgb;
+  return times(XYZ_TO_SRGB, times(LMS_TO_XYZ, lms));
 }
 
 const GAMUT_SLACK = 1e-6;
@@ -71,23 +105,45 @@ function hex(colour: Lch): string {
     .join("")}`;
 }
 
+/** A channel after the sRGB transfer curve, applied to a negative value's size with its sign kept. */
+const encoded = (value: number) =>
+  Math.sign(value) * fromLinear(Math.abs(value));
+
+const PART_SLACK = 0.0005;
+const PART_STEP = 0.002;
+
+/** A part's colour as #rrggbb (design §5.1, "Part colours"): chroma lowered in steps of 0.002 until it fits. */
+function partHex({ l, c, h }: Lch): string {
+  let chroma = c;
+  let rgb = linear({ l, c: chroma, h }).map(encoded);
+  const fits = (channels: number[]) =>
+    channels.every((value) => value >= -PART_SLACK && value <= 1 + PART_SLACK);
+  while (!fits(rgb) && chroma > 0) {
+    chroma = Math.max(chroma - PART_STEP, 0);
+    rgb = linear({ l, c: chroma, h }).map(encoded);
+  }
+  return `#${rgb
+    .map((value) =>
+      Math.min(255, Math.max(0, Math.round(value * 255)))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
 /** The OKLCH of a #rrggbb colour. */
 function lch(colour: string): Lch {
-  const [r, g, b] = [1, 3, 5].map((at) =>
+  const rgb = [1, 3, 5].map((at) =>
     toLinear(Number.parseInt(colour.slice(at, at + 2), 16) / 255),
   ) as unknown as Rgb;
-  const [x, y, z] = [
-    0.4122214708 * r + 0.5363026619 * g + 0.0514459929 * b,
-    0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b,
-    0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b,
-  ].map(Math.cbrt) as unknown as Rgb;
-  const l = 0.2104542553 * x + 0.793617785 * y - 0.0040720468 * z;
-  const a = 1.9779984951 * x - 2.428592205 * y + 0.4505937099 * z;
-  const bb = 0.0259040371 * x + 0.7827717662 * y - 0.808675766 * z;
+  const lms = times(XYZ_TO_LMS, times(SRGB_TO_XYZ, rgb)).map(
+    Math.cbrt,
+  ) as unknown as Rgb;
+  const [l, a, b] = times(LMS_TO_OKLAB, lms);
   return {
     l,
-    c: Math.hypot(a, bb),
-    h: ((Math.atan2(bb, a) * 180) / Math.PI + 360) % 360,
+    c: Math.hypot(a, b),
+    h: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360,
   };
 }
 
@@ -114,11 +170,11 @@ export function partColours(head: string): Parts {
   const { l, c, h } = lch(head);
   return {
     head,
-    accessory: hex({ l: Math.max(l - 0.16, 0.45), c: c * 0.95, h }),
-    shade: hex({ l: l - 0.22, c, h }),
-    visor: hex({ l: 0.975, c: c * 0.12, h }),
-    visorEdge: hex({ l: 0.86, c: c * 0.35, h }),
-    smallVisor: hex({ l: 0.94, c: c * 0.3, h }),
+    accessory: partHex({ l: Math.max(l - 0.16, 0.45), c: c * 0.95, h }),
+    shade: partHex({ l: Math.max(l - 0.22, 0.3), c: Math.min(c, 0.14), h }),
+    visor: partHex({ l: 0.975, c: c * 0.12, h }),
+    visorEdge: partHex({ l: 0.86, c: c * 0.35, h }),
+    smallVisor: partHex({ l: 0.94, c: c * 0.3, h }),
   };
 }
 
