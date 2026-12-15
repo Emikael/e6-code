@@ -212,7 +212,10 @@ const lookOf = (row: Row) => ({ character: row.character, colour: row.colour });
 const placeOf = (row: Row) => {
   const place = PLACES[row.head];
   if (place === undefined) throw new Error(`no place for ${row.head}`);
-  return { face: place.visor - 54, top: place.top - 19 };
+  // Design §5.1: earmuffs move with the face, by the visor centre; the other accessories by the head's top.
+  const face = place.visor - 54;
+  const top = place.top - 19;
+  return { face, top, accessory: row.accessory === "earmuffs" ? face : top };
 };
 
 function face(row: Row, size = 30, mood?: Mood): SVGSVGElement {
@@ -230,7 +233,7 @@ function expectedFull(row: Row, faceParts: string[]): string[] {
   return [
     ...(row.accessory === null
       ? []
-      : leaves(accessoryOf(row.accessory), place.top)),
+      : leaves(accessoryOf(row.accessory), place.accessory)),
     ...leaves(headOf(row.head)),
     ...faceParts,
   ];
@@ -302,7 +305,10 @@ describe("the resting face (criterion 20)", () => {
       expect(drawnVisor.getAttribute("fill")).toBe(parts.visor);
       expect(drawnVisor.getAttribute("stroke")).toBe(parts.visorEdge);
       if (row.accessory !== null) {
-        const [first] = leaves(accessoryOf(row.accessory), placeOf(row).top);
+        const [first] = leaves(
+          accessoryOf(row.accessory),
+          placeOf(row).accessory,
+        );
         expect(fillOf(leafLike(svg, first ?? ""))).toBe(parts.accessory);
       }
     },
