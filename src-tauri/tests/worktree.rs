@@ -1426,6 +1426,63 @@ fn a_filter_in_a_file_the_repository_includes_needs_a_yes() {
     assert_eq!(runs(&mark), 0);
 }
 
+/// A Mac with the repository `factory-app` as `Mac::repository` makes it, and a third commit on `main` whose
+/// `filtered.txt` goes through the filter `own`. The repository's own settings give `own` a smudge whose program isn't
+/// found. The repository, and that smudge.
+fn own_filter_missing(label: &str) -> (Mac, PathBuf, Filter) {
+    let mac = Mac::new(label);
+    let repository = mac.repository("factory-app");
+    write(
+        &repository.join(".gitattributes"),
+        b"filtered.txt filter=own\n",
+    );
+    write(&repository.join("filtered.txt"), b"filtered\n");
+    mac.run_git(&repository, &["add", "--all"]);
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
+    let command = format!("{NO_SUCH_PROGRAM} %f");
+    mac.run_git(&repository, &["config", "filter.own.smudge", &command]);
+    (mac, repository, filter("own", FilterKey::Smudge, &command))
+}
+
+/// The refusal for the smudge `own`, whose program isn't found.
+fn own_program_missing(own: &Filter) -> Made {
+    Made::ProgramMissing(vec![MissingProgram {
+        filter: own.clone(),
+        program: NO_SUCH_PROGRAM.to_owned(),
+    }])
+}
+
+/// Decision 0013: a program of the repository's own filter that isn't found is refused before the question, as no
+/// yes could let the filter run.
+#[test]
+fn a_filter_of_the_repository_whose_program_is_not_found_is_refused_without_a_question() {
+    let (mac, repository, own) = own_filter_missing("worktree-filter-own-missing");
+    assert_nothing_made(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &repository, "feature", "main"),
+        own_program_missing(&own),
+    );
+}
+
+/// Decision 0013: a yes for the repository's own filter doesn't let it through when its program isn't found. Git
+/// would fail, or leave the file without its filter.
+#[test]
+fn a_yes_does_not_let_through_a_filter_of_the_repository_whose_program_is_not_found() {
+    let (mac, repository, own) = own_filter_missing("worktree-filter-own-agreed");
+    let worktrees = mac.worktrees();
+    let before = snapshot(mac.root.path());
+
+    let made = worktrees.make(
+        &request("task-1", &repository, "feature", "main"),
+        std::slice::from_ref(&own),
+        &Stop::new(),
+    );
+
+    assert_eq!(made, own_program_missing(&own));
+    assert_eq!(snapshot(mac.root.path()), before, "nothing changes");
+}
+
 /// A program name that no Mac has.
 const NO_SUCH_PROGRAM: &str = "e6-code-test-no-such-program";
 
