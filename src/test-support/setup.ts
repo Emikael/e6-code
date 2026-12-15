@@ -1,4 +1,5 @@
 // Runs before each test file (vite.config.ts). The app never imports this file.
+import { beforeEach } from "vitest";
 
 import { vi } from "vitest";
 
@@ -27,3 +28,17 @@ class QuietResizeObserver implements ResizeObserver {
 if (!("ResizeObserver" in globalThis)) {
   globalThis.ResizeObserver = QuietResizeObserver;
 }
+
+// jsdom lays nothing out, so it has no scrollIntoView, which first run's offers use (prompt.tsx). Before each test, one
+// that does nothing stands in when none is there, as a test that put its own in may have taken it away. Tests that run
+// outside a page have no Element.
+beforeEach(() => {
+  if (
+    typeof Element !== "undefined" &&
+    typeof Element.prototype.scrollIntoView !== "function"
+  ) {
+    Element.prototype.scrollIntoView = () => {
+      // Nothing is laid out, so nothing scrolls.
+    };
+  }
+});

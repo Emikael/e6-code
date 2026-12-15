@@ -182,6 +182,7 @@ export function PromptView({
   const titleId = useId();
   const linesId = useId();
   const primary = useRef<HTMLButtonElement>(null);
+  const shown = useRef<HTMLDivElement>(null);
   const [focusedBefore] = useState(() => document.activeElement);
   // The one given as the prompt showed: it reads where to go only once the prompt goes.
   const [findAfter] = useState(() => focusAfter);
@@ -200,14 +201,18 @@ export function PromptView({
   );
   // The core gives a prompt a new number each time it shows one, the same words again included, and keeps the number
   // in the views it sends while the prompt stays. So a message that comes again takes focus again, and focus the user
-  // moved, as to "Choose folder…", stays there while the folder chooser opens and closes.
+  // moved, as to "Choose folder…", stays there while the folder chooser opens and closes. On first run the prompt
+  // shows under the card, so first run first scrolls only as far as needed to show all of it (screen 5).
   useEffect(() => {
+    if (over === "firstRun")
+      shown.current?.scrollIntoView({ block: "nearest" });
     primary.current?.focus();
-  }, [serial]);
+  }, [serial, over]);
 
   const said = words.lines.length > 0 || words.detail !== undefined;
   const body = (
     <div
+      ref={shown}
       className={over === "window" ? "dialog" : "inline-prompt"}
       role={over === "window" ? "dialog" : "group"}
       aria-modal={over === "window" ? true : undefined}
