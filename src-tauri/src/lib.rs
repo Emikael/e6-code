@@ -697,8 +697,8 @@ mod tests {
         if let Some(adding::Prompt::Failed { message, .. }) = &view.prompt {
             assert!(
                 !message.starts_with("git stopped with signal"),
-                "git was stopped from outside E6 Code ({message}). E6 Code stops git only after the time limit, \
-                 saying that git gave no answer, so this run can't tell whether adding works"
+                "git ended on a signal ({message}). E6 Code stops git only after the time limit, saying that git \
+                 gave no answer, so this run can't tell whether adding works"
             );
         }
         let real = std::fs::canonicalize(&folder).unwrap();
