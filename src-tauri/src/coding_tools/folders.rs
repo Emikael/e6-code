@@ -1,6 +1,6 @@
 //! The two folder lists of a look (BD-009, "Finding a tool"). The searched list is where E6 Code looks for a tool:
 //! the shell's list without the entries it skips. The cleaned list is the only one it hands on: the searched list
-//! without the folders that another user can change.
+//! without the folders that another user can change, or whose entry, as written, passes through one.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
