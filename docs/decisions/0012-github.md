@@ -188,13 +188,13 @@ credential helper.
      left `ls-files -s` listing the same entries as before, the paths ahead of the failing one included. If this step
      fails all the same, the core reads the index again, puts back any recorded entry that differs, as in step 3,
      moves no branch, and refuses the commit with git's message.
-  3. e branch moves with `update-ref -m "E6 Code commit" refs/heads/<branch> <new> <old>`, which refuses when the branch
-     moved meanwhile ([git-update-ref][git-update-ref]). With `-m` the branch's reflog entry names E6 Code; without it,
-     the entry has no message. E14 and E15 ran without `-m`; a run with it wasn't tried. When it refuses, the core puts
-     the recorded entries back in one run: `update-index --add`, with `--cacheinfo` for each recorded entry and
-     `--force-remove` for each path that had none. In E7 that run without `--add` stopped at the path the commit
-     removed, and with it `ls-files -s` listed the same entries as before. If the put-back fails, the message names the
-     paths whose entries it couldn't restore.
+  3. The branch moves with `update-ref -m "E6 Code commit" refs/heads/<branch> <new> <old>`, which refuses when the
+     branch moved meanwhile ([git-update-ref][git-update-ref]). With `-m` the branch's reflog entry names E6 Code;
+     without it, the entry has no message. E14 and E15 ran without `-m`; a run with it wasn't tried. When it refuses,
+     the core puts the recorded entries back in one run: `update-index --add`, with `--cacheinfo` for each recorded
+     entry and `--force-remove` for each path that had none. In E7 that run without `--add` stopped at the path the
+     commit removed, and with it `ls-files -s` listed the same entries as before. If the put-back fails, the message
+     names the paths whose entries it couldn't restore.
 
   All of them run with `-c core.hooksPath=/dev/null` ([git-config][git-config]), `-c core.fsmonitor=false`,
   `-c hook.<event>.enabled=false` for every event in [githooks][githooks], and `-c hook.<name>.enabled=false` for
