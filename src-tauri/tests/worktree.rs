@@ -1529,6 +1529,65 @@ fn a_filter_that_no_file_of_the_base_uses_is_not_looked_up() {
     assert_eq!(filtered_in_worktree(&mac, &repository), b"FILTERED\n");
 }
 
+/// Decision 0013: the files that use a filter are read from the base, not from the branch that is checked out. On
+/// `main`, `README.md` goes through a filter whose program isn't found. The base `release` has no `.gitattributes`.
+#[test]
+fn a_filter_that_only_the_checked_out_branch_uses_is_not_looked_up() {
+    let mac = Mac::new("worktree-filter-checked-out");
+    let repository = mac.repository("factory-app");
+    write(
+        &repository.join(".gitattributes"),
+        b"README.md filter=user\n",
+    );
+    mac.run_git(&repository, &["add", "--all"]);
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
+    mac.settings(&format!(
+        "[filter \"user\"]\n\tclean = /bin/cat\n\tsmudge = {NO_SUCH_PROGRAM} %f\n\trequired = true\n"
+    ));
+
+    let worktree = ready(mac.worktrees().make(
+        &request("task-1", &repository, "feature", "release"),
+        &[],
+        &Stop::new(),
+    ));
+
+    assert_eq!(
+        std::fs::read(worktree.folder.join("README.md")).unwrap(),
+        b"# A repository\n"
+    );
+}
+
+/// Decision 0013: the files of the base, and its own attributes, are looked up though another branch is checked out.
+/// Only the base `filtered` has `only-here.txt`, which goes through a filter whose program isn't found.
+#[test]
+fn a_filter_that_only_the_base_uses_is_looked_up() {
+    let mac = Mac::new("worktree-filter-base-only");
+    let repository = mac.repository("factory-app");
+    mac.run_git(&repository, &["switch", "--quiet", "--create", "filtered"]);
+    write(
+        &repository.join(".gitattributes"),
+        b"only-here.txt filter=user\n",
+    );
+    write(&repository.join("only-here.txt"), b"only here\n");
+    mac.run_git(&repository, &["add", "--all"]);
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
+    mac.run_git(&repository, &["switch", "--quiet", "main"]);
+    let command = format!("{NO_SUCH_PROGRAM} %f");
+    mac.settings(&format!(
+        "[filter \"user\"]\n\tclean = /bin/cat\n\tsmudge = {command}\n"
+    ));
+
+    assert_nothing_made(
+        &mac,
+        &mac.worktrees(),
+        &request("task-1", &repository, "feature", "filtered"),
+        Made::ProgramMissing(vec![MissingProgram {
+            filter: filter("user", FilterKey::Smudge, &command),
+            program: NO_SUCH_PROGRAM.to_owned(),
+        }]),
+    );
+}
+
 /// Decision 0013: a filter's program given from the home folder, with `~/`, is found there, and runs.
 #[test]
 fn a_filters_program_in_the_home_folder_is_found_and_runs() {
