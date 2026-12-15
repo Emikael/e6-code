@@ -476,7 +476,7 @@ mod tests {
     use tauri::{App, Listener, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
     use super::{AGENTS_EVENT, Alerts, Answer, chosen, manage_with, tools_told};
-    use crate::agents::roster::Roster;
+    use crate::agents::roster::{AGENTS_FILE, Changed, Roster};
     use crate::coding_tools::Tool;
     use crate::coding_tools::testing::{Bench, Folder};
     use crate::coding_tools::view::{RowView, Shown};
@@ -497,6 +497,8 @@ mod tests {
     struct Alerted {
         asked: Mutex<Vec<String>>,
         answers: Mutex<VecDeque<bool>>,
+        /// Runs while the next question is open, before its answer.
+        meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
         not_created: AtomicUsize,
         not_saved: AtomicUsize,
     }
@@ -506,6 +508,10 @@ mod tests {
     impl Alerts for StandIn {
         fn confirm_removal(&self, name: String, answer: Answer) {
             self.0.asked.lock().unwrap().push(name);
+            let meanwhile = self.0.meanwhile.lock().unwrap().take();
+            if let Some(meanwhile) = meanwhile {
+                meanwhile();
+            }
             if let Some(remove) = self.0.answers.lock().unwrap().pop_front() {
                 answer(remove);
             }
@@ -933,6 +939,151 @@ mod tests {
         let again = Roster::load(Some(folder.path()), false);
         assert_eq!(again.agents().len(), 4);
         assert!(again.chosen());
+    }
+
+    /// The agents in the file of `folder`, as the page gets them.
+    fn on_disk(folder: &Folder) -> Value {
+        json!(Roster::load(Some(folder.path()), false).agents())
+    }
+
+    fn kept_agents(started: &Started) -> Value {
+        sends(&started.main, "agents", json!({}))["agents"].clone()
+    }
+
+    /// Criterion 17: a change answers saved only when the file holds it, and not saved only when the file is as it
+    /// was, also in a folder that takes a new file but can't be read.
+    #[test]
+    fn a_change_answers_what_the_file_holds() {
+        let changes = [
+            ("rename_agent", json!({ "name": "Fixer", "to": "Mender" })),
+            (
+                "set_agent_tool",
+                json!({ "name": "Fixer", "tool": "claudeCode" }),
+            ),
+            ("remove_agent", json!({ "name": "Fixer" })),
+            (
+                "add_agent",
+                json!({ "name": "Critic", "role": "", "tool": "codex" }),
+            ),
+        ];
+        for mode in [0o300, 0o333] {
+            for (command, args) in &changes {
+                let folder = Folder::new(&format!("agents-app-holds-{mode:o}-{command}"));
+                let started = after_start(&folder, "team");
+                started.alerts.answers.lock().unwrap().push_back(true);
+                let file = folder.path().join(AGENTS_FILE);
+                let text = fs::read_to_string(&file).unwrap();
+                let before = kept_agents(&started);
+                fs::set_permissions(folder.path(), fs::Permissions::from_mode(mode)).unwrap();
+                let answer = sends(&started.main, command, args.clone());
+                fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o755)).unwrap();
+                let case = format!("{command} in a folder of mode {mode:o}");
+                match answer.as_str().unwrap() {
+                    "saved" | "removed" => {
+                        assert_eq!(kept_agents(&started), on_disk(&folder), "{case}");
+                    }
+                    "notSaved" => {
+                        assert_eq!(
+                            fs::read_to_string(&file).unwrap(),
+                            text,
+                            "{case}: the file changed"
+                        );
+                        assert_eq!(kept_agents(&started), before, "{case}");
+                    }
+                    other => panic!("{case} answered {other}"),
+                }
+            }
+        }
+    }
+
+    /// Criterion 14: Remove removes the agent asked about or none. When, while "Remove Fixer?" is open, Fixer is
+    /// renamed and another agent takes the name, the yes finds the agent gone and both stay, also after a restart.
+    #[test]
+    fn remove_takes_only_the_agent_asked_about() {
+        let folder = Folder::new("agents-app-remove-renamed");
+        let started = after_start(&folder, "team");
+        let app = started.app.handle().clone();
+        *started.alerts.meanwhile.lock().unwrap() = Some(Box::new(move || {
+            assert_eq!(
+                super::rename_agent(app.clone(), "Fixer", "Mender"),
+                Changed::Saved
+            );
+            assert_eq!(super::rename_agent(app, "Builder", "Fixer"), Changed::Saved);
+        }));
+        started.alerts.answers.lock().unwrap().push_back(true);
+        assert_eq!(
+            sends(&started.main, "remove_agent", json!({ "name": "Fixer" })),
+            json!("gone")
+        );
+        let names_in = |agents: &Value| -> Vec<String> {
+            names(agents)
+                .iter()
+                .map(|agent| agent.0.to_owned())
+                .collect()
+        };
+        let all = ["Fixer", "Reviewer", "Mender", "Ops", "Scout"];
+        assert_eq!(names_in(&kept_agents(&started)), all);
+        assert_eq!(names_in(&on_disk(&folder)), all);
+    }
+
+    /// Criteria 12 and 15: a name that looks empty, holds a control character or a direction mark, hides an invisible
+    /// character beside another agent's name, or is another agent's name once case is folded in full is refused, for
+    /// a rename and an add alike. Names in other scripts are still taken.
+    #[test]
+    fn names_that_hide_or_pass_for_another_are_refused() {
+        let folder = Folder::new("agents-app-names");
+        let started = after_start(&folder, "team");
+        let add = |name: &str| {
+            sends(
+                &started.main,
+                "add_agent",
+                json!({ "name": name, "role": "", "tool": "codex" }),
+            )
+        };
+        assert_eq!(add("Λογοσ"), json!("saved"));
+        assert_eq!(add("Straße"), json!("saved"));
+        let hidden = [
+            "\u{200B}",
+            "\u{FEFF}",
+            "\u{2060}\u{200D}",
+            "\u{3164}",
+            "Mend\ner",
+            "Mend\0er",
+            "Mend\u{202E}er",
+            "Fixer\u{200B}",
+            "Fix\u{00AD}er",
+            "\u{FEFF}Fixer",
+            "Opſ",
+            "Λογος",
+            "STRASSE",
+            "strasse",
+        ];
+        for name in hidden {
+            assert_eq!(add(name), json!("refused"), "add {name:?}");
+            let rename = json!({ "name": "Scout", "to": name });
+            assert_eq!(
+                sends(&started.main, "rename_agent", rename),
+                json!("refused"),
+                "rename to {name:?}"
+            );
+        }
+        let names: Vec<String> = Roster::load(Some(folder.path()), false)
+            .agents()
+            .iter()
+            .map(|agent| agent.name.clone())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Builder",
+                "Reviewer",
+                "Fixer",
+                "Ops",
+                "Scout",
+                "Λογοσ",
+                "Straße"
+            ]
+        );
     }
 
     /// Criterion 17: a rename, a tool choice, an add and a removal that can't be saved each show the alert once, and
