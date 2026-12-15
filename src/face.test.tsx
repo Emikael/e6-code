@@ -240,9 +240,6 @@ function expectedFull(row: Row, faceParts: string[]): string[] {
 }
 
 /** Each channel of two #rrggbb colours, side by side. */
-const channels = (colour: string) =>
-  [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16));
-
 describe("the part colours (design §5.1)", () => {
   it.each(LOOKS)(
     "gives $colour the head colour of the looks table, $hex",
@@ -251,28 +248,36 @@ describe("the part colours (design §5.1)", () => {
     },
   );
 
-  it("gives the lagoon head the visor colours in the art", () => {
-    const parts = partColours("#2b9191");
-    expect(parts.head).toBe("#2b9191");
-    expect(parts.visor).toBe("#eff9f9");
-    expect(parts.visorEdge).toBe("#bad8d7");
-    expect(parts.smallVisor).toBe("#d7f1f1");
-  });
-
-  // The art's lagoon accessory and shade are 4/255 and 2/255 redder than lowering chroma gives; the 8 head colours
-  // above match exactly, so the rule is as written and the art's two parts were rounded another way.
-  it("gives the lagoon head the accessory and shade in the art, within 4/255 a channel", () => {
-    const parts = partColours("#2b9191");
-    for (const [made, art] of [
-      [parts.accessory, "#046262"],
-      [parts.shade, "#024d4d"],
-    ] as const) {
-      const off = channels(made).map((channel, at) =>
-        Math.abs(channel - (channels(art)[at] ?? 0)),
-      );
-      expect(Math.max(...off), `${made} against ${art}`).toBeLessThanOrEqual(4);
-    }
-  });
+  // Design §5.1, "Part colours": every result for the 8 automatic hues and the 7 presets, exactly.
+  it.each([
+    ["#4697e4", "#1266ab", "#015593", "#f1f8fe", "#b9d4f1", "#ddedff"],
+    ["#d084d5", "#9a569f", "#89428f", "#fdf3fd", "#e2c7e3", "#fae2fb"],
+    ["#e9884d", "#b0591d", "#9b4804", "#fef5ef", "#edc8b5", "#ffe5d7"],
+    ["#87b651", "#5a8321", "#497102", "#f3f9ed", "#c6d8b6", "#e2f1d4"],
+    ["#00c0a0", "#038871", "#027560", "#ecfbf6", "#b1dccf", "#d0f5e9"],
+    ["#e4b750", "#ae851b", "#9a7403", "#fcf6eb", "#dfcfb0", "#f7eace"],
+    ["#00b8d6", "#018399", "#056f82", "#ecfafd", "#b1d9e3", "#cff2fb"],
+    ["#ef7d88", "#b54f5b", "#a33949", "#fef4f4", "#f0c5c7", "#ffe4e5"],
+    ["#5e636f", "#515560", "#292e38", "#f6f7f8", "#cfd1d6", "#e9ebef"],
+    ["#c3704f", "#8c4324", "#7b2f0b", "#fef4f1", "#e9c9bd", "#fee5dc"],
+    ["#77954d", "#4b6521", "#3a5403", "#f4f9f0", "#cad6bd", "#e5f0d9"],
+    ["#2b9191", "#046262", "#024d4d", "#eff9f9", "#bad8d7", "#d7f1f1"],
+    ["#4479a9", "#275984", "#013a64", "#f1f8fe", "#c1d4e6", "#ddedfe"],
+    ["#954e87", "#7a396e", "#520d48", "#fdf3fb", "#e3c7dc", "#fbe3f5"],
+    ["#c49548", "#906616", "#7c5500", "#fcf6ed", "#dfceb5", "#f8e9d3"],
+  ])(
+    "gives the %s head the parts of the table",
+    (head, accessory, shade, visor, visorEdge, smallVisor) => {
+      expect(partColours(head)).toEqual({
+        head,
+        accessory,
+        shade,
+        visor,
+        visorEdge,
+        smallVisor,
+      });
+    },
+  );
 
   it("draws names in the name rule's colours, which are the 5b drawing's in dark", () => {
     expect(
