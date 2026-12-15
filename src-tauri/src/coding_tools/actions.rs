@@ -161,14 +161,14 @@ fn remove(text: &mut Vec<u8>, name: &OsStr) {
 }
 
 /// zsh 5.9's lower-case arrays tied to a variable, and its read-only names that `unset` refuses. Its other own
-/// names, such as `history`, unset cleanly.
+/// names, such as `history`, unset cleanly. So does `module_path`: it is tied to `MODULE_PATH`, but zsh never passes
+/// `MODULE_PATH` on, so unsetting it takes nothing from the program.
 const ZSH_OWN: &[&str] = &[
     "cdpath",
     "fignore",
     "fpath",
     "mailpath",
     "manpath",
-    "module_path",
     "path",
     "psvar",
     "ARGC",
