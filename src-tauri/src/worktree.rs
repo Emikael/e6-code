@@ -254,6 +254,9 @@ struct Record {
     worktree: Worktree,
     /// The commit its branch was made at.
     base: String,
+    /// Its repository's key. Records that an earlier version saved have none until a make finds it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    common: Option<RepositoryKey>,
     state: State,
     /// The process group of the git that fills its folder, while that git runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -304,15 +307,14 @@ pub struct Worktrees {
 /// data that a repository's worktrees share.
 #[derive(Default)]
 struct Busy {
-    repositories: Mutex<Vec<PathBuf>>,
+    repositories: Mutex<Vec<RepositoryKey>>,
     /// Told each time a repository's turn ends.
     freed: Condvar,
 }
 
 impl Busy {
-    /// Waits for the turn of the repository whose git common folder is `common`. `None` when `stop` is asked for
-    /// first.
-    fn take(&self, common: &Path, stop: &Stop) -> Option<Turn<'_>> {
+    /// Waits for the turn of the repository `common`. `None` when `stop` is asked for first.
+    fn take(&self, common: &RepositoryKey, stop: &Stop) -> Option<Turn<'_>> {
         let mut busy = self
             .repositories
             .lock()
@@ -322,10 +324,10 @@ impl Busy {
                 return None;
             }
             if !busy.iter().any(|taken| taken == common) {
-                busy.push(common.to_path_buf());
+                busy.push(common.clone());
                 return Some(Turn {
                     busy: self,
-                    common: common.to_path_buf(),
+                    common: common.clone(),
                 });
             }
             // A Stop doesn't tell `freed`, so this looks again after a while.
@@ -341,7 +343,7 @@ impl Busy {
 /// A repository's turn, until it is dropped.
 struct Turn<'a> {
     busy: &'a Busy,
-    common: PathBuf,
+    common: RepositoryKey,
 }
 
 impl Drop for Turn<'_> {
@@ -534,6 +536,7 @@ impl Worktrees {
         }
         self.check_folder()?;
         let git = (self.git)().ok_or(Made::Refused(Refusal::NoGit))?;
+        self.find_keys(&git);
         if let Some(record) = recorded {
             if let Some(group) = record.group {
                 wait_gone(group, record.boot).map_err(Made::Failed)?;
@@ -555,6 +558,32 @@ impl Worktrees {
         }
         let record = self.begin(request, &in_turn, &plan, stop)?;
         self.fill(&in_turn, &plan, &record, stop)
+    }
+
+    /// Finds the repository key of each record that an earlier version saved without one. A record whose repository
+    /// is gone gets none: no make can be in its repository.
+    fn find_keys(&self, git: &Git) {
+        let mut missing: Vec<PathBuf> = self
+            .lock()
+            .records
+            .iter()
+            .filter(|record| record.common.is_none())
+            .map(|record| record.worktree.repository.clone())
+            .collect();
+        missing.sort();
+        missing.dedup();
+        for repository in missing {
+            let key = fs::canonicalize(&repository)
+                .ok()
+                .filter(|folder| folder.is_dir())
+                .and_then(|folder| common_folder(&InRepository::new(git, folder)).ok());
+            let Some(key) = key else { continue };
+            for record in self.lock().records.iter_mut() {
+                if record.common.is_none() && record.worktree.repository == repository {
+                    record.common = Some(key.clone());
+                }
+            }
+        }
     }
 
     /// Whether the worktrees folder is there. Refused when something is there that E6 Code didn't make: a folder that
@@ -621,7 +650,7 @@ impl Worktrees {
             }
         }
 
-        if taken(&self.lock().records, request, &repository.folder) {
+        if taken(&self.lock().records, request, &in_turn.turn.common) {
             return refused(Refusal::Taken);
         }
 
@@ -728,7 +757,7 @@ impl Worktrees {
             return Err(Made::Stopped);
         }
         let repository = &in_turn.repository.folder;
-        if taken(&shared.records, request, repository) {
+        if taken(&shared.records, request, &in_turn.turn.common) {
             return Err(Made::Refused(Refusal::Taken));
         }
         self.make_folder()?;
@@ -741,6 +770,7 @@ impl Worktrees {
                 folder,
             },
             base: plan.base.clone(),
+            common: Some(in_turn.turn.common.clone()),
             state: State::Making,
             group: None,
             boot: None,
@@ -962,12 +992,12 @@ impl Worktrees {
                 // Git leaves the folder that holds its worktrees' data, empty, when filling a worktree fails, and
                 // removes it with the last worktree otherwise. Not while another worktree is made in the
                 // repository: git makes that folder before it fills one.
-                let repository = fs::canonicalize(&record.worktree.repository);
-                if let (Some(data), Ok(repository)) = (data, repository)
+                let key = in_turn.map(|in_turn| &in_turn.turn.common);
+                if let (Some(data), Some(key)) = (data, key)
                     && !shared
                         .records
                         .iter()
-                        .any(|other| is_repository(&other.worktree.repository, &repository))
+                        .any(|other| other.common.as_ref() == Some(key))
                 {
                     // Only when it is empty.
                     let _ = fs::remove_dir(data);
@@ -1048,23 +1078,42 @@ impl<'a> InRepository<'a> {
         }
     }
 
-    /// Whether git lists a worktree in `folder`.
-    fn lists(&self, folder: &Path) -> Result<bool, String> {
+    /// The lines with which git lists the repository's worktrees.
+    fn worktree_lines(&self) -> Result<Vec<Vec<u8>>, String> {
         let listed = self.read(&["worktree", "list", "--porcelain", "-z"])?;
         if !listed.status.success() {
             return Err(git::message(&listed));
         }
+        Ok(listed
+            .stdout
+            .split(|byte| *byte == 0)
+            .map(<[u8]>::to_vec)
+            .collect())
+    }
+
+    /// Whether git lists a worktree in `folder`.
+    fn lists(&self, folder: &Path) -> Result<bool, String> {
+        let lines = self.worktree_lines()?;
         let real = folder
             .parent()
             .and_then(|parent| fs::canonicalize(parent).ok())
             .zip(folder.file_name())
             .map(|(parent, name)| parent.join(name));
-        Ok(listed.stdout.split(|byte| *byte == 0).any(|line| {
+        Ok(lines.iter().any(|line| {
             line.strip_prefix(b"worktree ").is_some_and(|listed| {
                 let listed = Path::new(OsStr::from_bytes(listed));
                 listed == folder || real.as_deref() == Some(listed)
             })
         }))
+    }
+
+    /// Whether a worktree has the branch `name`, a full ref name, checked out.
+    fn checks_out(&self, name: &str) -> Result<bool, String> {
+        let line = format!("branch {name}");
+        Ok(self
+            .worktree_lines()?
+            .iter()
+            .any(|listed| listed == line.as_bytes()))
     }
 }
 
@@ -1155,7 +1204,12 @@ fn remove(
     let Some(InTurn { repository, turn }) = in_turn else {
         return Ok(None);
     };
+    let data = turn.common.0.join("worktrees");
     let name = format!("refs/heads/{}", worktree.branch);
+    // A branch that a worktree has checked out, as the user may have meanwhile, isn't the make's alone.
+    if repository.checks_out(&name)? {
+        return Ok(Some(data));
+    }
     let args = ["update-ref", "-d", &name, &record.base];
     let limit = Some(repository.git.time_limit());
     let deleted = unstopped(repository.change(&pins, &args, &stop, limit, &mut |_| {}))?;
@@ -1165,12 +1219,12 @@ fn remove(
             return Err(git::message(&deleted));
         }
     }
-    Ok(Some(turn.common.join("worktrees")))
+    Ok(Some(data))
 }
 
 /// The repository whose top folder is `folder`, and the real path of its git common folder. Refused when the folder
 /// is gone or isn't a repository's top folder.
-fn open<'a>(git: &'a Git, folder: &Path) -> Result<(InRepository<'a>, PathBuf), Made> {
+fn open<'a>(git: &'a Git, folder: &Path) -> Result<(InRepository<'a>, RepositoryKey), Made> {
     let gone = Err(Made::Refused(Refusal::RepositoryGone));
     let Some(folder) = fs::canonicalize(folder)
         .ok()
@@ -1194,15 +1248,23 @@ fn open<'a>(git: &'a Git, folder: &Path) -> Result<(InRepository<'a>, PathBuf), 
     Ok((repository, common))
 }
 
-/// The real path of `repository`'s git common folder, which holds the data that its worktrees share. One path for one
-/// repository, however it is reached, so that its makes take turns.
-fn common_folder(repository: &InRepository) -> Result<PathBuf, String> {
+/// The real path of a repository's git common folder, which holds the data that its worktrees share: one key for one
+/// repository, however it is reached, so that its makes take turns and don't take one branch name. Only
+/// `common_folder` makes one, and the records file holds them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+struct RepositoryKey(PathBuf);
+
+/// The key of `repository`, from the real path of its git common folder.
+fn common_folder(repository: &InRepository) -> Result<RepositoryKey, String> {
     let found = repository.read(&["rev-parse", "--git-common-dir"])?;
     if !found.status.success() {
         return Err(git::message(&found));
     }
     // Relative to the repository folder, unless it is elsewhere.
-    fs::canonicalize(repository.folder.join(path(&found.stdout))).map_err(|error| error.to_string())
+    fs::canonicalize(repository.folder.join(path(&found.stdout)))
+        .map(RepositoryKey)
+        .map_err(|error| error.to_string())
 }
 
 /// The settings for cleaning up in `repository`: no hook and no filter.
@@ -1744,20 +1806,15 @@ fn fixed() -> impl Iterator<Item = (String, String)> {
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
 }
 
-/// Whether another task's worktree, made or being made, has the branch name `request` asks for in the repository in
-/// `repository`.
-fn taken(records: &[Record], request: &Request, repository: &Path) -> bool {
+/// Whether another task's worktree, made or being made, has the branch name `request` asks for in the repository
+/// `common`.
+fn taken(records: &[Record], request: &Request, common: &RepositoryKey) -> bool {
     records.iter().any(|record| {
         let worktree = &record.worktree;
         worktree.task != request.task
             && worktree.branch == request.branch
-            && is_repository(&worktree.repository, repository)
+            && record.common.as_ref() == Some(common)
     })
-}
-
-/// Whether the recorded repository folder `recorded` is the repository in `repository`, a real path.
-fn is_repository(recorded: &Path, repository: &Path) -> bool {
-    recorded == repository || fs::canonicalize(recorded).is_ok_and(|folder| folder == repository)
 }
 
 fn record_of<'a>(records: &'a mut [Record], task: &str) -> Option<&'a mut Record> {
