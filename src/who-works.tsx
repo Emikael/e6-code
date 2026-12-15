@@ -242,7 +242,12 @@ export function WhoWorks({
   /** The arrow keys move to the other option and choose it. */
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
-      !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)
+      !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
+        event.key,
+      ) ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
     ) {
       return;
     }
