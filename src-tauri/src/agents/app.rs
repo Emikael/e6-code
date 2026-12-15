@@ -7,9 +7,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use super::offer::Offer;
-use super::roster::{Agent, Proposed, Roster, Start, Started, proposed};
-use crate::coding_tools::Tool;
+use super::roster::{Agent, Changed, Proposed, Roster, Start, Started, proposed};
 use crate::coding_tools::view::{RowView, Shown};
+use crate::coding_tools::{Runs, Tool};
 use crate::dock::Dock;
 use crate::{MAIN_WINDOW, menu};
 
@@ -32,12 +32,43 @@ pub struct AgentsView {
     pub team: Vec<Proposed>,
     /// What **Start with Builder** would create.
     pub one: Vec<Proposed>,
+    /// What **Add an agent** starts with.
+    pub next: Proposed,
+}
+
+/// The answer to a question in an alert: true for the action, false for Cancel. Dropped unanswered, it counts as Cancel.
+pub type Answer = Box<dyn FnOnce(bool) + Send>;
+
+/// The native alerts of the agents.
+pub trait Alerts: Send + Sync + 'static {
+    /// Asks "Remove Fixer?" for the agent `name`.
+    fn confirm_removal(&self, name: String, answer: Answer);
+
+    /// Says the agents of a start couldn't be created.
+    fn tell_not_created(&self);
+
+    /// Says a change in Settings › Agents couldn't be saved.
+    fn tell_not_saved(&self);
+}
+
+/// What **Remove…** did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Removed {
+    /// The user chose Remove, and the agent is gone.
+    Removed,
+    /// The user chose Cancel: nothing changed.
+    Cancelled,
+    /// The save failed: nothing changed.
+    NotSaved,
+    /// No agent has that name.
+    Gone,
 }
 
 /// The roster and the last answer about each tool.
 pub struct Agents {
     state: Mutex<Kept>,
-    tell_not_saved: Box<dyn Fn() + Send + Sync>,
+    alerts: Box<dyn Alerts>,
 }
 
 struct Kept {
@@ -48,15 +79,15 @@ struct Kept {
 }
 
 impl Agents {
-    /// The agents of `roster`, before any tool has answered. `tell_not_saved` shows the alert of a failed start.
-    pub fn new(roster: Roster, tell_not_saved: impl Fn() + Send + Sync + 'static) -> Agents {
+    /// The agents of `roster`, before any tool has answered, with their alerts shown by `alerts`.
+    pub fn new(roster: Roster, alerts: impl Alerts) -> Agents {
         Agents {
             state: Mutex::new(Kept {
                 roster,
                 tools: checking(),
                 serial: 0,
             }),
-            tell_not_saved: Box::new(tell_not_saved),
+            alerts: Box::new(alerts),
         }
     }
 
@@ -95,31 +126,75 @@ impl Agents {
             kept.roster.start(start, offer)
         };
         if started == Started::NotSaved {
-            (self.tell_not_saved)();
+            self.alerts.tell_not_created();
         }
         started
+    }
+
+    /// **Save** of a rename.
+    pub fn rename(&self, _name: &str, _to: &str) -> Changed {
+        Changed::Refused
+    }
+
+    /// A choice in an agent's tool menu.
+    pub fn set_tool(&self, _name: &str, _tool: Runs) -> Changed {
+        Changed::Refused
+    }
+
+    /// **Add** of a new row.
+    pub fn add(&self, _name: &str, _role: &str, _tool: Runs) -> Changed {
+        Changed::Refused
+    }
+
+    /// **Remove…**: asks first, and removes the agent on Remove.
+    pub async fn remove(&self, _name: String) -> Removed {
+        Removed::Gone
     }
 }
 
 /// Keeps the agents of `roster` for the page's commands. Call before the coding tools start, so their first answer
 /// reaches the agents.
 pub fn manage<R: Runtime>(app: &AppHandle<R>, roster: Roster) {
-    let handle = app.clone();
-    manage_with(app, roster, move || {
-        // Shown later, on the main thread, so the page's command returns at once.
-        if let Err(err) = handle.run_on_main_thread(native::tell_not_saved) {
-            eprintln!("E6 Code could not tell that the agents couldn't be created: {err}");
-        }
-    });
+    manage_with(app, roster, NativeAlerts(app.clone()));
 }
 
-/// As `manage`, with the alert of a failed start shown by `tell_not_saved`.
-pub fn manage_with<R: Runtime>(
-    app: &AppHandle<R>,
-    roster: Roster,
-    tell_not_saved: impl Fn() + Send + Sync + 'static,
-) {
-    app.manage(Arc::new(Agents::new(roster, tell_not_saved)));
+/// As `manage`, with the alerts shown by `alerts`.
+pub fn manage_with<R: Runtime>(app: &AppHandle<R>, roster: Roster, alerts: impl Alerts) {
+    app.manage(Arc::new(Agents::new(roster, alerts)));
+}
+
+/// The alerts as macOS shows them, each on the main thread, so a command doesn't wait for one.
+struct NativeAlerts<R: Runtime>(AppHandle<R>);
+
+impl<R: Runtime> NativeAlerts<R> {
+    fn on_main_thread(&self, what: &str, run: impl FnOnce() + Send + 'static) {
+        if let Err(err) = self.0.run_on_main_thread(run) {
+            eprintln!("E6 Code could not {what}: {err}");
+        }
+    }
+}
+
+impl<R: Runtime> Alerts for NativeAlerts<R> {
+    fn confirm_removal(&self, name: String, answer: Answer) {
+        // Not run, the answer is dropped, which counts as Cancel.
+        self.on_main_thread("ask before removing an agent", move || {
+            answer(native::confirm_removal(&name));
+        });
+    }
+
+    fn tell_not_created(&self) {
+        self.on_main_thread(
+            "tell that the agents couldn't be created",
+            native::tell_not_created,
+        );
+    }
+
+    fn tell_not_saved(&self) {
+        self.on_main_thread(
+            "tell that a change couldn't be saved",
+            native::tell_not_saved,
+        );
+    }
 }
 
 /// BD-009's checks told new rows: the agents keep them and tell the main window.
@@ -174,6 +249,34 @@ pub fn start_agents<R: Runtime>(app: AppHandle<R>, start: Start) -> Started {
     self::start(&app, start)
 }
 
+/// **Save** of a rename in Settings › Agents.
+#[tauri::command]
+pub fn rename_agent<R: Runtime>(app: AppHandle<R>, name: &str, to: &str) -> Changed {
+    let _ = (app, name, to);
+    Changed::Refused
+}
+
+/// A choice in an agent's tool menu.
+#[tauri::command]
+pub fn set_agent_tool<R: Runtime>(app: AppHandle<R>, name: &str, tool: Runs) -> Changed {
+    let _ = (app, name, tool);
+    Changed::Refused
+}
+
+/// **Add** of a new row in Settings › Agents.
+#[tauri::command]
+pub fn add_agent<R: Runtime>(app: AppHandle<R>, name: &str, role: &str, tool: Runs) -> Changed {
+    let _ = (app, name, role, tool);
+    Changed::Refused
+}
+
+/// **Remove…** in Settings › Agents. Async, so that the command waits for the alert off the main thread.
+#[tauri::command]
+pub async fn remove_agent<R: Runtime>(app: AppHandle<R>, name: String) -> Removed {
+    let _ = (app, name);
+    Removed::Gone
+}
+
 fn checking() -> Vec<RowView> {
     Tool::ALL
         .into_iter()
@@ -203,6 +306,7 @@ fn view_of(kept: &mut Kept) -> AgentsView {
         tools: kept.tools.clone(),
         team: proposed(Start::Team, offer),
         one: proposed(Start::One, offer),
+        next: proposed(Start::One, offer).swap_remove(0),
     }
 }
 
@@ -217,33 +321,67 @@ fn kept<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<Agents>> {
         .map(|agents| Arc::clone(&agents))
 }
 
-/// The alert of a failed start, on the main thread.
+/// The agents' alerts, on the main thread.
 #[cfg(target_os = "macos")]
 mod native {
     use objc2::MainThreadMarker;
 
     use crate::alert;
 
-    pub fn tell_not_saved() {
+    pub fn confirm_removal(name: &str) -> bool {
+        MainThreadMarker::new()
+            .is_some_and(|main_thread| alert::confirm_agent_removal(main_thread, name))
+    }
+
+    pub fn tell_not_created() {
         if let Some(main_thread) = MainThreadMarker::new() {
             alert::tell_agents_not_created(main_thread);
         }
     }
+
+    pub fn tell_not_saved() {
+        if let Some(main_thread) = MainThreadMarker::new() {
+            alert::tell_change_not_saved(main_thread);
+        }
+    }
 }
 
-/// Elsewhere than the Mac there is no alert.
+/// Elsewhere than the Mac there is no alert, and nothing is removed.
 #[cfg(not(target_os = "macos"))]
 mod native {
-    pub fn tell_not_saved() {
+    pub fn confirm_removal(_name: &str) -> bool {
+        false
+    }
+
+    pub fn tell_not_created() {
         eprintln!("{}", super::NOT_CREATED);
+    }
+
+    pub fn tell_not_saved() {
+        eprintln!("{}", super::NOT_SAVED);
     }
 }
 
 /// The alert of a failed start.
 pub const NOT_CREATED: &str = "The agents couldn't be created. Try again.";
 
+/// The alert of a change in Settings › Agents that couldn't be saved.
+pub const NOT_SAVED: &str = "The change couldn't be saved. Try again.";
+
+/// The removal question's title: "Remove Fixer?"
+pub fn removal_title(name: &str) -> String {
+    format!("Remove {name}?")
+}
+
+/// The removal question's text.
+pub const REMOVAL_TEXT: &str =
+    "Its tasks stay, with its name and look. It can't be given new work.";
+
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
@@ -256,7 +394,7 @@ mod tests {
     use tauri::webview::InvokeRequest;
     use tauri::{App, Listener, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-    use super::{AGENTS_EVENT, chosen, manage_with, tools_told};
+    use super::{AGENTS_EVENT, Alerts, Answer, chosen, manage_with, tools_told};
     use crate::agents::roster::Roster;
     use crate::coding_tools::Tool;
     use crate::coding_tools::testing::{Bench, Folder};
@@ -269,11 +407,40 @@ mod tests {
         app: App<MockRuntime>,
         main: WebviewWindow<MockRuntime>,
         told: Arc<Mutex<Vec<Value>>>,
-        alerts: Arc<AtomicUsize>,
+        alerts: Arc<Alerted>,
+    }
+
+    /// What the stand-in alerts showed, and the answers they give to the questions in turn. With no answer left, a
+    /// question's answer is dropped.
+    #[derive(Default)]
+    struct Alerted {
+        asked: Mutex<Vec<String>>,
+        answers: Mutex<VecDeque<bool>>,
+        not_created: AtomicUsize,
+        not_saved: AtomicUsize,
+    }
+
+    struct StandIn(Arc<Alerted>);
+
+    impl Alerts for StandIn {
+        fn confirm_removal(&self, name: String, answer: Answer) {
+            self.0.asked.lock().unwrap().push(name);
+            if let Some(remove) = self.0.answers.lock().unwrap().pop_front() {
+                answer(remove);
+            }
+        }
+
+        fn tell_not_created(&self) {
+            self.0.not_created.fetch_add(1, Ordering::SeqCst);
+        }
+
+        fn tell_not_saved(&self) {
+            self.0.not_saved.fetch_add(1, Ordering::SeqCst);
+        }
     }
 
     /// The app with the agents of `folder` kept (none for a roster that can't be saved), the events it tells the main
-    /// window recorded, and the alerts of a failed start counted.
+    /// window recorded, and its alerts shown by stand-ins.
     fn started(folder: Option<&Folder>) -> Started {
         let app = mock_builder()
             .invoke_handler(commands())
@@ -282,12 +449,9 @@ mod tests {
         let main = WebviewWindowBuilder::new(&app, MAIN_WINDOW, WebviewUrl::default())
             .build()
             .expect("the mock window doesn't build");
-        let alerts = Arc::new(AtomicUsize::new(0));
-        let counted = Arc::clone(&alerts);
+        let alerts = Arc::new(Alerted::default());
         let roster = Roster::load(folder.map(Folder::path), false);
-        manage_with(app.handle(), roster, move || {
-            counted.fetch_add(1, Ordering::SeqCst);
-        });
+        manage_with(app.handle(), roster, StandIn(Arc::clone(&alerts)));
         let told: Arc<Mutex<Vec<Value>>> = Arc::default();
         let heard = Arc::clone(&told);
         app.listen_any(AGENTS_EVENT, move |event| {
@@ -396,7 +560,7 @@ mod tests {
             sends(&started.main, "start_agents", json!({ "start": "team" })),
             json!("cantCreate")
         );
-        assert_eq!(started.alerts.load(Ordering::SeqCst), 0);
+        assert_eq!(started.alerts.not_created.load(Ordering::SeqCst), 0);
         assert!(!chosen(started.app.handle()));
     }
 
@@ -488,7 +652,7 @@ mod tests {
         assert!(chosen(started.app.handle()));
         window.go_to(Place::Code);
         assert_eq!(*places.lock().unwrap(), [r#""code""#]);
-        assert_eq!(started.alerts.load(Ordering::SeqCst), 0);
+        assert_eq!(started.alerts.not_created.load(Ordering::SeqCst), 0);
 
         let again = Roster::load(Some(folder.path()), false);
         assert!(again.chosen());
@@ -505,7 +669,7 @@ mod tests {
             sends(&started.main, "start_agents", json!({ "start": "team" })),
             json!("notSaved")
         );
-        assert_eq!(started.alerts.load(Ordering::SeqCst), 1);
+        assert_eq!(started.alerts.not_created.load(Ordering::SeqCst), 1);
         assert_eq!(started.told.lock().unwrap().len(), before);
         let view = sends(&started.main, "agents", json!({}));
         assert_eq!(view["chosen"], json!(false));
@@ -532,6 +696,195 @@ mod tests {
             serials.windows(2).all(|pair| pair[0] < pair[1]),
             "the numbers don't grow: {serials:?}"
         );
+    }
+
+    fn last(started: &Started) -> Value {
+        started.told.lock().unwrap().last().cloned().unwrap()
+    }
+
+    fn told(started: &Started) -> usize {
+        started.told.lock().unwrap().len()
+    }
+
+    /// The app of `folder` with both tools ready, after a start with `start`.
+    fn after_start(folder: &Folder, start: &str) -> Started {
+        let started = started(Some(folder));
+        tools_told(started.app.handle(), &rows(Shown::Ready, Shown::Ready));
+        assert_eq!(
+            sends(&started.main, "start_agents", json!({ "start": start })),
+            json!("created")
+        );
+        started
+    }
+
+    /// Criteria 12, 13 and 15: a rename, a tool choice and an add are saved and told to the page, with what Add an
+    /// agent starts with next. A refused change tells the page nothing.
+    #[test]
+    fn settings_changes_are_saved_and_told_to_the_page() {
+        let folder = Folder::new("agents-app-changes");
+        let started = after_start(&folder, "one");
+        let view = sends(&started.main, "agents", json!({}));
+        assert_eq!(
+            view["next"],
+            json!({
+                "name": "Reviewer",
+                "role": "Reviews pull requests",
+                "tool": "claudeCode",
+                "look": { "character": 2, "colour": "hue-325" }
+            })
+        );
+
+        let rename = json!({ "name": "Builder", "to": " Maker " });
+        assert_eq!(sends(&started.main, "rename_agent", rename), json!("saved"));
+        assert_eq!(names(&last(&started)["agents"])[0].0, "Maker");
+        let tool = json!({ "name": "Maker", "tool": "claudeCode" });
+        assert_eq!(sends(&started.main, "set_agent_tool", tool), json!("saved"));
+        assert_eq!(last(&started)["agents"][0]["tool"], json!("claudeCode"));
+        let add = json!({ "name": "Reviewer", "role": "", "tool": "codex" });
+        assert_eq!(sends(&started.main, "add_agent", add), json!("saved"));
+        assert_eq!(
+            names(&last(&started)["agents"]),
+            [
+                ("Maker", "Builds, fixes and reviews", json!("claudeCode")),
+                ("Reviewer", "", json!("codex")),
+            ]
+        );
+        assert_eq!(last(&started)["next"]["name"], json!("Fixer"));
+
+        let before = told(&started);
+        let refused = json!({ "name": "Maker", "to": "reviewer" });
+        assert_eq!(
+            sends(&started.main, "rename_agent", refused),
+            json!("refused")
+        );
+        assert_eq!(told(&started), before);
+        assert_eq!(started.alerts.not_saved.load(Ordering::SeqCst), 0);
+        let again = Roster::load(Some(folder.path()), false);
+        assert_eq!(again.agents()[0].name, "Maker");
+        assert_eq!(again.agents().len(), 2);
+    }
+
+    /// Criterion 13: the menu gives only a tool that can be given now, and the agent's own tool stays a choice.
+    /// Criterion 16: with neither tool to give, or before their first answers, nothing can be added.
+    #[test]
+    fn only_a_tool_that_can_be_given_is_taken() {
+        let folder = Folder::new("agents-app-given");
+        let started = started(Some(&folder));
+        let add = |tool: &str| {
+            sends(
+                &started.main,
+                "add_agent",
+                json!({ "name": "Critic", "role": "", "tool": tool }),
+            )
+        };
+        assert_eq!(add("codex"), json!("refused"));
+        tools_told(
+            started.app.handle(),
+            &rows(Shown::NotFound, Shown::Changeable),
+        );
+        assert_eq!(add("codex"), json!("refused"));
+        assert_eq!(add("claudeCode"), json!("refused"));
+        assert!(Roster::load(Some(folder.path()), false).agents().is_empty());
+
+        tools_told(
+            started.app.handle(),
+            &rows(Shown::SignedOut, Shown::NotFound),
+        );
+        assert_eq!(add("codex"), json!("refused"));
+        assert_eq!(add("claudeCode"), json!("saved"));
+        let tool = |tool: &str| {
+            sends(
+                &started.main,
+                "set_agent_tool",
+                json!({ "name": "Critic", "tool": tool }),
+            )
+        };
+        assert_eq!(tool("codex"), json!("refused"));
+        tools_told(started.app.handle(), &rows(Shown::NotFound, Shown::Found));
+        assert_eq!(tool("claudeCode"), json!("saved"));
+        assert_eq!(tool("codex"), json!("saved"));
+        assert_eq!(tool("claudeCode"), json!("refused"));
+    }
+
+    /// Criterion 10: an agent added in Settings before the choice makes it, and the places work.
+    #[test]
+    fn an_agent_added_before_the_choice_makes_it() {
+        let folder = Folder::new("agents-app-add-first");
+        let started = started(Some(&folder));
+        tools_told(started.app.handle(), &rows(Shown::Ready, Shown::Ready));
+        assert!(!chosen(started.app.handle()));
+        let add = json!({ "name": "Solo", "role": "Does it all", "tool": "codex" });
+        assert_eq!(sends(&started.main, "add_agent", add), json!("saved"));
+        assert!(chosen(started.app.handle()));
+        assert_eq!(last(&started)["chosen"], json!(true));
+        assert!(Roster::load(Some(folder.path()), false).chosen());
+    }
+
+    /// Criterion 14: Remove… asks first. Cancel, Esc and an alert that never answers change nothing; Remove takes the
+    /// agent away, also after a restart. An agent that isn't there isn't asked about.
+    #[test]
+    fn remove_asks_first_and_only_remove_removes() {
+        let folder = Folder::new("agents-app-remove");
+        let started = after_start(&folder, "team");
+        let remove = || sends(&started.main, "remove_agent", json!({ "name": "Fixer" }));
+        let before = told(&started);
+        started.alerts.answers.lock().unwrap().push_back(false);
+        assert_eq!(remove(), json!("cancelled"));
+        assert_eq!(remove(), json!("cancelled"));
+        assert_eq!(told(&started), before);
+        assert_eq!(Roster::load(Some(folder.path()), false).agents().len(), 5);
+
+        started.alerts.answers.lock().unwrap().push_back(true);
+        assert_eq!(remove(), json!("removed"));
+        assert_eq!(
+            names(&last(&started)["agents"])
+                .iter()
+                .map(|agent| agent.0)
+                .collect::<Vec<_>>(),
+            ["Builder", "Reviewer", "Ops", "Scout"]
+        );
+        assert_eq!(
+            *started.alerts.asked.lock().unwrap(),
+            ["Fixer", "Fixer", "Fixer"]
+        );
+        assert_eq!(remove(), json!("gone"));
+        assert_eq!(started.alerts.asked.lock().unwrap().len(), 3);
+        let again = Roster::load(Some(folder.path()), false);
+        assert_eq!(again.agents().len(), 4);
+        assert!(again.chosen());
+    }
+
+    /// Criterion 17: a rename, a tool choice, an add and a removal that can't be saved each show the alert once, and
+    /// the page keeps what was saved.
+    #[test]
+    fn a_change_that_cant_be_saved_shows_the_alert() {
+        let folder = Folder::new("agents-app-not-saved");
+        let started = after_start(&folder, "team");
+        let saved = sends(&started.main, "agents", json!({}))["agents"].clone();
+        let before = told(&started);
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o555)).unwrap();
+        let rename = json!({ "name": "Fixer", "to": "Mender" });
+        assert_eq!(
+            sends(&started.main, "rename_agent", rename),
+            json!("notSaved")
+        );
+        let tool = json!({ "name": "Fixer", "tool": "claudeCode" });
+        assert_eq!(
+            sends(&started.main, "set_agent_tool", tool),
+            json!("notSaved")
+        );
+        let add = json!({ "name": "Critic", "role": "", "tool": "codex" });
+        assert_eq!(sends(&started.main, "add_agent", add), json!("notSaved"));
+        started.alerts.answers.lock().unwrap().push_back(true);
+        assert_eq!(
+            sends(&started.main, "remove_agent", json!({ "name": "Fixer" })),
+            json!("notSaved")
+        );
+        fs::set_permissions(folder.path(), fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(started.alerts.not_saved.load(Ordering::SeqCst), 4);
+        assert_eq!(started.alerts.not_created.load(Ordering::SeqCst), 0);
+        assert_eq!(told(&started), before);
+        assert_eq!(sends(&started.main, "agents", json!({}))["agents"], saved);
     }
 
     /// Criterion 22: the coding tools' first answers reach the agents through their told rows, and asking for the

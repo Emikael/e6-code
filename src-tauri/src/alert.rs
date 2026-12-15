@@ -121,6 +121,35 @@ pub fn agents_not_created(main_thread: MainThreadMarker) -> Retained<NSAlert> {
     alert
 }
 
+/// The question of removing an agent (BD-010), laid out but not shown, as `removal` lays out a repository's.
+pub fn agent_removal(main_thread: MainThreadMarker, _name: &str) -> Retained<NSAlert> {
+    NSAlert::new(main_thread)
+}
+
+/// Shows the question of removing the agent `name` and waits for the answer: true for Remove.
+pub fn confirm_agent_removal(main_thread: MainThreadMarker, name: &str) -> bool {
+    confirm_agent_removal_with(main_thread, name, |alert| alert.runModal())
+}
+
+/// As `confirm_agent_removal`, with the question run by `run`, which gives AppKit's answer.
+pub fn confirm_agent_removal_with(
+    _main_thread: MainThreadMarker,
+    _name: &str,
+    _run: impl FnOnce(&NSAlert) -> isize,
+) -> bool {
+    false
+}
+
+/// Shows the message that a change in Settings › Agents couldn't be saved, and waits for OK.
+pub fn tell_change_not_saved(main_thread: MainThreadMarker) {
+    change_not_saved(main_thread).runModal();
+}
+
+/// The message that a change in Settings › Agents couldn't be saved, with OK.
+pub fn change_not_saved(main_thread: MainThreadMarker) -> Retained<NSAlert> {
+    NSAlert::new(main_thread)
+}
+
 /// The Esc key's code on Mac keyboards.
 const ESC_KEY_CODE: u16 = 53;
 

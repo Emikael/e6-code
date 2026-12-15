@@ -188,6 +188,10 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         coding_tools::app::sign_in_tool,
         agents::app::agents,
         agents::app::start_agents,
+        agents::app::rename_agent,
+        agents::app::set_agent_tool,
+        agents::app::add_agent,
+        agents::app::remove_agent,
     ]
 }
 

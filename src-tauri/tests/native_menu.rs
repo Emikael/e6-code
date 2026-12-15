@@ -28,6 +28,7 @@ mod macos {
     use e6_code::adding::{Flow, Tools};
     use e6_code::agents::{
         self,
+        app::{Alerts, Answer},
         roster::{Roster, Start, Started},
     };
     use e6_code::coding_tools::Tool;
@@ -269,7 +270,7 @@ mod macos {
         agents::app::manage_with(
             started.handle(),
             Roster::load(Some(data.path()), false),
-            || {},
+            NoAlerts,
         );
         let flow = Flow::new(Repositories::load(data.path(), false));
         let dock = Dock::new(flow, MainWindow(started.handle().clone()), Tools::this_mac);
@@ -310,6 +311,15 @@ mod macos {
 
     /// Three repositories stored in `data`, `first`, `second` and `third`, each a folder in `folders`, with the first
     /// open.
+    /// Alerts that show nothing, and leave each question unanswered, which counts as Cancel.
+    struct NoAlerts;
+
+    impl Alerts for NoAlerts {
+        fn confirm_removal(&self, _name: String, _answer: Answer) {}
+        fn tell_not_created(&self) {}
+        fn tell_not_saved(&self) {}
+    }
+
     fn three_stored(folders: &TempFolder, data: &TempFolder) {
         let mut stored = Repositories::load(data.path(), false);
         for name in ["first", "second", "third"] {

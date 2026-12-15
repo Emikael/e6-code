@@ -15,6 +15,7 @@ mod macos {
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::rc::Rc;
 
+    use e6_code::agents::app::REMOVAL_TEXT as AGENT_REMOVAL_TEXT;
     use e6_code::alert::{self, REMOVAL_TEXT};
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
@@ -205,9 +206,62 @@ mod macos {
         assert_eq!(keys(&alert), ["\r"]);
     }
 
+    /// BD-010 criterion 14: "Remove Fixer?" with its text, Cancel then Remove, and Cancel the default for Return.
+    fn the_agents_question_names_it_with_cancel_the_default(main_thread: MainThreadMarker) {
+        let alert = alert::agent_removal(main_thread, "Fixer");
+        assert_eq!(alert.messageText().to_string(), "Remove Fixer?");
+        assert_eq!(alert.informativeText().to_string(), AGENT_REMOVAL_TEXT);
+        assert_eq!(
+            AGENT_REMOVAL_TEXT,
+            "Its tasks stay, with its name and look. It can't be given new work."
+        );
+        assert_eq!(titles(&alert), ["Cancel", "Remove"]);
+        assert_eq!(keys(&alert), ["\r", ""]);
+        let default = alert
+            .window()
+            .defaultButtonCell()
+            .expect("Return presses no button");
+        let cancel = alert.buttons().firstObject().unwrap().cell().unwrap();
+        assert!(std::ptr::eq(
+            &**default as *const _ as *const u8,
+            &*cancel as *const _ as *const u8
+        ));
+    }
+
+    /// BD-010 criterion 14: Esc in the agent's question presses Cancel, as in a repository's.
+    fn the_agents_question_runs_with_its_esc_watch_on(main_thread: MainThreadMarker) {
+        let app = NSApplication::sharedApplication(main_thread);
+        let pressed = NSMutableArray::<AnyObject>::new();
+        let removed = alert::confirm_agent_removal_with(main_thread, "Fixer", |question| {
+            assert_eq!(question.messageText().to_string(), "Remove Fixer?");
+            let cancel = question.buttons().firstObject().expect("no Cancel");
+            // SAFETY: the list outlives the run, and `addObject:` takes the button that sends it.
+            unsafe {
+                cancel.setTarget(Some(&pressed));
+                cancel.setAction(Some(sel!(addObject:)));
+            }
+            let number = question.window().windowNumber();
+            app.sendEvent(&key(ESC, NSEventModifierFlags::empty(), number));
+            NSAlertFirstButtonReturn
+        });
+        assert_eq!(pressed.count(), 1, "Esc pressed Cancel");
+        assert!(!removed);
+    }
+
+    /// BD-010 criterion 17: a change that can't be saved says so, with OK alone on Return.
+    fn the_change_message_has_ok_alone_on_return(main_thread: MainThreadMarker) {
+        let alert = alert::change_not_saved(main_thread);
+        assert_eq!(
+            alert.messageText().to_string(),
+            "The change couldn't be saved. Try again."
+        );
+        assert_eq!(titles(&alert), ["OK"]);
+        assert_eq!(keys(&alert), ["\r"]);
+    }
+
     pub fn run() {
         let main_thread = MainThreadMarker::new().expect("the checks don't run on the main thread");
-        let checks: [Check; 8] = [
+        let checks: [Check; 11] = [
             (
                 "the_confirmation_names_the_repository_and_says_the_folder_stays",
                 the_confirmation_names_the_repository_and_says_the_folder_stays,
@@ -239,6 +293,18 @@ mod macos {
             (
                 "the_agents_message_has_ok_alone_on_return",
                 the_agents_message_has_ok_alone_on_return,
+            ),
+            (
+                "the_agents_question_names_it_with_cancel_the_default",
+                the_agents_question_names_it_with_cancel_the_default,
+            ),
+            (
+                "the_agents_question_runs_with_its_esc_watch_on",
+                the_agents_question_runs_with_its_esc_watch_on,
+            ),
+            (
+                "the_change_message_has_ok_alone_on_return",
+                the_change_message_has_ok_alone_on_return,
             ),
         ];
         let mut failed = 0;
