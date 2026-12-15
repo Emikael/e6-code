@@ -586,15 +586,30 @@ fn page_files() -> Vec<PathBuf> {
 const FOCUSED_KEY_PROP: &str = "onKeyDown={";
 
 /// The page's files that may hear keys through such a prop, each with how many it has: the dock's list (↑, ↓ and
-/// Return), an offer or message (Esc), the shell while Settings is open (Esc), the theme chip's menu and the space's
-/// tabs (← and →, BD-004). Another one, in these files or any other, is a change to this list, for review.
-const FOCUSED_KEY_SITES: [(&str, usize); 5] = [
+/// Return), an offer or message (Esc), the shell while Settings is open (Esc), the theme chip's menu, the space's
+/// tabs (← and →, BD-004) and 5b's options (the arrow keys, BD-010). Another one, in these files or any other, is a
+/// change to this list, for review.
+const FOCUSED_KEY_SITES: [(&str, usize); 6] = [
     ("../src/dock-list.tsx", 1),
     ("../src/prompt.tsx", 1),
     ("../src/App.tsx", 1),
     ("../src/dock/ThemeChip.tsx", 1),
     ("../src/space.tsx", 1),
+    ("../src/who-works.tsx", 1),
 ];
+
+/// The one listener on the document that the page may have: 5b's Return, as its lines read. BD-010 makes Return the
+/// page's default key, "from anywhere on the page", focus on the page itself included, which no focused element's
+/// prop hears. BD-002 asks only that ⌘, ⌃ and ⌥ combinations are menu items, and plain Return isn't one; the listener
+/// does nothing with a modifier held (the page's tests check it). Any other such line, here or in another file, is
+/// still found.
+const RETURN_ON_5B: (&str, [&str; 2]) = (
+    "../src/who-works.tsx",
+    [
+        r#"document.addEventListener("keydown", onKey);"#,
+        r#"return () => document.removeEventListener("keydown", onKey);"#,
+    ],
+);
 
 /// Whether a line of the page's code hears keys in another way: a listener on the window or the document, a key-up or
 /// key-press, or a key-down named any other way.
@@ -643,6 +658,9 @@ fn key_listeners_in(file: &Path, code: &str) -> Vec<String> {
         .lines()
         .enumerate()
         .filter(|(_, line)| hears_keys_beyond_focus(line))
+        .filter(|(_, line)| {
+            !(path(RETURN_ON_5B.0) == file && RETURN_ON_5B.1.contains(&line.trim()))
+        })
         .map(|(number, line)| format!("page {}:{}: {}", file.display(), number + 1, line.trim()))
         .collect();
     let named = FOCUSED_KEY_SITES
@@ -679,26 +697,24 @@ fn the_key_scan_lets_a_key_down_prop_through_only_where_one_is_named() {
 
 #[test]
 fn the_key_scan_lets_through_only_5bs_return_listener() {
+    // 5b's file has its options' key-down prop, named in FOCUSED_KEY_SITES, beside any listener.
+    let in_5b = |code: &str| {
+        let with_prop = format!("      onKeyDown={{onMove}}\n{code}");
+        key_listeners_in(&path("../src/who-works.tsx"), &with_prop)
+    };
     let listener = r#"    document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);"#;
-    assert!(
-        key_listeners_in(&path("../src/who-works.tsx"), listener).is_empty(),
-        "5b's Return listener"
-    );
+    assert!(in_5b(listener).is_empty(), "5b's Return listener");
     assert_eq!(
         key_listeners_in(&path("../src/first-run.tsx"), listener).len(),
         2,
         "the same listener in another file"
     );
     let window = r#"    window.addEventListener("keydown", onKey);"#;
-    assert_eq!(
-        key_listeners_in(&path("../src/who-works.tsx"), window).len(),
-        1,
-        "a window listener in 5b's file"
-    );
+    assert_eq!(in_5b(window).len(), 1, "a window listener in 5b's file");
     let other = r#"    document.addEventListener("keydown", onOther);"#;
     assert_eq!(
-        key_listeners_in(&path("../src/who-works.tsx"), other).len(),
+        in_5b(other).len(),
         1,
         "another document listener in 5b's file"
     );
