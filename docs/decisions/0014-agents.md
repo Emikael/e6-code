@@ -42,6 +42,16 @@ choices that are its own (see "Open points"). The code is in `src-tauri/src/agen
   a glass row.
 - **Arrow keys on the options** move the choice only with no ⌘, ⌃ or ⌥ held, so those combinations stay the menu's.
 - **The key inside the primary button** uses `--e6-keycap-on-primary`, white at 18%, from §6's keycap row.
+- **An `agents.json` from a newer E6 Code,** after a downgrade, is left as it is, as BD-001 says for any newer file. The
+  agents load as not chosen, so 5b shows, and each **Start** shows the failed-start alert, as the save won't write over
+  the newer file.
+- **A start request that fails on the way to the core** (the request itself, not a save) brings the button back with no
+  alert. The core has then done nothing, and the user can press **Start** again; the failed-save alert stays for a save
+  that failed.
+- **Views are numbered.** The core numbers each agents view as it builds it, and the page drops a view numbered lower
+  than the one it shows, so a tools answer that races a start can't bring back the view from before it.
+- **"Get Claude Code" and "Get Codex"** on 5b are links that speak as BD-009's **Get** button does ("Get Codex, opens in
+  your browser") and show its `arrow-square-out` icon after the words.
 - **The repository chip:** "is added" with a check when the repository was just added in this run; "opens after you
   choose" when it opened at a start or by a switch (criteria 1, 2 and 10).
 
