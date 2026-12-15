@@ -2691,3 +2691,30 @@ fn a_second_holder_of_the_same_data_folder_changes_no_file() {
     drop(second);
     drop(first);
 }
+
+/// Decision 0013: a start tries for a while to hold the data folder, so a holder that lets go a moment later, as one
+/// does while another thread's program start still shares its lock, doesn't keep the start from making worktrees.
+#[test]
+fn a_start_holds_the_data_folder_once_a_holder_lets_go_soon_after() {
+    use std::os::fd::AsRawFd;
+    let mac = Mac::new("worktree-holder-lets-go");
+    let repository = mac.repository("factory-app");
+    std::fs::create_dir_all(&mac.data).unwrap();
+    let held = std::fs::File::open(&mac.data).unwrap();
+    // SAFETY: flock only reads the descriptor, which `held` keeps open.
+    assert_eq!(
+        unsafe { libc::flock(held.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+        0
+    );
+    let letting_go = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(held);
+    });
+    let worktrees = mac.worktrees();
+    letting_go.join().unwrap();
+    ready(worktrees.make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+}
