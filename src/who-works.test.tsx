@@ -446,6 +446,20 @@ describe("keys and VoiceOver on 5b (criterion 9)", () => {
     expect(team().getAttribute("aria-checked")).toBe("true");
   });
 
+  it.each([
+    ["⌘", { metaKey: true }],
+    ["⌃", { ctrlKey: true }],
+    ["⌥", { altKey: true }],
+    ["⌃⌘", { metaKey: true, ctrlKey: true }],
+  ])("leaves an arrow key with %s held to the menus", async (_name, held) => {
+    await start(view({ repositories: ONE, open: 0 }));
+    team().focus();
+    for (const key of ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"]) {
+      press(key, held);
+      expect(team().getAttribute("aria-checked")).toBe("true");
+    }
+  });
+
   it("starts with Return from an option, the one chosen", async () => {
     const { core } = await start(view({ repositories: ONE, open: 0 }));
     team().focus();
