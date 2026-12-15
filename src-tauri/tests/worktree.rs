@@ -2347,3 +2347,249 @@ fn a_branch_name_that_is_only_like_a_branch_is_made() {
     );
     assert_eq!(made, Made::Refused(Refusal::BranchExists));
 }
+
+/// A record, as an earlier run of the app would leave it, of `task`'s worktree of `repository` on `branch` at `main`,
+/// in the folder `folder`, left part way with no process group.
+fn part_way(
+    mac: &Mac,
+    task: &str,
+    repository: &Path,
+    branch: &str,
+    folder: &Path,
+) -> serde_json::Value {
+    serde_json::json!({
+        "task": task,
+        "repository": repository,
+        "branch": branch,
+        "folder": folder,
+        "base": mac.run_git(repository, &["rev-parse", "main"]),
+        "state": "making",
+    })
+}
+
+/// Adds `record` to the stored records, as an earlier run of the app would have.
+fn add_record(mac: &Mac, record: serde_json::Value) {
+    let path = mac.data.join(RECORDS_FILE);
+    let mut stored: serde_json::Value = match std::fs::read(&path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap(),
+        Err(_) => serde_json::json!({ "dataVersion": DATA_VERSION, "data": { "worktrees": [] } }),
+    };
+    stored["data"]["worktrees"]
+        .as_array_mut()
+        .unwrap()
+        .push(record);
+    std::fs::write(path, stored.to_string()).unwrap();
+}
+
+/// The tasks in the stored records.
+fn recorded_tasks(mac: &Mac) -> Vec<String> {
+    let stored = std::fs::read(mac.data.join(RECORDS_FILE)).unwrap();
+    let stored: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+    stored["data"]["worktrees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|record| record["task"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Decision 0013: the cleanup of a make left part way removes only a worktree in a folder of its own in the worktrees
+/// folder. When the recorded folder became a link to another worktree, which holds work, it removes nothing, fails, and
+/// keeps the record.
+#[test]
+fn a_cleanup_whose_folder_became_a_link_removes_no_other_worktree() {
+    let mac = Mac::new("worktree-cleanup-link");
+    let repository = mac.repository("factory-app");
+    let worktrees = mac.worktrees();
+    ready(worktrees.make(
+        &request("task-0", &repository, "first", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    drop(worktrees);
+    let other = mac.root.path().join("other");
+    mac.run_git(
+        &repository,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "work",
+            other.to_str().unwrap(),
+            "main",
+        ],
+    );
+    write(&other.join("README.md"), b"# Work not committed\n");
+    let link = mac.worktrees_folder().join("factory-app-feature");
+    std::os::unix::fs::symlink(&other, &link).unwrap();
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &link),
+    );
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        std::fs::read(other.join("README.md")).ok(),
+        Some(b"# Work not committed\n".to_vec()),
+        "the other worktree's work is gone: {made:?}"
+    );
+    assert_eq!(mac.branches_and_worktrees(&repository), listed);
+    assert!(matches!(made, Made::Failed(_)), "{made:?}");
+    assert!(
+        recorded_tasks(&mac).contains(&"task-1".to_owned()),
+        "the record is gone"
+    );
+}
+
+/// Decision 0013: git reads a repository's worktrees from its git common folder, so a request through the folder of
+/// one of its worktrees is the same repository. While another task's worktree with that branch name is recorded as
+/// being made, it is refused, and the other task's cleanup can't delete the branch it made.
+#[test]
+fn a_branch_name_taken_through_another_worktree_of_the_repository_is_refused() {
+    let mac = Mac::new("worktree-taken-linked");
+    let repository = mac.repository("factory-app");
+    let linked = mac.root.path().join("linked");
+    mac.run_git(
+        &repository,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "side",
+            linked.to_str().unwrap(),
+            "main",
+        ],
+    );
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+
+    let worktrees = mac.worktrees();
+    let made = worktrees.make(
+        &request("task-2", &linked, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(made, Made::Refused(Refusal::Taken));
+}
+
+/// Decision 0013: the cleanup of a make left part way deletes its branch only when no worktree has it checked out, so
+/// a branch that the user checked out meanwhile, still at the base, stays.
+#[test]
+fn a_cleanup_keeps_a_branch_that_a_worktree_has_checked_out() {
+    let mac = Mac::new("worktree-cleanup-checked-out");
+    let repository = mac.repository("factory-app");
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+    let users = mac.root.path().join("users");
+    mac.run_git(
+        &repository,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "feature",
+            users.to_str().unwrap(),
+            "main",
+        ],
+    );
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        mac.branches_and_worktrees(&repository),
+        listed,
+        "the cleanup changed the branches or worktrees: {made:?}"
+    );
+    assert_eq!(made, Made::Refused(Refusal::BranchExists));
+}
+
+/// Decision 0013: a make checks the repository during its turn, so a hook that the repository's settings add while it
+/// waits for another make in the repository is seen, and turned off, before its git runs.
+#[test]
+fn a_hook_added_while_a_make_waits_for_its_turn_does_not_run() {
+    let mac = Mac::new("worktree-wait-hook");
+    let held = Held::new(mac.folder("filter"));
+    let (repository, agreed) = mac.filtered("factory-app", &held.script);
+    let mark = mac.root.path().join("mark");
+    let worktrees = mac.worktrees();
+    let held_up = request("task-1", &repository, "feature", "main");
+    let waiting = request("task-2", &repository, "other", "release");
+
+    let [first, second] = std::thread::scope(|scope| {
+        let let_go = LetGo(&held);
+        let first = scope.spawn(|| worktrees.make(&held_up, &agreed, &Stop::new()));
+        held.started(|| first.is_finished());
+        let names = mac.in_worktrees_folder();
+        let second = scope.spawn(|| worktrees.make(&waiting, &agreed, &Stop::new()));
+        // Until the second make has made its folder, which it did after its check before this fix, or 5 seconds.
+        let waited = Instant::now() + Duration::from_secs(5);
+        while mac.in_worktrees_folder() == names && Instant::now() < waited {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!second.is_finished(), "the second make didn't wait");
+        // Only the second make's branch: the first one's git is running already.
+        let hook = format!(
+            "grep -q refs/heads/other && echo x >> '{}'; :",
+            mark.display()
+        );
+        mac.run_git(&repository, &["config", "hook.late.command", &hook]);
+        mac.run_git(
+            &repository,
+            &[
+                "config",
+                "--add",
+                "hook.late.event",
+                "reference-transaction",
+            ],
+        );
+        drop(let_go);
+        [first.join().unwrap(), second.join().unwrap()]
+    });
+
+    ready(first);
+    ready(second);
+    assert_eq!(runs(&mark), 0, "the hook ran");
+}
+
+/// Decision 0013: the records of one data folder belong to one run of the app. While one holds them, another one on the
+/// same data folder makes nothing and changes nothing; once the first is gone, it can.
+#[test]
+fn a_second_holder_of_the_same_data_folder_makes_nothing() {
+    let mac = Mac::new("worktree-second-holder");
+    let repository = mac.repository("factory-app");
+    let first = mac.worktrees();
+    let second = mac.worktrees();
+    let ask = request("task-1", &repository, "feature", "main");
+    let before = snapshot(mac.root.path());
+    let made = second.make(&ask, &[], &Stop::new());
+    assert!(
+        !matches!(made, Made::Ready(_)),
+        "the second one made the worktree"
+    );
+    assert_eq!(
+        snapshot(mac.root.path()),
+        before,
+        "the second one changed a file: {made:?}"
+    );
+    drop(second);
+    drop(first);
+    ready(mac.worktrees().make(&ask, &[], &Stop::new()));
+}
