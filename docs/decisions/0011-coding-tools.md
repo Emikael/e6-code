@@ -56,7 +56,11 @@ Code and Codex their version and sign-in. It adds no dependency and changes no s
    that way.
 4. **Residual: a link further down the chain.** Past the name that the tool or the shell starts under, a link in a
    folder that another user can change can be pointed elsewhere. It can lead only to another program that is judged
-   before it starts, and that starts with E6 Code's own arguments.
+   before it starts, and that starts with E6 Code's own arguments. The same holds for an entry of the folder list that
+   reaches its folder only through a chain of links, such as a link in a safe folder to a link in a folder that
+   everyone can write: the folders above the entry as written and the folder it leads to are judged, the folder of a
+   link in the middle of the chain is not, so the folder stays in the cleaned list (BD-009 3.3, "Limit of the
+   judgement"; Security's review of part B, S1).
 5. **Residual: a renamed copy of `env`.** A copy such as `genv`, named as the program that `env` runs, isn't read as
    `env`. It starts with the script's path, reads that as its own words, and starts the script again, until the time
    limit ends it ("can't tell"). It looks up only judged paths.
@@ -75,7 +79,9 @@ Code and Codex their version and sign-in. It adds no dependency and changes no s
    `env` doesn't find an interpreter there, as the Manager ruled on the review of part B (nit 1). A later entry that
    names the same folder directly doesn't make it safe, as the list keeps a folder once, at its first entry, which a new
    Terminal window searches first. For `env`, such a folder is only not searched: a later safe copy of the interpreter
-   is used, and with none the script can't start.
+   is used, and with none the script can't start. This covers the entry as written and the folder it leads to, not a
+   link further down a chain of links: an entry that reaches its folder through a link in a folder that another user
+   can change, by way of a link in a safe folder, keeps its folder, as point 4 says.
 7. **An account list that is cut short without an error.** Group members are found through `getpwent`. A directory
    service that lists no further accounts and sets no `errno` reads as "no other member", so a member only that service
    knows isn't counted. macOS gives no way to tell a short list from a complete one; the user's own account must be in
@@ -97,4 +103,5 @@ Code and Codex their version and sign-in. It adds no dependency and changes no s
     process that keeps the output open and writes nothing keeps the reader waiting as long as it lives.
 12. **A Sign in that opens nothing.** When **Sign in** can't open the window, as when its file or folder fails a check
     or `open` fails, the reason goes to the app's log and the user sees nothing. BD-009 3.3's Sign in section defines no
-    feedback for a failure, so part B adds none; BD-009 has to name one first.
+    feedback for a failure, so part B adds none; BD-009 has to name one first. Tracked in ENG-461: the spec room adds
+    the feedback to BD-009 first; a later factory task builds it.
