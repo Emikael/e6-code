@@ -338,6 +338,20 @@ describe("Start (criteria 3 and 8)", () => {
     answer("created");
     await settle();
   });
+
+  it("starts nothing on a held Return's repeat alone, with no start in flight", async () => {
+    const { core } = await start(view({ repositories: ONE, open: 0 }), {
+      agents: WAITING,
+      started: "notSaved",
+    });
+    team().focus();
+    press("Enter", { repeat: true });
+    await settle();
+    expect(starts(core)).toEqual([]);
+    press("Enter");
+    await settle();
+    expect(starts(core)).toHaveLength(1);
+  });
 });
 
 describe("the members' faces and names on 5b (BD-010, Looks)", () => {
