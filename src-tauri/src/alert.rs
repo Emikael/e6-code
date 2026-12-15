@@ -1,5 +1,5 @@
 //! The native alerts of removing a repository (BD-006, design §4): the confirmation, and the message that it
-//! couldn't be removed. Built from Apple's documented `NSAlert`; they run as modal alerts on the main thread.
+//! couldn't be removed; and the agents' (BD-010): removing one, and the messages that a start or a change failed. Built from Apple's documented `NSAlert`; they run as modal alerts on the main thread.
 
 use std::ptr::NonNull;
 
@@ -31,10 +31,15 @@ pub fn not_removed_title(name: &str) -> String {
 /// AppKit gives a button titled Cancel the Esc key, and then Return to no button, even when Cancel comes first; making
 /// it the default button gives it Return in place of Esc (decision 0006). `confirm_removal` gives Esc to it.
 pub fn removal(main_thread: MainThreadMarker, name: &str) -> Retained<NSAlert> {
+    question(main_thread, &removal_title(name), REMOVAL_TEXT)
+}
+
+/// A removal question with `title` and `text`, laid out as `removal` says.
+fn question(main_thread: MainThreadMarker, title: &str, text: &str) -> Retained<NSAlert> {
     let alert = NSAlert::new(main_thread);
     alert.setAlertStyle(NSAlertStyle::Warning);
-    alert.setMessageText(&NSString::from_str(&removal_title(name)));
-    alert.setInformativeText(&NSString::from_str(REMOVAL_TEXT));
+    alert.setMessageText(&NSString::from_str(title));
+    alert.setInformativeText(&NSString::from_str(text));
     let cancel = alert.addButtonWithTitle(&NSString::from_str("Cancel"));
     let remove = alert.addButtonWithTitle(&NSString::from_str("Remove"));
     remove.setHasDestructiveAction(true);
@@ -60,7 +65,11 @@ pub fn confirm_removal_with(
     name: &str,
     run: impl FnOnce(&NSAlert) -> isize,
 ) -> bool {
-    let alert = removal(main_thread, name);
+    ask(&removal(main_thread, name), run)
+}
+
+/// Runs the removal question `alert` with `run`, with a plain Esc in it pressing Cancel: true for Remove.
+fn ask(alert: &NSAlert, run: impl FnOnce(&NSAlert) -> isize) -> bool {
     let cancel = alert.buttons().firstObject();
     let watch = watch_esc(alert.window(), move || {
         if let Some(cancel) = &cancel {
@@ -68,7 +77,7 @@ pub fn confirm_removal_with(
             unsafe { cancel.performClick(None) };
         }
     });
-    let response = run(&alert);
+    let response = run(alert);
     drop(watch);
     removal_confirmed(response)
 }
@@ -114,16 +123,13 @@ pub fn tell_agents_not_created(main_thread: MainThreadMarker) {
 
 /// The message that the agents couldn't be created, with OK.
 pub fn agents_not_created(main_thread: MainThreadMarker) -> Retained<NSAlert> {
-    let alert = NSAlert::new(main_thread);
-    alert.setAlertStyle(NSAlertStyle::Warning);
-    alert.setMessageText(&NSString::from_str(crate::agents::app::NOT_CREATED));
-    alert.addButtonWithTitle(&NSString::from_str("OK"));
-    alert
+    message(main_thread, crate::agents::app::NOT_CREATED)
 }
 
 /// The question of removing an agent (BD-010), laid out but not shown, as `removal` lays out a repository's.
-pub fn agent_removal(main_thread: MainThreadMarker, _name: &str) -> Retained<NSAlert> {
-    NSAlert::new(main_thread)
+pub fn agent_removal(main_thread: MainThreadMarker, name: &str) -> Retained<NSAlert> {
+    use crate::agents::app::{REMOVAL_TEXT, removal_title};
+    question(main_thread, &removal_title(name), REMOVAL_TEXT)
 }
 
 /// Shows the question of removing the agent `name` and waits for the answer: true for Remove.
@@ -133,11 +139,11 @@ pub fn confirm_agent_removal(main_thread: MainThreadMarker, name: &str) -> bool 
 
 /// As `confirm_agent_removal`, with the question run by `run`, which gives AppKit's answer.
 pub fn confirm_agent_removal_with(
-    _main_thread: MainThreadMarker,
-    _name: &str,
-    _run: impl FnOnce(&NSAlert) -> isize,
+    main_thread: MainThreadMarker,
+    name: &str,
+    run: impl FnOnce(&NSAlert) -> isize,
 ) -> bool {
-    false
+    ask(&agent_removal(main_thread, name), run)
 }
 
 /// Shows the message that a change in Settings › Agents couldn't be saved, and waits for OK.
@@ -147,7 +153,16 @@ pub fn tell_change_not_saved(main_thread: MainThreadMarker) {
 
 /// The message that a change in Settings › Agents couldn't be saved, with OK.
 pub fn change_not_saved(main_thread: MainThreadMarker) -> Retained<NSAlert> {
-    NSAlert::new(main_thread)
+    message(main_thread, crate::agents::app::NOT_SAVED)
+}
+
+/// A message with `title` and OK.
+fn message(main_thread: MainThreadMarker, title: &str) -> Retained<NSAlert> {
+    let alert = NSAlert::new(main_thread);
+    alert.setAlertStyle(NSAlertStyle::Warning);
+    alert.setMessageText(&NSString::from_str(title));
+    alert.addButtonWithTitle(&NSString::from_str("OK"));
+    alert
 }
 
 /// The Esc key's code on Mac keyboards.
@@ -172,9 +187,5 @@ pub fn removal_confirmed(response: isize) -> bool {
 
 /// The message that the repository couldn't be removed, with OK.
 pub fn not_removed(main_thread: MainThreadMarker, name: &str) -> Retained<NSAlert> {
-    let alert = NSAlert::new(main_thread);
-    alert.setAlertStyle(NSAlertStyle::Warning);
-    alert.setMessageText(&NSString::from_str(&not_removed_title(name)));
-    alert.addButtonWithTitle(&NSString::from_str("OK"));
-    alert
+    message(main_thread, &not_removed_title(name))
 }

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
-use super::offer::Offer;
+use super::offer::{self, Offer};
 use super::roster::{Agent, Changed, Proposed, Roster, Start, Started, proposed};
 use crate::coding_tools::view::{RowView, Shown};
 use crate::coding_tools::{Runs, Tool};
@@ -132,23 +132,73 @@ impl Agents {
     }
 
     /// **Save** of a rename.
-    pub fn rename(&self, _name: &str, _to: &str) -> Changed {
-        Changed::Refused
+    pub fn rename(&self, name: &str, to: &str) -> Changed {
+        self.change(|kept| kept.roster.rename(name, to))
     }
 
-    /// A choice in an agent's tool menu.
-    pub fn set_tool(&self, _name: &str, _tool: Runs) -> Changed {
-        Changed::Refused
+    /// A choice in an agent's tool menu: a tool that can be given now, or the agent's own.
+    pub fn set_tool(&self, name: &str, tool: Runs) -> Changed {
+        self.change(|kept| {
+            let own = kept
+                .roster
+                .agents()
+                .iter()
+                .any(|agent| agent.name == name && agent.tool == tool);
+            if own || can_give(kept, tool) {
+                kept.roster.set_tool(name, tool)
+            } else {
+                Changed::Refused
+            }
+        })
     }
 
-    /// **Add** of a new row.
-    pub fn add(&self, _name: &str, _role: &str, _tool: Runs) -> Changed {
-        Changed::Refused
+    /// **Add** of a new row, once both tools have answered and with a tool that can be given now.
+    pub fn add(&self, name: &str, role: &str, tool: Runs) -> Changed {
+        self.change(|kept| {
+            if offer_of(kept).can_create() && can_give(kept, tool) {
+                kept.roster.add(name, role, tool)
+            } else {
+                Changed::Refused
+            }
+        })
     }
 
     /// **Remove…**: asks first, and removes the agent on Remove.
-    pub async fn remove(&self, _name: String) -> Removed {
-        Removed::Gone
+    pub async fn remove(&self, name: String) -> Removed {
+        let there = self
+            .lock()
+            .roster
+            .agents()
+            .iter()
+            .any(|agent| agent.name == name);
+        if !there {
+            return Removed::Gone;
+        }
+        let (sender, mut answer) = tauri::async_runtime::channel(1);
+        self.alerts.confirm_removal(
+            name.clone(),
+            Box::new(move |remove| {
+                // The command waits for this one answer, so the channel has room for it.
+                let _ = sender.try_send(remove);
+            }),
+        );
+        if answer.recv().await != Some(true) {
+            return Removed::Cancelled;
+        }
+        match self.change(|kept| kept.roster.remove(&name)) {
+            Changed::Saved => Removed::Removed,
+            Changed::Refused => Removed::Gone,
+            Changed::NotSaved => Removed::NotSaved,
+        }
+    }
+
+    /// Makes a change under the lock, and shows the alert when it couldn't be saved.
+    fn change(&self, change: impl FnOnce(&mut Kept) -> Changed) -> Changed {
+        let changed = change(&mut self.lock());
+        if changed == Changed::NotSaved {
+            self.alerts.tell_not_saved();
+        }
+        changed
     }
 }
 
@@ -252,29 +302,49 @@ pub fn start_agents<R: Runtime>(app: AppHandle<R>, start: Start) -> Started {
 /// **Save** of a rename in Settings › Agents.
 #[tauri::command]
 pub fn rename_agent<R: Runtime>(app: AppHandle<R>, name: &str, to: &str) -> Changed {
-    let _ = (app, name, to);
-    Changed::Refused
+    changed(&app, |agents| agents.rename(name, to))
 }
 
 /// A choice in an agent's tool menu.
 #[tauri::command]
 pub fn set_agent_tool<R: Runtime>(app: AppHandle<R>, name: &str, tool: Runs) -> Changed {
-    let _ = (app, name, tool);
-    Changed::Refused
+    changed(&app, |agents| agents.set_tool(name, tool))
 }
 
-/// **Add** of a new row in Settings › Agents.
+/// **Add** of a new row in Settings › Agents. The first agent makes the choice, which turns the places on.
 #[tauri::command]
 pub fn add_agent<R: Runtime>(app: AppHandle<R>, name: &str, role: &str, tool: Runs) -> Changed {
-    let _ = (app, name, role, tool);
-    Changed::Refused
+    changed(&app, |agents| agents.add(name, role, tool))
 }
 
 /// **Remove…** in Settings › Agents. Async, so that the command waits for the alert off the main thread.
 #[tauri::command]
 pub async fn remove_agent<R: Runtime>(app: AppHandle<R>, name: String) -> Removed {
-    let _ = (app, name);
-    Removed::Gone
+    let Some(agents) = kept(&app) else {
+        return Removed::Gone;
+    };
+    let removed = agents.remove(name).await;
+    if removed == Removed::Removed {
+        emit(&app, &agents.view());
+    }
+    removed
+}
+
+/// Runs a change of Settings › Agents. A saved one is told to the page, and turns the places on when it made the
+/// choice.
+fn changed<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&Agents) -> Changed) -> Changed {
+    let Some(agents) = kept(app) else {
+        return Changed::Refused;
+    };
+    let was_chosen = agents.chosen();
+    let changed = change(&agents);
+    if changed == Changed::Saved {
+        emit(app, &agents.view());
+        if !was_chosen {
+            show_places(app);
+        }
+    }
+    changed
 }
 
 fn checking() -> Vec<RowView> {
@@ -294,6 +364,17 @@ fn offer_of(kept: &Kept) -> Offer {
     Offer::from_answers(answer(Tool::ClaudeCode), answer(Tool::Codex))
 }
 
+/// Whether `tool` can be given now, by its last answer.
+fn can_give(kept: &Kept, tool: Runs) -> bool {
+    let tool = match tool {
+        Runs::ClaudeCode => Tool::ClaudeCode,
+        Runs::Codex => Tool::Codex,
+    };
+    kept.tools
+        .get(tool.index())
+        .is_some_and(|row| offer::can_be_given(row.state))
+}
+
 /// The view of `kept`, with the next number.
 fn view_of(kept: &mut Kept) -> AgentsView {
     kept.serial += 1;
@@ -306,7 +387,7 @@ fn view_of(kept: &mut Kept) -> AgentsView {
         tools: kept.tools.clone(),
         team: proposed(Start::Team, offer),
         one: proposed(Start::One, offer),
-        next: proposed(Start::One, offer).swap_remove(0),
+        next: kept.roster.next_member(offer),
     }
 }
 

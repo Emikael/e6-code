@@ -58,7 +58,7 @@ fn answered(shown: Option<Shown>) -> Option<Shown> {
 }
 
 /// Found and runnable by E6 Code, also when signed out or when its sign-in can't be told.
-fn can_be_given(shown: Shown) -> bool {
+pub fn can_be_given(shown: Shown) -> bool {
     matches!(shown, Shown::Ready | Shown::SignedOut | Shown::Found)
 }
 
