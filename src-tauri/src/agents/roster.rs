@@ -218,32 +218,118 @@ impl Roster {
     }
 
     /// Renames the agent `name` to `to`, without the spaces at its ends.
-    pub fn rename(&mut self, _name: &str, _to: &str) -> Changed {
-        Changed::Refused
+    pub fn rename(&mut self, name: &str, to: &str) -> Changed {
+        let Some(at) = self.position(name) else {
+            return Changed::Refused;
+        };
+        let Some(to) = self.allowed_name(to, Some(at)) else {
+            return Changed::Refused;
+        };
+        let mut agents = self.agents.clone();
+        agents[at].name = to;
+        self.save(self.chosen, agents)
     }
 
     /// Gives the agent `name` the coding tool `tool`.
-    pub fn set_tool(&mut self, _name: &str, _tool: Runs) -> Changed {
-        Changed::Refused
+    pub fn set_tool(&mut self, name: &str, tool: Runs) -> Changed {
+        let Some(at) = self.position(name) else {
+            return Changed::Refused;
+        };
+        let mut agents = self.agents.clone();
+        agents[at].tool = tool;
+        self.save(self.chosen, agents)
     }
 
     /// Removes the agent `name`. Its look is free again; the choice stays made.
-    pub fn remove(&mut self, _name: &str) -> Changed {
-        Changed::Refused
+    pub fn remove(&mut self, name: &str) -> Changed {
+        let Some(at) = self.position(name) else {
+            return Changed::Refused;
+        };
+        let mut agents = self.agents.clone();
+        agents.remove(at);
+        self.save(self.chosen, agents)
     }
 
     /// Adds an agent with the look `Look::next` gives, after the others, and records the choice.
-    pub fn add(&mut self, _name: &str, _role: &str, _tool: Runs) -> Changed {
-        Changed::Refused
+    pub fn add(&mut self, name: &str, role: &str, tool: Runs) -> Changed {
+        let Some(name) = self.allowed_name(name, None) else {
+            return Changed::Refused;
+        };
+        let role = role.trim();
+        if role.chars().count() > ROLE_LIMIT {
+            return Changed::Refused;
+        }
+        let mut agents = self.agents.clone();
+        agents.push(Agent {
+            name,
+            role: role.to_owned(),
+            tool,
+            look: Look::next(&self.looks()),
+        });
+        self.save(true, agents)
     }
 
-    /// What **Add an agent** starts with when new agents get the tools of `offer`.
+    /// What **Add an agent** starts with when new agents get the tools of `offer`: the first team member after
+    /// Builder whose name no agent has, in any case, or a blank agent once all four are used.
     pub fn next_member(&self, offer: Offer) -> Proposed {
-        Proposed {
-            name: "",
-            role: "",
-            tool: offer.tool_for(Runs::Codex),
-            look: Look::next(&[]),
+        let look = Look::next(&self.looks());
+        TEAM[1..]
+            .iter()
+            .find(|(name, ..)| !self.taken(name, None))
+            .map_or(
+                Proposed {
+                    name: "",
+                    role: "",
+                    tool: offer.tool_for(Runs::Codex),
+                    look,
+                },
+                |&(name, role, table_tool, _)| Proposed {
+                    name,
+                    role,
+                    tool: offer.tool_for(table_tool),
+                    look,
+                },
+            )
+    }
+
+    fn position(&self, name: &str) -> Option<usize> {
+        self.agents.iter().position(|agent| agent.name == name)
+    }
+
+    fn looks(&self) -> Vec<Look> {
+        self.agents.iter().map(|agent| agent.look).collect()
+    }
+
+    /// Whether an agent other than the one at `except` has `name`, in any case.
+    fn taken(&self, name: &str, except: Option<usize>) -> bool {
+        let name = name.to_lowercase();
+        self.agents
+            .iter()
+            .enumerate()
+            .any(|(at, agent)| Some(at) != except && agent.name.to_lowercase() == name)
+    }
+
+    /// `name` without the spaces at its ends, when it isn't empty, too long or another agent's.
+    fn allowed_name(&self, name: &str, except: Option<usize>) -> Option<String> {
+        let name = name.trim();
+        let fits = !name.is_empty() && name.chars().count() <= NAME_LIMIT;
+        (fits && !self.taken(name, except)).then(|| name.to_owned())
+    }
+
+    /// Saves `chosen` and `agents`, and keeps them only when the save succeeded.
+    fn save(&mut self, chosen: bool, agents: Vec<Agent>) -> Changed {
+        let stored = Stored { chosen, agents };
+        match self.store.as_ref().map(|store| store.save(&stored)) {
+            Some(Ok(true)) => {
+                self.chosen = stored.chosen;
+                self.agents = stored.agents;
+                Changed::Saved
+            }
+            Some(Ok(false)) | None => Changed::NotSaved,
+            Some(Err(err)) => {
+                eprintln!("E6 Code could not save the agents: {err}");
+                Changed::NotSaved
+            }
         }
     }
 }
