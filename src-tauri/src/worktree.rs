@@ -5,8 +5,8 @@
 //! Each worktree is recorded in the app's data folder from before git changes anything until it is cleaned up, with the
 //! process group of the git that fills its folder while that git runs, and when the Mac started. A run of the app that
 //! ends while it makes one, by a forced quit for example, leaves the record. The next start for that task waits until
-//! that group is gone, unless the Mac has started again since or the group is another user's, then cleans up. Cleaning up runs no hook and no filter, and removes the branch only while it is at the commit it was made
-//! at.
+//! that group is gone, unless the Mac has started again since or the group is another user's, then cleans up. Cleaning
+//! up runs no hook and no filter, and removes the branch only while it is at the commit it was made at.
 //!
 //! Git reads the data that a repository's worktrees share without a lock of its own, and can fail on a file that
 //! another git is writing there. So the gits of this app that change or list a repository's worktrees take turns.
