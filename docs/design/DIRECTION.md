@@ -497,7 +497,7 @@ it never shows again (phase 3 build, States).
     - At 1440 × 900: the page is as drawn.
 - **States:**
   - only one tool found: the team uses it for every role
-  - no tool found: the options are off; "Install a coding tool" with the five tools' own pages
+  - no tool found: the options are off; "Install a coding tool" with links to the pages of Claude Code and Codex
   - a tool is found but signed out: its chip says "sign in", with the tool's own sign-in
 
 ### Screen 7 · Settings (`7-settings.png`, phase 2 build)
@@ -1311,6 +1311,8 @@ adds others when needed. The layout and the states below are proposals.
   - only one of Claude Code and Codex can be given to an agent: the team uses it for every role
   - neither can, even when Gemini, Grok or OpenCode is found: the options are off, with "Install a coding tool" and
     links to the own pages of Claude Code and Codex
+  - before Claude Code and Codex both have a first result: their chips read "checking…", the action button is off,
+    and "Install a coding tool" doesn't show
   - each tool chip reads as in the coding tools' words above, for example "Gemini · can't run yet"
   - creating the agents fails: an alert "The agents couldn't be created. Try again." with OK, and 5b stays
   - no choice made yet (E6 Code quit on 5b, or repositories from an earlier build): 5b shows at each start, naming
@@ -1880,16 +1882,41 @@ head, accessory and resting face always go together; together they are its chara
 - **Small sizes (16–24 px):** the small variant of the look's head (`art/visor/small/`) in its colour, with a plain
   visor and the eyes. It shows no face, mood or accessory, except the antenna, which the sheet keeps at 16 px. Here
   colour and head tell agents apart, and the name next to the avatar confirms it.
-- **Part colours.** Every part takes its colour from the head colour: same hue, set in OKLCH (L and C are the head
-  colour's), then clipped into sRGB by lowering chroma.
+- **Part colours.** Every part takes its colour from the head colour: same hue, set in OKLCH with the lightness and
+  chroma below. L, C and h are read from the head colour's hex.
 
   | Part | Lightness | Chroma |
   |---|---|---|
   | Accessory | max(L − 0.16, 0.45) | C × 0.95 |
-  | Lower shade | L − 0.22 | C |
+  | Lower shade | max(L − 0.22, 0.30) | min(C, 0.14) |
   | Visor fill | 0.975 | C × 0.12 |
   | Visor edge | 0.86 | C × 0.35 |
   | Small visor fill | 0.94 | C × 0.30 |
+
+  A colour outside sRGB is brought in by lowering its chroma in steps of 0.002, from the table's chroma, until each
+  sRGB channel lies between −0.0005 and 1.0005. The channels are taken after the sRGB transfer curve, which is applied
+  to a negative value's size with its sign kept. Each channel is then multiplied by 255, rounded and held within 0 to
+  255. The art was drawn this way, so the rule gives the art's own colours, such as lagoon's accessory `#046262` and
+  lower shade `#024d4d`. The table below holds every result for the 8 automatic hues and the 7 presets; E6 Code uses
+  exactly these values (a proposal).
+
+  | Head colour | Accessory | Lower shade | Visor fill | Visor edge | Small visor fill |
+  |---|---|---|---|---|---|
+  | hue-250 `#4697e4` | `#1266ab` | `#015593` | `#f1f8fe` | `#b9d4f1` | `#ddedff` |
+  | hue-325 `#d084d5` | `#9a569f` | `#89428f` | `#fdf3fd` | `#e2c7e3` | `#fae2fb` |
+  | hue-50 `#e9884d` | `#b0591d` | `#9b4804` | `#fef5ef` | `#edc8b5` | `#ffe5d7` |
+  | hue-130 `#87b651` | `#5a8321` | `#497102` | `#f3f9ed` | `#c6d8b6` | `#e2f1d4` |
+  | hue-175 `#00c0a0` | `#038871` | `#027560` | `#ecfbf6` | `#b1dccf` | `#d0f5e9` |
+  | hue-85 `#e4b750` | `#ae851b` | `#9a7403` | `#fcf6eb` | `#dfcfb0` | `#f7eace` |
+  | hue-215 `#00b8d6` | `#018399` | `#056f82` | `#ecfafd` | `#b1d9e3` | `#cff2fb` |
+  | hue-15 `#ef7d88` | `#b54f5b` | `#a33949` | `#fef4f4` | `#f0c5c7` | `#ffe4e5` |
+  | graphite `#5e636f` | `#515560` | `#292e38` | `#f6f7f8` | `#cfd1d6` | `#e9ebef` |
+  | clay `#c3704f` | `#8c4324` | `#7b2f0b` | `#fef4f1` | `#e9c9bd` | `#fee5dc` |
+  | moss `#77954d` | `#4b6521` | `#3a5403` | `#f4f9f0` | `#cad6bd` | `#e5f0d9` |
+  | lagoon `#2b9191` | `#046262` | `#024d4d` | `#eff9f9` | `#bad8d7` | `#d7f1f1` |
+  | denim `#4479a9` | `#275984` | `#013a64` | `#f1f8fe` | `#c1d4e6` | `#ddedfe` |
+  | plum `#954e87` | `#7a396e` | `#520d48` | `#fdf3fb` | `#e3c7dc` | `#fbe3f5` |
+  | ochre `#c49548` | `#906616` | `#7c5500` | `#fcf6ed` | `#dfceb5` | `#f8e9d3` |
 
 - **Placement.** The face, mood and accessory files are drawn on the circle head (box 100 × 100). On another head,
   move them down by these amounts (a negative amount moves them up):
@@ -2487,8 +2514,9 @@ Sizes are in CSS pixels at 1x.
     other than the circle are: running on tile and bubble, finished on tile, asking on hex, blocked on shield. No
     mood was drawn on the arch, oct or pill heads, and no asking badge next to ears. The small variants of those
     three heads were not drawn either.
-  - The part colour rule was fitted to the art sheet. It matches within ΔE 0.3, except graphite's lower shade
-    (ΔE 2.1).
+  - The part colour rule is the one the art was drawn with. Checked by script, it gives every part colour drawn in
+    the art files and on the art sheet exactly. Four accessories are drawn nowhere (graphite, plum, hue-15 and
+    hue-215); their values come from the rule alone.
   - At 16 px some heads are close in outline (circle and oct, hex and oct); colour tells them apart there.
 - Whether coding tools can report steps as structured events (step rows), accept a message mid-turn (the steer box),
   or undo their conversation (Go back): not checked. The phase 3 states for a tool that can't are proposals (§4).
