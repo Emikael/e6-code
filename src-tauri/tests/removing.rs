@@ -1189,6 +1189,22 @@ fn wait_for_starts(held: &Path, runs: usize, ended: impl Fn() -> bool) {
     }
 }
 
+/// When dropped, also by a failed check, stops each make and lets the held smudge command go, so that the threads
+/// that make worktrees end and the test ends instead of waiting for them.
+struct Release<'a> {
+    stops: &'a [&'a Stop],
+    held: &'a Path,
+}
+
+impl Drop for Release<'_> {
+    fn drop(&mut self) {
+        for stop in self.stops {
+            stop.stop();
+        }
+        let _ = std::fs::remove_file(self.held.join("HOLD"));
+    }
+}
+
 /// BD-012 criterion 16: while a worktree is made in a repository, Remove from E6 Code… is off for it, in the window,
 /// the menu bar's Repository menu and its item's menu, and choosing it does nothing. A confirmation that showed before
 /// removes nothing when answered meanwhile. Other repositories can still be removed. Remove is on again once every
@@ -1234,6 +1250,10 @@ fn remove_is_off_in_a_repository_while_a_worktree_is_made_there() {
     let first_stop = Stop::new();
     let second_stop = Stop::new();
     std::thread::scope(|scope| {
+        let _release = Release {
+            stops: &[&first_stop, &second_stop],
+            held: &held,
+        };
         let first = scope.spawn(|| {
             bench
                 .dock
@@ -1257,14 +1277,23 @@ fn remove_is_off_in_a_repository_while_a_worktree_is_made_there() {
         assert_eq!(bench.names(), ["notes", "factory-app"]);
         assert_eq!(bench.restarted(), ["notes", "factory-app"]);
 
+        let shows = bench.window.seen().shown.len();
         let second = scope.spawn(|| {
             bench
                 .dock
                 .make_worktree(&worktrees, &request("task-2", "second"), &second_stop)
         });
-        wait_for_starts(&held, 2, || first.is_finished() || second.is_finished());
+        // The second make waits for the repository's turn while the first one's filter runs (decision 0013). The
+        // window is shown again once it has started.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while bench.window.seen().shown.len() == shows {
+            assert!(!second.is_finished(), "the second make ended at once");
+            assert!(Instant::now() < deadline, "the second make never started");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         first_stop.stop();
         assert_eq!(first.join().unwrap(), Made::Stopped);
+        wait_for_starts(&held, 2, || second.is_finished());
         assert!(
             !remove_on(1),
             "Remove stays off while another worktree is made there"
@@ -1277,6 +1306,10 @@ fn remove_is_off_in_a_repository_while_a_worktree_is_made_there() {
     let third_stop = Stop::new();
     std::fs::write(held.join("HOLD"), b"").unwrap();
     std::thread::scope(|scope| {
+        let _release = Release {
+            stops: &[&third_stop],
+            held: &held,
+        };
         let third = scope.spawn(|| {
             bench
                 .dock
