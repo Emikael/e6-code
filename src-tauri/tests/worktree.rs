@@ -2110,7 +2110,12 @@ fn conditional_settings_in_the_repository(label: &str, kind: &str) -> (Mac, Path
     mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
     mac.run_git(
         &repository,
-        &["remote", "add", "origin", "https://example.invalid/factory-app"],
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://example.invalid/factory-app",
+        ],
     );
 
     let included = mac.root.path().join("conditional.gitconfig");
@@ -2135,7 +2140,10 @@ fn conditional_settings_in_the_repository(label: &str, kind: &str) -> (Mac, Path
     let key = format!("includeIf.{condition}.path");
     let mut args = vec!["config"];
     if in_worktree {
-        mac.run_git(&repository, &["config", "extensions.worktreeConfig", "true"]);
+        mac.run_git(
+            &repository,
+            &["config", "extensions.worktreeConfig", "true"],
+        );
         args.push("--worktree");
     }
     args.extend([key.as_str(), included.to_str().unwrap()]);
@@ -2196,4 +2204,146 @@ fn a_hook_or_filter_that_the_repository_includes_under_a_condition_never_runs() 
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Whether a disk folder in the test's folder takes `first` and `second` as one name: `second` is found once only
+/// `first` was made there.
+fn same_on_disk(mac: &Mac, first: &str, second: &str) -> bool {
+    let folder = mac.root.path().join("names");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir(&folder).unwrap();
+    write(&folder.join(first), b"");
+    let found = folder.join(second).exists();
+    std::fs::remove_dir_all(&folder).unwrap();
+    found
+}
+
+/// Decision 0013 and criterion 3: on a disk that ignores case, with `main` kept only in `packed-refs`, git finds no
+/// branch `MAIN`, and making it would write a file that git then reads as `main`, which moves the user's branch.
+/// Branch names are compared after case folding and Unicode normalisation, so the make is refused and `main` stays.
+#[test]
+fn a_branch_name_that_differs_from_a_packed_branch_only_in_case_is_refused() {
+    let mac = Mac::new("worktree-refused-case");
+    let repository = mac.repository("factory-app");
+    mac.run_git(&repository, &["pack-refs", "--all"]);
+    assert!(
+        !repository.join(".git/refs/heads/main").exists(),
+        "main is only in packed-refs"
+    );
+    assert!(
+        same_on_disk(&mac, "main", "MAIN"),
+        "the test needs a disk that ignores case"
+    );
+    let main = mac.run_git(&repository, &["rev-parse", "main"]);
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "MAIN", "release"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        mac.run_git(&repository, &["rev-parse", "main"]),
+        main,
+        "main moved: {made:?}"
+    );
+    assert_eq!(made, Made::Refused(Refusal::BranchExists));
+}
+
+/// Decision 0013: next to the branches `main`, `feature/a`, `café` and a few more, all only in `packed-refs`, a name is
+/// refused that, after case folding and Unicode normalisation, equals one of them or `HEAD`, lies under or above one,
+/// or shares a leading part with one that differs only in case or normalisation. So is each name that the disk takes
+/// as one of theirs. Nothing changes.
+#[test]
+fn a_branch_name_that_folds_to_a_branch_or_head_is_refused() {
+    let mac = Mac::new("worktree-refused-fold");
+    let repository = mac.repository("factory-app");
+    let composed = "caf\u{e9}";
+    let others = ["kit", "strasse", "file", "\u{c5}ngstr\u{f6}m"];
+    for branch in ["feature/a", composed].into_iter().chain(others) {
+        mac.run_git(&repository, &["branch", branch, "main"]);
+    }
+    mac.run_git(&repository, &["pack-refs", "--all"]);
+    let worktrees = mac.worktrees();
+
+    let mut names = vec![
+        // Equal, in case.
+        "Main",
+        "MAIN",
+        "FEATURE/A",
+        // Equal to `HEAD`.
+        "head",
+        "Head",
+        // Under, above, and a leading part that differs only in case.
+        "Main/x",
+        "main/x",
+        "FEATURE",
+        "Feature/b",
+        "FEATURE/a/b",
+        // Equal, in Unicode normalisation and case.
+        "cafe\u{301}",
+        "CAF\u{c9}",
+        "CAFE\u{301}",
+        "caf\u{e9}/x",
+    ];
+    // Characters that the disk may take as others: each name that it takes as its branch's must be refused.
+    for (existing, asked) in [
+        ("kit", "\u{212a}it"),
+        ("strasse", "stra\u{df}e"),
+        ("file", "\u{fb01}le"),
+        ("\u{c5}ngstr\u{f6}m", "\u{212b}ngstro\u{308}m"),
+        ("\u{c5}ngstr\u{f6}m", "A\u{30a}NGSTR\u{d6}M"),
+        ("main", "ma\u{130}n"),
+        ("main", "\u{ff4d}ain"),
+    ] {
+        let same = same_on_disk(&mac, existing, asked);
+        println!(
+            "{existing:?} and {asked:?} on this disk: {}",
+            if same { "one name" } else { "two names" }
+        );
+        if same {
+            names.push(asked);
+        }
+    }
+
+    let mut wrong = Vec::new();
+    for (index, name) in names.into_iter().enumerate() {
+        let ask = request(&format!("task-{index}"), &repository, name, "release");
+        let before = snapshot(mac.root.path());
+        let made = worktrees.make(&ask, &[], &Stop::new());
+        if made != Made::Refused(Refusal::BranchExists) {
+            wrong.push(format!("{name:?}: {made:?}"));
+        } else if snapshot(mac.root.path()) != before {
+            wrong.push(format!("{name:?}: refusing changed a file"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Decision 0013: names that only look like a branch's are not refused. Next to `main`, `feature/a` and `café`, packed,
+/// and a loose `loose`, each of these is made, and a name equal to the loose branch in case is refused.
+#[test]
+fn a_branch_name_that_is_only_like_a_branch_is_made() {
+    let mac = Mac::new("worktree-fold-controls");
+    let repository = mac.repository("factory-app");
+    for branch in ["feature/a", "caf\u{e9}"] {
+        mac.run_git(&repository, &["branch", branch, "main"]);
+    }
+    mac.run_git(&repository, &["pack-refs", "--all"]);
+    mac.run_git(&repository, &["branch", "loose", "release"]);
+    let worktrees = mac.worktrees();
+    for (index, name) in ["mainline", "feature/b", "feature-a", "cafe", "heads"]
+        .into_iter()
+        .enumerate()
+    {
+        ready(worktrees.make(
+            &request(&format!("task-{index}"), &repository, name, "main"),
+            &[],
+            &Stop::new(),
+        ));
+    }
+    let made = worktrees.make(
+        &request("task-loose", &repository, "LOOSE", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(made, Made::Refused(Refusal::BranchExists));
 }
