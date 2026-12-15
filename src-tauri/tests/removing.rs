@@ -1293,6 +1293,10 @@ fn remove_is_off_in_a_repository_while_a_worktree_is_made_there() {
         }
         first_stop.stop();
         assert_eq!(first.join().unwrap(), Made::Stopped);
+        assert!(
+            !remove_on(1),
+            "Remove is on between the first make and the second"
+        );
         wait_for_starts(&held, 2, || second.is_finished());
         assert!(
             !remove_on(1),
