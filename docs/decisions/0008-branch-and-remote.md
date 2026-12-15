@@ -43,9 +43,11 @@ home folder. Their records are in the pull request.
   `ssh://e6user:tok/SECRET@host.example/team/app.git`, and to `e6user` for `e6user:tok@host.example:team/app.git`.
   No `https://` address was tried, as git would go to the network; the read ends its host where it ends an
   `ssh://` address's.
-- **A read already running** isn't started again: a read at focus, or at a folder check that finds the folder back,
-  skips a repository whose read hasn't ended (`Dock::start_reads`). The next round reads it again if its git data
-  changed meanwhile; a change only in the home folder's settings waits for the next focus.
+- **A read already running** isn't started again (`Dock::start_reads`). A round, or a folder check that finds the folder
+  back, skips a repository whose read hasn't ended; the next round reads it again if its git data changed meanwhile. A
+  read in full, at start or at focus, is kept for later instead: once the running read ends, the repository is read
+  again in full, once however many were asked for, so a change only in the home folder's settings shows at that focus
+  (ENG-458).
 - **Nothing is stored.** The branch and the remote travel with each view of the dock. They are `null` while the folder
   is missing or refused, and when git can't read the repository.
 
