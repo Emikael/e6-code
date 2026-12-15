@@ -642,11 +642,12 @@ mod tests {
         dropped_on_first_run("drop", Tools::this_mac);
     }
 
-    /// A git stopped by a signal from outside E6 Code while the drop is added. E6 Code stops git only after the time
-    /// limit, and then says that git gave no answer, so the drop test can't tell whether adding works, and says so.
+    /// A git that ends on a signal while the drop is added, here one that it sends itself. E6 Code stops git only after
+    /// the time limit, and then says that git gave no answer, so the drop test can't tell whether adding works, and
+    /// says so.
     #[test]
-    #[should_panic(expected = "stopped from outside")]
-    fn a_drop_whose_git_is_stopped_from_outside_fails_saying_so() {
+    #[should_panic(expected = "git ended on a signal")]
+    fn a_drop_whose_git_ends_on_a_signal_fails_saying_so() {
         let bin = TempFolder::new("killed-git");
         let git = bin.path().join("git");
         std::fs::write(&git, "#!/bin/sh\nkill -KILL $$\n").unwrap();
