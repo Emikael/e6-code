@@ -2672,3 +2672,22 @@ fn a_branch_name_that_another_tasks_worktree_has_in_another_case_is_refused() {
     assert_eq!(made, Made::Refused(Refusal::Taken));
     assert_eq!(mac.branches_and_worktrees(&repository), listed);
 }
+
+/// Decision 0013: a second holder of the data folder doesn't open the records, so it sets nothing aside, even a records
+/// file that it can't read, which the first holder may write.
+#[test]
+fn a_second_holder_of_the_same_data_folder_changes_no_file() {
+    let mac = Mac::new("worktree-second-holder-files");
+    let first = mac.worktrees();
+    write(&mac.data.join(RECORDS_FILE), b"not the records\n");
+    let before = snapshot(mac.root.path());
+
+    let second = mac.worktrees();
+    assert_eq!(
+        snapshot(mac.root.path()),
+        before,
+        "the second one changed a file"
+    );
+    drop(second);
+    drop(first);
+}
