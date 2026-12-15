@@ -84,6 +84,8 @@ export interface AgentSent {
 
 /** What the core sends the page about the agents (src-tauri/src/agents/app.rs, `AgentsView`). */
 export interface AgentsSent {
+  /** The view's number: the page drops a view older than the one it shows. */
+  serial: number;
   chosen: boolean;
   agents: AgentSent[];
   offer:
@@ -168,6 +170,7 @@ export const ALONE: AgentSent[] = [
  */
 export function agentsView(parts: Partial<AgentsSent> = {}): AgentsSent {
   return {
+    serial: 1,
     chosen: false,
     agents: [],
     offer: { kind: "table" },

@@ -627,4 +627,16 @@ describe("while 5b waits (criterion 10)", () => {
     expect(title()).toBeNull();
     expect(tabs()).not.toBeNull();
   });
+
+  it("drops a view older than the one it shows, so a late one doesn't bring 5b back", async () => {
+    const { core } = await start(view({ repositories: ONE, open: 0 }), {
+      agents: agentsView({ serial: 5 }),
+    });
+    expect(title()).not.toBeNull();
+    await core.tellAgents({ ...CHOSEN, serial: 7 });
+    expect(title()).toBeNull();
+    await core.tellAgents(agentsView({ serial: 6 }));
+    expect(title()).toBeNull();
+    expect(tabs()).not.toBeNull();
+  });
 });
