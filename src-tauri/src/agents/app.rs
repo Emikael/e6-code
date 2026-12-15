@@ -43,6 +43,8 @@ pub struct Agents {
 struct Kept {
     roster: Roster,
     tools: Vec<RowView>,
+    /// The number of the last view built.
+    serial: u64,
 }
 
 impl Agents {
@@ -52,6 +54,7 @@ impl Agents {
             state: Mutex::new(Kept {
                 roster,
                 tools: checking(),
+                serial: 0,
             }),
             tell_not_saved: Box::new(tell_not_saved),
         }
@@ -70,7 +73,7 @@ impl Agents {
 
     /// The view as it is now.
     pub fn view(&self) -> AgentsView {
-        view_of(&self.lock())
+        view_of(&mut self.lock())
     }
 
     /// BD-009's checks told new rows. A row still being checked keeps the tool's last answer.
@@ -81,7 +84,7 @@ impl Agents {
                 last.clone_from(row);
             }
         }
-        view_of(&kept)
+        view_of(&mut kept)
     }
 
     /// **Start**: creates the agents of `start` with the tools offered now. A failed save shows the alert.
@@ -188,10 +191,12 @@ fn offer_of(kept: &Kept) -> Offer {
     Offer::from_answers(answer(Tool::ClaudeCode), answer(Tool::Codex))
 }
 
-fn view_of(kept: &Kept) -> AgentsView {
+/// The view of `kept`, with the next number.
+fn view_of(kept: &mut Kept) -> AgentsView {
+    kept.serial += 1;
     let offer = offer_of(kept);
     AgentsView {
-        serial: 0,
+        serial: kept.serial,
         chosen: kept.roster.chosen(),
         agents: kept.roster.agents().to_vec(),
         offer,
@@ -331,6 +336,10 @@ mod tests {
             .collect()
     }
 
+    fn serial(view: &Value) -> u64 {
+        view["serial"].as_u64().unwrap()
+    }
+
     fn states(view: &Value) -> Vec<&str> {
         view["tools"]
             .as_array()
@@ -428,7 +437,13 @@ mod tests {
         assert_eq!(last()["offer"], json!({ "kind": "nothing" }));
         tools_told(started.app.handle(), &rows(Shown::NotFound, Shown::Found));
         assert_eq!(last()["offer"], json!({ "kind": "every", "tool": "codex" }));
-        assert_eq!(sends(&started.main, "agents", json!({})), last());
+        let mut asked = sends(&started.main, "agents", json!({}));
+        let mut told = last();
+        assert!(serial(&asked) > serial(&told));
+        for view in [&mut asked, &mut told] {
+            view.as_object_mut().unwrap().remove("serial");
+        }
+        assert_eq!(asked, told);
     }
 
     /// Criteria 3 and 8: Start creates the team once, also on a second quick press, tells the page and turns the
@@ -504,7 +519,6 @@ mod tests {
     fn each_view_has_a_greater_number_than_the_last() {
         let folder = Folder::new("agents-app-serial");
         let started = started(Some(&folder));
-        let serial = |view: &Value| view["serial"].as_u64().unwrap();
         let last = || started.told.lock().unwrap().last().cloned().unwrap();
         let mut serials = vec![serial(&sends(&started.main, "agents", json!({})))];
         tools_told(started.app.handle(), &rows(Shown::Ready, Shown::Ready));

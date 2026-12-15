@@ -40,6 +40,8 @@ export type Offer =
 
 /** What the core sends about the agents (src-tauri/src/agents/app.rs, `AgentsView`). */
 export interface AgentsView {
+  /** The view's number: a view with a lower one is older (src-tauri/src/agents/app.rs). */
+  readonly serial: number;
   readonly chosen: boolean;
   readonly agents: readonly Member[];
   readonly offer: Offer;
@@ -111,7 +113,14 @@ function readOffer(value: unknown): Offer | null {
 /** The agents' view the core sent, or null when the page can't read it. */
 export function readAgents(value: unknown): AgentsView | null {
   const view = record(value);
-  if (view === null || typeof view.chosen !== "boolean") return null;
+  if (
+    view === null ||
+    typeof view.chosen !== "boolean" ||
+    typeof view.serial !== "number" ||
+    !Number.isSafeInteger(view.serial)
+  ) {
+    return null;
+  }
   const agents = readMembers(view.agents, false);
   const offer = readOffer(view.offer);
   const tools = readRows(view.tools);
@@ -126,7 +135,15 @@ export function readAgents(value: unknown): AgentsView | null {
   ) {
     return null;
   }
-  return { chosen: view.chosen, agents, offer, tools, team, one };
+  return {
+    serial: view.serial,
+    chosen: view.chosen,
+    agents,
+    offer,
+    tools,
+    team,
+    one,
+  };
 }
 
 /** The event that carries the agents' view (src-tauri/src/agents/app.rs, `AGENTS_EVENT`). */
@@ -134,8 +151,9 @@ const AGENTS_EVENT = "agents";
 
 /**
  * The agents' view, "asking" before the core has answered, or "failed" when it gave none the page can read. The page
- * listens for the core's view before it asks, so no change is missed, and drops the answer to its ask once a change has
- * told it a newer view. A view that can't be read later leaves the last one.
+ * listens for the core's view before it asks, so no change is missed. It drops a view numbered lower than the one it
+ * shows, as the answer to its ask can be once a change has told it a newer view, or a view built before another but
+ * sent after it. A view that can't be read later leaves the last one.
  */
 export function useAgents(): AgentsView | "asking" | "failed" {
   const [agents, setAgents] = useState<AgentsView | "asking" | "failed">(
@@ -150,7 +168,9 @@ export function useAgents(): AgentsView | "asking" | "failed" {
       const read = readAgents(value);
       if (read === null)
         throw new Error("The core sent agents the page can't read.");
-      setAgents(read);
+      setAgents((shown) =>
+        typeof shown === "object" && shown.serial > read.serial ? shown : read,
+      );
     };
 
     listen<unknown>(AGENTS_EVENT, (event) => {
@@ -169,7 +189,7 @@ export function useAgents(): AgentsView | "asking" | "failed" {
         }
         stopListening = stop;
         return invoke<unknown>("agents").then((answer) => {
-          if (!stopped && !told) take(answer);
+          if (!stopped) take(answer);
         });
       })
       .catch((error: unknown) => {
