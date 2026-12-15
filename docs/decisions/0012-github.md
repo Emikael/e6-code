@@ -115,13 +115,16 @@ credential helper.
     (`--git-common-dir`).
 
   In the repository folder both git folders are its `.git`. A worktree shares everything but files such as `HEAD` and
-  the index ([git-worktree][git-worktree]): its git folder is `worktrees/<id>` in the shared one, whose `commondir`
-  file leads back to the shared folder, and git then reads the objects, refs, `info` and `shallow` from there
+  the index ([git-worktree][git-worktree]): its git folder is `worktrees/<id>` in the shared one, whose `commondir` file
+  leads back to the shared folder, and git then reads the objects, refs, `info` and `shallow` from there
   ([gitrepository-layout][gitrepository-layout]). BD-013 keeps the agent from changing a worktree's `.git` file, but a
   setup script or another program of the user can, so the core checks the answers before the first step: the shared git
   folder must be the repository's, and a worktree's git folder must sit in its `worktrees` folder, with a `gitdir` file
   that names the task folder's `.git` and a `.git` file that names it back. Otherwise the commit is refused, and nothing
-  moves. Every later run names the folders itself, so nothing in the task's folder picks them.
+  moves. Every later run names the folders itself, with `GIT_DIR` set to the task's git folder and `GIT_COMMON_DIR` to
+  the shared one, so nothing in the task's folder picks them. git reads a `commondir` file only when `GIT_COMMON_DIR`
+  isn't set ([gitrepository-layout][gitrepository-layout], [git][git]), so one rewritten after the check doesn't move a
+  later run.
 - **What E14 showed.** For a worktree task, on both gits, with a change and a new file in the worktree while the
   repository folder held a staged change and an unstaged edit of the same file: built with the repository folder as
   the work tree, as `ed6085c` had it, the tree took the folder's unstaged edit in place of the task's change, the new
@@ -165,13 +168,14 @@ credential helper.
   sheet is drawn again and the user presses again. Otherwise the commit is that tree (`commit-tree`,
   [git-commit-tree][git-commit-tree]), unsigned (`--no-gpg-sign`), with the author and committer the sheet showed,
   passed as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`.
-- **Moving the branch and the index.** These commands run with the same built environment and the task's git folder
-  as `GIT_DIR`, so the index and `HEAD` are the task's, and the branch and the objects are the shared git folder's,
-  which git finds through `commondir` (E14). git-config says that git refuses to read the settings of a repository
-  that another user owns unless `safe.directory` names it ([git-config][git-config]); this record didn't try that. E6
-  Code doesn't count on it and passes no `safe.directory`, in settings or with `-c`: before the first step the core
-  itself refuses a task whose folder, git folder or shared git folder another user owns, with a message, and nothing
-  moves.
+- **Moving the branch and the index.** These commands run with the same built environment and the task's git folder as
+  `GIT_DIR` and the shared git folder as `GIT_COMMON_DIR`, so the index and `HEAD` are the task's, and the branch and
+  the objects are the shared git folder's. E14 ran with `GIT_DIR` alone, where git found the shared folder through
+  `commondir`; a run with `GIT_COMMON_DIR` set too wasn't tried. git-config says that git refuses to read the settings
+  of a repository that another user owns unless `safe.directory` names it ([git-config][git-config]); this record didn't
+  try that. E6 Code doesn't count on it and passes no `safe.directory`, in settings or with `-c`: before the first step
+  the core itself refuses a task whose folder, git folder or shared git folder another user owns, with a message, and
+  nothing moves.
   1. The core reads the index with `ls-files -s` and records, for each path the commit adds, changes or removes, the
      entry there, its mode and blob, or that there is none. Each record must match the old commit's tree or the new
      one's at that path, where no entry matches a tree without the path. Otherwise the user staged something else
@@ -184,19 +188,22 @@ credential helper.
      left `ls-files -s` listing the same entries as before, the paths ahead of the failing one included. If this step
      fails all the same, the core reads the index again, puts back any recorded entry that differs, as in step 3,
      moves no branch, and refuses the commit with git's message.
-  3. The branch moves with `update-ref refs/heads/<branch> <new> <old>`, which refuses when the branch moved meanwhile
-     ([git-update-ref][git-update-ref]). When it refuses, the core puts the recorded entries back in one run:
-     `update-index --add`, with `--cacheinfo` for each recorded entry and `--force-remove` for each path that had none.
-     In E7 that run without `--add` stopped at the path the commit removed, and with it `ls-files -s` listed the same
-     entries as before. If the put-back fails, the message names the paths whose entries it couldn't restore.
+  3. e branch moves with `update-ref -m "E6 Code commit" refs/heads/<branch> <new> <old>`, which refuses when the branch
+     moved meanwhile ([git-update-ref][git-update-ref]). With `-m` the branch's reflog entry names E6 Code; without it,
+     the entry has no message. E14 and E15 ran without `-m`; a run with it wasn't tried. When it refuses, the core puts
+     the recorded entries back in one run: `update-index --add`, with `--cacheinfo` for each recorded entry and
+     `--force-remove` for each path that had none. In E7 that run without `--add` stopped at the path the commit
+     removed, and with it `ls-files -s` listed the same entries as before. If the put-back fails, the message names the
+     paths whose entries it couldn't restore.
 
   All of them run with `-c core.hooksPath=/dev/null` ([git-config][git-config]), `-c core.fsmonitor=false`,
   `-c hook.<event>.enabled=false` for every event in [githooks][githooks], and `-c hook.<name>.enabled=false` for
   every hook name in settings, read again just before ([git-hook][git-hook]).
 - **A task on the default branch.** A task in the repository folder can run on its default branch ("Works on main",
-  BD-011) or on no branch. As proposed (open choice 8), its commit doesn't go there: the sheet names a new branch,
-  from the app's template and the task's title, which the user can edit (point 7). Step 3 then makes that branch and
-  moves the folder to it in one transaction, `update-ref --stdin` with these lines ([git-update-ref][git-update-ref]):
+  BD-011) or on no branch. As proposed (open choice 8), its commit doesn't go there: the sheet names a new branch, from
+  the app's template and the task's title, which the user can edit (point 7). Step 3 then makes that branch and moves
+  the folder to it in one transaction, `update-ref -m "E6 Code commit" --stdin` with these lines
+  ([git-update-ref][git-update-ref]):
 
   ```text
   start
@@ -207,14 +214,16 @@ credential helper.
   ```
 
   In E15, on both gits, this made the branch and pointed `HEAD` at it, and the default branch and the folder's files
-  stayed as they were. It refused, and moved nothing, when `HEAD` had moved meanwhile ("cannot lock ref 'HEAD': is at
-  … but expected …") or the name was taken ("reference already exists"). With no branch checked out it worked the
+  stayed as they were. It refused, and moved nothing, when `HEAD` had moved meanwhile ("cannot lock ref 'HEAD': is
+  at … but expected …") or the name was taken ("reference already exists"). With no branch checked out it worked the
   same way. Without `option no-deref` the same `symref-update` exited 0 but made the default branch itself point to
   the new one. A check of the default branch's own value can't join the transaction: git refused any `verify` of it
-  next to a change of `HEAD` ("multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not
-  allowed"). So the transaction checks `HEAD`'s value only, and when `HEAD` has meanwhile moved to another branch at
-  the same commit, it goes ahead and leaves that branch alone (E15). When it refuses, the core puts the index back as
-  in step 3. A task on any other branch, and every worktree task, uses step 3 as written.
+  next to a change of `HEAD` ("multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are
+  not allowed"). So the transaction checks `HEAD`'s value only, and when `HEAD` has meanwhile moved to another
+  branch at the same commit, it goes ahead and leaves that branch alone (E15). When it refuses, the core puts the
+  index back as in step 3. A task on any other branch, and every worktree task, uses step 3 as written. Once the
+  transaction has gone through, the task's stored branch name (BD-011) becomes the new name, so point 6 pushes that
+  branch, never the default one.
 - **Why not `read-tree -m`.** In E7, with a file that was changed but not staged, `read-tree -m <tree>` failed on both
   gits with "Entry 'a' not uptodate. Cannot merge." It left the old entries, so the commit's changes showed as staged
   in reverse. The three steps above left only the file the user had staged. When `update-ref` refused, putting the
@@ -262,9 +271,10 @@ credential helper.
 
 ### 6. Push
 
-- **The target.** Only `https://github.com/<owner>/<repo>`, where owner and name come from the remote as 0008 reads
-  it and `GET /repos/{owner}/{repo}` with the token confirms them; the repository is kept by its ID
-  ([best practices for apps][app-practices]). Only the task's branch is pushed, as:
+- **The target.** Only `https://github.com/<owner>/<repo>`, where owner and name come from the remote as 0008 reads it
+  and `GET /repos/{owner}/{repo}` with the token confirms them; the repository is kept by its ID ([best practices for
+  apps][app-practices]). Only the task's branch is pushed, the one BD-011 stores for the task, which for a task that
+  started on the default branch is the new one from point 5, as:
 
   ```sh
   git push --porcelain --no-verify --no-signed --no-recurse-submodules \
@@ -334,9 +344,8 @@ credential helper.
   file's bytes, with what it wrote. A `commondir`, `config.worktree` or `info/` entry, any other extra entry, or any
   changed byte refuses the run; `objects/info/alternates` passes only as written. In E8, URL-scoped keys
   (`[http "https://github.com/o/r"]`) added to the folder's `config` beat the plain keys given with `-c`, and an
-  `insteadOf` rule there sent the push elsewhere. In E12, a planted
-  `commondir` brought in every key of its target's `config` while the folder's own `config` stayed byte for byte the
-  same; the check refused the run.
+  `insteadOf` rule there sent the push elsewhere. In E12, a planted `commondir` brought in every key of its target's
+  `config` while the folder's own `config` stayed byte for byte the same; the check refused the run.
 - **Settings on the command.** Each run with the token adds, in this order:
   - `-c credential.helper=`, which empties the helper list ([gitcredentials][gitcredentials]), then
     `-c credential.https://github.com.helper=<the snippet below>`. Both go in `-c`. In E12b, on both gits, with the
@@ -833,10 +842,11 @@ Each choice names the proposal first, then the other way, then the recommendatio
 7. **Commits E6 Code didn't make, such as an agent's, under a push:** stop the push until the user has seen each one
    on a sheet (point 7), or push them with point 7's checks only. Recommended: stop. Otherwise an agent's commit
    reaches GitHub with the user's token without the user seeing it.
-8. **A task in the repository folder on its default branch, or on no branch:** commit on a new branch named on the
-   sheet and move the folder to it (point 5), or commit on the default branch and push to a new branch on GitHub.
-   Recommended: the new branch. Otherwise the local default branch gets a commit that GitHub's default branch won't
-   have after the squash merge (point 8), and the two part.
+8. **A task in the repository folder on its default branch, or on no branch:** commit on a new branch named on the sheet
+   and move the folder to it (point 5), or commit on the default branch and push to a new branch on GitHub. The move
+   also changes the branch that the user's terminal, and any other task in that folder, sees there. Recommended: the new
+   branch. Otherwise the local default branch gets a commit that GitHub's default branch won't have after the squash
+   merge (point 8), and the two part.
 
 ## What the docs didn't settle
 
