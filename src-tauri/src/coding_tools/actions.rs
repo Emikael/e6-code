@@ -547,6 +547,10 @@ mod tests {
         let file = files
             .write(Runs::Codex, &start, "/usr/bin:/bin".as_ref())
             .unwrap();
+        // `module_path` is tied to `MODULE_PATH`, which zsh never passes on, so it is unset like any other name.
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("unset -- 'module_path'\n"), "{text}");
+        assert!(!text.contains("unset -- 'path'\n"), "{text}");
         let (words, variables) = printed(&file, &home, &[]);
         assert_eq!(words, ["node", "login"]);
         assert!(
