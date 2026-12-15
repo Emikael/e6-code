@@ -161,6 +161,9 @@ under a temporary home folder. The pull request sums up their results.
 - **A `git worktree add` or `worktree remove` that runs outside E6 Code, in the same repository at the same time,** can
   still fail a make with git's message, as in the experiment of the repository's turn: the turn holds only this app's
   gits. The make then cleans up.
+- **A make waits while another make in the same repository fills its worktree,** as the turn holds through `worktree
+  add`, which has no time limit because filters may take long. With a slow filter, the second make waits as long. A
+  Stop or quitting ends the wait, and makes in other repositories don't wait.
 - **A process group's number that the Mac gives to another of the user's programs in the same boot,** after a forced
   quit and before the next start, makes that start wait 10 seconds for it, then fail: "A program that git started for
   an earlier run of E6 Code is still running". The record stays, and a later start tries again.
