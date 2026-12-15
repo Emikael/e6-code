@@ -496,6 +496,60 @@ describe("keys and VoiceOver on 5b (criterion 9)", () => {
     await settle();
     expect(starts(core)).toEqual([]);
   });
+
+  it.each([
+    ["⌘", { metaKey: true }],
+    ["⌃", { ctrlKey: true }],
+    ["⌥", { altKey: true }],
+    ["⇧", { shiftKey: true }],
+  ])(
+    "starts nothing on Return with %s held, from the page or an option",
+    async (_name, held) => {
+      const { core } = await start(view({ repositories: ONE, open: 0 }));
+      (document.activeElement as HTMLElement | null)?.blur();
+      press("Enter", held);
+      team().focus();
+      press("Enter", held);
+      await settle();
+      expect(starts(core)).toEqual([]);
+    },
+  );
+
+  it("leaves Return to a dialog that shows over 5b", async () => {
+    const { core } = await start(
+      view({
+        repositories: ONE,
+        open: 0,
+        prompt: { kind: "chooserDidntOpen" },
+      }),
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    press("Enter");
+    await settle();
+    expect(starts(core)).toEqual([]);
+  });
+
+  it("starts nothing on Return while Settings is open", async () => {
+    const { core } = await start(view({ repositories: ONE, open: 0 }));
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(OPEN_SETTINGS_EVENT));
+    });
+    expect(title()).toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    press("Enter");
+    await settle();
+    expect(starts(core)).toEqual([]);
+  });
+
+  it("stops hearing Return once 5b goes", async () => {
+    const { core } = await start(view({ repositories: ONE, open: 0 }));
+    await core.tellAgents(CHOSEN);
+    expect(title()).toBeNull();
+    (document.activeElement as HTMLElement | null)?.blur();
+    press("Enter");
+    await settle();
+    expect(starts(core)).toEqual([]);
+  });
 });
 
 describe("while 5b waits (criterion 10)", () => {
