@@ -378,6 +378,8 @@ impl Drop for Running<'_> {
 
 /// What the checks found, for making the worktree.
 struct Plan {
+    /// The branch to make.
+    branch: NewBranch,
     /// The commit the branch starts at.
     base: String,
     /// The settings git gets over every other one.
@@ -623,17 +625,18 @@ impl Worktrees {
             return refused(Refusal::Taken);
         }
 
-        let exists = read(&[
-            "show-ref",
-            "--verify",
-            "--quiet",
-            &format!("refs/heads/{branch}"),
-        ])?;
-        match exists.status.code() {
-            Some(0) => return refused(Refusal::BranchExists),
-            Some(1) => {}
-            _ => return Err(Made::Failed(git::message(&exists))),
+        let listed = read(&["for-each-ref", "--format=%(refname)", "refs/heads/"])?;
+        if !listed.status.success() {
+            return Err(Made::Failed(git::message(&listed)));
         }
+        let listed = String::from_utf8_lossy(&listed.stdout);
+        let branches: Vec<&str> = listed
+            .lines()
+            .filter_map(|line| line.strip_prefix("refs/heads/"))
+            .collect();
+        let Some(new_branch) = NewBranch::check(branch, &branches) else {
+            return refused(Refusal::BranchExists);
+        };
 
         let commit = |revision: &str| -> Result<Option<String>, Made> {
             let found = read(&[
@@ -704,7 +707,11 @@ impl Worktrees {
         pins.extend(filters_as_checked(&filters));
         pins.extend(required(&filters, &used));
         pins.extend(fixed());
-        Ok(Plan { base, pins })
+        Ok(Plan {
+            branch: new_branch,
+            base,
+            pins,
+        })
     }
 
     /// Makes the worktrees folder if it isn't there, picks the worktree's folder and makes it, and records the worktree
@@ -831,7 +838,7 @@ impl Worktrees {
         let repository = turn.repository;
         let worktree = &record.worktree;
         let in_turn = Some(turn);
-        let branch = format!("refs/heads/{}", worktree.branch);
+        let branch = format!("refs/heads/{}", plan.branch.0);
         let limit = Some(repository.git.time_limit());
         // An empty old value: only a branch that isn't there is made.
         let made = repository.change(
@@ -866,7 +873,7 @@ impl Worktrees {
             OsStr::new("add"),
             OsStr::new("--quiet"),
             worktree.folder.as_os_str(),
-            OsStr::new(&worktree.branch),
+            OsStr::new(&plan.branch.0),
         ];
         // No time limit: filters may take long. A Stop and quitting still end it.
         let filled = repository.change(&plan.pins, &args, stop, None, &mut |group| {
@@ -1715,6 +1722,46 @@ fn record_of<'a>(records: &'a mut [Record], task: &str) -> Option<&'a mut Record
     records
         .iter_mut()
         .find(|record| record.worktree.task == task)
+}
+
+/// A branch name that no branch of the repository has, nor `HEAD`, also on a disk that ignores case, as git keeps
+/// some branches in files named after them and others in one file. Only `check` makes one.
+struct NewBranch(String);
+
+impl NewBranch {
+    /// `name`, unless, compared after case folding and Unicode normalisation, it equals one of `branches` or `HEAD`,
+    /// lies under or above one of `branches`, or shares a leading part with one that differs only in case or
+    /// normalisation. Parts are split at `/`.
+    fn check(name: &str, branches: &[&str]) -> Option<NewBranch> {
+        if folded(name) == folded("HEAD") {
+            return None;
+        }
+        let parts: Vec<&str> = name.split('/').collect();
+        let folded_parts: Vec<String> = parts.iter().map(|part| folded(part)).collect();
+        let clashes = |branch: &&str| {
+            let other: Vec<&str> = branch.split('/').collect();
+            let same = folded_parts
+                .iter()
+                .zip(&other)
+                .take_while(|(part, other)| **part == folded(other))
+                .count();
+            same == parts.len() || same == other.len() || parts[..same] != other[..same]
+        };
+        if branches.iter().any(clashes) {
+            None
+        } else {
+            Some(NewBranch(name.to_owned()))
+        }
+    }
+}
+
+/// `text` as a disk that ignores case compares it: case folded, then in Unicode's canonical decomposition.
+fn folded(text: &str) -> String {
+    use objc2_foundation::{NSString, NSStringCompareOptions};
+    NSString::from_str(text)
+        .stringByFoldingWithOptions_locale(NSStringCompareOptions::CaseInsensitiveSearch, None)
+        .decomposedStringWithCanonicalMapping()
+        .to_string()
 }
 
 /// Whether `name` can be a branch's name, before git checks it: git's own checks let these through, and the empty
