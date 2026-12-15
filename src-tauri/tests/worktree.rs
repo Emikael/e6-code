@@ -2033,3 +2033,37 @@ fn a_new_start_waits_for_a_process_group_of_this_boot() {
         ready(making.join().unwrap());
     });
 }
+
+/// Decision 0013: while a process group recorded in this boot is still there, a new start waits 10 seconds, then fails
+/// and keeps the record, and a start after the group is gone makes the worktree. Unlike the test above, what it checks
+/// doesn't depend on how long a make takes on a busy Mac.
+#[test]
+fn a_new_start_fails_while_a_process_group_of_this_boot_is_still_there() {
+    let boot = this_boot();
+    let mac = Mac::new("worktree-this-boot-still-there");
+    let repository = mac.repository("factory-app");
+    let mut left = Sleeping::new();
+    left_part_way(&mac, &repository, left.group(), Some(boot));
+    let worktrees = mac.worktrees();
+    let ask = request("task-1", &repository, "feature", "main");
+
+    let started = Instant::now();
+    let made = worktrees.make(&ask, &[], &Stop::new());
+    let waited = started.elapsed();
+
+    match &made {
+        Made::Failed(message) => assert!(message.contains("is still running"), "{message}"),
+        _ => panic!("the start didn't wait for the group: {made:?}"),
+    }
+    assert!(
+        waited >= Duration::from_secs(10),
+        "the start waited {waited:?}"
+    );
+    let stored = std::fs::read(mac.data.join(RECORDS_FILE)).unwrap();
+    let stored: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+    let kept = &stored["data"]["worktrees"][0];
+    assert_eq!(kept["task"], "task-1", "the record is gone: {stored}");
+    assert_eq!(kept["state"], "making", "{kept}");
+    left.end();
+    ready(worktrees.make(&ask, &[], &Stop::new()));
+}
