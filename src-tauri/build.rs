@@ -19,6 +19,10 @@ const COMMANDS: &[&str] = &[
     "sign_in_tool",
     "agents",
     "start_agents",
+    "rename_agent",
+    "set_agent_tool",
+    "add_agent",
+    "remove_agent",
 ];
 
 fn main() {
