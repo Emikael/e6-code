@@ -270,7 +270,7 @@ impl Roster {
     }
 
     /// What **Add an agent** starts with when new agents get the tools of `offer`: the first team member after
-    /// Builder whose name no agent has, in any case, or a blank agent once all four are used.
+    /// Builder whose name no agent has, in any case, or a blank agent with Builder's table tool once all four are used.
     pub fn next_member(&self, offer: Offer) -> Proposed {
         let look = Look::next(&self.looks());
         TEAM[1..]
@@ -280,7 +280,7 @@ impl Roster {
                 Proposed {
                     name: "",
                     role: "",
-                    tool: offer.tool_for(Runs::Codex),
+                    tool: offer.tool_for(TEAM[0].2),
                     look,
                 },
                 |&(name, role, table_tool, _)| Proposed {
