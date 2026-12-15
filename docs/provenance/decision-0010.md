@@ -110,6 +110,11 @@ The implementer's part, written under the [clean-room rules](../clean-room-rules
 - **Round 16 task message:** the Manager's message of 2026-12-14 with the ruling on Security's D-S1: S13 says it
   amends decision 0011's Version rule, and names the test or an open point. Decision 0011's Version row was read from
   ENG-432 part A's head `3ac0679` with `git show`. It contains no code. No page was read for it.
+- **Round 17 task message:** the Manager's message of 2026-12-14 passing on the Factory Reviewer's round 12 findings on
+  `4106410` (one should, three nits: an `init` with no `claude_code_version` and its two QA cases, S13's pattern capped
+  at 2 to 4 parts of 1 to 9 digits as 0011's reader is, what the step and the record hold when the `init` value isn't
+  kept, and question 6 asking whether `init` comes before the first turn). It contains no code. No page was read for
+  it; 0011's Version rule is cited from the round 16 reading.
 - **Public docs used,** all on 2026-12-13. Downloaded as Markdown with `curl` from the `.md` address of each page
   unless noted. "Read" means the parts used in the record were read; "searched" means only text searches were run on
   the copy, and the hits read.

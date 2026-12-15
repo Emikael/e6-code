@@ -408,15 +408,17 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   (R4's key; S5's `--restricted` needs v2.1.248); the pages read give no version for the sandbox keys of S3. The top of
   the range is the newest version the maintainer's QA has run.
   - **The `init` version.** E6 reads it through S13's pattern, as one word, before it compares, records or shows it; a
-    value the pattern doesn't keep counts as a different version. If it differs from the `--version` one, E6 ends the
-    run with R3's stop as soon as `init` arrives, and answers no approval request of that run after that. The run's step
-    says that the version the tool reported differed from the one checked before the start, with both. Whether `init`
-    comes before or after E6 writes the first prompt in R1's stream-json input, the pages read don't say: **Real run**
-    (question 6). E6 doesn't wait for `init` before writing the first prompt, so the first prompt may already have been
-    sent, and the tool may have started on it, when the stop comes. D10's record keeps the `--version` one, and E6 also
-    writes the version that `init` reports. A stopped run with a different version reads unknown and holds the other
-    tool back (D10, "The record"). A different version means the tool's file changed between the check and the start, or
-    the tool started another version.
+    value the pattern doesn't keep counts as a different version. An `init` with no `claude_code_version` counts the
+    same way. If it differs from the `--version` one, E6 ends the run with R3's stop as soon as `init` arrives, and
+    answers no approval request of that run after that. The run's step says that the version the tool reported differed
+    from the one checked before the start, with both. When the `init` value isn't one the pattern keeps, or `init` has
+    none, the step shows only the `--version` one, and the record holds no `init` version. Whether `init` comes before
+    the first turn, and before or after E6 writes the first prompt in R1's stream-json input, the pages read don't say:
+    **Real run** (question 6). E6 doesn't wait for `init` before writing the first prompt, so the first prompt may
+    already have been sent, and the tool may have started on it, when the stop comes. D10's record keeps the `--version`
+    one, and E6 also writes the version that `init` reports when the pattern keeps it. A stopped run with a different
+    version reads unknown and holds the other tool back (D10, "The record"). A different version means the tool's file
+    changed between the check and the start, or the tool started another version.
   - **No `init`.** Once question 6 shows that `init` comes before the first turn, a run whose first turn starts with no
     `init` is treated as a different version: stopped the same way. Until then, a run whose `init` never arrives isn't
     stopped for it, and reads unknown (D10, "The record").
@@ -441,16 +443,17 @@ Anthropic API keys, `sk-…`, `Bearer …`, `ghp_…`, GitHub fine-grained token
   start), as the leader of their own process group, stdin from `/dev/null`, signals at their default action with an
   empty mask (S8), and a 10-second limit, then R3's stop.
 - From `--version`, E6 reads the first line only and splits it at spaces and tabs. It keeps the version when exactly one
-  of those words matches the whole pattern `^[0-9]+(\.[0-9]+)+(-[0-9A-Za-z.]{1,16})?$` and is at most 32 characters
-  long. The pattern needs at least one dot, so a bare number such as `2026` is no version. No such word, or two or more,
-  reads unknown: the row shows no version, and a run isn't started (S12). So a name next to the number, such as `2.1.89
-  (Claude Code)`, keeps `2.1.89`, while `2.1.89 2.1.90` keeps none. What the real first line of `claude --version` and
-  `codex --version` holds is a **Real run** (question 3), as no page read for this record shows it.
-- This rule amends decision 0011's Version rule (0011, Smaller choices, "Version", on ENG-432's branch) for the
-  version that the coding tools row shows and for the run. 0011 keeps the first word that has 2 to 4 numeric parts,
-  with an optional `v` before it. S13 keeps a version only when exactly one word matches, takes no leading `v`, and
-  needs at least one dot. So `2.1.89 2.1.90` and `v2.1.89`, which 0011's reader reads as `2.1.89`, read unknown here.
-  The run slice gives the reader S13's rule. No test shows this yet: open question 13.
+  of those words matches the whole pattern `^[0-9]{1,9}(\.[0-9]{1,9}){1,3}(-[0-9A-Za-z.]{1,16})?$` and is at most 32
+  characters long. The pattern takes 2 to 4 numeric parts of 1 to 9 digits, as 0011's reader does, so neither a bare
+  number such as `2026` nor `1.2.3.4.5` is a version. No such word, or two or more, reads unknown: the row shows no
+  version, and a run isn't started (S12). So a name next to the number, such as `2.1.89 (Claude Code)`, keeps `2.1.89`,
+  while `2.1.89 2.1.90` keeps none. What the real first line of `claude --version` and `codex --version` holds is a
+  **Real run** (question 3), as no page read for this record shows it.
+- This rule amends decision 0011's Version rule (0011, Smaller choices, "Version", on ENG-432's branch) for the version
+  that the coding tools row shows and for the run. 0011 keeps the first word that has 2 to 4 numeric parts, with an
+  optional `v` before it. S13 keeps a version only when exactly one word matches, and takes no leading `v`. So `2.1.89
+  2.1.90` and `v2.1.89`, which 0011's reader reads as `2.1.89`, read unknown here. The run slice gives the reader S13's
+  rule. No test shows this yet: open question 13.
 - From the two sign-in commands, E6 reads the exit status only, never the output.
 - Before each run, E6 starts `--version` this way. The version it keeps decides the floor and the warning (S12) and goes
   into D10's record. For Claude Code, the version that `init` then reports is checked against it (S12).
@@ -1040,12 +1043,13 @@ handed the descriptor, unless `stdio` names it.
    - Versions, with a stand-in as Claude Code's run: one whose `init` reports a version other than its `--version`
      answer. E6 ends the run with R3's stop as soon as `init` arrives, answers no approval request after that, and the
      run's step says that the version differed; the run is stopped, not left running, and once stopped it reads unknown,
-     and a run of the other tool waits until the Mac restarts. Then one that sends no `init`: until question 6 settles
-     the order, it reads unknown once stopped, as above. Then a stand-in, as either tool, whose `--version` answer isn't
-     a version S13 keeps, and one whose first line holds two words that match S13's pattern (`2.1.89 2.1.90`): each run
-     is refused before the run's first process starts, no record is written, and the step shows no word of the
-     stand-in's output. Then one whose `--version` is below the floor: refused the same way, with the version read and
-     the floor, and nothing else of the output.
+     and a run of the other tool waits until the Mac restarts. Then one whose `init` has no `claude_code_version`, and
+     one whose value S13's pattern doesn't keep: each is stopped the same way, and its step shows only the `--version`
+     one. Then one that sends no `init`: until question 6 settles the order, it reads unknown once stopped, as above.
+     Then a stand-in, as either tool, whose `--version` answer isn't a version S13 keeps, and one whose first line holds
+     two words that match S13's pattern (`2.1.89 2.1.90`): each run is refused before the run's first process starts, no
+     record is written, and the step shows no word of the stand-in's output. Then one whose `--version` is below the
+     floor: refused the same way, with the version read and the floor, and nothing else of the output.
    - Stand-ins (the fake tool of E1 to E8), each run as one tool's run while a run of the other tool is asked for.
      Each keeps the other run waiting, after the stop and after E6 is killed and started again, until the stand-in's
      processes are gone:
@@ -1074,7 +1078,8 @@ handed the descriptor, unless `stdio` names it.
 6. **Claude's `SIGINT` in a streaming session (R3, D9):** the docs say it ends the turn, not which event reports it
    or whether the process stays up for the next prompt. A real run settles it; if it exits, or the turn hasn't
    stopped after 5 s, "stop the turn" becomes stop plus `--resume` (D9 b). The same run shows whether `init` comes
-   before or after the first prompt (S12).
+   before the first turn, and before or after the first prompt (S12); the no-`init` stop (S12, "No `init`") turns on
+   that answer.
 7. **Planted-marker checks (S5, S7):** the maintainer's QA runs them with the real tools, with the scratch repository
    trusted, before the first slice that starts a tool ships.
 8. **Round 4 real runs (D1 to D10, S1):** whether the sandbox refuses a rename of the `e6` folder (S1); the shape of a
@@ -1155,8 +1160,8 @@ handed the descriptor, unless `stdio` names it.
     Files go back through E6's own snapshot (Later slices). For a tool whose way doesn't hold on a real run, E6 offers
     going back only to the start of the conversation.
 13. **The version reader for the row and the run (S13 amends 0011).** Today's reader (ENG-432) keeps `2.1.89` from
-    `2.1.89 2.1.90` and from `v2.1.89`. The run slice moves it to S13's rule, with a test that both lines, and a bare
-    `2026`, read unknown and start no run. Until then the row can show a version that S13 would not keep.
+    `2.1.89 2.1.90` and from `v2.1.89`. The run slice moves it to S13's rule, with a test that both lines, a bare `2026`
+    and `1.2.3.4.5` read unknown and start no run. Until then the row can show a version that S13 would not keep.
 
 ## Sources
 
