@@ -8,8 +8,9 @@ learns about changes. It adds no code, crate or npm package. The build that foll
 Keychain under the licence policy.
 
 Its sources are GitHub's docs and git's manual on the web, each cited where it is used and listed under Sources, and
-thirteen experiments (E1 to E13) run on 2026-12-14 (UTC) on this Mac, E6 and E7 again in fix round 3 with more
-cases. They used Apple's git 2.54.0, in two copies: Xcode's, which `xcode-select` names, and the Command Line Tools'.
+experiments run on this Mac: E1 to E13 on 2026-12-14 (UTC), E6 and E7 again in fix round 3 with more cases, and in
+fix round 4, on 2026-12-15, E12b, which runs E12's helper case again, E14 and E15. They used Apple's git 2.54.0, in
+two copies: Xcode's, which `xcode-select` names, and the Command Line Tools'.
 `/usr/bin/git` starts one of them. They also used Homebrew's git 2.56.1. The experiments, their scripts and their
 logs are in the [provenance note](../provenance/ENG-456.md).
 
@@ -105,7 +106,29 @@ The commit is made in the core, only after the user presses **Commit** on the sh
 from the repository or its git settings runs: no hook, file filter, file watcher, signing program, SSH command or
 credential helper.
 
-- **Settings read first.** `git config --get`, run in the repository the way 0004 runs git, reads from every level
+- **The task's three folders.** A task runs in the repository folder or in a worktree of its own (BD-011). Every step
+  below names three folders: the task's folder, and two that the core asks git for there, run the way 0004 runs git,
+  with `rev-parse --path-format=absolute` ([git-rev-parse][git-rev-parse]):
+  - the **task's folder**, where the task runs: the work tree whose files go in;
+  - its **git folder**, which holds the task's index and `HEAD` (`--git-dir`);
+  - the **shared git folder**, which holds the objects, the refs, `info/attributes` and `shallow`
+    (`--git-common-dir`).
+
+  In the repository folder both git folders are its `.git`. A worktree shares everything but files such as `HEAD` and
+  the index ([git-worktree][git-worktree]): its git folder is `worktrees/<id>` in the shared one, whose `commondir`
+  file leads back to the shared folder, and git then reads the objects, refs, `info` and `shallow` from there
+  ([gitrepository-layout][gitrepository-layout]). BD-013 keeps the agent from changing a worktree's `.git` file, but a
+  setup script or another program of the user can, so the core checks the answers before the first step: the shared git
+  folder must be the repository's, and a worktree's git folder must sit in its `worktrees` folder, with a `gitdir` file
+  that names the task folder's `.git` and a `.git` file that names it back. Otherwise the commit is refused, and nothing
+  moves. Every later run names the folders itself, so nothing in the task's folder picks them.
+- **What E14 showed.** For a worktree task, on both gits, with a change and a new file in the worktree while the
+  repository folder held a staged change and an unstaged edit of the same file: built with the repository folder as
+  the work tree, as `ed6085c` had it, the tree took the folder's unstaged edit in place of the task's change, the new
+  file wasn't found, and the index step wrote the folder's index. Built from the three folders, the tree held the
+  task's files, the shared git folder didn't hold the sheet's tree once it was drawn, the worktree's branch moved, the
+  task's status came out clean, and the folder's index file stayed byte for byte as it was.
+- **Settings read first.** `git config --get`, run in the task's folder the way 0004 runs git, reads from every level
   `core.autocrlf` (`true`, `false` or `input`), `core.eol` (`lf`, `crlf` or `native`), and, with `--type=bool`, which
   gives `true` or `false`, `core.filemode`, `core.symlinks`, `core.ignorecase` and `core.precomposeunicode`
   ([git-config][git-config]). Any other value refuses the commit with a message. A key that isn't set isn't passed,
@@ -122,13 +145,13 @@ credential helper.
   repository's tree. `git config --list --show-scope` there lists only that folder's own settings and the command's,
   with both gits; without the two variables it also lists the user's and the system's (experiment E2). The settings
   read first are passed with `-c`.
-- **The sheet.** The tree the sheet shows is built in that folder, with an object folder of its own and the
-  repository's object folder in `GIT_ALTERNATE_OBJECT_DIRECTORIES`: git reads objects from there and writes none to it
-  ([git][git]). The core runs `read-tree` of the branch's tree into a temporary index, `git add -- <paths>` for the
-  changed files with `GIT_WORK_TREE` set to the repository folder, then `write-tree`. From there `git add` reads the
-  work tree's `.gitattributes` files, nested ones too, and the repository's `info/attributes`, which the core copies
-  into the temporary folder ([gitattributes][gitattributes]). The user's own attributes file isn't read, so a rule
-  only there doesn't apply.
+- **The sheet.** The tree the sheet shows is built in that folder, with an object folder of its own and the shared git
+  folder's `objects` in `GIT_ALTERNATE_OBJECT_DIRECTORIES`: git reads objects from there and writes none to it
+  ([git][git]). The core runs `read-tree` of the tree of the commit the task's `HEAD` names into a temporary index,
+  `git add -- <paths>` for the changed files with `GIT_WORK_TREE` set to the task's folder, then `write-tree`. From
+  there `git add` reads the task folder's `.gitattributes` files, nested ones too, and the shared git folder's
+  `info/attributes`, which the core copies into the temporary folder ([gitattributes][gitattributes]). The user's own
+  attributes file isn't read, so a rule only there doesn't apply.
 - **What the experiments showed.** In E4 the blobs were the ones `git add` gives in the repository, on both gits,
   while a clean filter and a `post-index-change` hook in the repository's settings, which ran for the repository's
   own `git add`, didn't run. In E5 the tree was the same too, modes and links included, and the repository's object
@@ -138,15 +161,17 @@ credential helper.
   (E4), is refused: a filter with no driver is a no-op ([gitattributes][gitattributes]), so adding around it would
   commit what git-crypt or Git LFS ([configuring LFS][lfs-config]) would have changed.
 - **The press.** On **Commit** the core builds the tree again the same way, with `GIT_OBJECT_DIRECTORY` set to the
-  repository's object folder ([git][git]). If its ID isn't the one the sheet showed, a file changed meanwhile: the
+  shared git folder's `objects` ([git][git]). If its ID isn't the one the sheet showed, a file changed meanwhile: the
   sheet is drawn again and the user presses again. Otherwise the commit is that tree (`commit-tree`,
   [git-commit-tree][git-commit-tree]), unsigned (`--no-gpg-sign`), with the author and committer the sheet showed,
   passed as `GIT_AUTHOR_*` and `GIT_COMMITTER_*`.
-- **Moving the branch and the index.** These commands run in the repository, with the same built environment and the
-  repository's git folder as `GIT_DIR`. git-config says that git refuses to read the settings of a repository that
-  another user owns unless `safe.directory` names it ([git-config][git-config]); this record didn't try that. E6 Code
-  doesn't count on it and passes no `safe.directory`, in settings or with `-c`: before the first step the core itself
-  refuses a repository whose work tree or git folder another user owns, with a message, and nothing moves.
+- **Moving the branch and the index.** These commands run with the same built environment and the task's git folder
+  as `GIT_DIR`, so the index and `HEAD` are the task's, and the branch and the objects are the shared git folder's,
+  which git finds through `commondir` (E14). git-config says that git refuses to read the settings of a repository
+  that another user owns unless `safe.directory` names it ([git-config][git-config]); this record didn't try that. E6
+  Code doesn't count on it and passes no `safe.directory`, in settings or with `-c`: before the first step the core
+  itself refuses a task whose folder, git folder or shared git folder another user owns, with a message, and nothing
+  moves.
   1. The core reads the index with `ls-files -s` and records, for each path the commit adds, changes or removes, the
      entry there, its mode and blob, or that there is none. Each record must match the old commit's tree or the new
      one's at that path, where no entry matches a tree without the path. Otherwise the user staged something else
@@ -155,7 +180,7 @@ credential helper.
      commit adds or changes and `--force-remove <path>` for each path it removes. This changes only the index, writes
      no file and leaves every other entry, the user's staged ones too ([git-update-index][git-update-index]). In E7,
      on both gits, the same run without `--add` stopped at the path the commit added ("cannot add to the index -
-     missing --add option?", exit 128). That failing run, and a run that found the repository's `index.lock` held,
+     missing --add option?", exit 128). That failing run, and a run that found the git folder's `index.lock` held,
      left `ls-files -s` listing the same entries as before, the paths ahead of the failing one included. If this step
      fails all the same, the core reads the index again, puts back any recorded entry that differs, as in step 3,
      moves no branch, and refuses the commit with git's message.
@@ -168,6 +193,28 @@ credential helper.
   All of them run with `-c core.hooksPath=/dev/null` ([git-config][git-config]), `-c core.fsmonitor=false`,
   `-c hook.<event>.enabled=false` for every event in [githooks][githooks], and `-c hook.<name>.enabled=false` for
   every hook name in settings, read again just before ([git-hook][git-hook]).
+- **A task on the default branch.** A task in the repository folder can run on its default branch ("Works on main",
+  BD-011) or on no branch. As proposed (open choice 8), its commit doesn't go there: the sheet names a new branch,
+  from the app's template and the task's title, which the user can edit (point 7). Step 3 then makes that branch and
+  moves the folder to it in one transaction, `update-ref --stdin` with these lines ([git-update-ref][git-update-ref]):
+
+  ```text
+  start
+  create refs/heads/<name> <new>
+  option no-deref
+  symref-update HEAD refs/heads/<name> oid <old>
+  commit
+  ```
+
+  In E15, on both gits, this made the branch and pointed `HEAD` at it, and the default branch and the folder's files
+  stayed as they were. It refused, and moved nothing, when `HEAD` had moved meanwhile ("cannot lock ref 'HEAD': is at
+  … but expected …") or the name was taken ("reference already exists"). With no branch checked out it worked the
+  same way. Without `option no-deref` the same `symref-update` exited 0 but made the default branch itself point to
+  the new one. A check of the default branch's own value can't join the transaction: git refused any `verify` of it
+  next to a change of `HEAD` ("multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not
+  allowed"). So the transaction checks `HEAD`'s value only, and when `HEAD` has meanwhile moved to another branch at
+  the same commit, it goes ahead and leaves that branch alone (E15). When it refuses, the core puts the index back as
+  in step 3. A task on any other branch, and every worktree task, uses step 3 as written.
 - **Why not `read-tree -m`.** In E7, with a file that was changed but not staged, `read-tree -m <tree>` failed on both
   gits with "Entry 'a' not uptodate. Cannot merge." It left the old entries, so the commit's changes showed as staged
   in reverse. The three steps above left only the file the user had staged. When `update-ref` refused, putting the
@@ -188,18 +235,30 @@ credential helper.
   hook in settings for every event, a file watcher, a filter driver on every path, a signing program, an SSH command,
   a credential helper and an included settings file, each of which writes a canary file. A commit and a push write
   no canary.
-- Test, `nothing_commits_or_pushes_before_press`: drawing the sheet moves no ref and leaves the repository's index
-  and object folder as they were; no push starts until the press.
+- Test, `nothing_commits_or_pushes_before_press`: drawing the sheet moves no ref and leaves the task's index and the
+  shared object folder as they were; no push starts until the press.
 - Test, `commit_keeps_files_the_user_staged`: a commit that changes a file the user didn't stage, removes one and adds
   a new one, while the user has staged a change, a new file and a removal outside the commit, leaves the user's three
   entries staged and nothing staged in reverse. Test, `other_staged_blob_refuses_commit`: a path staged with a third
   blob refuses the commit, and no ref or index entry moves. Test, `index_step_failure_moves_nothing`: with the
-  repository's `index.lock` held, step 2 fails, no ref moves, the index lists the entries it listed before, and the
-  message is git's. Test, `index_put_back_when_branch_moved`: with a path added, one changed and one removed, the
-  branch moves after the press, `update-ref` refuses, and the index lists the entries it listed before.
+  task's git folder's `index.lock` held, step 2 fails, no ref moves, the index lists the entries it listed before,
+  and the message is git's. Test, `index_put_back_when_branch_moved`: with a path added, one changed and one
+  removed, the branch moves after the press, `update-ref` refuses, and the index lists the entries it listed before.
+- Test, `worktree_task_commits_and_pushes_from_its_own_folders`: the repository folder has a staged change and an
+  unstaged edit of a file, and a worktree task changes the same file and adds one. The commit holds the task's files,
+  the worktree's branch moves, and the push lands on the fake GitHub. The repository folder's index, `HEAD`, branch
+  and files are as they were. Run with the repository folder as the work tree or its git folder as `GIT_DIR`, as in
+  E14, the test fails. Test, `worktree_git_file_pointing_elsewhere_is_refused`: a worktree whose `.git` file names
+  another git folder, or whose git folder's `gitdir` names another folder, is refused before the first step, and
+  nothing moves.
+- Test, `commit_from_default_branch_goes_on_new_branch`: a task in the repository folder on its default branch, and
+  one on no branch, each commit on the branch the sheet named, `HEAD` names it, and the default branch and the files
+  stay as they were. With the default branch moved after the press, or the name taken, the commit is refused, no ref
+  moves, and the index lists the entries it listed before.
 - Test, `repository_another_user_owns_is_refused`: the owner check, given a user ID other than the one that owns the
-  folders, refuses the work tree and the git folder each before the first step, and nothing moves. A test can't make a
-  folder another user owns, so a live check does, on a Mac with a second account.
+  folders, refuses the task's folder, its git folder and the shared git folder each before the first step, and
+  nothing moves. A test can't make a folder another user owns, so a live check does, on a Mac with a second
+  account.
 
 ### 6. Push
 
@@ -214,7 +273,8 @@ credential helper.
 
   The refspec has no `+`, so git sends only a fast-forward, never tags, and never more than the one ref
   ([git-push][git-push]); `--end-of-options` keeps a value from being read as an option ([gitcli][gitcli]). The core
-  refuses the repository's default branch, which the same API answer names.
+  refuses the repository's default branch, which the same API answer names; a commit made on it goes on a new branch
+  first (point 5).
 - **What the push sends.** A push sends every commit GitHub doesn't have yet, not only the one on the sheet. Before
   pushing, a fetch with the token (below) brings GitHub's head of the branch, or of the default branch for a new
   branch, into a ref the core owns, and `rev-list <commit> --not <that ref>` lists the commits the push will send
@@ -229,9 +289,11 @@ credential helper.
     that `xcode-select --print-path` names when run without `DEVELOPER_DIR`, and
     `/Library/Developer/CommandLineTools/usr/bin/git`. These are 0004's places without `PATH`, then the Command Line
     Tools'. Nothing comes from `PATH` or `DEVELOPER_DIR`: `xcode-select --print-path` printed whatever `DEVELOPER_DIR`
-    held, even a folder that doesn't exist (E6), and `/usr/bin/git` started the git that `DEVELOPER_DIR` named (E6),
-    so it isn't a candidate. Each candidate is taken at its real path after links. One that fails is skipped, with
-    its reason kept for the message; the first that passes runs.
+    held, even a folder that doesn't exist (E6). `/usr/bin/git` follows `DEVELOPER_DIR` too: in E6, with it naming
+    the Command Line Tools' folder, their git ran, and a folder the user made holding only `usr/bin/git` was refused
+    ("invalid DEVELOPER_DIR path", with no `xcrun` there). A folder that also holds an `xcrun` wasn't tried, so
+    `/usr/bin/git` isn't a candidate. Each candidate is taken at its real path after links. One that fails is skipped,
+    with its reason kept for the message; the first that passes runs.
   - **Files checked:** the git; its exec path, as `git --exec-path` prints it when the core runs the git's real path
     ([git][git]), taken at its real path; and every entry in that folder, each at its real path after links. The
     folder must hold `git`, `git-remote-http` and `git-remote-https`.
@@ -251,30 +313,37 @@ credential helper.
   real paths, nor list the libraries of `git` itself or of `git-remote-https`; the review reported no `LC_RPATH` in
   that git and its `git-remote-http`. The build's live check runs the whole rule on it. Xcode's git fails: the user
   is in the `admin` group, and `/Applications` is `drwxrwxr-x root admin`, so a folder on its path can be written by
-  the user; no swap was tried. Homebrew's git fails on the owner check alone: its folders belong to the user. E6
-  didn't try the library part on it, so this example rests on the owner check. By the same rule, Xcode's git would
+  the user; no swap was tried. Homebrew's git fails twice: its folders belong to the user, and in E6 its
+  `git-remote-http` loaded `/opt/homebrew/opt/pcre2/lib/libpcre2-8.0.dylib` and
+  `/opt/homebrew/opt/gettext/lib/libintl.8.dylib`, outside `/System` and `/usr/lib`. By the same rule, Xcode's git would
   pass where no folder on its path can be written by the user, and a git in root-owned folders would fail if it
   loaded a library from the user's folders.
 - **The token folder.** Each run with the token gets a new folder, made by the core with mode 0700 in E6 Code's data
   folder, and never used for a second run with the token; reads without it, as in point 9, may use it later. The core
   makes it with `git init --bare` from an empty template folder and the repository's object format
   (`--object-format`, [git-init][git-init]), then writes its `config` and `objects/info/alternates`, which names the
-  repository's object folder, and a copy of the repository's `shallow` file when there is one
+  shared git folder's `objects` (point 5), and a copy of the shared git folder's `shallow` file when there is one
   ([gitrepository-layout][gitrepository-layout]). In E10 a folder in the default format couldn't read a SHA-256
   repository's objects, and without `shallow` a walk of a shallow clone's whole history failed; the push worked either
-  way. A fetch writes its objects into this folder and none into the repository (E8). Through `alternates` git reads
-  the repository's objects only. The one other thing it read from the repository in E8, its refs during a fetch,
-  through a git started there, is turned off below (`core.alternateRefsCommand`).
+  way. In E14, on both gits, a push of a worktree task's commit worked with `alternates` naming the shared git folder's
+  `objects`; naming the task's git folder's, which has none, it failed ("object directory … does not exist") and
+  the stand-in for GitHub got nothing. A fetch writes its objects into this folder and none into the repository
+  (E8). Through `alternates` git reads the repository's objects only. The one other thing it read from the repository
+  in E8, its refs during a fetch, through a git started there, is turned off below (`core.alternateRefsCommand`).
 - **The whole-folder check.** Right before git starts, the core compares the folder's full list of entries, and every
   file's bytes, with what it wrote. A `commondir`, `config.worktree` or `info/` entry, any other extra entry, or any
-  changed byte refuses the run; `objects/info/alternates` passes only as written. In E8, keys added to the folder's
-  `config` beat the same keys given with `-c`, and an `insteadOf` rule there sent the push elsewhere. In E12, a planted
+  changed byte refuses the run; `objects/info/alternates` passes only as written. In E8, URL-scoped keys
+  (`[http "https://github.com/o/r"]`) added to the folder's `config` beat the plain keys given with `-c`, and an
+  `insteadOf` rule there sent the push elsewhere. In E12, a planted
   `commondir` brought in every key of its target's `config` while the folder's own `config` stayed byte for byte the
   same; the check refused the run.
 - **Settings on the command.** Each run with the token adds, in this order:
   - `-c credential.helper=`, which empties the helper list ([gitcredentials][gitcredentials]), then
-    `-c credential.https://github.com.helper=<the snippet below>`. Both go in `-c`: in E12 a helper set through
-    `GIT_CONFIG_COUNT` reached no child git, because the `-c` reset came after it.
+    `-c credential.https://github.com.helper=<the snippet below>`. Both go in `-c`. In E12b, on both gits, with the
+    helper set through `GIT_CONFIG_COUNT` and the reset in `-c`, git asked no helper, in the transport's git and in a
+    top-level `git credential fill` alike ("could not read Username"). Options given with `-c` override
+    `GIT_CONFIG_COUNT` ([git-config][git-config]), so the reset emptied the list after the helper was added; with
+    both in `-c`, or both through `GIT_CONFIG_COUNT`, the helper answered.
   - `-c http.extraHeader=` and `-c http.followRedirects=false`.
   - For the exact push URL `<url>`: `http.<url>.proxy=`, `.sslVerify=true`, `.sslCAInfo=/etc/ssl/cert.pem`,
     `.sslCAPath=/var/empty`, `.curloptResolve=`, `.cookieFile=`, `.saveCookies=false`, `.extraHeader=` and
@@ -383,7 +452,7 @@ credential helper.
 - **What the user reviewed.** The commit holds the tree the sheet showed: a file that changed after the sheet was
   drawn makes the press draw the sheet again (point 5).
 - **Refused before any push,** each with its own message:
-  - a repository that uses Git LFS: a `.gitattributes` file in the commit's tree, or the repository's
+  - a repository that uses Git LFS: a `.gitattributes` file in the commit's tree, or the shared git folder's
     `info/attributes`, that sets `filter=lfs`, which is what `git lfs track` writes ([configuring LFS][lfs-config]),
     or a changed file that is an LFS pointer, whose first line is `version https://git-lfs.github.com/spec/v1`
     ([Git LFS][lfs]);
@@ -411,11 +480,19 @@ credential helper.
   and `.env`-style lines that set a name ending in `KEY`, `SECRET`, `TOKEN` or `PASSWORD`, in any case, to a value that
   isn't empty. Cloud providers' key formats stay open for the build to add (What the docs didn't settle). Each
   pattern gets a test.
-- **The words.** The title, description, branch name and commit message come from the app's template and the task's
-  title only. Before the user sees them, and again after any edit, the core blocks any that holds the home folder's
+- **The words.** The title, description, branch name and commit message start from the app's template and the task's
+  title only, and the user can edit them: a worktree's branch name in the dispatch form (BD-011), the others on the
+  sheet. Before the user sees them, and again after any edit, the core blocks any that holds the home folder's
   path, the repository's path, the Mac's user name or the GitHub login. Transcripts, agent memory and notes never
   enter them. The branch name passes git's ref rules ([git-check-ref-format][git-check-ref-format]) and may not start
   with `-`.
+- **Through the agent.** SPEC.md has the user commit, push and open a pull request by hand or through the agent. This
+  record covers the user's own press; the agent's route is left to a later decision. Under BD-013 the agent's commands
+  get no network and can't write the repository's git data, so for now a commit the agent makes fails, and BD-020 leaves
+  Commit, push and **Open PR** to BD-023. That later decision keeps what this one holds: the agent never gets the token,
+  nothing is committed, pushed or opened without the user's press, the words follow this point, and commits E6 Code
+  didn't make, such as the user's own from a terminal, or an agent's once a route allows one, are shown and pressed
+  first (open choice 7).
 - Test, `every_pushed_commit_screened_for_secrets_and_words`: a push of three commits to the fake GitHub, where the
   first adds a file that matches the secret block and the last removes it, stops before git starts, and so does one
   where a commit's message holds the home folder's path or matches the secret block. The fake GitHub gets nothing.
@@ -574,18 +651,43 @@ credential helper.
   user's 5,000 ([rate limits][rate-limits]), and counts a request answered with 304 too. With N repositories and P
   task pull requests, a round sends N + 4P requests or more: each extra page of an answer is one more. The
   installation and repository listings that find the N repositories, and point 8's GraphQL reads, aren't part of a
-  round: they run at start, at sign-in and on a press, and count against the same hour. A round starts only when the
-  last hour's requests leave room for it, so it waits at least 3.6 × (N + 4P) seconds after the one before. The
-  60 seconds hold only while N + 4P ≤ 16, 16 requests in 60 seconds; with N = 10 and P = 10 a round is 50 requests
-  and waits at least 3 minutes.
+  round: they run at start, at sign-in and on a press, and count against the same hour. A round starts only when both
+  of these rules allow it:
+  - **Spacing:** at least max(60, 3.6 × (N + 4P)) seconds after the round before while the window has focus, and
+    max(300, 3.6 × (N + 4P)) seconds without focus. 3.6 seconds is an hour over 1,000, so the 60 seconds hold only
+    while N + 4P ≤ 16; with N = 10 and P = 10 a round is 50 requests and waits at least 3 minutes.
+  - **Room:** the last hour's requests, the rounds with their extra pages and the listings and reads above alike,
+    plus N + 4P, come to at most 1,000. An extra page goes only when the last hour has room for it too; otherwise it
+    waits for the next round.
 - A change shows within one round, and how long a round waits depends on N, P and the budget.
-- Test, `polling_stays_within_hourly_budget`: with N = 10 and P = 10, the fake GitHub receives at most 1,000 requests
-  in an hour, 304s and extra pages among them, and rounds start at least 3 minutes apart.
+- Test, `polling_stays_within_hourly_budget`: on a test clock that the test moves, with N = 10 and P = 10, rounds
+  start at least 3 minutes apart with focus and at least 5 minutes apart without. With every answer two pages long
+  and the start listings counted, the fake GitHub receives at most 1,000 requests in any hour, 304s among them, and
+  the room rule holds back rounds that the spacing alone would allow.
 
 ## The points and their tests
 
-The tests run against a fake GitHub (an HTTPS server with a test certificate, reached through a base address that
-only test builds can set) or a local bare repository.
+The tests reach GitHub in one of four ways, and "the fake GitHub" above means the first two, or the HTTPS server in the
+CI-only tests. No socket opens in the first three. Tests that reach no GitHub, such as point 6's checks of the token's
+git, need none of them.
+
+1. **In-process fake.** Test builds put a fake behind the core's HTTP transport seam, the one place where the core's API
+   client hands a request to the network; only test builds can put it there. It serves points 1 to 4 and 8 to 14,
+   Offline, opening pull requests, polling, and the API calls of the tests below. The core follows redirects above the
+   seam, so `token_never_sent_to_other_host` is one of these.
+2. **Local bare repository.** git pushes and fetches through a `file://` push address that only test builds can set:
+   point 5's tests, `push_refuses_default_branch_tags_and_force`, `fetch_with_token_follows_push_rules`,
+   `push_from_sha256_clone`, `push_from_shallow_clone`, `push_from_partial_clone`,
+   `every_pushed_commit_screened_for_secrets_and_words`, `push_stops_when_github_head_moved`,
+   `push_with_agents_commit_waits_for_press`, `lfs_repository_refused_before_push`,
+   `filter_and_workflow_changes_refused_before_push`, `others_pull_request_fetched_by_number`,
+   `others_pull_request_fetched_into_token_folder` and `alternate_refs_command_runs_nothing_from_path`.
+3. **Stand-in transport,** as in E12 and E13: `token_never_in_child_args_or_env`. With no transport at all,
+   `credential_helper_asked_for_github_com_only` asks a top-level `git credential fill`, as in E12b.
+4. **CI only.** `url_rewrite_to_listener_sends_it_nothing`, `planted_http_keys_do_not_apply`,
+   `wrong_certificate_gets_no_token` and `token_reaches_only_git` need a local HTTPS server with a test certificate,
+   or a listener, and in E11 the sandbox here refused to open a local port. They run in CI only, and the failing run
+   that comes before their code is CI's.
 
 | Point | Mechanism | Test |
 |---|---|---|
@@ -593,7 +695,7 @@ only test builds can set) or a local bare repository.
 | 2. Token store | Two Keychain items, this device only, not synced, signed app only, no prompt that hands them over; no other store | `no_keychain_turns_github_off_and_stores_nothing`; live check: shell and agent can't read the items, and no prompt appears |
 | 3. Token exposure | No text form; a `/bin/sh` snippet reads it once from an fd 3 pipe; one refresh at a time; save before drop | `token_never_in_logs_events_or_page`, `token_never_in_child_args_or_env`, `one_refresh_at_a_time`, `new_pair_saved_before_old_dropped` |
 | 4. Permissions | Five repository permissions; `repository_selection` and `permissions` checked; Disconnect revokes, then deletes | `installation_on_all_repositories_is_refused`, `installation_with_extra_permission_is_refused`, `disconnect_revokes_then_deletes_tokens`, `disconnect_offline_deletes_tokens_and_shows_revoke_path` |
-| 5. Commit | Settings read and checked first; built environment; temporary git folder in the repository's object format; sheet's tree built with the work tree's attributes and settings in a temporary object folder, built again on the press; repositories other users own refused; index moved in one `update-index --add` run, then the branch, and put back when a step fails; hooks off by folder, event and name; git probe; only on a press | `hostile_repository_config_runs_nothing`, `commit_holds_reviewed_tree`, `temporary_folder_tree_matches_git_add`, `git_ignoring_hook_event_key_cannot_commit`, `nothing_commits_or_pushes_before_press`, `commit_keeps_files_the_user_staged`, `other_staged_blob_refuses_commit`, `index_step_failure_moves_nothing`, `index_put_back_when_branch_moved`, `repository_another_user_owns_is_refused` |
+| 5. Commit | Settings read and checked first; built environment; temporary git folder in the repository's object format; sheet's tree built with the work tree's attributes and settings in a temporary object folder, built again on the press; task's folder, git folder and shared git folder named for each step, a worktree's links checked; repositories other users own refused; index moved in one `update-index --add` run, then the branch, and put back when a step fails; a commit from the default branch or no branch on a new branch, in one `update-ref` transaction; hooks off by folder, event and name; git probe; only on a press | `hostile_repository_config_runs_nothing`, `commit_holds_reviewed_tree`, `temporary_folder_tree_matches_git_add`, `git_ignoring_hook_event_key_cannot_commit`, `nothing_commits_or_pushes_before_press`, `commit_keeps_files_the_user_staged`, `other_staged_blob_refuses_commit`, `index_step_failure_moves_nothing`, `index_put_back_when_branch_moved`, `worktree_task_commits_and_pushes_from_its_own_folders`, `worktree_git_file_pointing_elsewhere_is_refused`, `commit_from_default_branch_goes_on_new_branch`, `repository_another_user_owns_is_refused` |
 | 6. Push | URL confirmed by API; one branch, fast-forward; commits listed first; a git checked by rule, from candidates without `PATH` or `DEVELOPER_DIR`, with its helpers, owners up to `/` and libraries, run at its checked path; a new token folder, checked whole before each run; http settings scoped to the push URL; the snippet and fd 3 pipe, for `github.com` only | `url_rewrite_to_listener_sends_it_nothing`, `push_refuses_default_branch_tags_and_force`, `fetch_with_token_follows_push_rules`, `credential_helper_asked_for_github_com_only`, `token_git_ownership_checked_up_to_root`, `token_git_checked_at_resolved_path`, `token_git_helper_checked`, `token_git_library_rule`, `token_folder_with_extra_entry_is_refused`, `planted_http_keys_do_not_apply`, `token_reaches_only_git`, `alternate_refs_command_runs_nothing_from_path`, `push_from_sha256_clone`, `push_from_shallow_clone`, `push_from_partial_clone` |
 | 7. Publishing | Tree compared on the press; every outgoing commit's files and message screened before the push; push bound to GitHub's head; fast-forward only; commits E6 Code didn't make shown and pressed first; LFS repositories, filtered files and workflow changes refused; file list; secret and path blocks; template words | `changed_file_after_drawing_redraws_sheet`, `every_pushed_commit_screened_for_secrets_and_words`, `push_stops_when_github_head_moved`, `push_with_agents_commit_waits_for_press`, `lfs_repository_refused_before_push`, `filter_and_workflow_changes_refused_before_push`, `pull_request_lists_every_file_and_blocks_secrets`, `pull_request_words_hold_no_local_path_or_name` |
 | 8. Approve and merge | Only on a press; head pinned; `sha` on merge; checks, statuses, review decision and rules; squash | `nothing_approves_or_merges_before_press`, `merge_refuses_when_head_moved`, `merge_waits_for_checks_and_approvals`, `merge_refuses_rule_it_cannot_evaluate`, `approve_refuses_when_head_moved`, `merge_is_squash_by_default`; live check: classic protection unmet, as an admin, waits |
@@ -605,7 +707,8 @@ only test builds can set) or a local bare repository.
 | 14. Network | Two hosts; HTTPS checked; same-host redirects only; size limit; strict parsing | `token_never_sent_to_other_host`, `wrong_certificate_gets_no_token`, `oversized_response_refused`, `unknown_value_is_an_error` |
 | Offline | Local work goes on; GitHub actions fail with a message; nothing runs later | `offline_action_fails_and_does_not_retry` |
 
-A check in `pnpm check` confirms that the release build can't set the fake GitHub's base address.
+A check in `pnpm check` confirms that the release build can't put the fake behind the seam, set the fake GitHub's
+base address, or set a `file://` push address.
 
 ## Consequences
 
@@ -626,14 +729,15 @@ A check in `pnpm check` confirms that the release build can't set the fake GitHu
   | Xcode only, the user an admin | — | — |
 
   A Mac whose user isn't an admin wasn't tried. Everything that doesn't commit or use the token works with any git.
-- **Narrower than git.** Runs with the token ignore every proxy setting and variable, so a Mac that reaches GitHub
-  only through a proxy can't push or fetch from E6 Code. They trust only the authorities in `/etc/ssl/cert.pem`, so a
-  root that only the Keychain trusts isn't trusted there (What the docs didn't settle). In a partial clone, a step
-  that needs a missing object stops instead of fetching it (E10); a push of new commits still worked (E12). A path
-  the user staged with a third blob refuses the commit, and the user's own attributes file isn't read (point 5). A
-  repository that another user owns can't commit from E6 Code (point 5). A push that carries commits E6 Code didn't
-  make waits until the user has seen them (point 7). A push is a fast-forward only, and one whose branch moved on
-  GitHub after the sheet was drawn stops and starts over (points 6 and 7).
+- **Narrower than git.** Runs with the token ignore every proxy setting and variable, so a Mac that reaches GitHub only
+  through a proxy can't push or fetch from E6 Code. They trust only the authorities in `/etc/ssl/cert.pem`, so a root
+  that only the Keychain trusts isn't trusted there (What the docs didn't settle). In a partial clone, a step that needs
+  a missing object stops instead of fetching it (E10); a push of new commits still worked (E12). A path the user staged
+  with a third blob refuses the commit, and the user's own attributes file isn't read (point 5). A repository that
+  another user owns can't commit from E6 Code, nor can a worktree whose `.git` file or git folder doesn't lead back to
+  it, and a task in the repository folder on its default branch or on no branch ends on a new branch (point 5). A push
+  that carries commits E6 Code didn't make waits until the user has seen them (point 7). A push is a fast-forward only,
+  and one whose branch moved on GitHub after the sheet was drawn stops and starts over (points 6 and 7).
 - **Same-user exposure.** The token's git, folder and pipe keep the token from other users' programs and from
   programs E6 Code starts, but not from every program running as the user: one could change the token folder
   between the check and git's read of it, or during the run, set keys the core doesn't pass, or attach a debugger to
@@ -729,6 +833,10 @@ Each choice names the proposal first, then the other way, then the recommendatio
 7. **Commits E6 Code didn't make, such as an agent's, under a push:** stop the push until the user has seen each one
    on a sheet (point 7), or push them with point 7's checks only. Recommended: stop. Otherwise an agent's commit
    reaches GitHub with the user's token without the user seeing it.
+8. **A task in the repository folder on its default branch, or on no branch:** commit on a new branch named on the
+   sheet and move the folder to it (point 5), or commit on the default branch and push to a new branch on GitHub.
+   Recommended: the new branch. Otherwise the local default branch gets a commit that GitHub's default branch won't
+   have after the squash merge (point 8), and the two part.
 
 ## What the docs didn't settle
 
@@ -797,12 +905,15 @@ git's manual on git-scm.com, read on 2026-12-14: [git][git], [git-config][git-co
 [git-commit-tree][git-commit-tree], [git-push][git-push], [git-fetch][git-fetch],
 [git-check-ref-format][git-check-ref-format], [gitcli][gitcli], [githooks][githooks], [git-hook][git-hook],
 [git-read-tree][git-read-tree], [git-update-ref][git-update-ref], [git-update-index][git-update-index],
-[git-init][git-init], [git-rev-list][git-rev-list] and [gitrepository-layout][gitrepository-layout].
+[git-init][git-init], [git-rev-list][git-rev-list] and [gitrepository-layout][gitrepository-layout]. In fix round 4,
+on 2026-12-15: [git-rev-parse][git-rev-parse] and [git-worktree][git-worktree], and again gitrepository-layout,
+git-update-ref and git-config.
 
 Decisions [0004](0004-repositories.md), for finding git and running it, and [0008](0008-branch-and-remote.md), for
-reading the remote and the trace variables; BD-009 and BD-011, for the coding tools and the limits on tasks; BD-013
-v2.8, for the rule that one coding tool runs at a time; BD-016 v2.3, for the number of tasks that run at once;
-BD-018 and BD-020, for the hidden characters of point 12.
+reading the remote and the trace variables; BD-009 and BD-011, for the coding tools and the limits on tasks, and
+BD-011 for a task's place and branch (points 5 and 7); BD-013 v2.8, for the rule that one coding tool runs at a time;
+BD-016 v2.3, for the number of tasks that run at once; BD-018 and BD-020, for the hidden characters of point 12; and
+BD-013 and BD-020, for what an agent can't do with git and where Commit and **Open PR** come (point 7).
 
 [user-token]:
   https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app
@@ -855,6 +966,8 @@ BD-018 and BD-020, for the hidden characters of point 12.
 [git-init]: https://git-scm.com/docs/git-init
 [git-rev-list]: https://git-scm.com/docs/git-rev-list
 [gitrepository-layout]: https://git-scm.com/docs/gitrepository-layout
+[git-rev-parse]: https://git-scm.com/docs/git-rev-parse
+[git-worktree]: https://git-scm.com/docs/git-worktree
 [cred-api]: https://docs.github.com/en/rest/credentials/revoke
 [token-formats]:
   https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github

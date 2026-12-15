@@ -1,0 +1,52 @@
+start 2026-12-15T02:14:44Z
+=== git version 2.54.0 (Apple Git-157)
+--- i) reset and helper both with -c
+i)
+transport: its git's credential.helper values: [|] credential.https://github.com.helper values: 1
+username=x-access-token
+password=fake-token-e12b
+fatal: remote helper 'e6test' aborted session
+core: run exit 128, other program exit 0
+--- ii) helper through GIT_CONFIG_COUNT, reset with -c
+ii)
+transport: its git's credential.helper values: [|] credential.https://github.com.helper values: 1
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+fatal: remote helper 'e6test' aborted session
+core: run exit 128, other program exit 0
+--- iii) reset and helper both through GIT_CONFIG_COUNT
+iii)
+transport: its git's credential.helper values: [|] credential.https://github.com.helper values: 1
+username=x-access-token
+password=fake-token-e12b
+fatal: remote helper 'e6test' aborted session
+core: run exit 128, other program exit 0
+--- ii) again, the top-level git's own view, with no transport: git credential fill under the same settings
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+core: run exit 128, other program exit 0
+end 2026-12-15T02:14:46Z
+start 2026-12-15T02:14:46Z
+=== git version 2.56.1
+--- i) reset and helper both with -c
+i)
+transport: its git's credential.helper values: [|] credential.https://github.com.helper values: 1
+username=x-access-token
+password=fake-token-e12b
+fatal: remote helper 'e6test' aborted session
+core: run exit 128, other program exit 0
+--- ii) helper through GIT_CONFIG_COUNT, reset with -c
+ii)
+transport: its git's credential.helper values: [|] credential.https://github.com.helper values: 1
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+fatal: remote helper 'e6test' aborted session
+core: run exit 128, other program exit 0
+--- iii) reset and helper both through GIT_CONFIG_COUNT
+iii)
+transport: its git's credential.helper values: [|] credential.https://github.com.helper values: 1
+username=x-access-token
+password=fake-token-e12b
+fatal: remote helper 'e6test' aborted session
+core: run exit 128, other program exit 0
+--- ii) again, the top-level git's own view, with no transport: git credential fill under the same settings
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+core: run exit 128, other program exit 0
+end 2026-12-15T02:14:47Z
