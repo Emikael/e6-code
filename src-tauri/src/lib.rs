@@ -346,6 +346,7 @@ fn save<R: Runtime>(app: &AppHandle<R>) {
 /// events as the app hears them.
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -368,8 +369,8 @@ mod tests {
     use crate::adding::{self, Flow, Tools};
     use crate::branch::{self, Reading};
     use crate::dock::{self, Actions, Chosen, Clock, Confirmed, Dock, Shown};
-    use crate::folder::Presence;
-    use crate::git::{Git, Search};
+    use crate::folder::{Places, Presence};
+    use crate::git::{Git, Search, TIME_LIMIT};
     use crate::menu::{
         self, ADD_REPOSITORY, DOCK_SHOW_IN_FINDER, PREVIOUS_REPOSITORY, SHOW_IN_FINDER,
     };
@@ -638,11 +639,40 @@ mod tests {
     /// macOS tells the main window that a repository was dropped on it, and the page, on first run, asks for the drop.
     #[test]
     fn a_repository_dropped_on_the_main_window_on_first_run_is_added() {
-        let data = TempFolder::new("drop");
+        dropped_on_first_run("drop", Tools::this_mac);
+    }
+
+    /// A git that ends on a signal while the drop is added, here one that it sends itself. E6 Code stops git only after
+    /// the time limit, and then says that git gave no answer, so the drop test can't tell whether adding works, and
+    /// says so.
+    #[test]
+    #[should_panic(expected = "git ended on a signal")]
+    fn a_drop_whose_git_ends_on_a_signal_fails_saying_so() {
+        let bin = TempFolder::new("killed-git");
+        let git = bin.path().join("git");
+        std::fs::write(&git, "#!/bin/sh\nkill -KILL $$\n").unwrap();
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = bin.path().as_os_str().to_owned();
+        dropped_on_first_run("drop-killed", move || {
+            let search = Search {
+                path: Some(path.clone()),
+                usual_places: Vec::new(),
+                developer_dir: None,
+            };
+            Tools::new(search, Places::this_mac(), TIME_LIMIT)
+        });
+    }
+
+    /// A repository set up with this Mac's git, dropped on the main window on first run, is added by an app that finds
+    /// git with `tools`. The data folder is labelled `label`.
+    fn dropped_on_first_run(label: &str, tools: impl Fn() -> Tools + Send + Sync + 'static) {
+        let data = TempFolder::new(label);
         let folder = data.path().join("notes");
         std::fs::create_dir(&folder).unwrap();
         git_init(&folder, data.path());
-        let (app, main) = started(data.path(), &Arc::new(AtomicUsize::new(0)));
+        let flow = Flow::new(Repositories::load(data.path(), false));
+        let window = StandIn(Arc::default(), Arc::default());
+        let (app, main) = launched(Dock::checking(flow, window, tools, adding::check), Still);
 
         let dropped = WindowEvent::DragDrop(DragDropEvent::Drop {
             paths: vec![folder.clone()],
@@ -664,6 +694,13 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(10));
         };
+        if let Some(adding::Prompt::Failed { message, .. }) = &view.prompt {
+            assert!(
+                !message.starts_with("git stopped with signal"),
+                "git ended on a signal ({message}). E6 Code stops git only after the time limit, saying that git \
+                 gave no answer, so this run can't tell whether adding works"
+            );
+        }
         let real = std::fs::canonicalize(&folder).unwrap();
         let added: Vec<&str> = view
             .repositories
