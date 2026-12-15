@@ -309,8 +309,6 @@ mod macos {
         );
     }
 
-    /// Three repositories stored in `data`, `first`, `second` and `third`, each a folder in `folders`, with the first
-    /// open.
     /// Alerts that show nothing, and leave each question unanswered, which counts as Cancel.
     struct NoAlerts;
 
@@ -320,6 +318,8 @@ mod macos {
         fn tell_not_saved(&self) {}
     }
 
+    /// Three repositories stored in `data`, `first`, `second` and `third`, each a folder in `folders`, with the first
+    /// open.
     fn three_stored(folders: &TempFolder, data: &TempFolder) {
         let mut stored = Repositories::load(data.path(), false);
         for name in ["first", "second", "third"] {
