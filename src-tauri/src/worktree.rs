@@ -1068,9 +1068,39 @@ impl<'a> InRepository<'a> {
     }
 }
 
+/// What is at the folder of a recorded worktree.
+enum Folder {
+    /// A folder in the worktrees folder, as E6 Code makes one.
+    Own(OwnFolder),
+    /// Nothing.
+    Gone,
+    /// Something E6 Code didn't make: a link, a file, or a path outside the worktrees folder.
+    Foreign,
+}
+
+/// A real folder, not a link, in the worktrees folder. Only `Folder::of` makes one, so that only such a folder is
+/// removed with its worktree.
+struct OwnFolder(PathBuf);
+
+impl Folder {
+    /// What is at `folder`, which E6 Code made in `root`.
+    fn of(root: &Path, folder: &Path) -> Folder {
+        if folder.parent() != Some(root) {
+            return Folder::Foreign;
+        }
+        match fs::symlink_metadata(folder) {
+            Ok(metadata) if metadata.is_dir() => Folder::Own(OwnFolder(folder.to_path_buf())),
+            Ok(_) => Folder::Foreign,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Folder::Gone,
+            Err(_) => Folder::Foreign,
+        }
+    }
+}
+
 /// Removes the folder of `record`'s worktree, which is in `root`. With `in_turn`, when git may have changed the
 /// repository, also removes the worktree, and the branch while it is at its base. Git runs no hook and no filter, and
-/// isn't stopped. Returns the folder that holds the data of the repository's worktrees, when git ran.
+/// isn't stopped. Returns the folder that holds the data of the repository's worktrees, when git ran. Changes nothing
+/// when something else than the folder E6 Code made is at its path.
 fn remove(
     root: &Path,
     record: &Record,
@@ -1082,6 +1112,16 @@ fn remove(
         Ok(Some(output)) => Ok(output),
         Ok(None) => Err("git was stopped".to_owned()),
         Err(error) => Err(error.to_string()),
+    };
+    let own = match Folder::of(root, &worktree.folder) {
+        Folder::Own(own) => Some(own),
+        Folder::Gone => None,
+        Folder::Foreign => {
+            return Err(format!(
+                "Something else than the folder E6 Code made is at {}. E6 Code left it and the repository as they are",
+                worktree.folder.display()
+            ));
+        }
     };
     let pins = match in_turn {
         Some(in_turn) => cleanup_pins(in_turn.repository)?,
@@ -1104,10 +1144,12 @@ fn remove(
         }
     }
 
-    let ours = worktree.folder.parent() == Some(root)
-        && fs::symlink_metadata(&worktree.folder).is_ok_and(|metadata| metadata.is_dir());
-    if ours {
-        fs::remove_dir_all(&worktree.folder).map_err(|error| error.to_string())?;
+    // Git removes the folder of a worktree that it lists.
+    if let Some(OwnFolder(folder)) = own {
+        match fs::remove_dir_all(folder) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.to_string()),
+            _ => {}
+        }
     }
 
     let Some(InTurn { repository, turn }) = in_turn else {
