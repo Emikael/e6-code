@@ -20,6 +20,9 @@ pub const AGENTS_EVENT: &str = "agents";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentsView {
+    /// The view's number: each view is built under the lock with a greater one than the last, so the page can drop
+    /// an older view that arrives after a newer one.
+    pub serial: u64,
     pub chosen: bool,
     pub agents: Vec<Agent>,
     pub offer: Offer,
@@ -188,6 +191,7 @@ fn offer_of(kept: &Kept) -> Offer {
 fn view_of(kept: &Kept) -> AgentsView {
     let offer = offer_of(kept);
     AgentsView {
+        serial: 0,
         chosen: kept.roster.chosen(),
         agents: kept.roster.agents().to_vec(),
         offer,
@@ -492,6 +496,28 @@ mod tests {
         assert_eq!(view["chosen"], json!(false));
         assert_eq!(view["agents"], json!([]));
         assert!(!chosen(started.app.handle()));
+    }
+
+    /// Each view has a greater number than the one built before it, whichever of the page's ask, a tool's answer or a
+    /// start built it, so the page can drop an older view that arrives late.
+    #[test]
+    fn each_view_has_a_greater_number_than_the_last() {
+        let folder = Folder::new("agents-app-serial");
+        let started = started(Some(&folder));
+        let serial = |view: &Value| view["serial"].as_u64().unwrap();
+        let last = || started.told.lock().unwrap().last().cloned().unwrap();
+        let mut serials = vec![serial(&sends(&started.main, "agents", json!({})))];
+        tools_told(started.app.handle(), &rows(Shown::Ready, Shown::Ready));
+        serials.push(serial(&last()));
+        serials.push(serial(&sends(&started.main, "agents", json!({}))));
+        sends(&started.main, "start_agents", json!({ "start": "team" }));
+        serials.push(serial(&last()));
+        tools_told(started.app.handle(), &rows(Shown::Ready, Shown::NotFound));
+        serials.push(serial(&last()));
+        assert!(
+            serials.windows(2).all(|pair| pair[0] < pair[1]),
+            "the numbers don't grow: {serials:?}"
+        );
     }
 
     /// Criterion 22: the coding tools' first answers reach the agents through their told rows, and asking for the
