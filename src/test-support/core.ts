@@ -96,6 +96,8 @@ export interface AgentsSent {
   tools: { tool: ToolId; state: ToolState; version: string | null }[];
   team: AgentSent[];
   one: AgentSent[];
+  /** What **Add an agent** starts with in Settings. */
+  next: AgentSent;
 }
 
 /** The head colours in look order (src-tauri/src/agents/looks.rs). */
@@ -177,12 +179,22 @@ export function agentsView(parts: Partial<AgentsSent> = {}): AgentsSent {
     tools: tools(),
     team: TEAM,
     one: ALONE,
+    next: {
+      name: "Reviewer",
+      role: "Reviews pull requests",
+      tool: "claudeCode",
+      look: look(1),
+    },
     ...parts,
   };
 }
 
 /** The choice made, with the team. */
-export const CHOSEN: AgentsSent = agentsView({ chosen: true, agents: TEAM });
+export const CHOSEN: AgentsSent = agentsView({
+  chosen: true,
+  agents: TEAM,
+  next: { name: "", role: "", tool: "codex", look: look(6) },
+});
 
 /** A view as the core sends it, with every field. */
 const asSent = (shown: View): View => ({ removed: null, ...shown });
@@ -205,6 +217,11 @@ export interface AgentsCore {
   agents?: AgentsSent | Promise<AgentsSent> | "never" | "refuse";
   /** The answer to `start_agents`, or a promise of it: "created" by default. */
   started?: string | Promise<string>;
+  /**
+   * The answers to other commands, by name, each a value or a promise of one, read as each command arrives, so a test
+   * can change them between steps. A command not named here gets null.
+   */
+  answers?: Record<string, unknown>;
 }
 
 /**
@@ -215,7 +232,7 @@ export interface AgentsCore {
  */
 export function fakeCore(
   first: View | Promise<View> | "never" | "refuse",
-  { agents = CHOSEN, started = "created" }: AgentsCore = {},
+  { agents = CHOSEN, started = "created", answers = {} }: AgentsCore = {},
 ) {
   const sent: Sent[] = [];
   mockWindows("main");
@@ -238,7 +255,7 @@ export function fakeCore(
       // Settings asks for the menu's shortcuts; these tests don't look at them.
       if (command === "shortcuts") return [];
       if (!UPDATES.has(command)) sent.push({ command, args });
-      return null;
+      return command in answers ? answers[command] : null;
     },
     { shouldMockEvents: true },
   );

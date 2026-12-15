@@ -427,7 +427,8 @@ describe("opening Settings at one tool's row (criterion 14)", () => {
 });
 
 describe("the section in Settings (criteria 15 and 16)", () => {
-  it("sits between Appearance and Keyboard shortcuts, and choosing it brings it into view and marks it", async () => {
+  // BD-010 puts Agents between Appearance and Coding tools (src/settings-agents.test.tsx).
+  it("sits between Agents and Keyboard shortcuts, and choosing it brings it into view and marks it", async () => {
     const scrolled: string[] = [];
     Element.prototype.scrollIntoView = vi.fn(function (this: Element) {
       scrolled.push(this.querySelector("h2")?.textContent ?? "");
@@ -435,6 +436,14 @@ describe("the section in Settings (criteria 15 and 16)", () => {
     drawApp();
     await openSettings();
     const list = screen.getByRole("navigation", { name: "Settings sections" });
+    const names = within(list)
+      .getAllByRole("button")
+      .map((entry) => entry.textContent);
+    expect(names.slice(names.indexOf("Coding tools") - 1)).toEqual([
+      "Agents",
+      "Coding tools",
+      "Keyboard shortcuts",
+    ]);
     fireEvent.click(within(list).getByRole("button", { name: "Coding tools" }));
     expect(scrolled).toEqual(["Coding tools"]);
     expect(
