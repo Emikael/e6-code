@@ -221,6 +221,9 @@ const GONE_LIMIT: Duration = Duration::from_secs(10);
 /// How often a make that waits for its repository's turn looks whether it was stopped.
 const TURN_CHECK: Duration = Duration::from_millis(50);
 
+/// How long a start tries to hold the data folder that another holder has.
+const HOLD_WAIT: Duration = Duration::from_secs(2);
+
 /// The most characters of a repository's or a branch's name that a folder name keeps.
 const NAME_LIMIT: usize = 40;
 
@@ -300,14 +303,20 @@ pub struct Worktrees {
     home: PathBuf,
     folder: PathBuf,
     git: Box<dyn Fn() -> Option<Git> + Send + Sync>,
-    store: Store,
+    /// The records file, while this run holds the data folder, so that no other run changes the records meanwhile.
+    /// Else why this run makes nothing.
+    store: Result<Held, String>,
     shared: Mutex<Shared>,
     /// Told each time a make ends.
     ended: Condvar,
     busy: Busy,
-    /// The data folder, held for this run so that no other run changes its records meanwhile. `None` when another
-    /// run holds it: then nothing is made.
-    held: Option<File>,
+}
+
+/// The records file of a data folder that this run holds.
+struct Held {
+    store: Store,
+    /// Holds the data folder until it is dropped.
+    _lock: File,
 }
 
 /// The repositories whose worktrees a git of this app changes or lists, by their git common folder, which holds the
@@ -404,12 +413,15 @@ impl Worktrees {
         data: &Path,
         git: impl Fn() -> Option<Git> + Send + Sync + 'static,
     ) -> Worktrees {
-        let held = hold(data);
-        let (store, found) = Store::open::<Records>(data, RECORDS_FILE);
-        let records = match found {
-            store::Found::Data(records) => records.worktrees,
-            _ => Vec::new(),
-        };
+        // Opened only when held: opening can set the file aside.
+        let mut records = Vec::new();
+        let store = hold(data).map(|lock| {
+            let (store, found) = Store::open::<Records>(data, RECORDS_FILE);
+            if let store::Found::Data(found) = found {
+                records = found.worktrees;
+            }
+            Held { store, _lock: lock }
+        });
         let name = if development {
             DEV_WORKTREES_FOLDER
         } else {
@@ -427,7 +439,6 @@ impl Worktrees {
             }),
             ended: Condvar::new(),
             busy: Busy::default(),
-            held,
         }
     }
 
@@ -439,12 +450,8 @@ impl Worktrees {
     /// Makes a worktree for `request`, with a yes for the filters in `agreed`. Waits until it is made, refused,
     /// failed or stopped. A task that has a worktree gets it back, made once.
     pub fn make(&self, request: &Request, agreed: &[Filter], stop: &Stop) -> Made {
-        if self.held.is_none() {
-            return Made::Failed(
-                "Another copy of E6 Code uses this data folder, so this one makes no worktree. Quit both copies, then \
-                 open one again"
-                    .to_owned(),
-            );
+        if let Err(why) = &self.store {
+            return Made::Failed(why.clone());
         }
         let _running = match self.start(&request.task, stop) {
             Ok(running) => running,
@@ -567,7 +574,7 @@ impl Worktrees {
             turn: &turn,
         };
         let plan = self.check(&in_turn, request, agreed)?;
-        if !self.store.can_save() {
+        if !self.store.as_ref().is_ok_and(|held| held.store.can_save()) {
             return Err(Made::Failed(
                 "E6 Code can't save its list of worktrees".to_owned(),
             ));
@@ -1035,7 +1042,11 @@ impl Worktrees {
         let records = Records {
             worktrees: shared.records.clone(),
         };
-        if self.store.save(&records)? {
+        let held = self
+            .store
+            .as_ref()
+            .map_err(|why| io::Error::other(why.clone()))?;
+        if held.store.save(&records)? {
             Ok(())
         } else {
             Err(io::Error::other("E6 Code can't save its list of worktrees"))
@@ -1134,14 +1145,35 @@ impl<'a> InRepository<'a> {
 }
 
 /// Holds the folder `data` for this run with flock(2), which the system lets go when the run ends, however it ends.
-/// `None` when another run, in this process or another one, holds it.
-fn hold(data: &Path) -> Option<File> {
+/// Else why not, for the user: another run, in this process or another one, holds it, or it can't be held.
+fn hold(data: &Path) -> Result<File, String> {
+    let cant = |error: io::Error| {
+        format!("E6 Code can't hold its data folder, so it makes no worktree: {error}")
+    };
     // Store makes the folder when it first saves.
-    let _ = fs::create_dir_all(data);
-    let folder = File::open(data).ok()?;
-    // SAFETY: flock only reads the descriptor, which `folder` keeps open.
-    let locked = unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0;
-    locked.then_some(folder)
+    fs::create_dir_all(data).map_err(cant)?;
+    let folder = File::open(data).map_err(cant)?;
+    // A process that another thread forks keeps a lock that this process let go until it starts its program, so a
+    // lock held by this process a moment ago can still be held for a short while.
+    let deadline = Instant::now() + HOLD_WAIT;
+    let error = loop {
+        // SAFETY: flock only reads the descriptor, which `folder` keeps open.
+        if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            return Ok(folder);
+        }
+        let error = io::Error::last_os_error();
+        if error.raw_os_error() != Some(libc::EWOULDBLOCK) || Instant::now() >= deadline {
+            break error;
+        }
+        std::thread::sleep(TURN_CHECK);
+    };
+    if error.raw_os_error() == Some(libc::EWOULDBLOCK) {
+        Err("Another copy of E6 Code uses this data folder, so this one makes no worktree. Quit both copies, then \
+             open one again"
+            .to_owned())
+    } else {
+        Err(cant(error))
+    }
 }
 
 /// What is at the folder of a recorded worktree. In a module of its own, so that nothing else makes an `OwnFolder`.
