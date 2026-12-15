@@ -835,6 +835,64 @@ mod tests {
         );
     }
 
+    /// Manager's ruling on the review of part B: a list entry that is a link, in a folder that another user can change,
+    /// could be pointed somewhere else, so a tool found through it is blocked with that folder's reason, though the
+    /// folder it leads to is safe. A later entry for the same folder doesn't make it safe, as the first one is searched
+    /// first.
+    #[test]
+    fn a_tool_found_through_a_list_entry_that_is_a_link_in_a_folder_another_user_can_change_is_blocked()
+     {
+        let top = Folder::new("link-entry");
+        let [shared, safe] = ["shared", "safe"].map(|name| top.folder(name));
+        let codex = program(&safe.join("codex"), "binary", 0o755);
+        let entry = shared.join("bin");
+        symlink(&safe, &entry).unwrap();
+        open_to_all(&shared);
+        let reader = Below::new(top.path());
+        let users = Users::this_mac();
+        // SAFETY: getuid can't fail.
+        let user = unsafe { libc::getuid() };
+        let judge = Judge {
+            user,
+            accounts: &users,
+            reader: &reader,
+        };
+        let blocked = Err(Blocked::Changeable(Changeable {
+            path: shared.clone(),
+            why: Why::Everyone,
+        }));
+        for folders in [vec![entry.as_path()], vec![&entry, &safe]] {
+            let list = searched(&folders, &reader);
+            let found = find(Tool::Codex, &list, &reader).unwrap();
+            assert_eq!(found, Program::at(&codex));
+            assert_eq!(
+                may_start(&found, &list.cleaned(&judge), list.skipped(), &judge),
+                blocked
+            );
+        }
+        let list = searched(&[&safe], &reader);
+        let found = find(Tool::Codex, &list, &reader).unwrap();
+        assert!(may_start(&found, &list.cleaned(&judge), list.skipped(), &judge).is_ok());
+    }
+
+    /// The same ruling for an interpreter that `env` finds: one reached only through such an entry isn't found.
+    #[test]
+    fn a_script_whose_interpreter_is_reached_only_through_a_link_in_a_folder_another_user_can_change_cant_start()
+     {
+        let top = Folder::new("link-entry-env");
+        let [shared, other, bin] = ["shared", "other", "bin"].map(|name| top.folder(name));
+        let node = program(&other.join("e6-test-node"), "binary", 0o755);
+        let entry = shared.join("bin");
+        symlink(&other, &entry).unwrap();
+        open_to_all(&shared);
+        let tool = program(&bin.join("codex"), "#!/usr/bin/env e6-test-node\n", 0o755);
+        assert_eq!(judged(&top, &[&other, &bin], &tool), Ok(node));
+        assert_eq!(
+            judged(&top, &[&entry, &bin], &tool),
+            Err(Blocked::NoInterpreter)
+        );
+    }
+
     /// Decision 0011, the link-folder rule for interpreters: an interpreter that a first line names by a link starts
     /// under that path, so the folder that holds the link must be safe too, for the interpreter itself, for `env`, and
     /// for the program that `env` starts when the line names it by its path.
