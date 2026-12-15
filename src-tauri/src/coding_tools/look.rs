@@ -183,9 +183,12 @@ impl Started<'_> {
         let (searched, programs) = look(setup, &|tool, finding| {
             let mut inner = looks.lock();
             inner.rows[tool.index()] = Row::Done(finding);
+            inner.answered[tool.index()] = true;
             looks.told_of(&inner);
         });
         let mut inner = looks.lock();
+        // Every row has its answer from this look, so none is waiting to be given back.
+        inner.before_again = None;
         inner.programs = programs;
         inner.settled = Some(searched);
         inner.ended = Some(Instant::now());
@@ -195,8 +198,19 @@ impl Started<'_> {
 }
 
 impl Drop for Started<'_> {
+    /// Ends the look. One that never ran gives each row that a Check again during it set to "Checking…" its result back.
     fn drop(&mut self) {
-        self.looks.lock().running = false;
+        let mut inner = self.looks.lock();
+        inner.running = false;
+        if let Some(before) = inner.before_again.take() {
+            for (row, before) in inner.rows.iter_mut().zip(before) {
+                if *row == Row::Checking {
+                    *row = before;
+                }
+            }
+            self.looks.told_of(&inner);
+        }
+        drop(inner);
         self.looks.idle.notify_all();
     }
 }
@@ -225,6 +239,10 @@ struct Inner {
     running: bool,
     /// How many looks have started, so that a look that starts and ends while a start is judged is seen.
     started: u64,
+    /// The rows that the running look has answered.
+    answered: [bool; 5],
+    /// The rows as they were before a Check again during the running look, given back if that look never runs.
+    before_again: Option<[Row; 5]>,
     ended: Option<Instant>,
     /// The folders that the last look searched.
     settled: Option<Searched>,
@@ -239,6 +257,8 @@ impl Default for Looks {
                 rows: std::array::from_fn(|_| Row::Checking),
                 running: false,
                 started: 0,
+                answered: [false; 5],
+                before_again: None,
                 ended: None,
                 settled: None,
                 programs: Default::default(),
@@ -276,22 +296,46 @@ impl Looks {
 
     /// Starts a look for `reason`, asked for at `now`, unless one is running or the window got focus too soon after the
     /// last one. The look runs when the start is given its setup; until the start is dropped, no other look starts. A
-    /// start that gets no setup leaves the rows as they are.
+    /// start that gets no setup leaves the rows as they are. Check again while a look runs starts none, but at once
+    /// each row that the running look hasn't answered yet reads "Checking…" until it does.
     pub fn start(&self, reason: Reason, now: Instant) -> Option<Started<'_>> {
         let mut inner = self.lock();
+        if inner.running {
+            if reason == Reason::CheckAgain {
+                self.check_again_while_running(&mut inner);
+            }
+            return None;
+        }
         let too_soon = reason == Reason::Focus
             && inner
                 .ended
                 .is_some_and(|ended| now.saturating_duration_since(ended) < FOCUS_PAUSE);
-        if inner.running || too_soon {
+        if too_soon {
             return None;
         }
         inner.running = true;
         inner.started += 1;
+        inner.answered = [false; 5];
+        inner.before_again = None;
         Some(Started {
             looks: self,
             reason,
         })
+    }
+
+    fn check_again_while_running(&self, inner: &mut Inner) {
+        let rows = inner.rows.clone();
+        let mut changed = false;
+        for (row, answered) in inner.rows.iter_mut().zip(inner.answered) {
+            if !answered && *row != Row::Checking {
+                *row = Row::Checking;
+                changed = true;
+            }
+        }
+        if changed {
+            inner.before_again.get_or_insert(rows);
+            self.told_of(inner);
+        }
     }
 
     /// Starts and runs a look at once. Gives whether it ran.
