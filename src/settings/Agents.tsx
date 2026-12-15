@@ -87,6 +87,15 @@ function checkName(
   return { name, usedBy, ok: name !== "" && usedBy === undefined };
 }
 
+/** The new row's check: its name's, and whether its tool can be given. Add and Return both go by `ready`. */
+function checkNew(view: AgentsView, name: string, tool: Runs | null) {
+  const check = checkName(view.agents, name, null);
+  const given = choicesFor(view.tools, tool).some(
+    (choice) => choice.tool === tool && choice.given,
+  );
+  return { check, ready: check.ok && given };
+}
+
 /** The new row's start: the next member the core offers, with its tool. */
 const newRow = (view: AgentsView): Edit => ({
   kind: "add",
@@ -187,8 +196,8 @@ export function AgentsSection({
 
   const add = async (name: string, role: string, tool: Runs | null) => {
     if (view === null || saving || tool === null) return;
-    const check = checkName(view.agents, name, null);
-    if (!check.ok) return;
+    const { check, ready } = checkNew(view, name, tool);
+    if (!ready) return;
     setSaving(true);
     await addAgent(check.name, role.trim(), tool);
     setSaving(false);
@@ -465,11 +474,8 @@ function NewRow({
   readonly onCancel: () => void;
 }) {
   const usedId = useId();
-  const check = checkName(view.agents, edit.name, null);
+  const { check, ready } = checkNew(view, edit.name, edit.tool);
   const choices = choicesFor(view.tools, edit.tool);
-  const given = choices.some(
-    (choice) => choice.tool === edit.tool && choice.given,
-  );
   return (
     <li
       className="agent-row agent-row-new"
@@ -505,7 +511,7 @@ function NewRow({
       <button
         type="button"
         className="agent-button"
-        disabled={!check.ok || !given || saving}
+        disabled={!ready || saving}
         onClick={onAdd}
       >
         Add
