@@ -631,6 +631,23 @@ describe("Add an agent (criterion 15)", () => {
     ]);
   });
 
+  it("sends nothing on Return once the chosen tool can't be given, and keeps the row and its name", async () => {
+    const core = await openAgents(ONE_AGENT);
+    await click(addAnAgent());
+    await type(field("Name"), "Critic");
+    await core.tellAgents({
+      ...ONE_AGENT,
+      serial: 2,
+      tools: tools({ claudeCode: "notFound" }),
+    });
+    expect(button("Add")).toHaveProperty("disabled", true);
+    field("Name").focus();
+    await press("Enter");
+    expect(changes(core)).toEqual([]);
+    expect(newRow()).not.toBeNull();
+    expect(field("Name").value).toBe("Critic");
+  });
+
   it("keeps a name to 40 characters and a role to 80", async () => {
     await openAgents(ONE_AGENT);
     await click(addAnAgent());
