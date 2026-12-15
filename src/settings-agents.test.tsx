@@ -170,12 +170,17 @@ async function click(element: Element) {
 }
 
 /** Presses a key where focus is, as the web view does. */
-async function press(key: string) {
+async function press(key: string, held: Partial<Record<Held, true>> = {}) {
   await act(async () => {
-    fireEvent.keyDown(document.activeElement ?? document.body, { key });
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key,
+      ...held,
+    });
   });
   await settle();
 }
+
+type Held = "metaKey" | "ctrlKey" | "altKey";
 
 async function type(input: HTMLInputElement, text: string) {
   await act(async () => {
@@ -779,6 +784,26 @@ describe("the section in Settings, its keyboard and its spoken names (criteria 1
     await askToOpen({ newAgent: true });
     expect(entry("Agents").getAttribute("aria-current")).toBe("true");
     expect(document.activeElement).toBe(field("Name"));
+  });
+
+  it("leaves Return and Esc with ⌘, ⌃ or ⌥ held to the menus, in a rename and in a new row", async () => {
+    const core = await openAgents(ONE_AGENT);
+    const held: Held[] = ["metaKey", "ctrlKey", "altKey"];
+    await click(button("Rename Builder"));
+    await type(field("Name for Builder"), "Maker");
+    for (const key of held) {
+      await press("Enter", { [key]: true });
+      await press("Escape", { [key]: true });
+      expect(field("Name for Builder").value).toBe("Maker");
+    }
+    await click(button("Cancel"));
+    await click(addAnAgent());
+    for (const key of held) {
+      await press("Enter", { [key]: true });
+      await press("Escape", { [key]: true });
+      expect(newRow()).not.toBeNull();
+    }
+    expect(changes(core)).toEqual([]);
   });
 
   it("sends only the changes the user made, and starts no tool", async () => {
