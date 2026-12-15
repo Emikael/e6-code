@@ -677,6 +677,33 @@ fn the_key_scan_lets_a_key_down_prop_through_only_where_one_is_named() {
     );
 }
 
+#[test]
+fn the_key_scan_lets_through_only_5bs_return_listener() {
+    let listener = r#"    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);"#;
+    assert!(
+        key_listeners_in(&path("../src/who-works.tsx"), listener).is_empty(),
+        "5b's Return listener"
+    );
+    assert_eq!(
+        key_listeners_in(&path("../src/first-run.tsx"), listener).len(),
+        2,
+        "the same listener in another file"
+    );
+    let window = r#"    window.addEventListener("keydown", onKey);"#;
+    assert_eq!(
+        key_listeners_in(&path("../src/who-works.tsx"), window).len(),
+        1,
+        "a window listener in 5b's file"
+    );
+    let other = r#"    document.addEventListener("keydown", onOther);"#;
+    assert_eq!(
+        key_listeners_in(&path("../src/who-works.tsx"), other).len(),
+        1,
+        "another document listener in 5b's file"
+    );
+}
+
 /// A line of the core's code that handles a key or sets up a key of its own.
 fn core_key_handlers() -> Vec<String> {
     let mut found = Vec::new();
