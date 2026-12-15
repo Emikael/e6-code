@@ -718,6 +718,12 @@ fn the_key_scan_lets_through_only_5bs_return_listener() {
         1,
         "another document listener in 5b's file"
     );
+    let twice = format!("{listener}\n{listener}");
+    assert_eq!(
+        in_5b(&twice).len(),
+        2,
+        "a second copy of 5b's Return listener in its file"
+    );
 }
 
 /// A line of the core's code that handles a key or sets up a key of its own.
