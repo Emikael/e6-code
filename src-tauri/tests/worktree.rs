@@ -228,6 +228,21 @@ fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         .collect()
 }
 
+/// When each file in `found`, a snapshot of `folder`, was last written, by path. A link's own time, not its target's.
+fn modified_times(
+    folder: &Path,
+    found: &BTreeMap<PathBuf, Option<Vec<u8>>>,
+) -> BTreeMap<PathBuf, std::time::SystemTime> {
+    found
+        .iter()
+        .filter(|(_, bytes)| bytes.is_some())
+        .map(|(path, _)| {
+            let metadata = std::fs::symlink_metadata(folder.join(path)).unwrap();
+            (path.clone(), metadata.modified().unwrap())
+        })
+        .collect()
+}
+
 /// A request for `task`'s worktree of `repository`, on the new branch `branch` at the local branch `base`.
 fn request(task: &str, repository: &Path, branch: &str, base: &str) -> Request {
     Request {
@@ -337,22 +352,26 @@ fn a_worktree_can_start_at_the_current_commit_when_no_branch_is_checked_out() {
 }
 
 /// Criterion 2. The user's settings ask git to write relative paths, which would change the repository's settings.
+/// A file written again with the same bytes counts as changed: only the new branch, its log and the new worktree's
+/// data may be written.
 #[test]
 fn making_a_worktree_leaves_the_repository_folder_as_it_was() {
     let mac = Mac::new("worktree-untouched");
     mac.settings("[worktree]\n\tuseRelativePaths = true\n");
     let repository = mac.repository("factory-app");
     mac.busy(&repository);
-    let before = snapshot(&repository);
     let state = mac.state(&repository);
+    let before = snapshot(&repository);
+    let times_before = modified_times(&repository, &before);
 
-    ready(mac.worktrees().make(
+    let worktree = ready(mac.worktrees().make(
         &request("task-1", &repository, "feature/login", "main"),
         &[],
         &Stop::new(),
     ));
 
     let after = snapshot(&repository);
+    let times_after = modified_times(&repository, &after);
     let new_in_git_data = [
         ".git/worktrees",
         ".git/refs/heads/feature",
@@ -369,6 +388,22 @@ fn making_a_worktree_leaves_the_repository_folder_as_it_was() {
     }
     for path in before.keys() {
         assert!(after.contains_key(path), "{} is gone", path.display());
+    }
+    let worktree_data = mac.run_git(&worktree.folder, &["rev-parse", "--absolute-git-dir"]);
+    let written = [
+        PathBuf::from(".git/refs/heads/feature/login"),
+        PathBuf::from(".git/logs/refs/heads/feature/login"),
+        Path::new(".git/worktrees").join(Path::new(&worktree_data).file_name().unwrap()),
+    ];
+    for (path, time) in &times_before {
+        if !written.iter().any(|new| path.starts_with(new)) {
+            assert_eq!(
+                times_after.get(path),
+                Some(time),
+                "{} was written",
+                path.display()
+            );
+        }
     }
     assert_eq!(
         mac.state(&repository),
