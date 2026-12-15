@@ -2067,3 +2067,133 @@ fn a_new_start_fails_while_a_process_group_of_this_boot_is_still_there() {
     left.end();
     ready(worktrees.make(&ask, &[], &Stop::new()));
 }
+
+/// The ways the repository's own settings can include a file under a condition, for
+/// `conditional_settings_in_the_repository`: a name, the condition, and whether it is set in the repository's
+/// worktree settings rather than its own.
+fn condition_kinds(repository: &Path) -> Vec<(&'static str, String, bool)> {
+    let worktrees_data = format!("{}/.git/worktrees/", repository.display());
+    vec![
+        ("onbranch", "onbranch:feature".to_owned(), false),
+        ("gitdir", format!("gitdir:{worktrees_data}"), false),
+        (
+            "gitdir-i",
+            format!("gitdir/i:{}", worktrees_data.to_uppercase()),
+            false,
+        ),
+        (
+            "hasconfig",
+            "hasconfig:remote.*.url:https://example.invalid/**".to_owned(),
+            false,
+        ),
+        ("worktree", "onbranch:main".to_owned(), true),
+    ]
+}
+
+/// A Mac with the repository `factory-app` as `Mac::repository` makes it, and a third commit on `main` whose
+/// `filtered.txt` goes through the filter `conditional`. The repository's settings include, under the condition of
+/// `kind` (see `condition_kinds`), a file that defines a hook `conditional` for `post-checkout` and
+/// `reference-transaction` and the filter's `smudge`. Neither is named anywhere else, and each writes a line to its
+/// own file in the folder `marks`. The repository and the condition.
+fn conditional_settings_in_the_repository(label: &str, kind: &str) -> (Mac, PathBuf, String) {
+    let mac = Mac::new(label);
+    let marks = mac.folder("marks");
+    let smudge = mac.folder("filters").join("smudge.sh");
+    marking_filter(&smudge, &marks.join("filter"));
+    let repository = mac.repository("factory-app");
+    write(
+        &repository.join(".gitattributes"),
+        b"filtered.txt filter=conditional\n",
+    );
+    write(&repository.join("filtered.txt"), b"filtered\n");
+    mac.run_git(&repository, &["add", "--all"]);
+    mac.run_git(&repository, &["commit", "--quiet", "-m", "Filtered"]);
+    mac.run_git(
+        &repository,
+        &["remote", "add", "origin", "https://example.invalid/factory-app"],
+    );
+
+    let included = mac.root.path().join("conditional.gitconfig");
+    write(
+        &included,
+        format!(
+            "[hook \"conditional\"]\n\
+             \tcommand = echo x >> '{hook}'\n\
+             \tevent = post-checkout\n\
+             \tevent = reference-transaction\n\
+             [filter \"conditional\"]\n\
+             \tsmudge = {smudge}\n",
+            hook = marks.join("hook").display(),
+            smudge = smudge.display(),
+        )
+        .as_bytes(),
+    );
+    let (_, condition, in_worktree) = condition_kinds(&repository)
+        .into_iter()
+        .find(|(name, _, _)| *name == kind)
+        .unwrap();
+    let key = format!("includeIf.{condition}.path");
+    let mut args = vec!["config"];
+    if in_worktree {
+        mac.run_git(&repository, &["config", "extensions.worktreeConfig", "true"]);
+        args.push("--worktree");
+    }
+    args.extend([key.as_str(), included.to_str().unwrap()]);
+    mac.run_git(&repository, &args);
+    (mac, repository, condition)
+}
+
+/// Decision 0013: a hook or filter that the repository's own settings include under a condition may hold only in the
+/// new worktree, where the check, which runs in the repository folder, can't see it. Each such condition refuses the
+/// make, whatever its kind, before git changes anything, so neither writes its mark. Plain git, for the kinds whose
+/// condition holds in a new worktree, runs both.
+#[test]
+fn a_hook_or_filter_that_the_repository_includes_under_a_condition_never_runs() {
+    let mut wrong = Vec::new();
+    for kind in ["onbranch", "gitdir", "gitdir-i", "hasconfig", "worktree"] {
+        let (mac, repository, _) =
+            conditional_settings_in_the_repository(&format!("worktree-conditional-{kind}"), kind);
+        let marks = mac.root.path().join("marks");
+        let before = snapshot(mac.root.path());
+        let made = mac.worktrees().make(
+            &request("task-1", &repository, "feature", "main"),
+            &[],
+            &Stop::new(),
+        );
+        let left: Vec<PathBuf> = files(&marks).into_keys().collect();
+        if !left.is_empty() {
+            wrong.push(format!("{kind}: making the worktree left {left:?}"));
+        }
+        if matches!(made, Made::Ready(_)) {
+            wrong.push(format!("{kind}: the worktree was made"));
+        } else if snapshot(mac.root.path()) != before {
+            wrong.push(format!("{kind}: refusing changed a file ({made:?})"));
+        }
+
+        // Once a make is refused, nothing holds the branch name, and plain git can try the same.
+        if kind != "worktree" && !matches!(made, Made::Ready(_)) {
+            for path in &left {
+                std::fs::remove_file(marks.join(path)).unwrap();
+            }
+            let plain = mac.root.path().join("plain");
+            mac.run_git(
+                &repository,
+                &[
+                    "worktree",
+                    "add",
+                    "--quiet",
+                    "-b",
+                    "feature",
+                    plain.to_str().unwrap(),
+                    "main",
+                ],
+            );
+            let plain_left: Vec<PathBuf> = files(&marks).into_keys().collect();
+            assert!(
+                plain_left.contains(&PathBuf::from("hook")),
+                "{kind}: plain git runs the hook, but left {plain_left:?}"
+            );
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
