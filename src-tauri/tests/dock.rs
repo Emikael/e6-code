@@ -1044,6 +1044,67 @@ fn a_read_at_focus_shows_a_change_in_the_users_own_git_settings() {
     bench.screen.assert_in_order();
 }
 
+/// BD-007 criterion 1 (ENG-458), with the installed git: the window gets focus while a round's read of a repository
+/// is still running. Once that read ends, the repository is read again in full, so a change the round doesn't look at,
+/// here a rule added to the user's own git settings, shows with no round of reading.
+#[test]
+fn a_focus_while_a_rounds_read_runs_reads_the_repository_in_full_once_that_read_ends() {
+    // For each read, whether it was in full: with nothing seen before.
+    let (sent, reads) = mpsc::channel();
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let reader = {
+        let gate = Arc::clone(&gate);
+        move |tools: &Tools, folder: &Path, seen: &branch::Seen| {
+            let in_full = *seen == branch::Seen::default();
+            let _ = sent.send(in_full);
+            if !in_full {
+                let (open, opened) = &*gate;
+                drop(opened.wait_while(open.lock().unwrap(), |open| !*open));
+            }
+            adding::read(tools, folder, seen)
+        }
+    };
+    let bench = Bench::reading("dock-focus-during-round", &["docs-site"], reader);
+    bench.repository("docs-site", "main");
+    bench.git(
+        "docs-site",
+        &["remote", "add", "origin", "gh:acme/docs-site"],
+    );
+    let clock = TestClock::start(&bench.dock);
+    bench.dock.read_all();
+    assert_eq!(reads.recv_timeout(PATIENCE), Ok(true), "not read at start");
+    bench
+        .screen
+        .wait_for(|view| remote_of(view, "docs-site") == Some("gh/acme/docs-site"));
+
+    clock.advance(FIVE_SECONDS);
+    assert_eq!(
+        reads.recv_timeout(PATIENCE),
+        Ok(false),
+        "not read in a round on the clock"
+    );
+    let settings = "[url \"https://github.com/\"]\n\tinsteadOf = gh:\n";
+    std::fs::write(bench.mac.path().join("home/.gitconfig"), settings).unwrap();
+    bench.dock.read_all();
+    let (open, opened) = &*gate;
+    *open.lock().unwrap() = true;
+    opened.notify_all();
+    assert_eq!(
+        reads.recv_timeout(Duration::from_secs(5)),
+        Ok(true),
+        "the read in full that the focus asked for was lost while the round's read ran"
+    );
+    bench
+        .screen
+        .wait_for(|view| remote_of(view, "docs-site") == Some("acme/docs-site"));
+    assert_eq!(
+        reads.recv_timeout(QUIET),
+        Err(RecvTimeoutError::Timeout),
+        "read again more than once after the focus"
+    );
+    bench.screen.assert_in_order();
+}
+
 /// BD-007 criterion 7: while one repository's read hangs and another's fails, a click still opens a repository, the
 /// others show their branches and follow a change, and the one that hangs is never read twice at once.
 #[test]
