@@ -2998,3 +2998,106 @@ fn a_branch_beside_a_loose_branch_in_its_folder_is_made() {
         &Stop::new(),
     ));
 }
+
+/// Decision 0013: a branch that a worktree has checked out before its first commit is in no ref, but is the worktree's.
+/// A name that equals it is refused, and nothing in the repository's git data changes.
+#[test]
+fn a_branch_name_that_a_worktree_has_checked_out_with_no_commit_is_refused() {
+    let mac = Mac::new("worktree-refused-unborn");
+    let repository = mac.repository("factory-app");
+    let users = mac.root.path().join("users");
+    mac.run_git(
+        &repository,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "--orphan",
+            "-b",
+            "fresh",
+            users.to_str().unwrap(),
+        ],
+    );
+    let before = snapshot(&repository.join(".git"));
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "fresh", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        snapshot(&repository.join(".git")),
+        before,
+        "the git data changed: {made:?}"
+    );
+    assert_eq!(made, Made::Refused(Refusal::BranchExists));
+}
+
+/// Decision 0013: a name part that ends in `.lock` in any case, which git allows but which on a disk that ignores
+/// case is the lock file of another branch, is refused, and nothing in the repository's git data changes.
+#[test]
+fn a_branch_name_that_ends_in_lock_in_any_case_is_refused() {
+    let mac = Mac::new("worktree-refused-lock");
+    let repository = mac.repository("factory-app");
+    assert!(
+        repository.join(".git/refs/heads/main").is_file(),
+        "main is a loose branch"
+    );
+    let mut names = vec!["main.LOCK", "main.Lock/x"];
+    if same_on_disk(&mac, "main.lock", "main.loc\u{212a}") {
+        names.push("main.loc\u{212a}");
+    }
+    let worktrees = mac.worktrees();
+    let mut wrong = Vec::new();
+    for (index, name) in names.into_iter().enumerate() {
+        let before = snapshot(&repository.join(".git"));
+        let made = worktrees.make(
+            &request(&format!("task-{index}"), &repository, name, "main"),
+            &[],
+            &Stop::new(),
+        );
+        if snapshot(&repository.join(".git")) != before {
+            wrong.push(format!("{name:?}: the git data changed: {made:?}"));
+        } else if made != Made::Refused(Refusal::NameNotAllowed) {
+            wrong.push(format!("{name:?}: {made:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Decision 0013: a name that the disk takes as a branch's though case folding and normalisation tell them apart is
+/// refused, as the disk is asked. Each existing branch is only in `packed-refs`, and nothing changes.
+#[test]
+fn a_branch_name_that_the_disk_takes_as_a_branchs_is_refused() {
+    let mac = Mac::new("worktree-refused-disk");
+    let repository = mac.repository("factory-app");
+    let pairs = [
+        ("\u{1c80}", "\u{412}"),
+        ("\u{1c88}", "\u{a64a}"),
+        ("\u{10597}", "\u{10570}"),
+    ];
+    for (existing, asked) in pairs {
+        assert!(
+            same_on_disk(&mac, existing, asked),
+            "the test needs a disk that takes {existing:?} and {asked:?} as one name"
+        );
+        mac.run_git(&repository, &["branch", existing, "release"]);
+    }
+    mac.run_git(&repository, &["pack-refs", "--all"]);
+    let worktrees = mac.worktrees();
+    let mut wrong = Vec::new();
+    for (index, (_, asked)) in pairs.into_iter().enumerate() {
+        let before = snapshot(&repository.join(".git"));
+        let made = worktrees.make(
+            &request(&format!("task-{index}"), &repository, asked, "main"),
+            &[],
+            &Stop::new(),
+        );
+        if snapshot(&repository.join(".git")) != before {
+            wrong.push(format!("{asked:?}: the git data changed: {made:?}"));
+        } else if made != Made::Refused(Refusal::BranchExists) {
+            wrong.push(format!("{asked:?}: {made:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
