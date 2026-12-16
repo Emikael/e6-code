@@ -112,3 +112,29 @@ describe("a pnpm script in this repository (BD-008, offline)", () => {
     SLOW,
   );
 });
+
+it(
+  "pnpm format fixes the included command list that cargo fmt skips",
+  () => {
+    const { scripts } = JSON.parse(
+      readFileSync(join(repo, "package.json"), "utf8"),
+    );
+    writeJson(join(project, "package.json"), { ...manifest, scripts });
+    writeFileSync(
+      join(project, "Cargo.toml"),
+      '[package]\nname = "fixture"\nversion = "0.1.0"\nedition = "2024"\n[lib]\npath = "src-tauri/lib.rs"\n',
+    );
+    mkdirSync(join(project, "src-tauri"));
+    writeFileSync(
+      join(project, "src-tauri/lib.rs"),
+      'include!("commands.rs");\n',
+    );
+    const list = join(project, "src-tauri/commands.rs");
+    writeFileSync(list, "const   COMMANDS:&[&str]=&[];\n");
+
+    const result = pnpm("format");
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(readFileSync(list, "utf8")).toBe("const COMMANDS: &[&str] = &[];\n");
+  },
+  SLOW,
+);
