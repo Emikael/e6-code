@@ -3154,3 +3154,38 @@ fn a_cleanup_keeps_a_branch_that_a_worktree_is_rebasing() {
     );
     assert_eq!(made, Made::Refused(Refusal::BranchExists));
 }
+
+/// Decision 0013: a run holds the data folder it opened. When that folder is moved away and a new one made at its
+/// path, a run that starts then holds the new one, and the first run makes nothing and writes no records over the
+/// second run's.
+#[test]
+fn a_holder_whose_data_folder_was_moved_away_makes_nothing() {
+    let mac = Mac::new("worktree-moved-holder");
+    let repository = mac.repository("factory-app");
+    let first = mac.worktrees();
+    std::fs::rename(&mac.data, mac.root.path().join("data-moved")).unwrap();
+    std::fs::create_dir(&mac.data).unwrap();
+    let second = mac.worktrees();
+    ready(second.make(
+        &request("task-2", &repository, "second", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = first.make(
+        &request("task-1", &repository, "first", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert!(
+        !matches!(made, Made::Ready(_)),
+        "the first holder made a worktree"
+    );
+    assert_eq!(
+        mac.branches_and_worktrees(&repository),
+        listed,
+        "the first holder changed the branches or worktrees: {made:?}"
+    );
+    assert_eq!(recorded_tasks(&mac), ["task-2"]);
+}
