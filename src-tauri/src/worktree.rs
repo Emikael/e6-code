@@ -846,7 +846,7 @@ impl Worktrees {
     }
 
     /// Makes the worktree's folder in the worktrees folder, named after the repository's folder and the branch, with
-    /// the first number that no record and no folder there has.
+    /// the first number that no folder there has, nor a record's, also on a disk that ignores case.
     fn pick_folder(
         &self,
         records: &[Record],
@@ -870,7 +870,7 @@ impl Worktrees {
             };
             if records
                 .iter()
-                .any(|record| record.worktree.folder == folder)
+                .any(|record| same_folder(&record.worktree.folder, &folder))
             {
                 continue;
             }
@@ -1010,7 +1010,8 @@ impl Worktrees {
     /// worktree and the branch while it is at its base. Then removes the record. When a step fails, the record stays,
     /// as being made, so that the next start for the task cleans up again.
     fn clean_up(&self, record: &Record, in_turn: Option<&InTurn>) -> Result<(), String> {
-        let removed = remove(&self.folder, record, in_turn)
+        let others = self.lock().records.clone();
+        let removed = remove(&self.folder, record, &others, in_turn)
             .map_err(|error| format!("E6 Code couldn't clean up the worktree: {error}"));
         let mut shared = self.lock();
         match &removed {
@@ -1184,44 +1185,155 @@ fn hold(data: &Path) -> Result<File, String> {
 
 /// What is at the folder of a recorded worktree. In a module of its own, so that nothing else makes an `OwnFolder`.
 mod recorded_folder {
-    use std::fs;
+    use std::ffi::OsStr;
+    use std::fs::{self, DirBuilder};
     use std::io;
-    use std::path::{Path, PathBuf};
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    use std::path::{Component, Path, PathBuf};
+
+    /// The folder in the worktrees folder that a folder goes to before it is deleted. Its name starts with `.`, which
+    /// no worktree's folder name does.
+    const TRASH_FOLDER: &str = ".e6code-trash";
 
     /// What is at the folder of a recorded worktree.
     pub(super) enum Folder {
-        /// A folder in the worktrees folder, as E6 Code makes one.
+        /// The folder E6 Code made for the worktree.
         Own(OwnFolder),
         /// Nothing.
         Gone,
-        /// Something E6 Code didn't make: a link, a file, or a path outside the worktrees folder.
+        /// Something E6 Code didn't make for this worktree: a link, a file, a path outside the worktrees folder, or a
+        /// folder with files that isn't a worktree of the record's repository.
         Foreign,
     }
 
-    /// A real folder, not a link, in the worktrees folder. Only `Folder::of` makes one, so that only such a folder is
-    /// removed with its worktree.
-    pub(super) struct OwnFolder(PathBuf);
-
-    impl OwnFolder {
-        pub(super) fn path(&self) -> &Path {
-            &self.0
-        }
+    /// A real folder, not a link, right in the worktrees folder, that is empty or whose `.git` file points into the
+    /// worktrees data of the record's repository. Only `Folder::of` makes one, and `remove` deletes it only while
+    /// the same folder, by device and inode, is at its path.
+    pub(super) struct OwnFolder {
+        path: PathBuf,
+        device: u64,
+        inode: u64,
     }
 
     impl Folder {
-        /// What is at `folder`, which E6 Code made in `root`.
-        pub(super) fn of(root: &Path, folder: &Path) -> Folder {
-            if folder.parent() != Some(root) {
+        /// What is at `folder`, which E6 Code made in `root` for a worktree of the repository whose git common folder
+        /// is `common`, when that is known.
+        pub(super) fn of(root: &Path, folder: &Path, common: Option<&Path>) -> Folder {
+            let named = matches!(folder.components().next_back(), Some(Component::Normal(_)));
+            if !named || folder.parent() != Some(root) {
                 return Folder::Foreign;
             }
-            match fs::symlink_metadata(folder) {
-                Ok(metadata) if metadata.is_dir() => Folder::Own(OwnFolder(folder.to_path_buf())),
-                Ok(_) => Folder::Foreign,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => Folder::Gone,
-                Err(_) => Folder::Foreign,
+            let metadata = match fs::symlink_metadata(folder) {
+                Ok(metadata) if metadata.is_dir() => metadata,
+                Ok(_) => return Folder::Foreign,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Folder::Gone,
+                Err(_) => return Folder::Foreign,
+            };
+            let real = |path: &Path| fs::canonicalize(path).ok();
+            if real(root).is_none() || folder.parent().and_then(real) != real(root) {
+                return Folder::Foreign;
             }
+            let empty = fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_none());
+            if !empty && !common.is_some_and(|common| points_into(folder, common)) {
+                return Folder::Foreign;
+            }
+            Folder::Own(OwnFolder {
+                path: folder.to_path_buf(),
+                device: metadata.dev(),
+                inode: metadata.ino(),
+            })
         }
     }
+
+    /// Whether `folder` has a `.git` file, not a link, that points to a folder in the `worktrees` folder of the git
+    /// common folder `common`, which is a real path, as git writes it.
+    fn points_into(folder: &Path, common: &Path) -> bool {
+        let file = folder.join(".git");
+        if !fs::symlink_metadata(&file).is_ok_and(|metadata| metadata.is_file()) {
+            return false;
+        }
+        let Ok(bytes) = fs::read(&file) else {
+            return false;
+        };
+        let Some(pointer) = bytes.strip_prefix(b"gitdir: ") else {
+            return false;
+        };
+        let pointer = Path::new(OsStr::from_bytes(
+            pointer.strip_suffix(b"\n").unwrap_or(pointer),
+        ));
+        pointer.is_absolute()
+            && matches!(pointer.components().next_back(), Some(Component::Normal(_)))
+            && pointer.parent() == Some(&common.join("worktrees"))
+    }
+
+    impl OwnFolder {
+        /// Deletes the folder, which is in `root`, unless something else took its place. The folder first moves into
+        /// a folder of E6 Code's alone in `root`, on the same disk, and is deleted there only when its device and
+        /// inode are still the ones checked. Anything else goes back to the path, and nothing is deleted.
+        pub(super) fn remove(self, root: &Path) -> io::Result<()> {
+            if fs::symlink_metadata(&self.path)
+                .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+            {
+                return Ok(());
+            }
+            let trash = root.join(TRASH_FOLDER);
+            make_trash(&trash)?;
+            let aside = trash.join(format!("{}-{}", self.device, self.inode));
+            // What an earlier delete left there is E6 Code's own.
+            match fs::remove_dir_all(&aside) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+            match fs::rename(&self.path, &aside) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+                Err(error) => return Err(error),
+            }
+            let moved = fs::symlink_metadata(&aside)?;
+            if !moved.is_dir() || moved.dev() != self.device || moved.ino() != self.inode {
+                fs::rename(&aside, &self.path)?;
+                return Err(io::Error::other(format!(
+                    "Something else than the folder E6 Code made took its place at {}. E6 Code left it as it is",
+                    self.path.display()
+                )));
+            }
+            fs::remove_dir_all(&aside)?;
+            // Only when it is empty.
+            let _ = fs::remove_dir(&trash);
+            Ok(())
+        }
+    }
+
+    /// Makes the folder `trash`, the user's alone, unless it is there as a real folder of the user's.
+    fn make_trash(trash: &Path) -> io::Result<()> {
+        match DirBuilder::new().mode(0o700).create(trash) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+            _ => {}
+        }
+        let metadata = fs::symlink_metadata(trash)?;
+        // SAFETY: geteuid only returns a number.
+        let user = unsafe { libc::geteuid() };
+        if metadata.is_dir() && metadata.uid() == user && metadata.mode() & 0o077 == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!(
+                "Something else than E6 Code's folder is at {}",
+                trash.display()
+            )))
+        }
+    }
+}
+
+/// Whether `one` and `other` are one folder on a disk that ignores case: in the same folder, with names that are one.
+fn same_folder(one: &Path, other: &Path) -> bool {
+    one.parent() == other.parent()
+        && match (one.file_name(), other.file_name()) {
+            (Some(one), Some(other)) => {
+                branch_name::same(&one.to_string_lossy(), &other.to_string_lossy())
+            }
+            _ => one == other,
+        }
 }
 
 /// Removes the folder of `record`'s worktree, which is in `root`. With `in_turn`, when git may have changed the
@@ -1231,6 +1343,7 @@ mod recorded_folder {
 fn remove(
     root: &Path,
     record: &Record,
+    others: &[Record],
     in_turn: Option<&InTurn>,
 ) -> Result<Option<PathBuf>, String> {
     let worktree = &record.worktree;
@@ -1240,7 +1353,20 @@ fn remove(
         Ok(None) => Err("git was stopped".to_owned()),
         Err(error) => Err(error.to_string()),
     };
-    let own = match Folder::of(root, &worktree.folder) {
+    let common = in_turn
+        .map(|in_turn| in_turn.turn.common.path())
+        .or(record.common.as_ref().map(RepositoryKey::path));
+    // Another task's folder, also one whose name is the same on a disk that ignores case, isn't this one's.
+    let named_by_another = others.iter().any(|other| {
+        other.worktree.task != worktree.task
+            && same_folder(&other.worktree.folder, &worktree.folder)
+    });
+    let found = if named_by_another {
+        Folder::Foreign
+    } else {
+        Folder::of(root, &worktree.folder, common)
+    };
+    let own = match found {
         Folder::Own(own) => Some(own),
         Folder::Gone => None,
         Folder::Foreign => {
@@ -1271,12 +1397,10 @@ fn remove(
         }
     }
 
-    // Git removes the folder of a worktree that it lists.
+    // Git removes the folder of a worktree that it lists. A folder that is still there is deleted only while it is the
+    // one checked.
     if let Some(own) = own {
-        match fs::remove_dir_all(own.path()) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.to_string()),
-            _ => {}
-        }
+        own.remove(root).map_err(|error| error.to_string())?;
     }
 
     let Some(InTurn { repository, turn }) = in_turn else {
