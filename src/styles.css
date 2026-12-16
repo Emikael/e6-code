@@ -1315,6 +1315,102 @@ button {
   gap: 4px;
 }
 
+/* BD-009, Settings › Coding tools (decision 0011): one row per tool. The parts come in the order a screen reader reads
+   them (name, chip, version, line, action); `order` draws the version after the name and the chip and action at the
+   right end. The line takes a row of its own under the name, and a narrow row wraps instead of cutting anything off. */
+.tool-rows {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 37px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--e6-border-subtle);
+}
+
+.tool-row:last-child {
+  border-bottom: none;
+}
+
+.tool-name {
+  order: 1;
+  font-weight: 600;
+}
+
+.tool-version {
+  order: 2;
+  color: var(--e6-text-secondary);
+  font-family: var(--e6-font-code);
+  font-size: var(--e6-type-meta-size);
+}
+
+/* The chip and the action keep to the right end; the chip's left margin takes the room between. */
+.tool-chip {
+  display: inline-flex;
+  order: 3;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0 9px;
+  border-radius: var(--e6-radius-pill);
+  background: var(--e6-bg-pressed);
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tool-chip[data-tone="ok"] {
+  background: var(--e6-success-soft);
+  color: var(--e6-success-fg);
+}
+
+.tool-chip[data-tone="warn"] {
+  background: var(--e6-attention-soft);
+  color: var(--e6-attention-fg);
+}
+
+.tool-row > .tool-button {
+  order: 4;
+}
+
+.tool-line {
+  order: 5;
+  flex-basis: 100%;
+  color: var(--e6-text-secondary);
+  font-size: var(--e6-type-meta-size);
+}
+
+/* BD-009: every target is at least 24 × 24 px. */
+.tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--e6-glass-border);
+  border-radius: var(--e6-radius-small-button);
+  background: var(--e6-glass-panel-top);
+  color: var(--e6-text-primary);
+  font: inherit;
+  font-size: var(--e6-type-meta-size);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.check-again {
+  margin-top: 12px;
+}
+
 /* Below 1120 px the section list becomes one row above the page, and the tiles wrap (decision 0005). */
 .shell[data-dock="narrow"] .settings-body {
   flex-direction: column;
@@ -1322,6 +1418,7 @@ button {
 
 .shell[data-dock="narrow"] .section-list {
   flex-direction: row;
+  flex-wrap: wrap;
   align-self: stretch;
   width: auto;
 }

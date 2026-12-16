@@ -1257,3 +1257,18 @@ fn each_item_gives_the_page_its_branch_and_remote_or_null() {
         );
     }
 }
+
+#[test]
+fn the_dock_gives_the_folders_of_the_added_repositories_in_order() {
+    let bench = Bench::holding("dock-folders", &["alpha", "beta"]);
+    let shown: Vec<PathBuf> = bench
+        .dock
+        .current()
+        .view
+        .repositories
+        .iter()
+        .map(|item| PathBuf::from(&item.path))
+        .collect();
+    assert_eq!(shown.len(), 2);
+    assert_eq!(bench.dock.folders(), shown);
+}

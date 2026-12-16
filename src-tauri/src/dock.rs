@@ -355,6 +355,11 @@ impl Dock {
         self.lock().read_tools.get_or_insert(tools).clone()
     }
 
+    /// The folders of the added repositories, in order.
+    pub fn folders(&self) -> Vec<PathBuf> {
+        self.lock().flow.folders()
+    }
+
     /// The view the window shows now.
     pub fn current(&self) -> Shown {
         let state = self.lock();

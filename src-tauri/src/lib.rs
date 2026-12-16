@@ -5,6 +5,7 @@ pub mod adding;
 pub mod alert;
 pub mod appearance;
 pub mod branch;
+pub mod coding_tools;
 pub mod dock;
 pub mod folder;
 pub mod front;
@@ -35,6 +36,7 @@ use tauri::{
 };
 
 use adding::{Flow, Tools};
+use coding_tools::real_mac::RealMac;
 use dock::{Clock, Dock, MainWindow, SystemClock};
 use one_copy::{Claim, FirstCopy};
 use repositories::Repositories;
@@ -82,11 +84,16 @@ pub fn run() {
             if let Some(folder) = folder.as_deref() {
                 let flow = Flow::new(Repositories::load(folder, fresh));
                 let window = MainWindow(app.handle().clone());
-                start_dock(
-                    app.handle(),
-                    Dock::new(flow, window, Tools::this_mac),
-                    SystemClock,
+                let dock = Dock::new(flow, window, Tools::this_mac);
+                start_dock(app.handle(), Arc::clone(&dock), SystemClock);
+                let mac = RealMac::new(
+                    app.config().identifier.clone(),
+                    folder.to_owned(),
+                    std::env::current_exe().ok(),
+                    move || dock.folders(),
                 );
+                let files = mac.sign_in_files();
+                coding_tools::app::start(app.handle(), Box::new(mac), files);
             }
             open_main_window(app.handle(), folder.as_deref(), fresh);
             if let Some(mut first) = first {
@@ -102,7 +109,10 @@ pub fn run() {
         .build(context)
         .expect("could not set up the E6 Code window and event loop")
         .run(|app, event| match event {
-            RunEvent::Exit => save(app),
+            RunEvent::Exit => {
+                save(app);
+                coding_tools::app::quit(app);
+            }
             // The app was opened again from the Finder or the Dock while it runs.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => bring_to_front(app),
@@ -126,8 +136,8 @@ fn menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
 
 /// Something happened to a window. For the main window, the app records its place, saves it when it closes, and keeps
 /// what is dropped on it for the dock. When it gets focus, the dock checks the folders (BD-006) and reads the
-/// repositories (BD-007); the dock's rounds of reading run only while it has focus. The theme follows the macOS
-/// appearance on its own (see `theme::plugin`).
+/// repositories (BD-007); the dock's rounds of reading run only while it has focus. The coding tools look again
+/// (BD-009). The theme follows the macOS appearance on its own (see `theme::plugin`).
 fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if window.label() != MAIN_WINDOW {
         return;
@@ -137,6 +147,9 @@ fn main_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::CloseRequested { .. } => save(window.app_handle()),
         WindowEvent::DragDrop(_) => dock::window_event(window, event),
         WindowEvent::Focused(focused) => {
+            if *focused {
+                coding_tools::app::window_focused(window.app_handle());
+            }
             if let Some(dock) = window.try_state::<Arc<Dock>>() {
                 dock.window_focused(*focused);
                 if *focused {
@@ -164,6 +177,10 @@ fn commands<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static 
         dock::repository_menu,
         theme::choose_theme,
         menu::shortcuts,
+        coding_tools::app::coding_tools,
+        coding_tools::app::check_tools_again,
+        coding_tools::app::get_tool,
+        coding_tools::app::sign_in_tool,
     ]
 }
 

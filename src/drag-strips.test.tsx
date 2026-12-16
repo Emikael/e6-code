@@ -169,6 +169,10 @@ describe("the main window's permissions", () => {
       "allow-repository-menu",
       "allow-choose-theme",
       "allow-shortcuts",
+      "allow-coding-tools",
+      "allow-check-tools-again",
+      "allow-get-tool",
+      "allow-sign-in-tool",
     ]);
   });
 });

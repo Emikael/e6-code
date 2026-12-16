@@ -1,6 +1,7 @@
 import { CaretLeftIcon } from "@phosphor-icons/react/CaretLeft";
 import { KeyboardIcon } from "@phosphor-icons/react/Keyboard";
 import { SunIcon } from "@phosphor-icons/react/Sun";
+import { TerminalWindowIcon } from "@phosphor-icons/react/TerminalWindow";
 import { invoke } from "@tauri-apps/api/core";
 import {
   type ReactNode,
@@ -12,11 +13,13 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import type { Tool } from "../coding-tools.ts";
 import {
   THEME_LABELS,
   type ThemeChoice,
   type ThemeStore,
 } from "../theme/appearance.ts";
+import { CodingToolsSection } from "./CodingTools.tsx";
 
 /** A shortcut from the app's own menu, as the core lists it (src-tauri/src/menu.rs, `shortcuts`). */
 interface Shortcut {
@@ -43,7 +46,12 @@ const MENU_BAR_LINE = "Shortcuts with a menu item are also in the menu bar";
 
 const THEME_CHOICES: readonly ThemeChoice[] = ["system", "light", "dark"];
 
-type Section = "appearance" | "shortcuts";
+type Section = "appearance" | "codingTools" | "shortcuts";
+
+/** A request to open Settings at one tool's row; each request is a new object, so a repeat moves there again. */
+export interface OpenAt {
+  readonly tool: Tool;
+}
 
 /**
  * Marks the page as scrolling while its cards are taller than its room. Only then does the style sheet make it a scroll
@@ -64,29 +72,38 @@ function markScrolling(page: HTMLElement) {
 }
 
 /**
- * Settings (BD-005, screen 7): the heading, the list of the two sections, and one scrolling page that holds both. Focus
- * moves into it when it opens. It takes focus itself, so a click on a blank part keeps focus inside the app, where the
- * shell hears Esc. The back button carries `back`: the open repository's name, or "Back" with none.
+ * Settings (BD-005, screen 7): the heading, the list of the sections, and one scrolling page that holds them: Appearance,
+ * Coding tools (BD-009) and Keyboard shortcuts. Focus moves into it when it opens. It takes focus itself, so a click on
+ * a blank part keeps focus inside the app, where the shell hears Esc. The back button carries `back`: the open
+ * repository's name, or "Back" with none. With `at`, it opens at that tool's row, and moves there again each time `at`
+ * changes.
  */
 export function Settings({
   theme,
   back,
+  at = null,
   onClose,
 }: {
   readonly theme: ThemeStore;
   readonly back: string;
+  readonly at?: OpenAt | null;
   readonly onClose: () => void;
 }) {
   const root = useRef<HTMLElement>(null);
   const appearance = useRef<HTMLElement>(null);
+  const codingTools = useRef<HTMLElement>(null);
   const shortcuts = useRef<HTMLElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const [marked, setMarked] = useState<Section>("appearance");
+  const [marked, setMarked] = useState<Section>(
+    at === null ? "appearance" : "codingTools",
+  );
   const titleId = useId();
-
-  useEffect(() => {
-    root.current?.focus();
-  }, []);
+  // Each request to open at a row marks Coding tools in the list, as React's derived state is kept.
+  const [markedFor, setMarkedFor] = useState(at);
+  if (at !== markedFor) {
+    setMarkedFor(at);
+    if (at !== null) setMarked("codingTools");
+  }
 
   // The cards' height is checked against the page's room when Settings opens, and again each time the room or a card
   // changes size, as when the window is resized or the shortcut list arrives.
@@ -99,6 +116,20 @@ export function Settings({
     for (const card of element.children) observer.observe(card);
     return () => observer.disconnect();
   }, []);
+
+  // Focus moves to the root as Settings opens, or to the row it was opened at, which is brought into view. This runs
+  // after the sections' own effects, so nothing takes focus back.
+  useEffect(() => {
+    if (at === null) {
+      root.current?.focus();
+      return;
+    }
+    const section = codingTools.current;
+    const row = section?.querySelector<HTMLElement>(`[data-tool="${at.tool}"]`);
+    section?.scrollIntoView({ block: "start" });
+    row?.scrollIntoView({ block: "nearest" });
+    row?.focus({ preventScroll: true });
+  }, [at]);
 
   const choose = (section: Section, target: RefObject<HTMLElement | null>) => {
     setMarked(section);
@@ -134,6 +165,13 @@ export function Settings({
             Appearance
           </SectionEntry>
           <SectionEntry
+            icon={<TerminalWindowIcon aria-hidden="true" size={16} />}
+            marked={marked === "codingTools"}
+            onChoose={() => choose("codingTools", codingTools)}
+          >
+            Coding tools
+          </SectionEntry>
+          <SectionEntry
             icon={<KeyboardIcon aria-hidden="true" size={16} />}
             marked={marked === "shortcuts"}
             onChoose={() => choose("shortcuts", shortcuts)}
@@ -143,6 +181,7 @@ export function Settings({
         </nav>
         <div ref={page} className="settings-page">
           <AppearanceSection theme={theme} sectionRef={appearance} />
+          <CodingToolsSection sectionRef={codingTools} />
           <ShortcutsSection sectionRef={shortcuts} />
         </div>
       </div>
