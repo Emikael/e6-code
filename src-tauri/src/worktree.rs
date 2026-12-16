@@ -688,7 +688,9 @@ impl Worktrees {
             return Err(Made::Failed(git::message(&listed)));
         }
         let listed = String::from_utf8_lossy(&listed.stdout);
-        let checked_out = repository.checked_out().map_err(Made::Failed)?;
+        let checked_out = repository
+            .checked_out(in_turn.turn.common.path())
+            .map_err(Made::Failed)?;
         let branches: Vec<&str> = listed
             .lines()
             .filter_map(|line| line.strip_prefix("refs/heads/"))
@@ -1156,21 +1158,55 @@ impl<'a> InRepository<'a> {
     }
 
     /// The branches that the repository's worktrees have checked out, also one with no commit yet, which no ref
-    /// holds.
-    fn checked_out(&self) -> Result<Vec<String>, String> {
-        Ok(self
+    /// holds, and one that a worktree is rebasing, which git lists as detached. `common` is the repository's git
+    /// folder, which holds the main worktree's state and, in `worktrees`, each other worktree's.
+    fn checked_out(&self, common: &Path) -> Result<Vec<String>, String> {
+        let mut names: Vec<String> = self
             .worktree_lines()?
             .iter()
             .filter_map(|line| line.strip_prefix(b"branch refs/heads/"))
             .filter_map(|listed| std::str::from_utf8(listed).ok())
             .map(str::to_owned)
-            .collect())
+            .collect();
+        let mut folders = vec![common.to_path_buf()];
+        match fs::read_dir(common.join("worktrees")) {
+            Ok(entries) => {
+                for entry in entries {
+                    folders.push(entry.map_err(|error| error.to_string())?.path());
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+        for folder in folders {
+            for state in ["rebase-merge/head-name", "rebase-apply/head-name"] {
+                let read = match fs::read(folder.join(state)) {
+                    Ok(read) => read,
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                        ) =>
+                    {
+                        continue;
+                    }
+                    Err(error) => return Err(error.to_string()),
+                };
+                if let Some(name) = std::str::from_utf8(&read)
+                    .ok()
+                    .and_then(|read| read.trim_end().strip_prefix("refs/heads/"))
+                {
+                    names.push(name.to_owned());
+                }
+            }
+        }
+        Ok(names)
     }
 
     /// Whether a worktree has the branch `branch` checked out, as a disk that ignores case compares names, also
     /// through a symbolic ref.
-    fn checks_out(&self, branch: &str) -> Result<bool, String> {
-        for listed in self.checked_out()? {
+    fn checks_out(&self, branch: &str, common: &Path) -> Result<bool, String> {
+        for listed in self.checked_out(common)? {
             let listed = listed.as_str();
             if branch_name::same(listed, branch) {
                 return Ok(true);
@@ -1502,7 +1538,7 @@ fn remove(
     let data = turn.common.path().join("worktrees");
     let name = format!("refs/heads/{}", worktree.branch);
     // A branch that a worktree has checked out, as the user may have meanwhile, isn't the make's alone.
-    if repository.checks_out(&worktree.branch)? {
+    if repository.checks_out(&worktree.branch, turn.common.path())? {
         return Ok(Some(data));
     }
     // Nor is one that isn't a plain branch where git keeps it: a symbolic ref, or one under a link. A branch only in
