@@ -114,8 +114,8 @@ impl AgentName {
 }
 
 /// Whether `character` draws nothing or changes the direction of the text around it: control characters, the
-/// direction marks, embeddings, overrides and isolates, the soft hyphen, the zero-width characters, the word joiner
-/// and invisible operators, the byte order mark, and the Hangul fillers.
+/// direction marks, embeddings, overrides and isolates, the line and paragraph separators, the soft hyphen, the
+/// zero-width characters, the word joiner and invisible operators, the byte order mark, and the Hangul fillers.
 fn hidden(character: char) -> bool {
     character.is_control()
         || matches!(
@@ -125,6 +125,8 @@ fn hidden(character: char) -> bool {
                 | '\u{1160}'
                 | '\u{200B}'..='\u{200F}'
                 | '\u{202A}'..='\u{202E}'
+                | '\u{2028}'
+                | '\u{2029}'
                 | '\u{2060}'..='\u{2064}'
                 | '\u{2066}'..='\u{2069}'
                 | '\u{3164}'
@@ -133,10 +135,10 @@ fn hidden(character: char) -> bool {
         )
 }
 
-/// `name` in the form two names are compared in: upper case, then lower, so that letters with more than one lower
-/// case form, as s and ſ, σ and ς, or ß and ss, meet.
+/// `name` in the form two names are compared in: lower case, upper, then lower again, so that letters with more than
+/// one form in a case, as s and ſ, σ and ς, or ß, ẞ and ss, meet.
 fn folded(name: &str) -> String {
-    name.to_uppercase().to_lowercase()
+    name.to_lowercase().to_uppercase().to_lowercase()
 }
 
 /// One agent as it was when the user picked it, to be removed only if it is still exactly that.
