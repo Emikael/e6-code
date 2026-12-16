@@ -2718,3 +2718,174 @@ fn a_start_holds_the_data_folder_once_a_holder_lets_go_soon_after() {
         &Stop::new(),
     ));
 }
+
+/// Decision 0013: the cleanup of a make left part way removes only the folder E6 Code made for that worktree. A record
+/// whose folder is the worktrees folder's parent, the home folder here, removes nothing, fails and keeps the record.
+#[test]
+fn a_cleanup_whose_recorded_folder_is_above_the_worktrees_folder_removes_nothing() {
+    let mac = Mac::new("worktree-cleanup-above");
+    let repository = mac.repository("factory-app");
+    ready(mac.worktrees().make(
+        &request("task-0", &repository, "first", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    write(&mac.home.join("keep.txt"), b"keep\n");
+    let above = mac.worktrees_folder().join("..");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &above),
+    );
+    let home = snapshot(&mac.home);
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        snapshot(&mac.home),
+        home,
+        "the home folder changed: {made:?}"
+    );
+    assert!(matches!(made, Made::Failed(_)), "{made:?}");
+    assert!(
+        recorded_tasks(&mac).contains(&"task-1".to_owned()),
+        "the record is gone"
+    );
+}
+
+/// Decision 0013: on a disk that ignores case, a folder name that differs from a recorded one only in case is the same
+/// folder. A make in another repository doesn't get it, so the cleanup of the record left part way removes no other
+/// task's worktree.
+#[test]
+fn a_cleanup_removes_no_worktree_whose_folder_differs_from_its_own_only_in_case() {
+    let mac = Mac::new("worktree-cleanup-folder-case");
+    assert!(
+        same_on_disk(&mac, "App-feature", "app-feature"),
+        "the test needs a disk that ignores case"
+    );
+    let app = mac.repository("App");
+    let other = mac.repository("other/app");
+    add_record(
+        &mac,
+        part_way(
+            &mac,
+            "task-1",
+            &app,
+            "feature",
+            &mac.worktrees_folder().join("App-feature"),
+        ),
+    );
+    let worktrees = mac.worktrees();
+    let second = ready(worktrees.make(
+        &request("task-2", &other, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    write(&second.folder.join("work.txt"), b"work not committed\n");
+    let kept = snapshot(&second.folder);
+    let listed = mac.branches_and_worktrees(&other);
+
+    let made = worktrees.make(
+        &request("task-1", &app, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        snapshot(&second.folder),
+        kept,
+        "task-2's worktree changed: {made:?}"
+    );
+    assert_eq!(mac.branches_and_worktrees(&other), listed);
+}
+
+/// Decision 0013: a record left part way whose folder is another task's worktree, in the same repository, removes
+/// nothing, fails and keeps the record.
+#[test]
+fn a_cleanup_whose_recorded_folder_is_another_tasks_worktree_removes_nothing() {
+    let mac = Mac::new("worktree-cleanup-other-task");
+    let repository = mac.repository("factory-app");
+    let first = ready(mac.worktrees().make(
+        &request("task-0", &repository, "first", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    write(&first.folder.join("work.txt"), b"work not committed\n");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &first.folder),
+    );
+    let kept = snapshot(&first.folder);
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        snapshot(&first.folder),
+        kept,
+        "task-0's worktree changed: {made:?}"
+    );
+    assert_eq!(mac.branches_and_worktrees(&repository), listed);
+    assert!(matches!(made, Made::Failed(_)), "{made:?}");
+    assert!(
+        recorded_tasks(&mac).contains(&"task-1".to_owned()),
+        "the record is gone"
+    );
+}
+
+/// Decision 0013: a folder that takes the place of the recorded one after the cleanup checked it, here while git
+/// removes the worktree, is kept. A git that swaps the folder stands in for whatever swaps it.
+#[test]
+fn a_cleanup_keeps_a_folder_swapped_in_after_its_check() {
+    let mac = Mac::new("worktree-cleanup-swapped");
+    let repository = mac.repository("factory-app");
+    ready(mac.worktrees().make(
+        &request("task-0", &repository, "first", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    // Left empty by a make that stopped before git filled it.
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    std::fs::create_dir(&folder).unwrap();
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+    let bin = mac.folder("bin");
+    let moved = mac.root.path().join("moved");
+    script(
+        &bin.join("git"),
+        &format!(
+            "#!/bin/sh\ncase \" $* \" in *' worktree remove '*) /bin/mv '{folder}' '{moved}'; /bin/mkdir '{folder}'; \
+             echo keep > '{folder}/keep.txt';; esac\nexec '{git}' \"$@\"\n",
+            folder = folder.display(),
+            moved = moved.display(),
+            git = mac.git().program().display(),
+        ),
+    );
+    let home = mac.home.clone();
+    let worktrees = Worktrees::new(&mac.home, false, &mac.data, move || {
+        let search = Search {
+            path: Some(bin.clone().into_os_string()),
+            usual_places: Vec::new(),
+            developer_dir: None,
+        };
+        Git::find(&search, Some(home.clone()))
+    });
+
+    let made = worktrees.make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert!(moved.exists(), "git didn't swap the folder: {made:?}");
+    assert_eq!(
+        std::fs::read(folder.join("keep.txt")).ok(),
+        Some(b"keep\n".to_vec()),
+        "the folder swapped in is gone: {made:?}"
+    );
+}
