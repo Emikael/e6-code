@@ -1057,6 +1057,9 @@ mod tests {
             "Λογος",
             "STRASSE",
             "strasse",
+            "STRA\u{1E9E}E",
+            "Mend\u{2028}er",
+            "Mend\u{2029}er",
         ];
         for name in hidden {
             assert_eq!(add(name), json!("refused"), "add {name:?}");
