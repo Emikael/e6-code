@@ -688,11 +688,19 @@ impl Worktrees {
             return Err(Made::Failed(git::message(&listed)));
         }
         let listed = String::from_utf8_lossy(&listed.stdout);
+        let checked_out = repository.checked_out().map_err(Made::Failed)?;
         let branches: Vec<&str> = listed
             .lines()
             .filter_map(|line| line.strip_prefix("refs/heads/"))
+            .chain(checked_out.iter().map(String::as_str))
             .collect();
-        let Some(new_branch) = NewBranch::check(branch, &branches) else {
+        let disk =
+            branch_name::Disk::of(in_turn.turn.common.path(), &branches).map_err(|error| {
+                Made::Failed(format!(
+                    "E6 Code can't compare the branch name as the disk does: {error}"
+                ))
+            })?;
+        let Some(new_branch) = NewBranch::check(branch, &branches, &disk) else {
             return refused(Refusal::BranchExists);
         };
         // Git writes a branch through what is at its path: a symbolic ref that it doesn't list, or a link.
@@ -1147,16 +1155,23 @@ impl<'a> InRepository<'a> {
         }))
     }
 
+    /// The branches that the repository's worktrees have checked out, also one with no commit yet, which no ref
+    /// holds.
+    fn checked_out(&self) -> Result<Vec<String>, String> {
+        Ok(self
+            .worktree_lines()?
+            .iter()
+            .filter_map(|line| line.strip_prefix(b"branch refs/heads/"))
+            .filter_map(|listed| std::str::from_utf8(listed).ok())
+            .map(str::to_owned)
+            .collect())
+    }
+
     /// Whether a worktree has the branch `branch` checked out, as a disk that ignores case compares names, also
     /// through a symbolic ref.
     fn checks_out(&self, branch: &str) -> Result<bool, String> {
-        for line in self.worktree_lines()? {
-            let Some(listed) = line
-                .strip_prefix(b"branch refs/heads/")
-                .and_then(|listed| std::str::from_utf8(listed).ok())
-            else {
-                continue;
-            };
+        for listed in self.checked_out()? {
+            let listed = listed.as_str();
             if branch_name::same(listed, branch) {
                 return Ok(true);
             }
@@ -2128,6 +2143,13 @@ fn record_of<'a>(records: &'a mut [Record], task: &str) -> Option<&'a mut Record
 /// Branch names as a disk that ignores case compares them. In a module of its own, so that only the check makes a
 /// `NewBranch`.
 mod branch_name {
+    use std::collections::HashMap;
+    use std::fs::{self, DirBuilder, File};
+    use std::io;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
     use objc2_foundation::{NSString, NSStringCompareOptions};
 
     /// A branch name that no branch of the repository has, nor `HEAD`, also on a disk that ignores case, as git keeps
@@ -2135,21 +2157,20 @@ mod branch_name {
     pub(super) struct NewBranch(String);
 
     impl NewBranch {
-        /// `name`, unless, compared after case folding and Unicode normalisation, it equals one of `branches` or
-        /// `HEAD`, lies under or above one of `branches`, or shares a leading part with one that differs only in case
-        /// or normalisation. Parts are split at `/`.
-        pub(super) fn check(name: &str, branches: &[&str]) -> Option<NewBranch> {
+        /// `name`, unless it equals one of `branches` or, after case folding and Unicode normalisation, `HEAD`, lies
+        /// under or above one of `branches`, or shares a leading part with one that differs only as `disk` compares
+        /// names. Parts are split at `/`.
+        pub(super) fn check(name: &str, branches: &[&str], disk: &Disk) -> Option<NewBranch> {
             if same(name, "HEAD") {
                 return None;
             }
             let parts: Vec<&str> = name.split('/').collect();
-            let folded_parts: Vec<String> = parts.iter().map(|part| folded(part)).collect();
             let clashes = |branch: &&str| {
                 let other: Vec<&str> = branch.split('/').collect();
-                let alike = folded_parts
+                let alike = parts
                     .iter()
                     .zip(&other)
-                    .take_while(|(part, other)| **part == folded(other))
+                    .take_while(|(part, other)| disk.alike(part, other))
                     .count();
                 alike == parts.len() || alike == other.len() || parts[..alike] != other[..alike]
             };
@@ -2170,6 +2191,79 @@ mod branch_name {
         folded(one) == folded(other)
     }
 
+    /// Whether a disk that ignores case takes `part` as a name that ends in `.lock`, the name of a lock file git
+    /// makes next to a ref.
+    pub(super) fn ends_in_lock(part: &str) -> bool {
+        folded(part).ends_with(".lock")
+    }
+
+    /// How the disk that holds a repository's refs compares name parts, asked of the disk itself: each part of the
+    /// existing branches is an empty file in a private folder on that disk, and two parts are alike when one name
+    /// finds the other's file. Folding and normalisation miss some pairs that the disk merges. The folder is gone
+    /// when this is dropped.
+    pub(super) struct Disk {
+        folder: PathBuf,
+        files: HashMap<String, (u64, u64)>,
+    }
+
+    impl Disk {
+        /// The parts of `branches` as files in a new folder in `common`, a repository's git folder.
+        pub(super) fn of(common: &Path, branches: &[&str]) -> io::Result<Disk> {
+            static MADE: AtomicU64 = AtomicU64::new(0);
+            let folder = loop {
+                let folder = common.join(format!(
+                    "e6code-names-{}-{}",
+                    std::process::id(),
+                    MADE.fetch_add(1, Ordering::Relaxed)
+                ));
+                match DirBuilder::new().mode(0o700).create(&folder) {
+                    Ok(()) => break folder,
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => return Err(error),
+                }
+            };
+            let mut disk = Disk {
+                folder,
+                files: HashMap::new(),
+            };
+            for part in branches.iter().flat_map(|branch| branch.split('/')) {
+                if disk.files.contains_key(part) {
+                    continue;
+                }
+                let file = disk.folder.join(part);
+                match File::create_new(&file) {
+                    Ok(_) => {}
+                    // A part that the disk takes as one made before.
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                    // A part the disk can't name, as too long: git keeps no file with that name either.
+                    Err(_) => continue,
+                }
+                let found = fs::symlink_metadata(&file)?;
+                disk.files
+                    .insert(part.to_owned(), (found.dev(), found.ino()));
+            }
+            Ok(disk)
+        }
+
+        /// Whether the disk takes `part` and `other`, a part of a branch, as one name.
+        fn alike(&self, part: &str, other: &str) -> bool {
+            if same(part, other) {
+                return true;
+            }
+            let Some(file) = self.files.get(other) else {
+                return false;
+            };
+            fs::symlink_metadata(self.folder.join(part))
+                .is_ok_and(|found| (found.dev(), found.ino()) == *file)
+        }
+    }
+
+    impl Drop for Disk {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.folder);
+        }
+    }
+
     /// `text` as a disk that ignores case compares it: case folded, then in Unicode's canonical decomposition.
     fn folded(text: &str) -> String {
         NSString::from_str(text)
@@ -2179,10 +2273,14 @@ mod branch_name {
     }
 }
 
-/// Whether `name` can be a branch's name, before git checks it: git's own checks let these through, and the empty
-/// name, `HEAD` and `@` name something else.
+/// Whether `name` can be a branch's name, before git checks it: git's own checks let these through, the empty name,
+/// `HEAD` and `@` name something else, and a part that ends in `.lock` in any case is a lock file's name on a disk
+/// that ignores case.
 fn branch_allowed(name: &str) -> bool {
-    name_allowed(name) && name != "HEAD" && name != "@"
+    name_allowed(name)
+        && name != "HEAD"
+        && name != "@"
+        && !name.split('/').any(branch_name::ends_in_lock)
 }
 
 /// Whether `name` can be given to git as a branch's name: not empty, not taken for an option, and no NUL.
