@@ -1060,6 +1060,16 @@ mod tests {
             "STRA\u{1E9E}E",
             "Mend\u{2028}er",
             "Mend\u{2029}er",
+            "Mend\u{061C}er",
+            "Mend\u{180E}er",
+            "Mend\u{180B}er",
+            "Mend\u{034F}er",
+            "Mend\u{17B4}er",
+            "Fixer\u{FE0F}",
+            "Fixer\u{E0100}",
+            "Fixer\u{E0041}",
+            "Mend\u{FFF9}er",
+            "Mend\u{1D173}er",
         ];
         for name in hidden {
             assert_eq!(add(name), json!("refused"), "add {name:?}");
