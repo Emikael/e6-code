@@ -3189,3 +3189,45 @@ fn a_holder_whose_data_folder_was_moved_away_makes_nothing() {
     );
     assert_eq!(recorded_tasks(&mac), ["task-2"]);
 }
+
+/// Decision 0013: a run whose data folder was moved away and made again doesn't clean up what its records say was
+/// left part way: the folder and the branch may now be the worktree of the run that holds the new data folder.
+#[test]
+fn a_holder_whose_data_folder_was_moved_away_cleans_up_nothing() {
+    let mac = Mac::new("worktree-moved-holder-cleanup");
+    let repository = mac.repository("factory-app");
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+    let first = mac.worktrees();
+    std::fs::rename(&mac.data, mac.root.path().join("data-moved")).unwrap();
+    std::fs::create_dir(&mac.data).unwrap();
+    let second = mac.worktrees();
+    let made = ready(second.make(
+        &request("task-2", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    assert_eq!(made.folder, folder, "the test needs the recorded folder");
+    write(&folder.join("work.txt"), b"task-2's work\n");
+    let listed = mac.branches_and_worktrees(&repository);
+    let kept = files(&folder);
+
+    let again = first.make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert!(
+        !matches!(again, Made::Ready(_)),
+        "the first holder made a worktree"
+    );
+    assert_eq!(
+        mac.branches_and_worktrees(&repository),
+        listed,
+        "the first holder changed the branches or worktrees: {again:?}"
+    );
+    assert_eq!(files(&folder), kept, "task-2's files changed: {again:?}");
+}
