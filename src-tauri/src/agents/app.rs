@@ -7,7 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use super::offer::{self, Offer};
-use super::roster::{Agent, Changed, Proposed, Roster, Start, Started, proposed};
+use super::roster::{Agent, AgentName, Changed, Proposed, Roster, Start, Started, proposed};
 use crate::coding_tools::view::{RowView, Shown};
 use crate::coding_tools::{Runs, Tool};
 use crate::dock::Dock;
@@ -61,7 +61,7 @@ pub enum Removed {
     Cancelled,
     /// The save failed: nothing changed.
     NotSaved,
-    /// No agent has that name.
+    /// The agent the page asked about isn't there any more, as it was: renamed, changed or removed meanwhile.
     Gone,
 }
 
@@ -133,7 +133,10 @@ impl Agents {
 
     /// **Save** of a rename.
     pub fn rename(&self, name: &str, to: &str) -> Changed {
-        self.change(|kept| kept.roster.rename(name, to))
+        let Some(to) = AgentName::parse(to) else {
+            return Changed::Refused;
+        };
+        self.change(|kept| kept.roster.rename(name, &to))
     }
 
     /// A choice in an agent's tool menu: a tool that can be given now, or the agent's own.
@@ -154,26 +157,23 @@ impl Agents {
 
     /// **Add** of a new row, once both tools have answered and with a tool that can be given now.
     pub fn add(&self, name: &str, role: &str, tool: Runs) -> Changed {
+        let Some(name) = AgentName::parse(name) else {
+            return Changed::Refused;
+        };
         self.change(|kept| {
             if offer_of(kept).can_create() && can_give(kept, tool) {
-                kept.roster.add(name, role, tool)
+                kept.roster.add(&name, role, tool)
             } else {
                 Changed::Refused
             }
         })
     }
 
-    /// **Remove…**: asks first, and removes the agent on Remove.
+    /// **Remove…**: asks first, and on Remove removes the agent asked about, as it was when asked.
     pub async fn remove(&self, name: String) -> Removed {
-        let there = self
-            .lock()
-            .roster
-            .agents()
-            .iter()
-            .any(|agent| agent.name == name);
-        if !there {
+        let Some(key) = self.lock().roster.key(&name) else {
             return Removed::Gone;
-        }
+        };
         let (sender, mut answer) = tauri::async_runtime::channel(1);
         self.alerts.confirm_removal(
             name.clone(),
@@ -185,7 +185,7 @@ impl Agents {
         if answer.recv().await != Some(true) {
             return Removed::Cancelled;
         }
-        match self.change(|kept| kept.roster.remove(&name)) {
+        match self.change(|kept| kept.roster.remove(&key)) {
             Changed::Saved => Removed::Removed,
             Changed::Refused => Removed::Gone,
             Changed::NotSaved => Removed::NotSaved,

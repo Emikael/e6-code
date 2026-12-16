@@ -274,7 +274,12 @@ impl Store {
         bytes.push(b'\n');
         let _saving = self.saving.lock().unwrap_or_else(PoisonError::into_inner);
         fs::create_dir_all(&self.folder)?;
-        write_file(&self.folder, &self.name, &bytes, at)?;
+        if let Synced::FolderSyncFailed(err) = write_file(&self.folder, &self.name, &bytes, at)? {
+            eprintln!(
+                "E6 Code saved {} but could not sync its folder: {err}",
+                self.name
+            );
+        }
         Ok(true)
     }
 }
@@ -410,7 +415,17 @@ fn same_file(one: &Path, other: &Path) -> bool {
 /// The bytes go first to a new file in the same folder, named for this process and this save, and are synced to the
 /// disk. A rename then puts that file in place of the old one in a single step, and syncing the folder records the
 /// rename on the disk. If the save fails before the rename, its file is removed.
-fn write_file(folder: &Path, name: &str, bytes: &[u8], at: &mut dyn FnMut(Step)) -> io::Result<()> {
+///
+/// The folder is opened before anything is written, so a folder that takes new files but can't be read fails the
+/// save with the old file in place. Once the rename is done the file holds the new data: a failed sync of the folder
+/// after it is told, not returned as an error.
+fn write_file(
+    folder: &Path,
+    name: &str,
+    bytes: &[u8],
+    at: &mut dyn FnMut(Step),
+) -> io::Result<Synced> {
+    let folder_file = File::open(folder)?;
     let (saving, file) = create_saving_file(folder, name)?;
     let replaced = fill(file, bytes, at).and_then(|()| fs::rename(&saving, folder.join(name)));
     if let Err(err) = replaced {
@@ -418,7 +433,16 @@ fn write_file(folder: &Path, name: &str, bytes: &[u8], at: &mut dyn FnMut(Step))
         return Err(err);
     }
     at(Step::Replaced);
-    File::open(folder)?.sync_all()
+    Ok(match folder_file.sync_all() {
+        Ok(()) => Synced::Yes,
+        Err(err) => Synced::FolderSyncFailed(err),
+    })
+}
+
+/// Whether a save that replaced the file also recorded the rename on the disk.
+enum Synced {
+    Yes,
+    FolderSyncFailed(io::Error),
 }
 
 /// Writes `bytes` to `file` and syncs them to the disk.

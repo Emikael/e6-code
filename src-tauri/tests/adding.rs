@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use common::{TempFolder, snapshot};
 use e6_code::adding::{Busy, BusyStep, Flow, Job, Prompt, Tools};
 use e6_code::agents::offer::Offer;
-use e6_code::agents::roster::{AGENTS_FILE, Changed, Roster, Start, Started};
+use e6_code::agents::roster::{AGENTS_FILE, AgentName, Changed, Roster, Start, Started};
 use e6_code::coding_tools::Runs;
 use e6_code::folder::{Places, Refusal};
 use e6_code::git::{Git, Search, TIME_LIMIT};
@@ -236,10 +236,17 @@ fn changes_in_settings_leave_the_repository_folder_unchanged_and_store_no_more_t
     let before = snapshot(&top);
     let mut roster = Roster::load(Some(bench.data.path()), false);
     assert_eq!(roster.start(Start::Team, Offer::Table), Started::Created);
-    assert_eq!(roster.rename("Fixer", "Mender"), Changed::Saved);
+    assert_eq!(
+        roster.rename("Fixer", &AgentName::parse("Mender").unwrap()),
+        Changed::Saved
+    );
     assert_eq!(roster.set_tool("Ops", Runs::ClaudeCode), Changed::Saved);
-    assert_eq!(roster.add("Tester", "", Runs::Codex), Changed::Saved);
-    assert_eq!(roster.remove("Scout"), Changed::Saved);
+    assert_eq!(
+        roster.add(&AgentName::parse("Tester").unwrap(), "", Runs::Codex),
+        Changed::Saved
+    );
+    let scout = roster.key("Scout").unwrap();
+    assert_eq!(roster.remove(&scout), Changed::Saved);
     assert_eq!(
         snapshot(&top),
         before,

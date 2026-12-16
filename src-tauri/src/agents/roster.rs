@@ -95,6 +95,54 @@ pub const NAME_LIMIT: usize = 40;
 /// The longest role, in characters, once the spaces at its ends are dropped.
 pub const ROLE_LIMIT: usize = 80;
 
+/// A name an agent may take: the spaces at its ends dropped, 1 to `NAME_LIMIT` characters, and no character that
+/// draws nothing or turns the text's direction, so that every name shows as what it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentName(String);
+
+impl AgentName {
+    /// `name` without the spaces at its ends, or `None` when that is empty, too long, or holds a hidden character.
+    pub fn parse(name: &str) -> Option<AgentName> {
+        let name = name.trim();
+        let fits = !name.is_empty() && name.chars().count() <= NAME_LIMIT;
+        (fits && !name.chars().any(hidden)).then(|| AgentName(name.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Whether `character` draws nothing or changes the direction of the text around it: control characters, the
+/// direction marks, embeddings, overrides and isolates, the soft hyphen, the zero-width characters, the word joiner
+/// and invisible operators, the byte order mark, and the Hangul fillers.
+fn hidden(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{00AD}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+        )
+}
+
+/// `name` in the form two names are compared in: upper case, then lower, so that letters with more than one lower
+/// case form, as s and ſ, σ and ς, or ß and ss, meet.
+fn folded(name: &str) -> String {
+    name.to_uppercase().to_lowercase()
+}
+
+/// One agent as it was when the user picked it, to be removed only if it is still exactly that.
+#[derive(Clone, Debug)]
+pub struct AgentKey(Agent);
+
 /// What a change in Settings › Agents did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -217,16 +265,16 @@ impl Roster {
         }
     }
 
-    /// Renames the agent `name` to `to`, without the spaces at its ends.
-    pub fn rename(&mut self, name: &str, to: &str) -> Changed {
+    /// Renames the agent `name` to `to`, unless another agent has that name.
+    pub fn rename(&mut self, name: &str, to: &AgentName) -> Changed {
         let Some(at) = self.position(name) else {
             return Changed::Refused;
         };
-        let Some(to) = self.allowed_name(to, Some(at)) else {
+        if self.taken(to.as_str(), Some(at)) {
             return Changed::Refused;
-        };
+        }
         let mut agents = self.agents.clone();
-        agents[at].name = to;
+        agents[at].name = to.as_str().to_owned();
         self.save(self.chosen, agents)
     }
 
@@ -240,9 +288,16 @@ impl Roster {
         self.save(self.chosen, agents)
     }
 
-    /// Removes the agent `name`. Its look is free again; the choice stays made.
-    pub fn remove(&mut self, name: &str) -> Changed {
-        let Some(at) = self.position(name) else {
+    /// The agent `name` as it is now, for `remove`.
+    pub fn key(&self, name: &str) -> Option<AgentKey> {
+        let at = self.position(name)?;
+        Some(AgentKey(self.agents[at].clone()))
+    }
+
+    /// Removes the agent of `key` when it is unchanged since the key was taken; refused when it was renamed, given
+    /// another tool or removed meanwhile. Its look is free again; the choice stays made.
+    pub fn remove(&mut self, key: &AgentKey) -> Changed {
+        let Some(at) = self.agents.iter().position(|agent| *agent == key.0) else {
             return Changed::Refused;
         };
         let mut agents = self.agents.clone();
@@ -251,17 +306,17 @@ impl Roster {
     }
 
     /// Adds an agent with the look `Look::next` gives, after the others, and records the choice.
-    pub fn add(&mut self, name: &str, role: &str, tool: Runs) -> Changed {
-        let Some(name) = self.allowed_name(name, None) else {
+    pub fn add(&mut self, name: &AgentName, role: &str, tool: Runs) -> Changed {
+        if self.taken(name.as_str(), None) {
             return Changed::Refused;
-        };
+        }
         let role = role.trim();
         if role.chars().count() > ROLE_LIMIT {
             return Changed::Refused;
         }
         let mut agents = self.agents.clone();
         agents.push(Agent {
-            name,
+            name: name.as_str().to_owned(),
             role: role.to_owned(),
             tool,
             look: Look::next(&self.looks()),
@@ -302,18 +357,11 @@ impl Roster {
 
     /// Whether an agent other than the one at `except` has `name`, in any case.
     fn taken(&self, name: &str, except: Option<usize>) -> bool {
-        let name = name.to_lowercase();
+        let name = folded(name);
         self.agents
             .iter()
             .enumerate()
-            .any(|(at, agent)| Some(at) != except && agent.name.to_lowercase() == name)
-    }
-
-    /// `name` without the spaces at its ends, when it isn't empty, too long or another agent's.
-    fn allowed_name(&self, name: &str, except: Option<usize>) -> Option<String> {
-        let name = name.trim();
-        let fits = !name.is_empty() && name.chars().count() <= NAME_LIMIT;
-        (fits && !self.taken(name, except)).then(|| name.to_owned())
+            .any(|(at, agent)| Some(at) != except && folded(&agent.name) == name)
     }
 
     /// Saves `chosen` and `agents`, and keeps them only when the save succeeded.
@@ -385,6 +433,23 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// A rename as the page's command makes it: a text that is no name is refused before the roster sees it.
+    fn rename(roster: &mut Roster, name: &str, to: &str) -> Changed {
+        AgentName::parse(to).map_or(Changed::Refused, |to| roster.rename(name, &to))
+    }
+
+    /// An add as the page's command makes it.
+    fn add(roster: &mut Roster, name: &str, role: &str, tool: Runs) -> Changed {
+        AgentName::parse(name).map_or(Changed::Refused, |name| roster.add(&name, role, tool))
+    }
+
+    /// A removal of the agent `name` as it is now.
+    fn remove(roster: &mut Roster, name: &str) -> Changed {
+        roster
+            .key(name)
+            .map_or(Changed::Refused, |key| roster.remove(&key))
     }
 
     fn look(number: u8) -> Look {
@@ -581,7 +646,7 @@ mod tests {
     fn a_rename_drops_the_spaces_at_the_ends_and_stays_after_a_restart() {
         let folder = Folder::new("rename");
         let mut roster = started(&folder, Start::Team);
-        assert_eq!(roster.rename("Fixer", "  Mender \t"), Changed::Saved);
+        assert_eq!(rename(&mut roster, "Fixer", "  Mender \t"), Changed::Saved);
         assert_eq!(
             names(&roster),
             ["Builder", "Reviewer", "Mender", "Ops", "Scout"]
@@ -602,17 +667,17 @@ mod tests {
         let folder = Folder::new("rename-refused");
         let mut roster = started(&folder, Start::Team);
         for to in ["", "   ", "reviewer", " OPS ", &"n".repeat(NAME_LIMIT + 1)] {
-            assert_eq!(roster.rename("Fixer", to), Changed::Refused, "{to:?}");
+            assert_eq!(rename(&mut roster, "Fixer", to), Changed::Refused, "{to:?}");
         }
-        assert_eq!(roster.rename("Nobody", "Mender"), Changed::Refused);
+        assert_eq!(rename(&mut roster, "Nobody", "Mender"), Changed::Refused);
         assert_eq!(
             names(&load(&folder)),
             ["Builder", "Reviewer", "Fixer", "Ops", "Scout"]
         );
 
-        assert_eq!(roster.rename("Fixer", "FIXER"), Changed::Saved);
+        assert_eq!(rename(&mut roster, "Fixer", "FIXER"), Changed::Saved);
         assert_eq!(
-            roster.rename("FIXER", &"n".repeat(NAME_LIMIT)),
+            rename(&mut roster, "FIXER", &"n".repeat(NAME_LIMIT)),
             Changed::Saved
         );
         assert_eq!(load(&folder).agents()[2].name, "n".repeat(NAME_LIMIT));
@@ -636,19 +701,19 @@ mod tests {
     fn a_removed_agent_is_gone_after_a_restart_and_frees_its_look() {
         let folder = Folder::new("remove");
         let mut roster = started(&folder, Start::Team);
-        assert_eq!(roster.remove("Reviewer"), Changed::Saved);
-        assert_eq!(roster.remove("Reviewer"), Changed::Refused);
+        assert_eq!(remove(&mut roster, "Reviewer"), Changed::Saved);
+        assert_eq!(remove(&mut roster, "Reviewer"), Changed::Refused);
         let again = load(&folder);
         assert!(again.chosen());
         assert_eq!(names(&again), ["Builder", "Fixer", "Ops", "Scout"]);
         assert_eq!(again.agents()[1].look, look(3));
-        assert_eq!(roster.add("Critic", "", Runs::Codex), Changed::Saved);
+        assert_eq!(add(&mut roster, "Critic", "", Runs::Codex), Changed::Saved);
         assert_eq!(roster.agents()[4].look, look(2));
 
         let folder = Folder::new("remove-builder");
         let mut roster = started(&folder, Start::Team);
-        roster.remove("Builder");
-        roster.add("Maker", "Makes", Runs::Codex);
+        remove(&mut roster, "Builder");
+        add(&mut roster, "Maker", "Makes", Runs::Codex);
         assert_eq!(roster.agents()[4].look, look(1));
     }
 
@@ -659,7 +724,7 @@ mod tests {
         let folder = Folder::new("add");
         let mut roster = started(&folder, Start::Team);
         assert_eq!(
-            roster.add(" Critic ", "  ", Runs::ClaudeCode),
+            add(&mut roster, " Critic ", "  ", Runs::ClaudeCode),
             Changed::Saved
         );
         let again = load(&folder);
@@ -675,24 +740,29 @@ mod tests {
         );
         for name in ["", "  ", "critic", "SCOUT", &"n".repeat(NAME_LIMIT + 1)] {
             assert_eq!(
-                roster.add(name, "", Runs::Codex),
+                add(&mut roster, name, "", Runs::Codex),
                 Changed::Refused,
                 "{name:?}"
             );
         }
         assert_eq!(
-            roster.add("Long", &"r".repeat(ROLE_LIMIT + 1), Runs::Codex),
+            add(
+                &mut roster,
+                "Long",
+                &"r".repeat(ROLE_LIMIT + 1),
+                Runs::Codex
+            ),
             Changed::Refused
         );
         assert_eq!(
-            roster.add("Long", &"r".repeat(ROLE_LIMIT), Runs::Codex),
+            add(&mut roster, "Long", &"r".repeat(ROLE_LIMIT), Runs::Codex),
             Changed::Saved
         );
         assert_eq!(load(&folder).agents().len(), 7);
 
         let folder = Folder::new("add-one");
         let mut roster = started(&folder, Start::One);
-        roster.add("Second", "", Runs::Codex);
+        add(&mut roster, "Second", "", Runs::Codex);
         assert_eq!(roster.agents()[1].look, look(2));
     }
 
@@ -702,7 +772,7 @@ mod tests {
         let folder = Folder::new("add-first");
         let mut roster = load(&folder);
         assert_eq!(
-            roster.add("Solo", "Does it all", Runs::Codex),
+            add(&mut roster, "Solo", "Does it all", Runs::Codex),
             Changed::Saved
         );
         assert!(roster.chosen());
@@ -731,20 +801,25 @@ mod tests {
                 look(2)
             )
         );
-        roster.add("Reviewer", "Reviews pull requests", Runs::ClaudeCode);
+        add(
+            &mut roster,
+            "Reviewer",
+            "Reviews pull requests",
+            Runs::ClaudeCode,
+        );
         assert_eq!(
             next(&roster, Offer::Table),
             ("Fixer", "Fixes bugs", Some(Runs::Codex), look(3))
         );
-        roster.add("fixer", "", Runs::Codex);
+        add(&mut roster, "fixer", "", Runs::Codex);
         assert_eq!(next(&roster, Offer::Table).0, "Ops");
         assert_eq!(
             next(&roster, Offer::Every(Runs::Codex)).2,
             Some(Runs::Codex)
         );
-        roster.add("Ops", "", Runs::ClaudeCode);
+        add(&mut roster, "Ops", "", Runs::ClaudeCode);
         assert_eq!(next(&roster, Offer::Table).0, "Scout");
-        roster.add("Scout", "", Runs::ClaudeCode);
+        add(&mut roster, "Scout", "", Runs::ClaudeCode);
         assert_eq!(
             next(&roster, Offer::Table),
             ("", "", Some(Runs::Codex), look(6))
@@ -754,7 +829,7 @@ mod tests {
             Some(Runs::ClaudeCode)
         );
         assert_eq!(next(&roster, Offer::Waiting).2, None);
-        roster.remove("Reviewer");
+        remove(&mut roster, "Reviewer");
         assert_eq!(next(&roster, Offer::Table).0, "Reviewer");
         assert_eq!(next(&roster, Offer::Table).3, look(2));
     }
@@ -766,19 +841,25 @@ mod tests {
         let folder = Folder::new("change-fails");
         let mut roster = started(&folder, Start::Team);
         fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o555)).unwrap();
-        assert_eq!(roster.rename("Fixer", "Mender"), Changed::NotSaved);
+        assert_eq!(rename(&mut roster, "Fixer", "Mender"), Changed::NotSaved);
         assert_eq!(
             roster.set_tool("Fixer", Runs::ClaudeCode),
             Changed::NotSaved
         );
-        assert_eq!(roster.remove("Fixer"), Changed::NotSaved);
-        assert_eq!(roster.add("Critic", "", Runs::Codex), Changed::NotSaved);
+        assert_eq!(remove(&mut roster, "Fixer"), Changed::NotSaved);
+        assert_eq!(
+            add(&mut roster, "Critic", "", Runs::Codex),
+            Changed::NotSaved
+        );
         assert_eq!(named(&roster), team_table());
         fs::set_permissions(&folder.0, fs::Permissions::from_mode(0o755)).unwrap();
         assert_eq!(named(&load(&folder)), team_table());
 
         let mut unsaved = Roster::load(None, false);
-        assert_eq!(unsaved.add("Critic", "", Runs::Codex), Changed::NotSaved);
+        assert_eq!(
+            add(&mut unsaved, "Critic", "", Runs::Codex),
+            Changed::NotSaved
+        );
         assert!(!unsaved.chosen());
         assert!(unsaved.agents().is_empty());
     }
