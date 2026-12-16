@@ -1,0 +1,62 @@
+start 2026-12-15T02:15:09Z
+=== git version 2.54.0 (Apple Git-157)
+v1) create + symref-update HEAD oid <main's value>, no option: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/main, main is a symref! at f43b1b0 (old 291522c, new f43b1b0), e6/task f43b1b0
+w1) create + no-deref verify main + no-deref symref-update HEAD ref main: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at 291522c (old 291522c, new 297900f), e6/task none
+w2) create + no-deref symref-update HEAD ref main, verify main last: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at 7a357eb (old 7a357eb, new 4d4534d), e6/task none
+w3) create + no-deref symref-update HEAD oid <main's value>: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 7a357eb (old 7a357eb, new 4d4534d), e6/task 4d4534d
+w4) create + no-deref symref-update HEAD ref main, nothing on main: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 7a357eb (old 7a357eb, new 4d4534d), e6/task 4d4534d
+w5a) first transaction: create + verify main + no-deref symref-verify HEAD main: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at 7a357eb (old 7a357eb, new 4d4534d), e6/task none
+w5b) second transaction: no-deref symref-update HEAD ref main: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 7a357eb (old 7a357eb, new 4d4534d), e6/task none
+w5a with main moved after the sheet: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at 5bcac69 (old 7a357eb, new 4d4534d), e6/task none
+w3 with main moved after the sheet: exit 128 [start: ok fatal: commit: cannot lock ref 'HEAD': is at 7a5dde6a75ef86ffad310777448e2a19ed1d16b2 but expected 9df3f8c465b5b01b3df2ad87b10c5784becfaea8 ]
+   HEAD names refs/heads/main, main is a branch at 7a5dde6 (old 9df3f8c, new 3d8fa7b), e6/task none
+w3 with HEAD on another branch at the same commit: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 9df3f8c (old 9df3f8c, new 3d8fa7b), e6/task 3d8fa7b
+   other 9df3f8c
+w3 with the new name taken: exit 128 [start: ok fatal: commit: cannot lock ref 'refs/heads/e6/task': reference already exists ]
+   HEAD names refs/heads/main, main is a branch at 9df3f8c (old 9df3f8c, new 3d8fa7b), e6/task 9df3f8c
+w3 with no branch checked out: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 9df3f8c (old 9df3f8c, new 3d8fa7b), e6/task 3d8fa7b
+w3 then the status: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at dd73946 (old dd73946, new 72aa02a), e6/task 72aa02a
+   status: []; HEAD's reflog: 
+end 2026-12-15T02:15:12Z
+start 2026-12-15T02:15:12Z
+=== git version 2.56.1
+v1) create + symref-update HEAD oid <main's value>, no option: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/main, main is a symref! at 72aa02a (old dd73946, new 72aa02a), e6/task 72aa02a
+w1) create + no-deref verify main + no-deref symref-update HEAD ref main: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at dd73946 (old dd73946, new 72aa02a), e6/task none
+w2) create + no-deref symref-update HEAD ref main, verify main last: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at dd73946 (old dd73946, new 72aa02a), e6/task none
+w3) create + no-deref symref-update HEAD oid <main's value>: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 5af64c9 (old 5af64c9, new e9a0470), e6/task e9a0470
+w4) create + no-deref symref-update HEAD ref main, nothing on main: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 5af64c9 (old 5af64c9, new e9a0470), e6/task e9a0470
+w5a) first transaction: create + verify main + no-deref symref-verify HEAD main: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at 5af64c9 (old 5af64c9, new e9a0470), e6/task none
+w5b) second transaction: no-deref symref-update HEAD ref main: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 5af64c9 (old 5af64c9, new e9a0470), e6/task none
+w5a with main moved after the sheet: exit 128 [start: ok fatal: commit: multiple updates for 'HEAD' (including one via its referent 'refs/heads/main') are not allowed ]
+   HEAD names refs/heads/main, main is a branch at cec1f54 (old 5af64c9, new e9a0470), e6/task none
+w3 with main moved after the sheet: exit 128 [start: ok fatal: commit: cannot lock ref 'HEAD': is at f7df95e3678b022c60b3f21e1f2039d6cbd7737a but expected 5af64c9ccced042672c986772d6ca6f8041772af ]
+   HEAD names refs/heads/main, main is a branch at f7df95e (old 5af64c9, new fcc9a18), e6/task none
+w3 with HEAD on another branch at the same commit: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 6185e28 (old 6185e28, new 4fa09b0), e6/task 4fa09b0
+   other 6185e28
+w3 with the new name taken: exit 128 [start: ok fatal: commit: cannot lock ref 'refs/heads/e6/task': reference already exists ]
+   HEAD names refs/heads/main, main is a branch at 6185e28 (old 6185e28, new 4fa09b0), e6/task 6185e28
+w3 with no branch checked out: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 6185e28 (old 6185e28, new 4fa09b0), e6/task 4fa09b0
+w3 then the status: exit 0 [start: ok commit: ok ]
+   HEAD names refs/heads/e6/task, main is a branch at 6185e28 (old 6185e28, new 4fa09b0), e6/task 4fa09b0
+   status: []; HEAD's reflog: 
+end 2026-12-15T02:15:15Z

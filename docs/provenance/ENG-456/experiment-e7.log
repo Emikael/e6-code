@@ -1,0 +1,160 @@
+start 2026-12-14T20:14:14Z
+=== git version 2.54.0 (Apple Git-157)
+--- read-tree-m
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- read-tree-m-two-trees
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- refresh-then-read-tree
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- cacheinfo-after-branch
+exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch
+exit 0, status between: M  a M  b D  c 
+update-ref exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch when the branch moved meanwhile, then the recorded entries put back
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at fa84198b1fe380d933e2daabae131cc946b17698 but expected fabdd9d05e6ac5d55c4eab379cff66939aa70592
+update-ref exit 128
+put back, status:  M a 
+--- round 3: cacheinfo-no-add
+before: a b c e 
+error: d: cannot add to the index - missing --add option?
+fatal: git update-index: --cacheinfo cannot add d
+update-index exit 128
+index as before: yes
+status after:  M a M  b  D c A  e D  f ?? d 
+--- round 3: cacheinfo-add
+before: a b c e 
+update-index exit 0
+update-ref exit 0
+index vs the new commit: M b A e D f 
+status after: M  b A  e D  f 
+--- round 3: index-info-no-add
+before: a b c e 
+update-index exit 0
+index as before: no
+status after: M  a M  b D  c A  d A  e D  f 
+--- round 3: index-info-add
+before: a b c e 
+update-index exit 0
+update-ref exit 0
+index vs the new commit: M b A e D f 
+status after: M  b A  e D  f 
+--- round 3: index-lock-held
+before: a b c e 
+fatal: Unable to create '/private<scratch>/r/.git/index.lock': File exists.
+
+Another git process seems to be running in this repository, or the lock file may be stale
+update-index exit 128
+index as before: yes
+status after:  M a M  b  D c A  e D  f ?? d 
+--- round 3: put-back-no-add
+before: a b c e 
+update-index exit 0
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at 23f8d5debc28b7fdd0771558b3db19006391ab2a but expected c6f4c74b2a9be2bd4f652623ba1ebe118dab82e0
+update-ref exit 128
+error: c: cannot add to the index - missing --add option?
+fatal: git update-index: --cacheinfo cannot add c
+put back exit 128
+index as before: no
+status after: M  a M  b D  c A  d A  e D  f 
+--- round 3: put-back-add
+before: a b c e 
+update-index exit 0
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at 906fb331756a0a7578cdf595e950a3b834886dcf but expected 7a6a9a04ba8ad13d0c3799f43a2f1c6c9e8edfa7
+update-ref exit 128
+put back exit 0
+index as before: yes
+status after:  M a M  b  D c A  e D  f ?? d 
+=== git version 2.56.1
+--- read-tree-m
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- read-tree-m-two-trees
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- refresh-then-read-tree
+error: Entry 'a' not uptodate. Cannot merge.
+exit 128
+status after: MM a M  b AD c 
+a staged: M a | b staged: M b | c in index: 1
+--- cacheinfo-after-branch
+exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch
+exit 0, status between: M  a M  b D  c 
+update-ref exit 0
+status after: M  b 
+a staged: | b staged: M b | c in index: 0
+--- cacheinfo-before-branch when the branch moved meanwhile, then the recorded entries put back
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at ebfe6dfdd1d3e228eda6c9e3af4c760008d8bc08 but expected 789e526eb01decf7c351efed28569219268b8409
+update-ref exit 128
+put back, status:  M a 
+--- round 3: cacheinfo-no-add
+before: a b c e 
+error: d: cannot add to the index - missing --add option?
+fatal: git update-index: --cacheinfo cannot add d
+update-index exit 128
+index as before: yes
+status after:  M a M  b  D c A  e D  f ?? d 
+--- round 3: cacheinfo-add
+before: a b c e 
+update-index exit 0
+update-ref exit 0
+index vs the new commit: M b A e D f 
+status after: M  b A  e D  f 
+--- round 3: index-info-no-add
+before: a b c e 
+update-index exit 0
+index as before: no
+status after: M  a M  b D  c A  d A  e D  f 
+--- round 3: index-info-add
+before: a b c e 
+update-index exit 0
+update-ref exit 0
+index vs the new commit: M b A e D f 
+status after: M  b A  e D  f 
+--- round 3: index-lock-held
+before: a b c e 
+fatal: Unable to create '/private<scratch>/r/.git/index.lock': File exists.
+
+Another git process seems to be running in this repository, or the lock file may be stale
+update-index exit 128
+index as before: yes
+status after:  M a M  b  D c A  e D  f ?? d 
+--- round 3: put-back-no-add
+before: a b c e 
+update-index exit 0
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at 6c6d4dc1998916b9cabbc90d64b4541a7f90b748 but expected 4d78d8053f9594199004622289ba80d4f78c8e23
+update-ref exit 128
+error: c: cannot add to the index - missing --add option?
+fatal: git update-index: --cacheinfo cannot add c
+put back exit 128
+index as before: no
+status after: M  a M  b D  c A  d A  e D  f 
+--- round 3: put-back-add
+before: a b c e 
+update-index exit 0
+fatal: update_ref failed for ref 'refs/heads/main': cannot lock ref 'refs/heads/main': is at 01564c342692d9ae48660eff74547080af6fd106 but expected 10d6df068a764702eb0d4318cc66cba8072f2d40
+update-ref exit 128
+put back exit 0
+index as before: yes
+status after:  M a M  b  D c A  e D  f ?? d 
+end 2026-12-14T20:14:33Z

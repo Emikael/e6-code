@@ -1,0 +1,23 @@
+start 2026-12-14T05:09:38Z
+=== git version 2.54.0 (Apple Git-157)
+--- a) the pipe: git credential fill (git, then sh, then the helper) and, at the same time, another program
+other program: no pipe at fd 3 to 9
+password=fake-token-e9
+core: run exit 0, other program exit 0
+--- b) read once: a second ask in the same run gets nothing
+password=fake-token-e9
+helper: fd 3 empty
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+core: run exit 0, other program exit 0
+--- c) no fd 3: git credential fill started without the pipe
+helper: no fd 3
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+--- d) through a transport program that git starts, as it starts git-remote-https
+transport program: fd 3 is a pipe
+password=fake-token-e9
+core: run exit 128, other program exit 0
+--- e) control: a FIFO in a mode-0700 folder, opened by path by another program of the same user first
+other program read: fake-token-e9
+helper: fd 3 empty
+fatal: could not read Username for 'https://github.com': terminal prompts disabled
+end 2026-12-14T05:09:45Z

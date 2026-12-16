@@ -1,0 +1,91 @@
+start 2026-12-14T05:01:07Z
+user in group admin: 1
+--- the developer tools xcode-select names
+xcode-select -p: /Applications/Xcode.app/Contents/Developer
+xcrun -f git: /Applications/Xcode.app/Contents/Developer/usr/bin/git
+lrwxr-xr-x@ root wheel /var/db/xcode_select_link -> /Applications/Xcode.app/Contents/Developer
+drwxr-xr-x root wheel /private/var/db
+=== /Applications/Xcode.app/Contents/Developer/usr/bin/git
+git version 2.54.0 (Apple Git-157)
+--- every folder from / to the git (ls -lde; a + after the mode marks an ACL)
+drwxr-xr-x root wheel /
+drwxrwxr-x root admin /Applications
+drwxr-xr-x@ root wheel /Applications/Xcode.app
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer/usr
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer/usr/bin
+-rwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer/usr/bin/git
+--- exec path: /Applications/Xcode.app/Contents/Developer/usr/libexec/git-core
+drwxr-xr-x root wheel /
+drwxrwxr-x root admin /Applications
+drwxr-xr-x@ root wheel /Applications/Xcode.app
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer/usr
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer/usr/libexec
+drwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer/usr/libexec/git-core
+-rwxr-xr-x root wheel /Applications/Xcode.app/Contents/Developer/usr/libexec/git-core/git-remote-http
+lrwxr-xr-x root wheel git-remote-http
+entries under the exec path that are user-owned, group-writable or world-writable: 0
+--- signing
+/Applications/Xcode.app/Contents/Developer/usr/bin/git:
+Identifier=com.apple.git
+CodeDirectory v=20400 size=29809 flags=0x2000(library-validation) hashes=926+2 location=embedded
+TeamIdentifier=59GAB85EFG
+/Applications/Xcode.app/Contents/Developer/usr/libexec/git-core/git-remote-http:
+Identifier=com.apple.git-remote-http
+CodeDirectory v=20400 size=18397 flags=0x2000(library-validation) hashes=569+2 location=embedded
+TeamIdentifier=59GAB85EFG
+--- libraries git-remote-http loads
+/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices /usr/lib/libcurl.4.dylib /usr/lib/libexpat.1.dylib /usr/lib/libz.1.dylib /usr/lib/libiconv.2.dylib /usr/lib/libSystem.B.dylib 
+=== /Library/Developer/CommandLineTools/usr/bin/git
+git version 2.54.0 (Apple Git-157)
+--- every folder from / to the git (ls -lde; a + after the mode marks an ACL)
+drwxr-xr-x root wheel /
+drwxr-xr-x root wheel /Library
+drwxr-xr-x root wheel /Library/Developer
+drwxr-xr-x root wheel /Library/Developer/CommandLineTools
+drwxr-xr-x root wheel /Library/Developer/CommandLineTools/usr
+drwxr-xr-x root wheel /Library/Developer/CommandLineTools/usr/bin
+-rwxr-xr-x root wheel /Library/Developer/CommandLineTools/usr/bin/git
+--- exec path: /Library/Developer/CommandLineTools/usr/libexec/git-core
+drwxr-xr-x root wheel /
+drwxr-xr-x root wheel /Library
+drwxr-xr-x root wheel /Library/Developer
+drwxr-xr-x root wheel /Library/Developer/CommandLineTools
+drwxr-xr-x root wheel /Library/Developer/CommandLineTools/usr
+drwxr-xr-x root wheel /Library/Developer/CommandLineTools/usr/libexec
+drwxr-xr-x root wheel /Library/Developer/CommandLineTools/usr/libexec/git-core
+-rwxr-xr-x root wheel /Library/Developer/CommandLineTools/usr/libexec/git-core/git-remote-http
+lrwxr-xr-x root wheel git-remote-http
+entries under the exec path that are user-owned, group-writable or world-writable: 0
+--- signing
+/Library/Developer/CommandLineTools/usr/bin/git:
+Identifier=com.apple.git
+CodeDirectory v=20400 size=29809 flags=0x2000(library-validation) hashes=926+2 location=embedded
+TeamIdentifier=59GAB85EFG
+/Library/Developer/CommandLineTools/usr/libexec/git-core/git-remote-http:
+Identifier=com.apple.git-remote-http
+CodeDirectory v=20400 size=18397 flags=0x2000(library-validation) hashes=569+2 location=embedded
+TeamIdentifier=59GAB85EFG
+--- libraries git-remote-http loads
+/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices /usr/lib/libcurl.4.dylib /usr/lib/libexpat.1.dylib /usr/lib/libz.1.dylib /usr/lib/libiconv.2.dylib /usr/lib/libSystem.B.dylib 
+--- /usr/lib/libcurl.4.dylib on disk: no (in the system library cache)
+--- the /usr/bin/git shim
+-rwxr-xr-x root wheel /usr/bin/git
+Identifier=com.apple.dt.xcode_select.tool-shim-public
+shim, DEVELOPER_DIR=/Library/Developer/CommandLineTools: /Library/Developer/CommandLineTools/usr/libexec/git-core
+shim, DEVELOPER_DIR=<scratch>/Dev (user-made, holds only usr/bin/git): xcrun: error: invalid DEVELOPER_DIR path (<scratch>/Dev), missing xcrun at: <scratch>/Dev/usr/bin/xcrun
+=== Homebrew's git, for comparison
+drwxr-xr-x <user> admin /opt/homebrew
+drwxrwxr-x <user> admin /opt/homebrew/bin
+drwxrwxr-x <user> admin /opt/homebrew/opt
+the git it resolves to: -r-xr-xr-x@ <user> admin
+its exec path: drwxr-xr-x@ <user> admin
+CodeDirectory v=20400 size=17713 flags=0x2(adhoc) hashes=547+2 location=embedded
+Signature=adhoc
+libraries git-remote-http loads from /opt/homebrew/opt:
+/opt/homebrew/opt/pcre2/lib/libpcre2-8.0.dylib
+/opt/homebrew/opt/gettext/lib/libintl.8.dylib
+end 2026-12-14T05:01:14Z

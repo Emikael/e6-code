@@ -1,0 +1,115 @@
+start 2026-12-14T04:00:51Z
+=== /usr/bin/git: git version 2.54.0 (Apple Git-157)
+--- E1: a hook named in the repository's settings, during update-ref
+core.hooksPath=/dev/null : hook RAN
+core.hooksPath=/dev/null plus hook.reference-transaction.enabled=false: hook RAN
+core.hooksPath=/dev/null plus hook.evil.enabled=false: hook did not run
+--- E2: settings seen from a temporary git folder
+with GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL=/dev/null (a rewrite in the home folder's .gitconfig):
+local	core.repositoryformatversion=0
+local	core.filemode=true
+local	core.bare=true
+local	core.ignorecase=true
+local	core.precomposeunicode=true
+command	core.hookspath=/dev/null
+without them (for comparison; system and global show):
+unknown	credential.helper=osxkeychain
+unknown	init.defaultbranch=main
+global	url.<scratch>/listener/.instea
+local	core.repositoryformatversion=0
+local	core.filemode=true
+local	core.bare=true
+local	core.ignorecase=true
+local	core.precomposeunicode=true
+--- E3: blobs from a temporary git folder against git add
+warning: in the working copy of 'crlf.txt', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'crlf.txt', CRLF will be replaced by LF the next time Git touches it
+error: Can't use --path with --no-filters
+usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]
+                       [--stdin [--literally]] [--] <file>...
+   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]
+
+    -t <type>             object type
+    -w                    write the object into the object database
+    --[no-]stdin          read the object from stdin
+    --[no-]stdin-paths    read file names from stdin
+    --no-filters          store file as is without filters
+    --filters             opposite of --no-filters
+    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git
+    --[no-]path <file>    process file as it were from this path
+
+crlf.txt: git add 422c2b7; temp folder c30dea8; with GIT_WORK_TREE c30dea8; with info/attributes 422c2b7; --no-filters 
+error: Can't use --path with --no-filters
+usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]
+                       [--stdin [--literally]] [--] <file>...
+   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]
+
+    -t <type>             object type
+    -w                    write the object into the object database
+    --[no-]stdin          read the object from stdin
+    --[no-]stdin-paths    read file names from stdin
+    --no-filters          store file as is without filters
+    --filters             opposite of --no-filters
+    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git
+    --[no-]path <file>    process file as it were from this path
+
+plain.dat: git add c30dea8; temp folder c30dea8; with GIT_WORK_TREE c30dea8; with info/attributes c30dea8; --no-filters 
+core.autocrlf=true in the repository's settings, no attribute:
+plain.dat: git add 422c2b7; temp folder c30dea8; temp folder with -c core.autocrlf=true 422c2b7
+=== /opt/homebrew/bin/git: git version 2.56.1
+--- E1: a hook named in the repository's settings, during update-ref
+core.hooksPath=/dev/null : hook RAN
+core.hooksPath=/dev/null plus hook.reference-transaction.enabled=false: hook did not run
+core.hooksPath=/dev/null plus hook.evil.enabled=false: hook did not run
+--- E2: settings seen from a temporary git folder
+with GIT_CONFIG_NOSYSTEM=1 and GIT_CONFIG_GLOBAL=/dev/null (a rewrite in the home folder's .gitconfig):
+local	core.repositoryformatversion=0
+local	core.filemode=true
+local	core.bare=true
+local	core.ignorecase=true
+local	core.precomposeunicode=true
+command	core.hookspath=/dev/null
+without them (for comparison; system and global show):
+system	credential.helper=osxkeychain
+global	url.<scratch>/listener/.instea
+local	core.repositoryformatversion=0
+local	core.filemode=true
+local	core.bare=true
+local	core.ignorecase=true
+local	core.precomposeunicode=true
+--- E3: blobs from a temporary git folder against git add
+warning: in the working copy of 'crlf.txt', CRLF will be replaced by LF the next time Git touches it
+warning: in the working copy of 'crlf.txt', CRLF will be replaced by LF the next time Git touches it
+error: Can't use --path with --no-filters
+usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]
+                       [--stdin [--literally]] [--] <file>...
+   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]
+
+    -t <type>             object type
+    -w                    write the object into the object database
+    --[no-]stdin          read the object from stdin
+    --[no-]stdin-paths    read file names from stdin
+    --no-filters          store file as is without filters
+    --filters             opposite of --no-filters
+    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git
+    --[no-]path <file>    process file as it were from this path
+
+crlf.txt: git add 422c2b7; temp folder c30dea8; with GIT_WORK_TREE c30dea8; with info/attributes 422c2b7; --no-filters 
+error: Can't use --path with --no-filters
+usage: git hash-object [-t <type>] [-w] [--path=<file> | --no-filters]
+                       [--stdin [--literally]] [--] <file>...
+   or: git hash-object [-t <type>] [-w] --stdin-paths [--no-filters]
+
+    -t <type>             object type
+    -w                    write the object into the object database
+    --[no-]stdin          read the object from stdin
+    --[no-]stdin-paths    read file names from stdin
+    --no-filters          store file as is without filters
+    --filters             opposite of --no-filters
+    --[no-]literally      just hash any random garbage to create corrupt objects for debugging Git
+    --[no-]path <file>    process file as it were from this path
+
+plain.dat: git add c30dea8; temp folder c30dea8; with GIT_WORK_TREE c30dea8; with info/attributes c30dea8; --no-filters 
+core.autocrlf=true in the repository's settings, no attribute:
+plain.dat: git add 422c2b7; temp folder c30dea8; temp folder with -c core.autocrlf=true 422c2b7
+end 2026-12-14T04:00:56Z

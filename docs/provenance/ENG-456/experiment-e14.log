@@ -1,0 +1,56 @@
+start 2026-12-15T02:14:47Z
+=== git version 2.54.0 (Apple Git-157)
+--- a) the folders, asked in the task's folder
+--git-dir: <scratch>/repo/.git/worktrees/task
+--git-common-dir: <scratch>/repo/.git
+the same, without --path-format: <scratch>/repo/.git/worktrees/task <scratch>/repo/.git 
+in the repository folder: <scratch>/repo/.git <scratch>/repo/.git 
+the task's .git: gitdir: <scratch>/repo/.git/worktrees/task; its git folder's gitdir file: <scratch>/task/.git; commondir file: ../..
+entries of the task's git folder: HEAD ORIG_HEAD commondir gitdir index logs refs 
+before: folder HEAD refs/heads/main, main e570085, task-1 e570085; folder index a.txt 2e63ca4, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 5626abf, c.txt 
+--- b) point 5 as ed6085c has it: work tree and git folder of the repository folder
+git add of the task's new c.txt in the repository folder: fatal: pathspec 'c.txt' did not match any files
+the tree from a.txt alone holds a.txt 4b804ac (the folder's unstaged edit is 4b804ac, the task's change is 871492f)
+update-ref: moved task-1 to d4bd3d4
+after b: folder HEAD refs/heads/main, main e570085, task-1 d4bd3d4; folder index a.txt 4b804ac, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 5626abf, c.txt 
+the task's status: [MM a.txt ?? c.txt ]; the folder's status: [M  a.txt ]
+put back: folder HEAD refs/heads/main, main e570085, task-1 e570085; folder index a.txt 2e63ca4, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 5626abf, c.txt 
+--- c) three folders: the task's folder, its git folder, the shared git folder
+the sheet's tree holds a.txt 871492f (the task's change is 871492f), c.txt 3e75765 (new is 3e75765); the shared folder has the tree after drawing: no
+built again on the press, into the shared objects: same tree
+update-ref: moved task-1 to 100f9dc
+after c: folder HEAD refs/heads/main, main e570085, task-1 100f9dc; folder index a.txt 2e63ca4, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 871492f, c.txt 3e75765
+the task's status: []; the folder's status: [MM a.txt ]
+the folder's index file unchanged: yes
+--- d) point 6's token folder
+alternates naming the task's git folder's objects (no such folder): exit 1; error: object directory <scratch>/repo/.git/worktrees/task/objects does not exist; check .git/objects/info/alternates error: object directory <scratch>/repo/.git/worktrees/task/objects does not exist; check .git/objects/info/alternates ; GitHub's task-1: none
+alternates naming the shared git folder's objects: exit 0; *	100f9dc51fed530d0da797999a897102b9e85130:refs/heads/task-1	[new branch] ; GitHub's task-1: 100f9dc
+end 2026-12-15T02:14:49Z
+start 2026-12-15T02:14:49Z
+=== git version 2.56.1
+--- a) the folders, asked in the task's folder
+--git-dir: <scratch>/repo/.git/worktrees/task
+--git-common-dir: <scratch>/repo/.git
+the same, without --path-format: <scratch>/repo/.git/worktrees/task <scratch>/repo/.git 
+in the repository folder: <scratch>/repo/.git <scratch>/repo/.git 
+the task's .git: gitdir: <scratch>/repo/.git/worktrees/task; its git folder's gitdir file: <scratch>/task/.git; commondir file: ../..
+entries of the task's git folder: HEAD ORIG_HEAD commondir gitdir index logs refs 
+before: folder HEAD refs/heads/main, main d7f6476, task-1 d7f6476; folder index a.txt 2e63ca4, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 5626abf, c.txt 
+--- b) point 5 as ed6085c has it: work tree and git folder of the repository folder
+git add of the task's new c.txt in the repository folder: fatal: pathspec 'c.txt' did not match any files
+the tree from a.txt alone holds a.txt 4b804ac (the folder's unstaged edit is 4b804ac, the task's change is 871492f)
+update-ref: moved task-1 to ae2f39a
+after b: folder HEAD refs/heads/main, main d7f6476, task-1 ae2f39a; folder index a.txt 4b804ac, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 5626abf, c.txt 
+the task's status: [MM a.txt ?? c.txt ]; the folder's status: [M  a.txt ]
+put back: folder HEAD refs/heads/main, main d7f6476, task-1 d7f6476; folder index a.txt 2e63ca4, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 5626abf, c.txt 
+--- c) three folders: the task's folder, its git folder, the shared git folder
+the sheet's tree holds a.txt 871492f (the task's change is 871492f), c.txt 3e75765 (new is 3e75765); the shared folder has the tree after drawing: no
+built again on the press, into the shared objects: same tree
+update-ref: moved task-1 to 5052582
+after c: folder HEAD refs/heads/main, main d7f6476, task-1 5052582; folder index a.txt 2e63ca4, c.txt , folder file a.txt: unstaged in the folder; task index a.txt 871492f, c.txt 3e75765
+the task's status: []; the folder's status: [MM a.txt ]
+the folder's index file unchanged: yes
+--- d) point 6's token folder
+alternates naming the task's git folder's objects (no such folder): exit 1; error: object directory <scratch>/repo/.git/worktrees/task/objects does not exist; check .git/objects/info/alternates error: object directory <scratch>/repo/.git/worktrees/task/objects does not exist; check .git/objects/info/alternates ; GitHub's task-1: none
+alternates naming the shared git folder's objects: exit 0; *	50525825cbd1b41274bd71864a74fc386fea5fb3:refs/heads/task-1	[new branch] ; GitHub's task-1: 5052582
+end 2026-12-15T02:14:51Z
