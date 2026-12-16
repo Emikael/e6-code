@@ -2889,3 +2889,112 @@ fn a_cleanup_keeps_a_folder_swapped_in_after_its_check() {
         "the folder swapped in is gone: {made:?}"
     );
 }
+
+/// Decision 0013: a branch name at which the repository has a symbolic ref, even one whose target isn't there and that
+/// git doesn't list, is refused, so git writes no ref through it. Nothing in the repository's git data changes.
+#[test]
+fn a_branch_name_at_a_symbolic_ref_is_refused_and_no_ref_changes() {
+    let mac = Mac::new("worktree-refused-symref");
+    let repository = mac.repository("factory-app");
+    mac.run_git(&repository, &["pack-refs", "--all"]);
+    let main = mac.run_git(&repository, &["rev-parse", "main"]);
+    let targets = [
+        "refs/tags/x".to_owned(),
+        "refs/heads/hidden".to_owned(),
+        "MERGE_HEAD".to_owned(),
+        format!("refs/replace/{main}"),
+        // Next to the packed `release`.
+        "refs/heads/Release".to_owned(),
+    ];
+    let worktrees = mac.worktrees();
+    let mut wrong = Vec::new();
+    for (index, target) in targets.iter().enumerate() {
+        let name = format!("link-{index}");
+        write(
+            &repository.join(".git/refs/heads").join(&name),
+            format!("ref: {target}\n").as_bytes(),
+        );
+        let before = snapshot(&repository.join(".git"));
+        let made = worktrees.make(
+            &request(&format!("task-{index}"), &repository, &name, "main"),
+            &[],
+            &Stop::new(),
+        );
+        if snapshot(&repository.join(".git")) != before {
+            wrong.push(format!("{target}: the git data changed: {made:?}"));
+        } else if made != Made::Refused(Refusal::BranchExists) {
+            wrong.push(format!("{target}: {made:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// Decision 0013: a branch name under a link in `refs/heads`, here to another repository's branches, is refused, so
+/// git writes no ref into the other repository.
+#[test]
+fn a_branch_name_under_a_link_in_the_branches_is_refused() {
+    let mac = Mac::new("worktree-refused-ref-link");
+    let repository = mac.repository("factory-app");
+    let other = mac.repository("other-app");
+    std::os::unix::fs::symlink(
+        other.join(".git/refs/heads"),
+        repository.join(".git/refs/heads/team"),
+    )
+    .unwrap();
+    let theirs = snapshot(&other.join(".git"));
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "team/x", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        snapshot(&other.join(".git")),
+        theirs,
+        "the other repository changed: {made:?}"
+    );
+    assert_eq!(made, Made::Refused(Refusal::BranchExists));
+}
+
+/// Decision 0013: the cleanup of a make left part way deletes no ref through a symbolic ref. When its branch became a
+/// symbolic ref to `main`, at the base, `main` and the symbolic ref stay.
+#[test]
+fn a_cleanup_deletes_no_branch_through_a_symbolic_ref() {
+    let mac = Mac::new("worktree-cleanup-symref");
+    let repository = mac.repository("factory-app");
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+    write(
+        &repository.join(".git/refs/heads/feature"),
+        b"ref: refs/heads/main\n",
+    );
+    let refs = snapshot(&repository.join(".git/refs"));
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        snapshot(&repository.join(".git/refs")),
+        refs,
+        "a ref changed: {made:?}"
+    );
+}
+
+/// Decision 0013: a branch beside a loose branch in the same folder of `refs/heads` is made.
+#[test]
+fn a_branch_beside_a_loose_branch_in_its_folder_is_made() {
+    let mac = Mac::new("worktree-beside-loose");
+    let repository = mac.repository("factory-app");
+    mac.run_git(&repository, &["branch", "team/a", "main"]);
+    assert!(repository.join(".git/refs/heads/team/a").is_file());
+    ready(mac.worktrees().make(
+        &request("task-1", &repository, "team/b", "main"),
+        &[],
+        &Stop::new(),
+    ));
+}
