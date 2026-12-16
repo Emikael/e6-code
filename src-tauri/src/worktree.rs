@@ -695,6 +695,12 @@ impl Worktrees {
         let Some(new_branch) = NewBranch::check(branch, &branches) else {
             return refused(Refusal::BranchExists);
         };
+        // Git writes a branch through what is at its path: a symbolic ref that it doesn't list, or a link.
+        if ref_file(in_turn.turn.common.path(), new_branch.name()).map_err(Made::Failed)?
+            != RefFile::None
+        {
+            return refused(Refusal::BranchExists);
+        }
 
         let commit = |revision: &str| -> Result<Option<String>, Made> {
             let found = read(&[
@@ -899,10 +905,10 @@ impl Worktrees {
         let in_turn = Some(turn);
         let branch = format!("refs/heads/{}", plan.branch.name());
         let limit = Some(repository.git.time_limit());
-        // An empty old value: only a branch that isn't there is made.
+        // An empty old value: only a branch that isn't there is made. Not through a symbolic ref.
         let made = repository.change(
             &plan.pins,
-            &["update-ref", &branch, &plan.base, ""],
+            &["update-ref", "--no-deref", &branch, &plan.base, ""],
             stop,
             limit,
             &mut |_| {},
@@ -1141,13 +1147,31 @@ impl<'a> InRepository<'a> {
         }))
     }
 
-    /// Whether a worktree has the branch `branch` checked out, as a disk that ignores case compares names.
+    /// Whether a worktree has the branch `branch` checked out, as a disk that ignores case compares names, also
+    /// through a symbolic ref.
     fn checks_out(&self, branch: &str) -> Result<bool, String> {
-        Ok(self.worktree_lines()?.iter().any(|line| {
-            line.strip_prefix(b"branch refs/heads/")
+        for line in self.worktree_lines()? {
+            let Some(listed) = line
+                .strip_prefix(b"branch refs/heads/")
                 .and_then(|listed| std::str::from_utf8(listed).ok())
-                .is_some_and(|listed| branch_name::same(listed, branch))
-        }))
+            else {
+                continue;
+            };
+            if branch_name::same(listed, branch) {
+                return Ok(true);
+            }
+            // The branch that a symbolic ref leads to, at its end.
+            let target =
+                self.read(&["symbolic-ref", "--quiet", &format!("refs/heads/{listed}")])?;
+            if target.status.success()
+                && text(&target.stdout)
+                    .strip_prefix("refs/heads/")
+                    .is_some_and(|target| branch_name::same(target, branch))
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 }
 
@@ -1325,6 +1349,60 @@ mod recorded_folder {
     }
 }
 
+/// What is at the path of a branch's file in a repository's git data.
+#[derive(Debug, PartialEq, Eq)]
+enum RefFile {
+    /// Nothing: git writes the branch as a new file, or keeps it only in `packed-refs`.
+    None,
+    /// The branch's own file, with a commit in it.
+    Plain,
+    /// Anything else, through which git may read or write another ref: a symbolic ref, a link, a file where a folder
+    /// goes, or a name that the disk takes as the branch's but that differs from it.
+    Other,
+}
+
+/// What is at the path of the branch `name` in the git common folder `common`. Each part of the path, from `refs` on,
+/// must be a real folder whose name on the disk is the part's own, and the last a file of the same name that isn't a
+/// symbolic ref.
+fn ref_file(common: &Path, name: &str) -> Result<RefFile, String> {
+    let parts: Vec<&str> = ["refs", "heads"]
+        .into_iter()
+        .chain(name.split('/'))
+        .collect();
+    let mut path = common.to_path_buf();
+    for (index, part) in parts.iter().enumerate() {
+        let parent = path.clone();
+        path.push(part);
+        let metadata = match fs::symlink_metadata(&path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(RefFile::None),
+            Err(error) => return Err(error.to_string()),
+        };
+        // The disk found it by a name that it takes as the part's: it must be the part's own.
+        let own_name = fs::read_dir(&parent)
+            .map_err(|error| error.to_string())?
+            .any(|entry| entry.is_ok_and(|entry| entry.file_name().as_bytes() == part.as_bytes()));
+        if !own_name {
+            return Ok(RefFile::Other);
+        }
+        if index + 1 < parts.len() {
+            if !metadata.is_dir() {
+                return Ok(RefFile::Other);
+            }
+            continue;
+        }
+        let symbolic = || fs::read(&path).map(|bytes| bytes.starts_with(b"ref:"));
+        return Ok(
+            if metadata.is_file() && !symbolic().map_err(|error| error.to_string())? {
+                RefFile::Plain
+            } else {
+                RefFile::Other
+            },
+        );
+    }
+    Ok(RefFile::None)
+}
+
 /// Whether `one` and `other` are one folder on a disk that ignores case: in the same folder, with names that are one.
 fn same_folder(one: &Path, other: &Path) -> bool {
     one.parent() == other.parent()
@@ -1412,7 +1490,12 @@ fn remove(
     if repository.checks_out(&worktree.branch)? {
         return Ok(Some(data));
     }
-    let args = ["update-ref", "-d", &name, &record.base];
+    // Nor is one that isn't a plain branch where git keeps it: a symbolic ref, or one under a link. A branch only in
+    // `packed-refs` is plain.
+    if ref_file(turn.common.path(), &worktree.branch)? == RefFile::Other {
+        return Ok(Some(data));
+    }
+    let args = ["update-ref", "--no-deref", "-d", &name, &record.base];
     let limit = Some(repository.git.time_limit());
     let deleted = unstopped(repository.change(&pins, &args, &stop, limit, &mut |_| {}))?;
     if !deleted.status.success() {
