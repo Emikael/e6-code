@@ -64,11 +64,11 @@ dependency. The code is in `src-tauri/src/agents/`, `src/agents.ts`, `src/who-wo
   **Save** and **Add** are off for an empty name, a name of spaces or a used name; a used name also shows the line
   "An agent named Builder exists", which the field names as its description.
 - **Hidden characters and full case:** the core refuses a name holding a control character, a direction mark, embedding,
-  override or isolate, a zero-width character, the word joiner or an invisible operator, a soft hyphen, a byte order
-  mark or a Hangul filler. It compares names in upper case, then lower, so ſ and s, ς and σ, and ß and ss count as one.
-  The page's field doesn't check these; the core answers refused and the name stays. Names that differ only in Unicode
-  normalisation (é as one character, or e and a combining accent) count as two: comparing them needs normalisation
-  tables the app doesn't carry, and is out of scope.
+  override or isolate, the line or paragraph separator, a zero-width character, the word joiner or an invisible
+  operator, a soft hyphen, a byte order mark or a Hangul filler. It compares names in lower case, then upper, then lower
+  again, so ſ and s, ς and σ, and ß, ẞ and ss count as one. The page's field doesn't check these; the core answers
+  refused and the name stays. Names that differ only in Unicode normalisation (é as one character, or e and a combining
+  accent) count as two: comparing them needs normalisation tables the app doesn't carry, and is out of scope.
 - **Remove…** removes the agent as it was when the question opened. Renamed, given another tool or removed while the
   question was open, it answers gone and nothing is removed.
 - **The tool menu** is a native menu in the words of 5b's chips ("Codex · sign in"). It lists the tools that can be
