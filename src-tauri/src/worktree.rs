@@ -322,7 +322,24 @@ pub struct Worktrees {
 struct Held {
     store: Store,
     /// Holds the data folder until it is dropped.
-    _lock: File,
+    lock: File,
+    data: PathBuf,
+}
+
+impl Held {
+    /// Whether the folder held is still the one at the data folder's path: one moved away, with a new one made at
+    /// its path, is another run's to hold.
+    fn here(&self) -> bool {
+        same_folder_file(&self.lock, &self.data)
+    }
+}
+
+/// Whether the open folder `open` is the one at `path`.
+fn same_folder_file(open: &File, path: &Path) -> bool {
+    match (open.metadata(), fs::metadata(path)) {
+        (Ok(open), Ok(at)) => (open.dev(), open.ino()) == (at.dev(), at.ino()),
+        _ => false,
+    }
 }
 
 /// The repositories whose worktrees a git of this app changes or lists, by their git common folder, which holds the
@@ -426,7 +443,11 @@ impl Worktrees {
             if let store::Found::Data(found) = found {
                 records = found.worktrees;
             }
-            Held { store, _lock: lock }
+            Held {
+                store,
+                lock,
+                data: data.to_path_buf(),
+            }
         });
         let name = if development {
             DEV_WORKTREES_FOLDER
@@ -580,7 +601,11 @@ impl Worktrees {
             turn: &turn,
         };
         let plan = self.check(&in_turn, request, agreed)?;
-        if !self.store.as_ref().is_ok_and(|held| held.store.can_save()) {
+        if !self
+            .store
+            .as_ref()
+            .is_ok_and(|held| held.here() && held.store.can_save())
+        {
             return Err(Made::Failed(
                 "E6 Code can't save its list of worktrees".to_owned(),
             ));
@@ -1069,6 +1094,11 @@ impl Worktrees {
             .store
             .as_ref()
             .map_err(|why| io::Error::other(why.clone()))?;
+        if !held.here() {
+            return Err(io::Error::other(
+                "E6 Code's data folder was moved, so this copy saves nothing. Quit it, then open it again",
+            ));
+        }
         if held.store.save(&records)? {
             Ok(())
         } else {
@@ -1234,14 +1264,22 @@ fn hold(data: &Path) -> Result<File, String> {
     };
     // Store makes the folder when it first saves.
     fs::create_dir_all(data).map_err(cant)?;
-    let folder = File::open(data).map_err(cant)?;
+    let mut folder = File::open(data).map_err(cant)?;
     // A process that another thread forks keeps a lock that this process let go until it starts its program, so a
     // lock held by this process a moment ago can still be held for a short while.
     let deadline = Instant::now() + HOLD_WAIT;
     let error = loop {
         // SAFETY: flock only reads the descriptor, which `folder` keeps open.
         if unsafe { libc::flock(folder.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
-            return Ok(folder);
+            // The folder held is the one at the path, unless it was moved away and a new one made since it was opened.
+            if same_folder_file(&folder, data) {
+                return Ok(folder);
+            }
+            if Instant::now() >= deadline {
+                break io::Error::other("the data folder was moved while it was opened");
+            }
+            folder = File::open(data).map_err(cant)?;
+            continue;
         }
         let error = io::Error::last_os_error();
         if error.raw_os_error() != Some(libc::EWOULDBLOCK) || Instant::now() >= deadline {
