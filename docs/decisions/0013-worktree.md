@@ -83,8 +83,10 @@ under a temporary home folder. The pull request sums up their results.
   `NSString` (`stringByFoldingWithOptions:locale:` with no locale, then `decomposedStringWithCanonicalMapping`), then
   by the disk itself: each part of the names is an empty file in a private folder, `e6code-names-<process>-<count>` in
   the repository's git common folder, and a new part that finds one of those files is the same. In the experiments the
-  disk took U+0412 and U+1C80, and U+A64A and U+1C88, as one name, which folding tells apart. The folder is removed
-  after the check. A name part that ends in `.lock` after folding is refused with "Git doesn't allow this branch
+  disk took U+0412 and U+1C80, and U+A64A and U+1C88, as one name, which folding tells apart. The test checks
+  both directions of each of twelve reported pairs and a case pair. Each direction that the disk merges gets its
+  own repository with one of the names packed. The folder is removed after the check.
+  A name part that ends in `.lock` after folding is refused with "Git doesn't allow this branch
   name", as on this disk `main.LOCK` is the lock file git writes beside `main`. A name is also refused when
   `refs/heads/<name>`, or a folder above it, is on the disk as a link, a symbolic ref, a file where a folder belongs, or
   under a name whose bytes differ from the asked one's. On a disk that tells case apart, this refuses names that git
@@ -102,10 +104,13 @@ under a temporary home folder. The pull request sums up their results.
   the lock too, and `flock` clashes per open file. The 2 seconds are for a program that another thread starts: between
   its fork and the start of its program it shares the open folder, and so the lock, of a holder that has just let go.
   The system lets the lock go when the run ends, however it ends. `flock` holds the open folder, not its path: after
-  taking the lock, and before each make and each save, the open folder's device and inode are compared with the
+  taking the lock, and before each make, cleanup and save, the open folder's device and inode are compared with the
   path's. When the folder was moved away and a new one made at its path, which another run may hold, the start opens
-  the path again, and a run that holds the old folder makes nothing and saves nothing: "E6 Code's data folder was
-  moved, so this copy saves nothing. Quit it, then open it again".
+  the path again. A copy that detects the move refuses to start a make or remove a recorded worktree. A save
+  that detects it writes no records and reports failure. The make returns a message for the user that includes
+  "E6 Code's data folder was moved, so this copy saves nothing. Quit it, then open it again". A failure to save
+  the process group alone goes to the log. If git already made the branch and worktree, they can remain on disk
+  because the old copy can no longer tell whose work it would remove.
 - **The worktree's git data lives inside the repository's git data:** git keeps it in the `worktrees` folder of the
   repository's shared git data, and the worktree's folder has a `.git` file that points there. Removing the repository
   folder also removes the worktree's git data. The worktree's files then stay, and git can no longer use them.
