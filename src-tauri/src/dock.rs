@@ -186,6 +186,9 @@ struct Revised {
     checked_by: HashMap<PathBuf, u64>,
     /// The listed repositories being read now. Each is read once at a time.
     reading: HashSet<PathBuf>,
+    /// The repositories being read now that a read in full was asked for since their read began, such as at focus.
+    /// Each is read again in full once its read ends.
+    read_again: HashSet<PathBuf>,
     /// What each listed repository's last read saw of its git data, so that a round reads again only what changed.
     seen: HashMap<PathBuf, Seen>,
     /// What reading needs from the Mac, as found at the last full read, or at the first read.
@@ -230,6 +233,7 @@ impl Dock {
                 checks_begun: 0,
                 checked_by: HashMap::new(),
                 reading: HashSet::new(),
+                read_again: HashSet::new(),
                 seen: HashMap::new(),
                 read_tools: None,
             }),
@@ -282,8 +286,9 @@ impl Dock {
         }
     }
 
-    /// Reads each of `folders` on a thread of its own, but those being read now. `afresh` reads each in full;
-    /// otherwise one whose git data looks as at its last read stays as it is. Each read takes a folder check's number,
+    /// Reads each of `folders` on a thread of its own. `afresh` reads each in full, and one being read now again in
+    /// full once that read ends; otherwise one whose git data looks as at its last read stays as it is, and one being
+    /// read now is left to that read. Each read takes a folder check's number,
     /// so that what it finds of the folder gives way to a later check's.
     fn start_reads(&self, state: &mut Revised, folders: Vec<PathBuf>, afresh: bool) {
         let listed = state.flow.folders();
@@ -293,6 +298,9 @@ impl Dock {
         };
         for folder in folders {
             if !state.reading.insert(folder.clone()) {
+                if afresh {
+                    state.read_again.insert(folder);
+                }
                 continue;
             }
             let seen = if afresh {
@@ -325,6 +333,7 @@ impl Dock {
             .unwrap_or(Reading::Read(None, Seen::default()));
         let mut state = self.lock();
         state.reading.remove(&folder);
+        let again = state.read_again.remove(&folder).then(|| folder.clone());
         if state.flow.index_of(&folder).is_none() {
             state.seen.remove(&folder);
             return;
@@ -343,6 +352,9 @@ impl Dock {
         };
         if changed {
             Dock::show(&*self.window, &mut state);
+        }
+        if let Some(folder) = again {
+            self.start_reads(&mut state, vec![folder], true);
         }
     }
 
