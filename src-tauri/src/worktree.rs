@@ -477,8 +477,8 @@ impl Worktrees {
     /// Makes a worktree for `request`, with a yes for the filters in `agreed`. Waits until it is made, refused,
     /// failed or stopped. A task that has a worktree gets it back, made once.
     pub fn make(&self, request: &Request, agreed: &[Filter], stop: &Stop) -> Made {
-        if let Err(why) = &self.store {
-            return Made::Failed(why.clone());
+        if let Err(why) = self.held() {
+            return Made::Failed(why);
         }
         let _running = match self.start(&request.task, stop) {
             Ok(running) => running,
@@ -1051,6 +1051,7 @@ impl Worktrees {
     /// worktree and the branch while it is at its base. Then removes the record. When a step fails, the record stays,
     /// as being made, so that the next start for the task cleans up again.
     fn clean_up(&self, record: &Record, in_turn: Option<&InTurn>) -> Result<(), String> {
+        self.held()?;
         let others = self.lock().records.clone();
         let removed = remove(&self.folder, record, &others, in_turn)
             .map_err(|error| format!("E6 Code couldn't clean up the worktree: {error}"));
@@ -1086,19 +1087,22 @@ impl Worktrees {
         saved.map_err(|error| format!("E6 Code couldn't save its list of worktrees: {error}"))
     }
 
+    fn held(&self) -> Result<&Held, String> {
+        let held = self.store.as_ref().map_err(Clone::clone)?;
+        if !held.here() {
+            return Err(
+                "E6 Code's data folder was moved, so this copy saves nothing. Quit it, then open it again"
+                    .to_owned(),
+            );
+        }
+        Ok(held)
+    }
+
     fn save(&self, shared: &Shared) -> io::Result<()> {
         let records = Records {
             worktrees: shared.records.clone(),
         };
-        let held = self
-            .store
-            .as_ref()
-            .map_err(|why| io::Error::other(why.clone()))?;
-        if !held.here() {
-            return Err(io::Error::other(
-                "E6 Code's data folder was moved, so this copy saves nothing. Quit it, then open it again",
-            ));
-        }
+        let held = self.held().map_err(io::Error::other)?;
         if held.store.save(&records)? {
             Ok(())
         } else {
