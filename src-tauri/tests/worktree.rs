@@ -3070,23 +3070,35 @@ fn a_branch_name_that_ends_in_lock_in_any_case_is_refused() {
 #[test]
 fn a_branch_name_that_the_disk_takes_as_a_branchs_is_refused() {
     let mac = Mac::new("worktree-refused-disk");
-    let repository = mac.repository("factory-app");
     let pairs = [
-        ("\u{1c80}", "\u{412}"),
+        ("\u{0412}", "\u{1c80}"),
+        ("\u{0414}", "\u{1c81}"),
+        ("\u{041e}", "\u{1c82}"),
+        ("\u{0421}", "\u{1c83}"),
+        ("\u{0422}", "\u{1c84}"),
+        ("\u{0422}", "\u{1c85}"),
+        ("\u{042a}", "\u{1c86}"),
+        ("\u{0462}", "\u{1c87}"),
         ("\u{1c88}", "\u{a64a}"),
+        ("\u{1c88}", "\u{a64b}"),
+        ("\u{105c9}", "\u{105d2}\u{0307}"),
+        ("\u{105e4}", "\u{105da}\u{0307}"),
         ("\u{10597}", "\u{10570}"),
     ];
-    for (existing, asked) in pairs {
-        assert!(
-            same_on_disk(&mac, existing, asked),
-            "the test needs a disk that takes {existing:?} and {asked:?} as one name"
-        );
-        mac.run_git(&repository, &["branch", existing, "release"]);
-    }
-    mac.run_git(&repository, &["pack-refs", "--all"]);
     let worktrees = mac.worktrees();
     let mut wrong = Vec::new();
-    for (index, (_, asked)) in pairs.into_iter().enumerate() {
+    let mut checked = 0;
+    let directions = pairs.into_iter().flat_map(|(a, b)| [(a, b), (b, a)]);
+    for (index, (existing, asked)) in directions.enumerate() {
+        if !same_on_disk(&mac, existing, asked) {
+            eprintln!("Disk distinguishes {existing:?} from {asked:?}");
+            continue;
+        }
+        checked += 1;
+        // A separate repository keeps another pair from causing the refusal.
+        let repository = mac.repository(&format!("factory-app-{index}"));
+        mac.run_git(&repository, &["branch", existing, "release"]);
+        mac.run_git(&repository, &["pack-refs", "--all"]);
         let before = snapshot(&repository.join(".git"));
         let made = worktrees.make(
             &request(&format!("task-{index}"), &repository, asked, "main"),
@@ -3099,6 +3111,8 @@ fn a_branch_name_that_the_disk_takes_as_a_branchs_is_refused() {
             wrong.push(format!("{asked:?}: {made:?}"));
         }
     }
+    assert!(checked > 0, "the disk merged none of the pairs");
+    eprintln!("Checked {checked} directions");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
