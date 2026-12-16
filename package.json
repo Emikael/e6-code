@@ -17,7 +17,7 @@
     "check:private": "node scripts/check-private.ts",
     "check:advisories": "cargo deny --locked check advisories sources && pnpm audit --prod",
     "bundle": "tauri build --bundles app",
-    "format": "prettier --write . && cargo fmt --all",
+    "format": "prettier --write . && cargo fmt --all && rustfmt --edition 2024 src-tauri/commands.rs",
     "notices": "node scripts/notices.ts",
     "ui:dev": "vite",
     "ui:build": "vite build",
