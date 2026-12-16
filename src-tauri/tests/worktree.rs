@@ -3101,3 +3101,56 @@ fn a_branch_name_that_the_disk_takes_as_a_branchs_is_refused() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// Decision 0013: a worktree in the middle of a rebase has its branch checked out, though git lists it with no
+/// branch, so the cleanup of a make left part way keeps that branch.
+#[test]
+fn a_cleanup_keeps_a_branch_that_a_worktree_is_rebasing() {
+    let mac = Mac::new("worktree-cleanup-rebasing");
+    let repository = mac.repository("factory-app");
+    let folder = mac.worktrees_folder().join("factory-app-feature");
+    add_record(
+        &mac,
+        part_way(&mac, "task-1", &repository, "feature", &folder),
+    );
+    let users = mac.root.path().join("users");
+    mac.run_git(
+        &repository,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "-b",
+            "feature",
+            users.to_str().unwrap(),
+            "main",
+        ],
+    );
+    // A rebase that stops at once, on a `break`, with the worktree's HEAD away from its branch.
+    mac.run_git(
+        &users,
+        &[
+            "-c",
+            "sequence.editor=printf break >",
+            "rebase",
+            "--quiet",
+            "--interactive",
+            "main",
+        ],
+    );
+    let state = repository.join(".git/worktrees/users/rebase-merge/head-name");
+    assert_eq!(std::fs::read(&state).unwrap(), b"refs/heads/feature\n");
+    let listed = mac.branches_and_worktrees(&repository);
+
+    let made = mac.worktrees().make(
+        &request("task-1", &repository, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(
+        mac.branches_and_worktrees(&repository),
+        listed,
+        "the cleanup changed the branches or worktrees: {made:?}"
+    );
+    assert_eq!(made, Made::Refused(Refusal::BranchExists));
+}
