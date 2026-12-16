@@ -114,15 +114,23 @@ impl AgentName {
 }
 
 /// Whether `character` draws nothing or changes the direction of the text around it: control characters, the
-/// direction marks, embeddings, overrides and isolates, the line and paragraph separators, the soft hyphen, the
-/// zero-width characters, the word joiner and invisible operators, the byte order mark, and the Hangul fillers.
+/// direction marks (the Arabic letter mark among them), embeddings, overrides and isolates, the line and paragraph
+/// separators, the soft hyphen, the combining grapheme joiner, the Khmer inherent vowels, the Mongolian vowel separator
+/// and free variation selectors, the zero-width characters, the word joiner and invisible operators, the variation
+/// selectors, the interlinear annotation marks, the musical format marks, the tags, the byte order mark, and the
+/// Hangul fillers.
 fn hidden(character: char) -> bool {
     character.is_control()
         || matches!(
             character,
             '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
                 | '\u{115F}'
                 | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180B}'..='\u{180F}'
                 | '\u{200B}'..='\u{200F}'
                 | '\u{202A}'..='\u{202E}'
                 | '\u{2028}'
@@ -130,8 +138,13 @@ fn hidden(character: char) -> bool {
                 | '\u{2060}'..='\u{2064}'
                 | '\u{2066}'..='\u{2069}'
                 | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0F}'
                 | '\u{FEFF}'
                 | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+                | '\u{1D173}'..='\u{1D17A}'
+                | '\u{E0000}'..='\u{E007F}'
+                | '\u{E0100}'..='\u{E01EF}'
         )
 }
 
