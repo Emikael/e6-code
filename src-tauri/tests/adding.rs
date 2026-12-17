@@ -242,7 +242,7 @@ fn changes_in_settings_leave_the_repository_folder_unchanged_and_store_no_more_t
     );
     assert_eq!(roster.agents()[3].name, "Ops");
     assert_eq!(roster.agents()[3].tool, Runs::ClaudeCode);
-    assert_eq!(roster.set_tool("Ops", Runs::ClaudeCode), Changed::Saved);
+    assert_eq!(roster.set_tool("Ops", Runs::Codex), Changed::Saved);
     assert_eq!(
         roster.add(&AgentName::parse("Tester").unwrap(), "", Runs::Codex),
         Changed::Saved
