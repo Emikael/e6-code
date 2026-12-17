@@ -865,118 +865,173 @@ describe("the section in Settings, its keyboard and its spoken names (criteria 1
   });
 });
 
-it("keeps all 64 remaining actions when a look repeats", async()=>{
-const agents=Array.from({length:65},(_,i)=>({...TEAM[0]!, name:"Member "+i,look:{...look(i%8+1),colour:look(Math.floor(i/8)%8+1).colour}}))
-const core=await openAgents({...CHOSEN,agents})
-await click(button("Remove Member 0"))
-const kept=agents.slice(1)
-await core.tellAgents({...CHOSEN,agents:kept,serial:2})
-expect(rows().map(row=>reads(row)[0])).toEqual(kept.map(a=>a.name))
-for(const [i,row] of rows().entries()){
- const name=kept[i]!.name
- expect([...row.querySelectorAll("[aria-label]")].map(control=>control.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Rename "+name,"Coding tool for "+name,"Remove "+name]))
-}
-})
+it("keeps all 64 remaining actions when a look repeats", async () => {
+  const agents = Array.from({ length: 65 }, (_, i) => ({
+    ...TEAM[0]!,
+    name: "Member " + i,
+    look: {
+      ...look((i % 8) + 1),
+      colour: look((Math.floor(i / 8) % 8) + 1).colour,
+    },
+  }));
+  const core = await openAgents({ ...CHOSEN, agents });
+  await click(button("Remove Member 0"));
+  const kept = agents.slice(1);
+  await core.tellAgents({ ...CHOSEN, agents: kept, serial: 2 });
+  expect(rows().map((row) => reads(row)[0])).toEqual(kept.map((a) => a.name));
+  for (const [i, row] of rows().entries()) {
+    const name = kept[i]!.name;
+    expect(
+      [...row.querySelectorAll("[aria-label]")].map((control) =>
+        control.getAttribute("aria-label"),
+      ),
+    ).toEqual(
+      expect.arrayContaining([
+        "Rename " + name,
+        "Coding tool for " + name,
+        "Remove " + name,
+      ]),
+    );
+  }
+});
 
-it("blocks STRASSE for both edits when Straße exists",async()=>{
- const core=await openAgents({...CHOSEN,agents:renamed("Scout","Straße")})
- for(const [control,label,submit] of [["Rename Ops","Name for Ops","Save"],["Add an agent","Name","Add"]] as const){
- await click(button(control))
- await type(field(label),"STRASSE")
- await press("Enter")
- expect(changes(core)).toHaveLength(0)
- expect(button(submit).hasAttribute("disabled")).toBe(true)
- expect(within(section()).getByText("An agent named Straße exists")).toBeTruthy()
- await press("Escape")
- }
-})
+it("blocks STRASSE for both edits when Straße exists", async () => {
+  const core = await openAgents({
+    ...CHOSEN,
+    agents: renamed("Scout", "Straße"),
+  });
+  for (const [control, label, submit] of [
+    ["Rename Ops", "Name for Ops", "Save"],
+    ["Add an agent", "Name", "Add"],
+  ] as const) {
+    await click(button(control));
+    await type(field(label), "STRASSE");
+    await press("Enter");
+    expect(changes(core)).toHaveLength(0);
+    expect(button(submit).hasAttribute("disabled")).toBe(true);
+    expect(
+      within(section()).getByText("An agent named Straße exists"),
+    ).toBeTruthy();
+    await press("Escape");
+  }
+});
 
-it("explains refusal and leaves both drafts editable",async()=>{
-answers.rename_agent=answers.add_agent="refused"
-await openAgents()
-for(const [control,label] of [["Rename Ops","Name for Ops"],["Add an agent","Name"]] as const){
- await click(button(control))
- await type(field(label),"New\u2065")
- await press("Enter")
- expect(field(label).value).toBe("New\u2065")
- expect(within(section()).getByRole("alert").textContent).toContain("name")
- await type(field(label),"Better")
- expect(within(section()).queryByRole("alert")).toBeNull()
- await press("Escape")
-}
-})
+it("explains refusal and leaves both drafts editable", async () => {
+  answers.rename_agent = answers.add_agent = "refused";
+  await openAgents();
+  for (const [control, label] of [
+    ["Rename Ops", "Name for Ops"],
+    ["Add an agent", "Name"],
+  ] as const) {
+    await click(button(control));
+    await type(field(label), "New\u2065");
+    await press("Enter");
+    expect(field(label).value).toBe("New\u2065");
+    expect(within(section()).getByRole("alert").textContent).toContain("name");
+    await type(field(label), "Better");
+    expect(within(section()).queryByRole("alert")).toBeNull();
+    await press("Escape");
+  }
+});
 
-it.each(["reply","list"])("returns to the Ops draft when Fixer goes with %s first",async(first)=>{
- const reply=later<string>()
- answers.remove_agent=reply.promise
- const core=await openAgents()
- await click(button("Rename Ops"))
- await type(field("Name for Ops"),"Pipes")
- button("Remove Fixer").focus()
- await click(button("Remove Fixer"))
- if(first==="list")await core.tellAgents(without("Fixer"))
- await act(async()=>reply.settleWith("removed"))
- await settle()
- if(first==="reply")await core.tellAgents(without("Fixer"))
- expect(document.activeElement).toBe(field("Name for Ops"))
- expect(field("Name for Ops").value).toBe("Pipes")
-})
+it.each(["reply", "list"])(
+  "returns to the Ops draft when Fixer goes with %s first",
+  async (first) => {
+    const reply = later<string>();
+    answers.remove_agent = reply.promise;
+    const core = await openAgents();
+    await click(button("Rename Ops"));
+    await type(field("Name for Ops"), "Pipes");
+    button("Remove Fixer").focus();
+    await click(button("Remove Fixer"));
+    if (first === "list") await core.tellAgents(without("Fixer"));
+    await act(async () => reply.settleWith("removed"));
+    await settle();
+    if (first === "reply") await core.tellAgents(without("Fixer"));
+    expect(document.activeElement).toBe(field("Name for Ops"));
+    expect(field("Name for Ops").value).toBe("Pipes");
+  },
+);
 
-it("takes two Escapes from Remove while editing",async()=>{
-await openAgents()
-await click(button("Rename Ops"))
-button("Remove Ops").focus()
-await press("Escape")
-expect(document.activeElement).toBe(button("Rename Ops"))
-await press("Escape")
-expect(settings()).toBeNull()
-})
+it("takes two Escapes from Remove while editing", async () => {
+  await openAgents();
+  await click(button("Rename Ops"));
+  button("Remove Ops").focus();
+  await press("Escape");
+  expect(document.activeElement).toBe(button("Rename Ops"));
+  await press("Escape");
+  expect(settings()).toBeNull();
+});
 
-it.each(["reply","list"])("preserves Mender when the earlier save has a delayed %s",async(late)=>{
- const reply=later<string>()
- answers.rename_agent=reply.promise
- const core=await openAgents()
- await click(button("Rename Ops"))
- await type(field("Name for Ops"),"Pipes")
- await press("Enter")
- const update=()=>core.tellAgents({...CHOSEN,serial:2,agents:renamed("Ops","Pipes")})
- const finish=async()=>{await act(async()=>reply.settleWith("saved"));await settle()}
- if(late==="reply")await update()
- else await finish()
- await click(button("Rename Fixer"))
- await type(field("Name for Fixer"),"Mender")
- if(late==="reply")await finish()
- else await update()
- expect(document.activeElement).toBe(field("Name for Fixer"))
- expect(field("Name for Fixer").value).toBe("Mender")
-})
+it.each(["reply", "list"])(
+  "preserves Mender when the earlier save has a delayed %s",
+  async (late) => {
+    const reply = later<string>();
+    answers.rename_agent = reply.promise;
+    const core = await openAgents();
+    await click(button("Rename Ops"));
+    await type(field("Name for Ops"), "Pipes");
+    await press("Enter");
+    const update = () =>
+      core.tellAgents({
+        ...CHOSEN,
+        serial: 2,
+        agents: renamed("Ops", "Pipes"),
+      });
+    const finish = async () => {
+      await act(async () => reply.settleWith("saved"));
+      await settle();
+    };
+    if (late === "reply") await update();
+    else await finish();
+    await click(button("Rename Fixer"));
+    await type(field("Name for Fixer"), "Mender");
+    if (late === "reply") await finish();
+    else await update();
+    expect(document.activeElement).toBe(field("Name for Fixer"));
+    expect(field("Name for Fixer").value).toBe("Mender");
+  },
+);
 
-it.each([{isComposing:true},{keyCode:229}])("ignores input method keys %j",async(flags)=>{
- const core=await openAgents()
- for(const [control,label] of [["Rename Ops","Name for Ops"],["Add an agent","Name"]] as const){
- await click(button(control))
- await type(field(label),"Pipes")
- for(const key of ["Enter","Escape"]){
- expect(fireEvent.keyDown(field(label),{key,...flags})).toBe(true)
- await settle()
- expect(changes(core)).toHaveLength(0)
- expect(document.activeElement).toBe(field(label))
- }
- await press("Escape")
- }
-})
+it.each([{ isComposing: true }, { keyCode: 229 }])(
+  "ignores input method keys %j",
+  async (flags) => {
+    const core = await openAgents();
+    for (const [control, label] of [
+      ["Rename Ops", "Name for Ops"],
+      ["Add an agent", "Name"],
+    ] as const) {
+      await click(button(control));
+      await type(field(label), "Pipes");
+      for (const key of ["Enter", "Escape"]) {
+        expect(fireEvent.keyDown(field(label), { key, ...flags })).toBe(true);
+        await settle();
+        expect(changes(core)).toHaveLength(0);
+        expect(document.activeElement).toBe(field(label));
+      }
+      await press("Escape");
+    }
+  },
+);
 
-it.each([true,false])("honours a waiting new agent request unless cancelled (%s)",async(cancel)=>{
- const core=await drawApp({...ONE_AGENT,offer:{kind:"waiting"},tools:tools({codex:"checking",claudeCode:"checking"})})
- await askToOpen({newAgent:true})
- expect(newRow()).toBeNull()
- if(cancel)await click(entry("Appearance"))
- await core.tellAgents({...ONE_AGENT,serial:2})
- if(cancel)expect(newRow()).toBeNull()
- else{
- expect(document.activeElement).toBe(field("Name"))
- await press("Escape")
- await core.tellAgents({...ONE_AGENT,serial:3})
- expect(newRow()).toBeNull()
- }
-})
+it.each([true, false])(
+  "honours a waiting new agent request unless cancelled (%s)",
+  async (cancel) => {
+    const core = await drawApp({
+      ...ONE_AGENT,
+      offer: { kind: "waiting" },
+      tools: tools({ codex: "checking", claudeCode: "checking" }),
+    });
+    await askToOpen({ newAgent: true });
+    expect(newRow()).toBeNull();
+    if (cancel) await click(entry("Appearance"));
+    await core.tellAgents({ ...ONE_AGENT, serial: 2 });
+    if (cancel) expect(newRow()).toBeNull();
+    else {
+      expect(document.activeElement).toBe(field("Name"));
+      await press("Escape");
+      await core.tellAgents({ ...ONE_AGENT, serial: 3 });
+      expect(newRow()).toBeNull();
+    }
+  },
+);
