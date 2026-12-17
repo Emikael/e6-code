@@ -3331,6 +3331,24 @@ fn ownership_refuses_a_destination_in_the_source_before_creating_the_root() {
 }
 
 #[test]
+fn ownership_refuses_a_destination_when_the_marked_root_is_the_source() {
+    let mac = Mac::new("worktree-marked-source");
+    let repo = mac.repository(&format!("home/{WORKTREES_FOLDER}"));
+    std::fs::set_permissions(&repo, std::fs::Permissions::from_mode(0o700)).unwrap();
+    write(&repo.join(MARKER_FILE), b"");
+    let before = snapshot(&repo);
+    let branches = mac.branches_and_worktrees(&repo);
+    let made = mac.worktrees().make(
+        &request("task-1", &repo, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert_eq!(made, Made::Refused(Refusal::DestinationInsideSource));
+    assert_eq!(snapshot(&repo), before);
+    assert_eq!(mac.branches_and_worktrees(&repo), branches);
+}
+
+#[test]
 fn ownership_ready_lookups_leave_an_ordinary_replacement_alone() {
     let mac = Mac::new("worktree-ready-replaced");
     let repo = mac.repository("app");
