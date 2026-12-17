@@ -3286,3 +3286,48 @@ fn ownership_recovery_preserves_registered_replacements() {
     assert!(matches!(made, Made::Failed(_)));
     assert_eq!(recorded_tasks(&mac), ["task-1"]);
 }
+
+#[test]
+fn ownership_missing_task_never_redirects_cleanup_to_a_clone() {
+    let mut changed = Vec::new();
+    for common_only in [false, true] {
+        let mac = Mac::new("worktree-redirect");
+        let repo = mac.repository("app");
+        let tree = interrupted_task(&mac, &repo);
+        mac.run_git(
+            &repo,
+            &["worktree", "remove", tree.folder.to_str().unwrap()],
+        );
+        let clone = mac.root.path().join("clone");
+        mac.run_git(
+            &repo,
+            &["clone", "--no-local", ".", clone.to_str().unwrap()],
+        );
+        mac.run_git(&clone, &["branch", "feature", "main"]);
+        assert_eq!(
+            mac.run_git(&clone, &["rev-parse", "feature"]),
+            mac.run_git(&repo, &["rev-parse", "feature"])
+        );
+        let original = mac.root.path().join("original");
+        let (from, to) = if common_only {
+            (repo.join(".git"), clone.join(".git"))
+        } else {
+            (repo.clone(), clone.clone())
+        };
+        std::fs::rename(&from, &original).unwrap();
+        std::fs::rename(&to, &from).unwrap();
+        let before = (snapshot(&original), snapshot(&repo));
+        let made = mac.worktrees().make(
+            &request("task-1", &repo, "feature", "main"),
+            &[],
+            &Stop::new(),
+        );
+        if before != (snapshot(&original), snapshot(&repo))
+            || tree.folder.exists()
+            || !matches!(made, Made::Failed(_))
+        {
+            changed.push((common_only, made));
+        }
+    }
+    assert!(changed.is_empty(), "changed clone or original: {changed:?}");
+}
