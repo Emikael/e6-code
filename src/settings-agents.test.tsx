@@ -921,3 +921,13 @@ it.each(["reply","list"])("returns to the Ops draft when Fixer goes with %s firs
  expect(document.activeElement).toBe(field("Name for Ops"))
  expect(field("Name for Ops").value).toBe("Pipes")
 })
+
+it("takes two Escapes from Remove while editing",async()=>{
+await openAgents()
+await click(button("Rename Ops"))
+button("Remove Ops").focus()
+await press("Escape")
+expect(document.activeElement).toBe(button("Rename Ops"))
+await press("Escape")
+expect(settings()).toBeNull()
+})
