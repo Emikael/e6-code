@@ -3332,6 +3332,8 @@ fn ownership_refuses_a_destination_in_the_source_before_creating_the_root() {
 
 #[test]
 fn ownership_refuses_a_destination_when_the_marked_root_is_the_source() {
+    use std::os::unix::fs::PermissionsExt;
+
     let mac = Mac::new("worktree-marked-source");
     let repo = mac.repository(&format!("home/{WORKTREES_FOLDER}"));
     std::fs::set_permissions(&repo, std::fs::Permissions::from_mode(0o700)).unwrap();
