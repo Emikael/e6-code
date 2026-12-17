@@ -229,6 +229,11 @@ export function AgentsSection({
     removing.current.add(name);
     const answer = await removeAgent(name);
     removing.current.delete(name);
+    if (answer === "removed") {
+      setEdit((active) =>
+        active?.kind === "rename" && active.name === name ? null : active,
+      );
+    }
     if (answer === "removed" || answer === "gone") {
       setFocusTo({ kind: "afterRemoval", name, at });
     }
@@ -237,6 +242,13 @@ export function AgentsSection({
   const adding = edit?.kind === "add" ? edit : null;
   const addOff = !canAdd(view);
   const list = view?.agents ?? [];
+  if (
+    view !== null &&
+    edit?.kind === "rename" &&
+    !list.some((agent) => agent.name === edit.name)
+  ) {
+    setEdit(null);
+  }
 
   return (
     <section
