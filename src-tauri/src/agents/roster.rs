@@ -707,6 +707,12 @@ mod tests {
         let again = load(&folder);
         assert_eq!(again.agents()[0].tool, Runs::ClaudeCode);
         assert_eq!(again.agents()[0].look, look(1));
+        assert_eq!(again.agents()[3].name, "Ops");
+        assert_eq!(again.agents()[3].tool, Runs::ClaudeCode);
+        assert_eq!(roster.set_tool("Ops", Runs::Codex), Changed::Saved);
+        let switched = load(&folder);
+        assert_eq!(switched.agents()[3].name, "Ops");
+        assert_eq!(switched.agents()[3].tool, Runs::Codex);
         assert_eq!(roster.set_tool("Nobody", Runs::Codex), Changed::Refused);
     }
 
