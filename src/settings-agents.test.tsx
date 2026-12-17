@@ -1083,3 +1083,20 @@ it("keeps a cancelled removal draft only until its row disappears", async () => 
   await click(button("Rename Ops"));
   expect(field("Name for Ops").value).toBe("Ops");
 });
+
+it("focuses a saved rename when the new name arrives before the reply", async () => {
+  const reply = later<string>();
+  answers.rename_agent = reply.promise;
+  const core = await openAgents();
+  await click(button("Rename Ops"));
+  await type(field("Name for Ops"), "Pipes");
+  await press("Enter");
+  await core.tellAgents({
+    ...CHOSEN,
+    serial: 2,
+    agents: renamed("Ops", "Pipes"),
+  });
+  await act(async () => reply.settleWith("saved"));
+  await settle();
+  expect(document.activeElement).toBe(button("Rename Pipes"));
+});
