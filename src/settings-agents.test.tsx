@@ -877,3 +877,16 @@ for(const [i,row] of rows().entries()){
  expect([...row.querySelectorAll("[aria-label]")].map(control=>control.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Rename "+name,"Coding tool for "+name,"Remove "+name]))
 }
 })
+
+it("blocks STRASSE for both edits when Straße exists",async()=>{
+ const core=await openAgents({...CHOSEN,agents:renamed("Scout","Straße")})
+ for(const [control,label,submit] of [["Rename Ops","Name for Ops","Save"],["Add an agent","Name","Add"]] as const){
+ await click(button(control))
+ await type(field(label),"STRASSE")
+ await press("Enter")
+ expect(changes(core)).toHaveLength(0)
+ expect(button(submit).hasAttribute("disabled")).toBe(true)
+ expect(within(section()).getByText("An agent named Straße exists")).toBeTruthy()
+ await press("Escape")
+ }
+})
