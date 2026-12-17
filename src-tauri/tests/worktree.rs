@@ -3331,3 +3331,21 @@ fn ownership_missing_task_never_redirects_cleanup_to_a_clone() {
     }
     assert!(changed.is_empty(), "changed clone or original: {changed:?}");
 }
+
+#[test]
+fn ownership_refuses_a_destination_in_the_source_before_creating_the_root() {
+    let mac = Mac::new("worktree-home-source");
+    let repo = mac.repository("home");
+    let before = snapshot(&repo);
+    let made = mac.worktrees().make(
+        &request("task-1", &repo, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert!(
+        !mac.worktrees_folder().exists(),
+        "nested root created: {made:?}"
+    );
+    assert!(matches!(made, Made::Refused(_)));
+    assert_eq!(snapshot(&repo), before);
+}
