@@ -1069,3 +1069,17 @@ it.each(["reply", "list"])(
     expect(settings()).toBeNull();
   },
 );
+
+it("keeps a cancelled removal draft only until its row disappears", async () => {
+  answers.remove_agent = "cancelled";
+  const core = await openAgents();
+  await click(button("Rename Ops"));
+  await type(field("Name for Ops"), "Draft");
+  await click(button("Remove Ops"));
+  expect(field("Name for Ops").value).toBe("Draft");
+  await core.tellAgents(without("Ops"));
+  await core.tellAgents({ ...CHOSEN, serial: 3 });
+  expect(within(section()).queryByRole("textbox")).toBeNull();
+  await click(button("Rename Ops"));
+  expect(field("Name for Ops").value).toBe("Ops");
+});
