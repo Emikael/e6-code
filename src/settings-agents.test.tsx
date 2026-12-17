@@ -931,3 +931,22 @@ expect(document.activeElement).toBe(button("Rename Ops"))
 await press("Escape")
 expect(settings()).toBeNull()
 })
+
+it.each(["reply","list"])("preserves Mender when the earlier save has a delayed %s",async(late)=>{
+ const reply=later<string>()
+ answers.rename_agent=reply.promise
+ const core=await openAgents()
+ await click(button("Rename Ops"))
+ await type(field("Name for Ops"),"Pipes")
+ await press("Enter")
+ const update=()=>core.tellAgents({...CHOSEN,serial:2,agents:renamed("Ops","Pipes")})
+ const finish=async()=>{await act(async()=>reply.settleWith("saved"));await settle()}
+ if(late==="reply")await update()
+ else await finish()
+ await click(button("Rename Fixer"))
+ await type(field("Name for Fixer"),"Mender")
+ if(late==="reply")await finish()
+ else await update()
+ expect(document.activeElement).toBe(field("Name for Fixer"))
+ expect(field("Name for Fixer").value).toBe("Mender")
+})
