@@ -1071,7 +1071,16 @@ mod tests {
             "Mend\u{FFF9}er",
             "Mend\u{1D173}er",
         ];
-        for name in hidden {
+        let mut probes: Vec<String> = hidden.into_iter().map(String::from).collect();
+        for mark in [
+            0x2065, 0x206A, 0x206F, 0xFFF0, 0xFFF8, 0x1BCA0, 0x1BCA3, 0xE0080, 0xE00FF, 0xE01F0,
+            0xE0FFF,
+        ] {
+            let mark = char::from_u32(mark).unwrap();
+            probes.push(mark.to_string());
+            probes.push(format!("Fixer{mark}"));
+        }
+        for name in &probes {
             assert_eq!(add(name), json!("refused"), "add {name:?}");
             let rename = json!({ "name": "Scout", "to": name });
             assert_eq!(
