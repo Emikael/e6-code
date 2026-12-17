@@ -245,14 +245,12 @@ export function AgentsSection({
       aria-labelledby={titleId}
       onKeyDown={
         edit
-          ? editKeys(
-              () => {},
-              () =>
-                close(
-                  edit.kind === "add"
-                    ? { kind: "add" }
-                    : { kind: "rename", name: edit.name },
-                ),
+          ? editKeys(null, () =>
+              close(
+                edit.kind === "add"
+                  ? { kind: "add" }
+                  : { kind: "rename", name: edit.name },
+              ),
             )
           : undefined
       }
@@ -332,7 +330,7 @@ export function AgentsSection({
 }
 
 /** Esc cancels an edit and Settings stays open; Return in a field saves it. */
-function editKeys(onSave: () => void, onCancel: () => void) {
+function editKeys(onSave: (() => void) | null, onCancel: () => void) {
   return (event: KeyboardEvent<HTMLElement>) => {
     if (
       event.defaultPrevented ||
@@ -349,6 +347,7 @@ function editKeys(onSave: () => void, onCancel: () => void) {
       event.preventDefault();
       onCancel();
     } else if (
+      onSave &&
       event.key === "Enter" &&
       event.target instanceof HTMLInputElement
     ) {

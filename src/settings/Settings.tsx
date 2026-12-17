@@ -104,6 +104,7 @@ export function Settings({
   );
   const titleId = useId();
   // Each request to open at a place marks its section in the list, as React's derived state is kept.
+  const [cancelled, setCancelled] = useState<OpenAt | null>(null);
   const [markedFor, setMarkedFor] = useState(at);
   if (at !== markedFor) {
     setMarkedFor(at);
@@ -144,6 +145,7 @@ export function Settings({
   }, [at]);
 
   const choose = (section: Section, target: RefObject<HTMLElement | null>) => {
+    if (section !== "agents") setCancelled(at);
     setMarked(section);
     target.current?.scrollIntoView({ block: "start" });
   };
@@ -204,7 +206,7 @@ export function Settings({
             agents={agents}
             sectionRef={agentsSection}
             addRequest={
-              marked === "agents" && at !== null && "newAgent" in at ? at : null
+              at !== cancelled && at !== null && "newAgent" in at ? at : null
             }
           />
           <CodingToolsSection sectionRef={codingTools} />
