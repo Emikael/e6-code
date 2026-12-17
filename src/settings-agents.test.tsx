@@ -864,3 +864,16 @@ describe("the section in Settings, its keyboard and its spoken names (criteria 1
     expect(rule(".agent-row")).toMatchObject({ "flex-wrap": "wrap" });
   });
 });
+
+it("keeps all 64 remaining actions when a look repeats", async()=>{
+const agents=Array.from({length:65},(_,i)=>({...TEAM[0]!, name:"Member "+i,look:{...look(i%8+1),colour:look(Math.floor(i/8)%8+1).colour}}))
+const core=await openAgents({...CHOSEN,agents})
+await click(button("Remove Member 0"))
+const kept=agents.slice(1)
+await core.tellAgents({...CHOSEN,agents:kept,serial:2})
+expect(rows().map(row=>reads(row)[0])).toEqual(kept.map(a=>a.name))
+for(const [i,row] of rows().entries()){
+ const name=kept[i]!.name
+ expect([...row.querySelectorAll("[aria-label]")].map(control=>control.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["Rename "+name,"Coding tool for "+name,"Remove "+name]))
+}
+})
