@@ -247,6 +247,10 @@ export function AgentsSection({
     edit?.kind === "rename" &&
     !list.some((agent) => agent.name === edit.name)
   ) {
+    const name = edit.text.trim();
+    if (saving && list.some((agent) => agent.name === name)) {
+      setFocusTo({ kind: "rename", name });
+    }
     setEdit(null);
   }
 
