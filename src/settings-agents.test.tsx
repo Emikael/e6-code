@@ -950,3 +950,18 @@ it.each(["reply","list"])("preserves Mender when the earlier save has a delayed 
  expect(document.activeElement).toBe(field("Name for Fixer"))
  expect(field("Name for Fixer").value).toBe("Mender")
 })
+
+it.each([{isComposing:true},{keyCode:229}])("ignores input method keys %j",async(flags)=>{
+ const core=await openAgents()
+ for(const [control,label] of [["Rename Ops","Name for Ops"],["Add an agent","Name"]] as const){
+ await click(button(control))
+ await type(field(label),"Pipes")
+ for(const key of ["Enter","Escape"]){
+ expect(fireEvent.keyDown(field(label),{key,...flags})).toBe(true)
+ await settle()
+ expect(changes(core)).toHaveLength(0)
+ expect(document.activeElement).toBe(field(label))
+ }
+ await press("Escape")
+ }
+})
