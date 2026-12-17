@@ -3366,3 +3366,35 @@ fn ownership_ready_lookups_leave_an_ordinary_replacement_alone() {
     assert_eq!(snapshot(&tree.folder), before);
     assert_eq!((present, made), (false, Made::Missing(tree)));
 }
+
+#[test]
+fn ownership_recovery_keeps_the_original_folder_when_registration_changes() {
+    let mut lost = Vec::new();
+    for change in ["branch", "backlink", "registration"] {
+        let mac = Mac::new("worktree-registration");
+        let repo = mac.repository("app");
+        let tree = interrupted_task(&mac, &repo);
+        let admin = PathBuf::from(mac.run_git(&tree.folder, &["rev-parse", "--absolute-git-dir"]));
+        match change {
+            "branch" => {
+                mac.run_git(&tree.folder, &["switch", "release"]);
+            }
+            "backlink" => write(&admin.join("gitdir"), b"/missing/.git\n"),
+            _ => std::fs::rename(&admin, mac.root.path().join("saved")).unwrap(),
+        }
+        write(&tree.folder.join("mine"), b"keep");
+        let before = snapshot(&repo);
+        let made = mac.worktrees().make(
+            &request("task-1", &repo, "feature", "main"),
+            &[],
+            &Stop::new(),
+        );
+        if !tree.folder.join("mine").exists()
+            || before != snapshot(&repo)
+            || !matches!(made, Made::Failed(_))
+        {
+            lost.push((change, made));
+        }
+    }
+    assert!(lost.is_empty(), "changed uncertain worktrees: {lost:?}");
+}
