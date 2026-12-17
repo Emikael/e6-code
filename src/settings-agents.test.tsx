@@ -965,3 +965,18 @@ it.each([{isComposing:true},{keyCode:229}])("ignores input method keys %j",async
  await press("Escape")
  }
 })
+
+it.each([true,false])("honours a waiting new agent request unless cancelled (%s)",async(cancel)=>{
+ const core=await drawApp({...ONE_AGENT,offer:{kind:"waiting"},tools:tools({codex:"checking",claudeCode:"checking"})})
+ await askToOpen({newAgent:true})
+ expect(newRow()).toBeNull()
+ if(cancel)await click(entry("Appearance"))
+ await core.tellAgents({...ONE_AGENT,serial:2})
+ if(cancel)expect(newRow()).toBeNull()
+ else{
+ expect(document.activeElement).toBe(field("Name"))
+ await press("Escape")
+ await core.tellAgents({...ONE_AGENT,serial:3})
+ expect(newRow()).toBeNull()
+ }
+})
