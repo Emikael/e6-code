@@ -3349,3 +3349,20 @@ fn ownership_refuses_a_destination_in_the_source_before_creating_the_root() {
     assert!(matches!(made, Made::Refused(_)));
     assert_eq!(snapshot(&repo), before);
 }
+
+#[test]
+fn ownership_ready_lookups_leave_an_ordinary_replacement_alone() {
+    let mac = Mac::new("worktree-ready-replaced");
+    let repo = mac.repository("app");
+    let ask = request("task-1", &repo, "feature", "main");
+    let tree = ready(mac.worktrees().make(&ask, &[], &Stop::new()));
+    std::fs::remove_dir_all(&tree.folder).unwrap();
+    std::fs::create_dir(&tree.folder).unwrap();
+    write(&tree.folder.join("mine"), b"keep");
+    let before = snapshot(&tree.folder);
+    let later = mac.worktrees();
+    let present = later.find("task-1").unwrap().present;
+    let made = later.make(&ask, &[], &Stop::new());
+    assert_eq!(snapshot(&tree.folder), before);
+    assert_eq!((present, made), (false, Made::Missing(tree)));
+}
