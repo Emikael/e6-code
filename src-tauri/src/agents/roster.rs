@@ -725,6 +725,20 @@ mod tests {
         assert_eq!(add(&mut roster, "Critic", "", Runs::Codex), Changed::Saved);
         assert_eq!(roster.agents()[4].look, look(2));
 
+        // After every character and colour pair has been used, an appearance repeats.
+        let many = Folder::new("remove-first-of-65");
+        let mut full = started(&many, Start::One);
+        for i in 1..=64 {
+            assert_eq!(
+                add(&mut full, &format!("Member {i}"), "", Runs::Codex),
+                Changed::Saved
+            );
+        }
+        let expected = full.agents()[1..].to_vec();
+        assert_eq!(remove(&mut full, "Builder"), Changed::Saved);
+        assert_eq!(full.agents(), expected);
+        assert_eq!(load(&many).agents(), expected);
+
         let folder = Folder::new("remove-builder");
         let mut roster = started(&folder, Start::Team);
         remove(&mut roster, "Builder");
