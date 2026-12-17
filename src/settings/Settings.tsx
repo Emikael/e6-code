@@ -203,7 +203,9 @@ export function Settings({
           <AgentsSection
             agents={agents}
             sectionRef={agentsSection}
-            addRequest={at !== null && "newAgent" in at ? at : null}
+            addRequest={
+              marked === "agents" && at !== null && "newAgent" in at ? at : null
+            }
           />
           <CodingToolsSection sectionRef={codingTools} />
           <ShortcutsSection sectionRef={shortcuts} />

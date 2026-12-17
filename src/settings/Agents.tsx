@@ -127,17 +127,24 @@ export function AgentsSection({
   const [edit, setEdit] = useState<Edit | null>(null);
   const [focusTo, setFocusTo] = useState<FocusTo | null>(null);
   /** A change of the open edit is with the core: Return and Save wait for its answer. */
-  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<Edit | null>(null);
+  const [refused, setRefused] = useState<Edit | null>(null);
+  const saving = edit !== null && pending === edit;
+  const current = useRef<Edit | null>(null);
+  useLayoutEffect(() => {
+    current.current = edit;
+  }, [edit]);
   /** The agents whose removal question is open, so a second press doesn't ask again. */
   const removing = useRef(new Set<string>());
   const addButton = useRef<HTMLButtonElement>(null);
 
   // A request to open at a new row opens one, as React's derived state is kept; Settings then moves focus into it.
   const [seenRequest, setSeenRequest] = useState<OpenAt | null>(null);
-  if (addRequest !== seenRequest) {
+  if (addRequest !== seenRequest && (addRequest === null || canAdd(view))) {
     setSeenRequest(addRequest);
     if (addRequest !== null && view !== null && canAdd(view)) {
       setEdit(newRow(view));
+      setFocusTo({ kind: "editText" });
     }
   }
 
@@ -165,7 +172,10 @@ export function AgentsSection({
         const list = view?.agents ?? [];
         if (list.some((agent) => agent.name === focusTo.name)) return;
         const next = list[focusTo.at];
-        target = next ? renameOf(next.name) : addButton.current;
+        target = next
+          ? (renameOf(next.name) ??
+            section?.querySelector<HTMLElement>("[data-edit-name]"))
+          : addButton.current;
         break;
       }
     }
@@ -184,24 +194,34 @@ export function AgentsSection({
     setFocusTo(focus);
   };
 
+  const finish = (answer: string | null, focus: FocusTo) => {
+    setPending((active) => (active === edit ? null : active));
+    if (current.current !== edit) return;
+    if (answer === "refused") {
+      setRefused(edit);
+      setFocusTo({ kind: "editText" });
+    } else close(focus);
+  };
+
   const rename = async (name: string, text: string) => {
     if (view === null || saving) return;
     const check = checkName(view.agents, text, name);
     if (!check.ok) return;
-    setSaving(true);
+    setPending(edit);
     const answer = await renameAgent(name, check.name);
-    setSaving(false);
-    close({ kind: "rename", name: answer === "saved" ? check.name : name });
+    finish(answer, {
+      kind: "rename",
+      name: answer === "saved" ? check.name : name,
+    });
   };
 
   const add = async (name: string, role: string, tool: Runs | null) => {
     if (view === null || saving || tool === null) return;
     const { check, ready } = checkNew(view, name, tool);
     if (!ready) return;
-    setSaving(true);
-    await addAgent(check.name, role.trim(), tool);
-    setSaving(false);
-    close({ kind: "add" });
+    setPending(edit);
+    const answer = await addAgent(check.name, role.trim(), tool);
+    finish(answer, { kind: "add" });
   };
 
   const remove = async (name: string, at: number) => {
@@ -223,6 +243,19 @@ export function AgentsSection({
       ref={sectionRef}
       className="glass-card settings-card"
       aria-labelledby={titleId}
+      onKeyDown={
+        edit
+          ? editKeys(
+              () => {},
+              () =>
+                close(
+                  edit.kind === "add"
+                    ? { kind: "add" }
+                    : { kind: "rename", name: edit.name },
+                ),
+            )
+          : undefined
+      }
     >
       <h2 id={titleId} className="settings-card-title" tabIndex={-1}>
         Agents
@@ -234,7 +267,7 @@ export function AgentsSection({
         <ul className="agent-rows">
           {list.map((agent, at) => (
             <AgentRow
-              key={`${agent.look.character}-${agent.look.colour}`}
+              key={agent.name}
               agent={agent}
               agents={list}
               tools={view?.tools ?? []}
@@ -267,6 +300,11 @@ export function AgentsSection({
           )}
         </ul>
       )}
+      {edit && refused === edit && (
+        <p className="agent-used" role="alert">
+          Check the name and coding tool. This change was refused.
+        </p>
+      )}
       <div className="agent-foot">
         <button
           ref={addButton}
@@ -296,7 +334,17 @@ export function AgentsSection({
 /** Esc cancels an edit and Settings stays open; Return in a field saves it. */
 function editKeys(onSave: () => void, onCancel: () => void) {
   return (event: KeyboardEvent<HTMLElement>) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    )
+      return;
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
       onCancel();
@@ -387,7 +435,15 @@ function AgentRow({
   const check =
     renaming === null ? null : checkName(agents, renaming, agent.name);
   return (
-    <li className="agent-row" data-agent="">
+    <li
+      className="agent-row"
+      data-agent=""
+      onKeyDown={
+        renaming === null
+          ? undefined
+          : editKeys(() => onSave(renaming), onCancel)
+      }
+    >
       <Face look={agent.look} size={FACE_SIZE} />
       <span className="agent-text">
         {renaming === null ? (
@@ -403,7 +459,6 @@ function AgentRow({
             value={renaming}
             data-edit-name=""
             onChange={(event) => onType(event.target.value)}
-            onKeyDown={editKeys(() => onSave(renaming), onCancel)}
           />
         )}
         <span className="agent-role">{agent.role}</span>
@@ -420,10 +475,7 @@ function AgentRow({
           Rename
         </button>
       ) : (
-        <span
-          className="agent-actions"
-          onKeyDown={editKeys(() => onSave(renaming), onCancel)}
-        >
+        <span className="agent-actions">
           <button
             type="button"
             className="agent-button"

@@ -253,9 +253,11 @@ export function namedLike(
   name: string,
   except: string | null,
 ): Member | undefined {
-  const wanted = name.trim().toLowerCase();
+  const fold = (value: string) =>
+    value.toLowerCase().toUpperCase().toLowerCase();
+  const wanted = fold(name.trim());
   return agents.find(
-    (agent) => agent.name !== except && agent.name.toLowerCase() === wanted,
+    (agent) => agent.name !== except && fold(agent.name) === wanted,
   );
 }
 
