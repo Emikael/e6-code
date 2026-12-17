@@ -890,3 +890,18 @@ it("blocks STRASSE for both edits when Straße exists",async()=>{
  await press("Escape")
  }
 })
+
+it("explains refusal and leaves both drafts editable",async()=>{
+answers.rename_agent=answers.add_agent="refused"
+await openAgents()
+for(const [control,label] of [["Rename Ops","Name for Ops"],["Add an agent","Name"]] as const){
+ await click(button(control))
+ await type(field(label),"New\u2065")
+ await press("Enter")
+ expect(field(label).value).toBe("New\u2065")
+ expect(within(section()).getByRole("alert").textContent).toContain("name")
+ await type(field(label),"Better")
+ expect(within(section()).queryByRole("alert")).toBeNull()
+ await press("Escape")
+}
+})
