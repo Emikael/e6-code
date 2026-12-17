@@ -2506,11 +2506,7 @@ fn a_branch_name_taken_through_another_worktree_of_the_repository_is_refused() {
 fn a_cleanup_keeps_a_branch_that_a_worktree_has_checked_out() {
     let mac = Mac::new("worktree-cleanup-checked-out");
     let repository = mac.repository("factory-app");
-    let folder = mac.worktrees_folder().join("factory-app-feature");
-    add_record(
-        &mac,
-        part_way(&mac, "task-1", &repository, "feature", &folder),
-    );
+    interrupted_without_folder(&mac, &repository);
     let users = mac.root.path().join("users");
     mac.run_git(
         &repository,
@@ -2618,11 +2614,7 @@ fn a_second_holder_of_the_same_data_folder_makes_nothing() {
 fn a_cleanup_keeps_a_checked_out_branch_whose_name_differs_only_in_case() {
     let mac = Mac::new("worktree-cleanup-case");
     let repository = mac.repository("factory-app");
-    let folder = mac.worktrees_folder().join("factory-app-feature");
-    add_record(
-        &mac,
-        part_way(&mac, "task-1", &repository, "feature", &folder),
-    );
+    interrupted_without_folder(&mac, &repository);
     let users = mac.root.path().join("users");
     mac.run_git(
         &repository,
@@ -2843,18 +2835,7 @@ fn a_cleanup_whose_recorded_folder_is_another_tasks_worktree_removes_nothing() {
 fn a_cleanup_keeps_a_folder_swapped_in_after_its_check() {
     let mac = Mac::new("worktree-cleanup-swapped");
     let repository = mac.repository("factory-app");
-    ready(mac.worktrees().make(
-        &request("task-0", &repository, "first", "main"),
-        &[],
-        &Stop::new(),
-    ));
-    // Left empty by a make that stopped before git filled it.
-    let folder = mac.worktrees_folder().join("factory-app-feature");
-    std::fs::create_dir(&folder).unwrap();
-    add_record(
-        &mac,
-        part_way(&mac, "task-1", &repository, "feature", &folder),
-    );
+    let folder = interrupted_task(&mac, &repository).folder;
     let bin = mac.folder("bin");
     let moved = mac.root.path().join("moved");
     script(
@@ -2962,11 +2943,7 @@ fn a_branch_name_under_a_link_in_the_branches_is_refused() {
 fn a_cleanup_deletes_no_branch_through_a_symbolic_ref() {
     let mac = Mac::new("worktree-cleanup-symref");
     let repository = mac.repository("factory-app");
-    let folder = mac.worktrees_folder().join("factory-app-feature");
-    add_record(
-        &mac,
-        part_way(&mac, "task-1", &repository, "feature", &folder),
-    );
+    interrupted_without_folder(&mac, &repository);
     write(
         &repository.join(".git/refs/heads/feature"),
         b"ref: refs/heads/main\n",
@@ -3122,11 +3099,7 @@ fn a_branch_name_that_the_disk_takes_as_a_branchs_is_refused() {
 fn a_cleanup_keeps_a_branch_that_a_worktree_is_rebasing() {
     let mac = Mac::new("worktree-cleanup-rebasing");
     let repository = mac.repository("factory-app");
-    let folder = mac.worktrees_folder().join("factory-app-feature");
-    add_record(
-        &mac,
-        part_way(&mac, "task-1", &repository, "feature", &folder),
-    );
+    interrupted_without_folder(&mac, &repository);
     let users = mac.root.path().join("users");
     mac.run_git(
         &repository,
@@ -3244,6 +3217,13 @@ fn a_holder_whose_data_folder_was_moved_away_cleans_up_nothing() {
         "the first holder changed the branches or worktrees: {again:?}"
     );
     assert_eq!(files(&folder), kept, "task-2's files changed: {again:?}");
+}
+
+/// Leave the record in place, with its creation identity, before another worktree takes the branch.
+fn interrupted_without_folder(mac: &Mac, repo: &Path) {
+    let tree = interrupted_task(mac, repo);
+    mac.run_git(repo, &["worktree", "remove", tree.folder.to_str().unwrap()]);
+    mac.run_git(repo, &["branch", "-d", "feature"]);
 }
 
 /// Simulate a quit before saving Ready, retaining the actual creation record.

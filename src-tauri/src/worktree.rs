@@ -120,6 +120,8 @@ pub enum Refusal {
     NotOurFolder,
     /// The home folder's path holds a space, so the worktrees folder's would too.
     SpaceInHome,
+    /// The source contains the home folder where the worktrees would go.
+    DestinationInsideSource,
     /// No git on this Mac.
     NoGit,
     /// The repository's own settings, these, include more settings under a condition. Git checks the condition in
@@ -149,6 +151,9 @@ impl Refusal {
             Refusal::FilesMissing => "Files of the base aren't on this Mac",
             Refusal::NotOurFolder => {
                 "The worktrees folder in the home folder isn't one that E6 Code made"
+            }
+            Refusal::DestinationInsideSource => {
+                "The worktrees folder would be inside the source repository"
             }
             Refusal::SpaceInHome => "The home folder's path holds a space",
             Refusal::NoGit => "E6 Code can't find git on this Mac",
@@ -260,6 +265,39 @@ struct Records {
     worktrees: Vec<Record>,
 }
 
+/// A path can be reused, and the file system can reuse an inode after deletion.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct DirectoryId {
+    device: u64,
+    inode: u64,
+    created: std::time::SystemTime,
+}
+
+impl DirectoryId {
+    fn read(path: &Path) -> io::Result<Self> {
+        let info = fs::symlink_metadata(path)?;
+        if !info.is_dir() {
+            return Err(io::Error::other("Expected a directory"));
+        }
+        Ok(Self {
+            device: info.dev(),
+            inode: info.ino(),
+            created: info.created()?,
+        })
+    }
+
+    fn matches(&self, path: &Path) -> bool {
+        Self::read(path).is_ok_and(|current| current == *self)
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Creation {
+    repository: DirectoryId,
+    common: DirectoryId,
+    folder: DirectoryId,
+}
+
 /// A worktree made or being made, as recorded.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Record {
@@ -270,6 +308,8 @@ struct Record {
     /// Its repository's key. Records that an earlier version saved have none until a make finds it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     common: Option<RepositoryKey>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    creation: Option<Creation>,
     state: State,
     /// The process group of the git that fills its folder, while that git runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -280,6 +320,29 @@ struct Record {
 }
 
 impl Record {
+    fn same_repository(&self, repository: &Path, common: &RepositoryKey) -> bool {
+        self.common.as_ref() == Some(common)
+            && self.creation.as_ref().is_some_and(|id| {
+                id.repository.matches(repository) && id.common.matches(common.path())
+            })
+    }
+
+    fn present(&self, root: &Path) -> bool {
+        let Some(common) = &self.common else {
+            return false;
+        };
+        let Ok(repo) = fs::canonicalize(&self.worktree.repository) else {
+            return false;
+        };
+        self.same_repository(&repo, common)
+            && self.worktree.folder.parent() == Some(root)
+            && self
+                .creation
+                .as_ref()
+                .is_some_and(|id| id.folder.matches(&self.worktree.folder))
+            && recorded_folder::registered(&self.worktree, common.path())
+    }
+
     /// Records `group` as the process group of the git that fills the folder, in this boot of the Mac, or none.
     fn set_group(&mut self, group: Option<i32>) {
         self.group = group;
@@ -486,7 +549,7 @@ impl Worktrees {
         };
         match self.record(&request.task) {
             Some(record) if record.state == State::Ready => {
-                if is_folder(&record.worktree.folder) {
+                if record.present(&self.folder) {
                     Made::Ready(record.worktree)
                 } else {
                     Made::Missing(record.worktree)
@@ -505,7 +568,7 @@ impl Worktrees {
             .record(task)
             .filter(|record| record.state == State::Ready)?;
         Some(Found {
-            present: is_folder(&record.worktree.folder),
+            present: record.present(&self.folder),
             worktree: record.worktree,
         })
     }
@@ -583,6 +646,10 @@ impl Worktrees {
     ) -> Result<Worktree, Made> {
         if self.home.as_os_str().as_bytes().contains(&b' ') {
             return Err(Made::Refused(Refusal::SpaceInHome));
+        }
+        let home = fs::canonicalize(&self.home).map_err(|error| Made::Failed(error.to_string()))?;
+        if fs::canonicalize(&request.repository).is_ok_and(|source| home.starts_with(source)) {
+            return Err(Made::Refused(Refusal::DestinationInsideSource));
         }
         self.check_folder()?;
         let git = (self.git)().ok_or(Made::Refused(Refusal::NoGit))?;
@@ -830,9 +897,18 @@ impl Worktrees {
         if taken(&shared.records, request, &in_turn.turn.common) {
             return Err(Made::Refused(Refusal::Taken));
         }
+        let identify =
+            |path: &Path| DirectoryId::read(path).map_err(|error| Made::Failed(error.to_string()));
+        let source = identify(repository)?;
+        let common = identify(in_turn.turn.common.path())?;
         self.make_folder()?;
         let folder = self.pick_folder(&shared.records, repository, &request.branch)?;
         let record = Record {
+            creation: Some(Creation {
+                repository: source,
+                common,
+                folder: identify(&folder)?,
+            }),
             worktree: Worktree {
                 task: request.task.clone(),
                 repository: request.repository.clone(),
@@ -1028,17 +1104,8 @@ impl Worktrees {
     /// Cleans up what a make that an earlier run of the app left part way may have left in the repository, during the
     /// repository's turn. Stopped when `stop` is asked for while it waits for the turn.
     fn recover(&self, git: &Git, record: &Record, stop: &Stop) -> Result<(), Made> {
-        let repository = fs::canonicalize(&record.worktree.repository)
-            .ok()
-            .filter(|folder| folder.is_dir())
-            .map(|folder| InRepository::new(git, folder));
-        let Some(repository) = repository else {
-            // A repository folder that is gone took the worktree's git data with it.
-            return self.clean_up(record, None).map_err(Made::Failed);
-        };
-        let common = common_folder(&repository).map_err(|error| {
-            Made::Failed(format!("E6 Code couldn't clean up the worktree: {error}"))
-        })?;
+        let (repository, common) = open(git, &record.worktree.repository)
+            .map_err(|_| Made::Failed("Cannot verify the original repository".to_owned()))?;
         let turn = self.busy.take(&common, stop).ok_or(Made::Stopped)?;
         let in_turn = InTurn {
             repository: &repository,
@@ -1334,9 +1401,8 @@ mod recorded_folder {
     }
 
     impl Folder {
-        /// What is at `folder`, which E6 Code made in `root` for a worktree of the repository whose git common folder
-        /// is `common`, when that is known.
-        pub(super) fn of(root: &Path, folder: &Path, common: Option<&Path>) -> Folder {
+        pub(super) fn of(root: &Path, record: &super::Record) -> Folder {
+            let folder = &record.worktree.folder;
             let named = matches!(folder.components().next_back(), Some(Component::Normal(_)));
             if !named || folder.parent() != Some(root) {
                 return Folder::Foreign;
@@ -1347,12 +1413,15 @@ mod recorded_folder {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Folder::Gone,
                 Err(_) => return Folder::Foreign,
             };
-            let real = |path: &Path| fs::canonicalize(path).ok();
-            if real(root).is_none() || folder.parent().and_then(real) != real(root) {
+            if !record
+                .creation
+                .as_ref()
+                .is_some_and(|id| id.folder.matches(folder))
+            {
                 return Folder::Foreign;
             }
-            let empty = fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_none());
-            if !empty && !common.is_some_and(|common| points_into(folder, common)) {
+            let real = |path: &Path| fs::canonicalize(path).ok();
+            if real(root).is_none() || folder.parent().and_then(real) != real(root) {
                 return Folder::Foreign;
             }
             Folder::Own(OwnFolder {
@@ -1363,25 +1432,46 @@ mod recorded_folder {
         }
     }
 
-    /// Whether `folder` has a `.git` file, not a link, that points to a folder in the `worktrees` folder of the git
-    /// common folder `common`, which is a real path, as git writes it.
-    fn points_into(folder: &Path, common: &Path) -> bool {
-        let file = folder.join(".git");
-        if !fs::symlink_metadata(&file).is_ok_and(|metadata| metadata.is_file()) {
-            return false;
+    /// Check both directions of the registration without following a link in place of a Git file.
+    pub(super) fn registered(tree: &super::Worktree, common: &Path) -> bool {
+        fn line(path: &Path) -> Option<Vec<u8>> {
+            if !fs::symlink_metadata(path).ok()?.is_file() {
+                return None;
+            }
+            let mut bytes = fs::read(path).ok()?;
+            if bytes.last() == Some(&b'\n') {
+                bytes.pop();
+            }
+            Some(bytes)
         }
-        let Ok(bytes) = fs::read(&file) else {
+        let file = tree.folder.join(".git");
+        let Some(bytes) = line(&file) else {
             return false;
         };
         let Some(pointer) = bytes.strip_prefix(b"gitdir: ") else {
             return false;
         };
-        let pointer = Path::new(OsStr::from_bytes(
-            pointer.strip_suffix(b"\n").unwrap_or(pointer),
-        ));
-        pointer.is_absolute()
-            && matches!(pointer.components().next_back(), Some(Component::Normal(_)))
-            && pointer.parent() == Some(&common.join("worktrees"))
+        let admin = Path::new(OsStr::from_bytes(pointer));
+        if !matches!(admin.components().next_back(), Some(Component::Normal(_)))
+            || admin.parent() != Some(&common.join("worktrees"))
+            || !fs::canonicalize(admin).is_ok_and(|real| real == admin)
+        {
+            return false;
+        }
+        let Some(back) = line(&admin.join("gitdir")) else {
+            return false;
+        };
+        let Some(shared) = line(&admin.join("commondir")) else {
+            return false;
+        };
+        let Ok(real_file) = fs::canonicalize(&file) else {
+            return false;
+        };
+        Path::new(OsStr::from_bytes(&back)) == real_file
+            && fs::canonicalize(admin.join(OsStr::from_bytes(&shared)))
+                .is_ok_and(|real| real == common)
+            && line(&admin.join("HEAD"))
+                .is_some_and(|head| head == format!("ref: refs/heads/{}", tree.branch).as_bytes())
     }
 
     impl OwnFolder {
@@ -1524,9 +1614,33 @@ fn remove(
         Ok(None) => Err("git was stopped".to_owned()),
         Err(error) => Err(error.to_string()),
     };
-    let common = in_turn
-        .map(|in_turn| in_turn.turn.common.path())
-        .or(record.common.as_ref().map(RepositoryKey::path));
+    let uncertain =
+        || "Cannot verify the original repository and worktree. E6 Code kept the record".to_owned();
+    if let Some(turn) = in_turn {
+        // Never infer ownership from the current occupant of a path in an older record.
+        if record.creation.is_none() {
+            if matches!(Folder::of(root, record), Folder::Gone)
+                && !turn.repository.lists(&worktree.folder)?
+                && turn
+                    .repository
+                    .read(&[
+                        "show-ref",
+                        "--quiet",
+                        "--verify",
+                        &format!("refs/heads/{}", worktree.branch),
+                    ])?
+                    .status
+                    .code()
+                    == Some(1)
+            {
+                return Ok(None);
+            }
+            return Err(uncertain());
+        }
+        if !record.same_repository(&turn.repository.folder, &turn.turn.common) {
+            return Err(uncertain());
+        }
+    }
     // Another task's folder, also one whose name is the same on a disk that ignores case, isn't this one's.
     let named_by_another = others.iter().any(|other| {
         other.worktree.task != worktree.task
@@ -1535,7 +1649,7 @@ fn remove(
     let found = if named_by_another {
         Folder::Foreign
     } else {
-        Folder::of(root, &worktree.folder, common)
+        Folder::of(root, record)
     };
     let own = match found {
         Folder::Own(own) => Some(own),
@@ -1552,7 +1666,21 @@ fn remove(
         None => Vec::new(),
     };
 
-    if let Some(InTurn { repository, .. }) = in_turn {
+    let listed = match in_turn {
+        Some(turn) => turn.repository.lists(&worktree.folder)?,
+        None => false,
+    };
+    if listed {
+        if own.is_none() || !record.present(root) {
+            return Err(uncertain());
+        }
+    } else if own.is_some()
+        && !fs::read_dir(&worktree.folder).is_ok_and(|mut entries| entries.next().is_none())
+    {
+        return Err(uncertain());
+    }
+
+    if let Some(InTurn { repository, .. }) = in_turn.filter(|_| listed) {
         // Twice: also a worktree that is locked, as one is while git fills it.
         let args = [
             OsStr::new("worktree"),
@@ -1577,6 +1705,11 @@ fn remove(
     let Some(InTurn { repository, turn }) = in_turn else {
         return Ok(None);
     };
+    if !record.same_repository(&repository.folder, &turn.common)
+        || common_folder(repository)? != turn.common
+    {
+        return Err(uncertain());
+    }
     let data = turn.common.path().join("worktrees");
     let name = format!("refs/heads/{}", worktree.branch);
     // A branch that a worktree has checked out, as the user may have meanwhile, isn't the make's alone.
@@ -2391,11 +2524,6 @@ fn slug(name: &str, fallback: &str) -> String {
         "" => fallback.to_owned(),
         slug => slug.to_owned(),
     }
-}
-
-/// Whether `path` is a folder, and not a link.
-fn is_folder(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
 }
 
 /// The path git printed on one line.
