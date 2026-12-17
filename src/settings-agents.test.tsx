@@ -1048,3 +1048,24 @@ it("does not resurrect a cancelled request on returning to Agents", async () => 
   await click(entry("Agents"));
   expect(newRow()).toBeNull();
 });
+
+it.each(["reply", "list"])(
+  "closes Settings on Escape after removing the edited row with %s first",
+  async (first) => {
+    const reply = later<string>();
+    answers.remove_agent = reply.promise;
+    const core = await openAgents();
+    await click(button("Rename Ops"));
+    await type(field("Name for Ops"), "Draft");
+    button("Remove Ops").focus();
+    await click(button("Remove Ops"));
+    if (first === "list") await core.tellAgents(without("Ops"));
+    await act(async () => reply.settleWith("removed"));
+    await settle();
+    if (first === "reply") await core.tellAgents(without("Ops"));
+    expect(document.activeElement).toBe(button("Rename Scout"));
+    expect(within(section()).queryByRole("textbox")).toBeNull();
+    await press("Escape");
+    expect(settings()).toBeNull();
+  },
+);
