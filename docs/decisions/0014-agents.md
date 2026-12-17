@@ -69,7 +69,9 @@ dependency. The code is in `src-tauri/src/agents/`, `src/agents.ts`, `src/who-wo
   combining grapheme joiner, a Khmer inherent vowel, the Mongolian vowel separator or a free variation selector, a
   variation selector, an interlinear annotation mark, a musical format mark, a tag, a byte order mark or a Hangul
   filler. It compares names in lower case, then upper, then lower again, so ſ and s, ς and σ, and ß, ẞ and ss count as
-  one. The page's field doesn't check these; the core answers refused and the name stays. Names that differ only in
+  one. The page uses the same case comparison and shows the existing spelling. The core also excludes shorthand
+  controls and reserved invisible characters. When it refuses an edit, the page explains that the name or tool
+  needs checking and leaves the draft open for correction. Names that differ only in
   Unicode normalisation (é as one character, or e and a combining accent) count as two: comparing them needs
   normalisation tables the app doesn't carry, and is out of scope.
 - **Remove…** removes the agent as it was when the question opened. Renamed, given another tool or removed while the
@@ -81,14 +83,16 @@ dependency. The code is in `src-tauri/src/agents/`, `src/agents.ts`, `src/who-wo
   have no first answer, it is off with no line.
 - **Focus after a change:** after **Save**, on the agent's **Rename**; after Esc or **Cancel**, on the **Rename** or
   **Add an agent** that opened the edit; after **Add**, on **Add an agent**; after a removal, on the **Rename** of the row
-  that takes its place, else on **Add an agent**. Focus waits for the view that shows the change, so it never
-  falls to the page's body.
+  that takes its place (its name field if editing), else on **Add an agent**. Focus waits for the view that shows the change, so it never
+  falls to the page's body. A previous save cannot close a later draft or move focus away from it.
+- **Escape** cancels the edit first, even from Remove. Native controls and input methods get priority.
 - **A change that can't be saved** closes the edit, as the core's alert says what happened, and the rows show what was
   saved.
 - **Until the agents are known, or when they can't be read,** the section shows no rows, no "No agents yet", and
   **Add an agent** is off.
 - **Opening Settings at a place:** a screen asks with the detail `{ section: "agents" }` or `{ newAgent: true }`, beside
   BD-009's `{ tool }`. The first focuses the Agents heading; the second opens the new row with focus in its name.
+  While tools are checking, the request waits for an eligible tool. Leaving Agents cancels it.
 
 ## Open points
 
