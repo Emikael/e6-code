@@ -1035,3 +1035,16 @@ it.each([true, false])(
     }
   },
 );
+
+it("does not resurrect a cancelled request on returning to Agents", async () => {
+  const core = await drawApp({
+    ...ONE_AGENT,
+    offer: { kind: "waiting" },
+    tools: tools({ codex: "checking", claudeCode: "checking" }),
+  });
+  await askToOpen({ newAgent: true });
+  await click(entry("Appearance"));
+  await core.tellAgents({ ...ONE_AGENT, serial: 2 });
+  await click(entry("Agents"));
+  expect(newRow()).toBeNull();
+});
