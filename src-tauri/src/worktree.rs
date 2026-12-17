@@ -647,11 +647,16 @@ impl Worktrees {
         if self.home.as_os_str().as_bytes().contains(&b' ') {
             return Err(Made::Refused(Refusal::SpaceInHome));
         }
-        let home = fs::canonicalize(&self.home).map_err(|error| Made::Failed(error.to_string()))?;
-        if fs::canonicalize(&request.repository).is_ok_and(|source| home.starts_with(source)) {
+        // Check the directory that would receive the next new folder.
+        let parent = if self.check_folder()? {
+            &self.folder
+        } else {
+            &self.home
+        };
+        let parent = fs::canonicalize(parent).map_err(|error| Made::Failed(error.to_string()))?;
+        if fs::canonicalize(&request.repository).is_ok_and(|source| parent.starts_with(source)) {
             return Err(Made::Refused(Refusal::DestinationInsideSource));
         }
-        self.check_folder()?;
         let git = (self.git)().ok_or(Made::Refused(Refusal::NoGit))?;
         self.find_keys(&git);
         if let Some(record) = recorded {
