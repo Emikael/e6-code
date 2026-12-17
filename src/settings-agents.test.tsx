@@ -905,3 +905,19 @@ for(const [control,label] of [["Rename Ops","Name for Ops"],["Add an agent","Nam
  await press("Escape")
 }
 })
+
+it.each(["reply","list"])("returns to the Ops draft when Fixer goes with %s first",async(first)=>{
+ const reply=later<string>()
+ answers.remove_agent=reply.promise
+ const core=await openAgents()
+ await click(button("Rename Ops"))
+ await type(field("Name for Ops"),"Pipes")
+ button("Remove Fixer").focus()
+ await click(button("Remove Fixer"))
+ if(first==="list")await core.tellAgents(without("Fixer"))
+ await act(async()=>reply.settleWith("removed"))
+ await settle()
+ if(first==="reply")await core.tellAgents(without("Fixer"))
+ expect(document.activeElement).toBe(field("Name for Ops"))
+ expect(field("Name for Ops").value).toBe("Pipes")
+})
