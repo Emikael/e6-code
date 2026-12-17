@@ -3245,3 +3245,44 @@ fn a_holder_whose_data_folder_was_moved_away_cleans_up_nothing() {
     );
     assert_eq!(files(&folder), kept, "task-2's files changed: {again:?}");
 }
+
+/// Simulate a quit before saving Ready, retaining the actual creation record.
+fn interrupted_task(mac: &Mac, repo: &Path) -> Worktree {
+    let tree = ready(mac.worktrees().make(
+        &request("task-1", repo, "feature", "main"),
+        &[],
+        &Stop::new(),
+    ));
+    let path = mac.data.join(RECORDS_FILE);
+    let mut records: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    records["data"]["worktrees"][0]["state"] = "making".into();
+    std::fs::write(path, records.to_string()).unwrap();
+    tree
+}
+
+#[test]
+fn ownership_recovery_preserves_registered_replacements() {
+    let mac = Mac::new("worktree-replacement");
+    let repo = mac.repository("app");
+    let tree = interrupted_task(&mac, &repo);
+    let path = tree.folder.to_str().unwrap();
+    mac.run_git(&repo, &["worktree", "remove", path]);
+    mac.run_git(&repo, &["worktree", "add", path, "feature"]);
+    mac.busy(&tree.folder);
+    let before = snapshot(&tree.folder);
+    let listed = mac.branches_and_worktrees(&repo);
+    let made = mac.worktrees().make(
+        &request("task-1", &repo, "feature", "main"),
+        &[],
+        &Stop::new(),
+    );
+    assert!(
+        tree.folder.join("untracked.txt").exists(),
+        "replacement lost: {made:?}"
+    );
+    assert_eq!(snapshot(&tree.folder), before);
+    assert_eq!(mac.branches_and_worktrees(&repo), listed);
+    assert!(matches!(made, Made::Failed(_)));
+    assert_eq!(recorded_tasks(&mac), ["task-1"]);
+}
