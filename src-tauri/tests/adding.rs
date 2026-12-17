@@ -240,6 +240,8 @@ fn changes_in_settings_leave_the_repository_folder_unchanged_and_store_no_more_t
         roster.rename("Fixer", &AgentName::parse("Mender").unwrap()),
         Changed::Saved
     );
+    assert_eq!(roster.agents()[3].name, "Ops");
+    assert_eq!(roster.agents()[3].tool, Runs::ClaudeCode);
     assert_eq!(roster.set_tool("Ops", Runs::ClaudeCode), Changed::Saved);
     assert_eq!(
         roster.add(&AgentName::parse("Tester").unwrap(), "", Runs::Codex),
@@ -268,6 +270,10 @@ fn changes_in_settings_leave_the_repository_folder_unchanged_and_store_no_more_t
         .map(|agent| agent["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["Builder", "Reviewer", "Mender", "Ops", "Tester"]);
+    assert_eq!(agents[3]["tool"], "codex");
+    let reloaded = Roster::load(Some(bench.data.path()), false);
+    assert_eq!(reloaded.agents()[3].name, "Ops");
+    assert_eq!(reloaded.agents()[3].tool, Runs::Codex);
     for agent in agents {
         let fields: Vec<&String> = agent.as_object().unwrap().keys().collect();
         assert_eq!(fields, ["look", "name", "role", "tool"], "{agent}");
