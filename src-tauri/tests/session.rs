@@ -305,10 +305,10 @@ fn a_place_stored_by_the_first_data_version_is_upgraded_and_kept() {
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
 }
 
-/// BD-005, "Shared pieces": this slice takes data version 3, after BD-003's 2. The window's place stored by version 2
+/// BD-005, "Shared pieces": that slice took data version 3, after BD-003's 2. The window's place stored by version 2
 /// is upgraded at the start, a copy is kept, and the window opens where it was.
 #[test]
-fn a_place_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
+fn a_place_stored_by_data_version_2_is_upgraded_and_kept() {
     let temp = TempFolder::new("session");
     let folder = temp.path();
     let older =
@@ -321,7 +321,28 @@ fn a_place_stored_by_data_version_2_is_upgraded_to_version_3_and_kept() {
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
     let stored: serde_json::Value =
         serde_json::from_slice(&std::fs::read(folder.join(WINDOW_FILE)).unwrap()).unwrap();
-    assert_eq!(stored["dataVersion"], 3);
+    assert_eq!(stored["dataVersion"], DATA_VERSION);
     assert!(!session.save().unwrap(), "saved the upgraded place again");
     assert_eq!(start(folder).place(), place(120.0, 80.0, 960.0, 640.0));
+}
+
+/// BD-012 criterion 25: this slice takes data version 4, after BD-005's 3. The window's place stored by version 3 is
+/// upgraded at the start, a copy is kept, and the window opens where it was.
+#[test]
+fn a_place_stored_by_data_version_3_is_upgraded_and_kept() {
+    let temp = TempFolder::new("session");
+    let folder = temp.path();
+    let older =
+        r#"{ "dataVersion": 3, "data": { "x": 160, "y": 90, "width": 1100, "height": 720 } }"#;
+    store(folder, older);
+
+    let mut session = start(folder);
+    assert_eq!(session.place(), place(160.0, 90.0, 1100.0, 720.0));
+    let copy = folder.join("set-aside").join("window-version-3-1.json");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), older);
+    let stored: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(folder.join(WINDOW_FILE)).unwrap()).unwrap();
+    assert_eq!(stored["dataVersion"], DATA_VERSION);
+    assert!(!session.save().unwrap(), "saved the upgraded place again");
+    assert_eq!(start(folder).place(), place(160.0, 90.0, 1100.0, 720.0));
 }

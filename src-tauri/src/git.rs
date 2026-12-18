@@ -6,17 +6,17 @@
 //! always ends (decision 0004).
 
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use crate::program;
+use crate::{group, program};
 
 /// The only `PATH` git gets: the system's own folders.
-const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+pub(crate) const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
 /// How long one git command may take before the app stops it.
 pub const TIME_LIMIT: Duration = Duration::from_secs(30);
@@ -51,7 +51,7 @@ impl Search {
 fn developer_dir() -> Option<PathBuf> {
     let mut command = program::command("/usr/bin/xcode-select");
     command.arg("--print-path").env_clear();
-    let output = output_within(&mut command, TIME_LIMIT).ok()?;
+    let output = output_within(&mut command, TIME_LIMIT, None).ok()?;
     if !output.status.success() {
         return None;
     }
@@ -105,6 +105,16 @@ impl Git {
         &self.program
     }
 
+    /// The home folder that git and the programs it runs get, when there is one.
+    pub(crate) fn home(&self) -> Option<&Path> {
+        self.home.as_deref()
+    }
+
+    /// How long one command may take.
+    pub(crate) fn time_limit(&self) -> Duration {
+        self.time_limit
+    }
+
     /// Runs git with `args` in `folder`. A search for a repository stops before it goes up into any of `ceilings`.
     /// Git gets no environment from the app but the home folder, so a repository's settings can't name a program for
     /// it to run, and it never waits for input. A git still running after the time limit is stopped, and gives an
@@ -115,7 +125,45 @@ impl Git {
         ceilings: &[PathBuf],
         args: &[impl AsRef<OsStr>],
     ) -> io::Result<Output> {
+        self.run_with_input(folder, ceilings, args, None)
+    }
+
+    /// Runs git as `run` does, with `input` as all that it reads, when there is any.
+    pub(crate) fn run_with_input(
+        &self,
+        folder: &Path,
+        ceilings: &[PathBuf],
+        args: &[impl AsRef<OsStr>],
+        input: Option<Vec<u8>>,
+    ) -> io::Result<Output> {
         let mut command = program::command(&self.program);
+        self.set_up(&mut command, folder, ceilings);
+        command.args(args);
+        output_within(&mut command, self.time_limit, input)
+    }
+
+    /// A command that runs git in `folder` as `run` does, in a process group of its own (`group::run`), with the
+    /// settings in `pinned` over every other one. The caller adds git's arguments.
+    pub(crate) fn in_group(
+        &self,
+        folder: &Path,
+        ceilings: &[PathBuf],
+        pinned: &[(String, String)],
+    ) -> Command {
+        let mut command = group::command(&self.program);
+        self.set_up(&mut command, folder, ceilings);
+        // Not by `-c`: git splits that at the first `=`, and a filter's name may hold one.
+        command.env("GIT_CONFIG_COUNT", pinned.len().to_string());
+        for (number, (key, value)) in pinned.iter().enumerate() {
+            command
+                .env(format!("GIT_CONFIG_KEY_{number}"), key)
+                .env(format!("GIT_CONFIG_VALUE_{number}"), value);
+        }
+        command
+    }
+
+    /// Gives `command` git's first arguments and its whole environment.
+    fn set_up(&self, command: &mut Command, folder: &Path, ceilings: &[PathBuf]) {
         command
             .args([
                 "--no-pager",
@@ -124,7 +172,6 @@ impl Git {
                 "-c",
                 "core.hooksPath=/dev/null",
             ])
-            .args(args)
             .current_dir(folder)
             .env_clear()
             .env("PATH", SYSTEM_PATH)
@@ -148,38 +195,49 @@ impl Git {
         if !ceilings.is_empty() {
             command.env("GIT_CEILING_DIRECTORIES", ceilings.join(":"));
         }
-        output_within(&mut command, self.time_limit)
     }
 }
 
-/// Runs `command` with no input and takes all it writes, as `Command::output` does, but stops it when it is still
-/// running after `limit`. A program it started that keeps its output open is left to end on its own.
-fn output_within(command: &mut Command, limit: Duration) -> io::Result<Output> {
+/// Runs `command` with `input`, or none, and takes all it writes, as `Command::output` does, but stops it when it is
+/// still running after `limit`. A program it started that keeps its output open is left to end on its own.
+fn output_within(
+    command: &mut Command,
+    limit: Duration,
+    input: Option<Vec<u8>>,
+) -> io::Result<Output> {
     let deadline = Instant::now() + limit;
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
+    let mut child = {
+        let _starting = program::starting();
+        command
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?
+    };
     let program = Path::new(command.get_program())
         .file_name()
         .map_or_else(|| "git".into(), |name| name.to_string_lossy());
-    let stopped = || {
-        io::Error::new(
-            io::ErrorKind::TimedOut,
-            format!(
-                "{program} gave no answer in {} seconds, so E6 Code stopped it",
-                limit.as_secs_f64()
-            ),
-        )
-    };
-    let output = collect(&mut child, deadline, stopped);
+    let stopped = || io::Error::new(io::ErrorKind::TimedOut, no_answer(&program, limit));
+    let output = write_away(child.stdin.take(), input.unwrap_or_default())
+        .and_then(|()| collect(&mut child, deadline, stopped));
     if output.is_err() {
         // It may have ended already; either way nothing more can be done about it.
         let _ = child.kill();
         let _ = child.wait();
     }
     output
+}
+
+/// Why `program` was stopped after `limit`, for the user.
+pub(crate) fn no_answer(program: &str, limit: Duration) -> String {
+    format!(
+        "{program} gave no answer in {} seconds, so E6 Code stopped it",
+        limit.as_secs_f64()
+    )
 }
 
 fn collect(
@@ -203,7 +261,7 @@ fn collect(
 }
 
 /// Reads `pipe` to its end on another thread, so that a full pipe can't hold the program up.
-fn read_away(pipe: Option<impl Read + Send + 'static>) -> io::Result<Receiver<Vec<u8>>> {
+pub(crate) fn read_away(pipe: Option<impl Read + Send + 'static>) -> io::Result<Receiver<Vec<u8>>> {
     let (sender, bytes) = mpsc::channel();
     let Some(mut pipe) = pipe else {
         let _ = sender.send(Vec::new());
@@ -219,6 +277,20 @@ fn read_away(pipe: Option<impl Read + Send + 'static>) -> io::Result<Receiver<Ve
             let _ = sender.send(read);
         })?;
     Ok(bytes)
+}
+
+/// Writes `input` to `pipe` on another thread, and then closes it, so that the program can write while it reads.
+fn write_away(pipe: Option<ChildStdin>, input: Vec<u8>) -> io::Result<()> {
+    let Some(mut pipe) = pipe else {
+        return Ok(());
+    };
+    std::thread::Builder::new()
+        .name("writing git's input".to_owned())
+        .spawn(move || {
+            // A program that ends before it reads everything closes the pipe; its exit status says how it ended.
+            let _ = pipe.write_all(&input);
+        })?;
+    Ok(())
 }
 
 /// Waits for `child` to end, until `deadline`. `None` when it is still running then.
@@ -251,7 +323,8 @@ pub(crate) fn message(output: &Output) -> String {
     }
 }
 
-fn runnable(program: &Path) -> bool {
+/// Whether `program` is a file that can run.
+pub(crate) fn runnable(program: &Path) -> bool {
     std::fs::metadata(program)
         .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }

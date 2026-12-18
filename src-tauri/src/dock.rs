@@ -41,6 +41,8 @@ use crate::menu::{
     self, DOCK_REMOVE, DOCK_SHOW_IN_FINDER, Effect, FOLDER_NOT_FOUND, Place, REMOVE_REPOSITORY,
     SHOW_IN_FINDER,
 };
+use crate::repositories::NotSaved;
+use crate::worktree::{Filter, Made, Request as WorktreeRequest, Stop, Worktrees};
 
 /// The event that carries each change to the window.
 pub const REPOSITORIES_EVENT: &str = "repositories";
@@ -66,8 +68,8 @@ pub type Chosen = Box<dyn FnOnce(Choice) + Send>;
 pub type Confirmed = Box<dyn FnOnce(bool) + Send>;
 
 /// Which of a repository's actions are on: Show in Finder, which says "Folder not found" while its folder is missing,
-/// and Remove from E6 Code…, which waits while a folder is being added, the chooser is open or a prompt shows. With no
-/// repository, all are off.
+/// and Remove from E6 Code…, which waits while a folder is being added, the chooser is open, a prompt shows or a
+/// worktree is being made in the repository. With no repository, all are off.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Actions {
     pub show_in_finder: bool,
@@ -84,7 +86,10 @@ pub fn actions(view: &View, index: Option<usize>) -> Actions {
     Actions {
         show_in_finder: !missing,
         folder_not_found: missing,
-        remove: view.prompt.is_none() && view.busy.is_none() && !view.choosing,
+        remove: view.prompt.is_none()
+            && view.busy.is_none()
+            && !view.choosing
+            && !item.making_worktree,
     }
 }
 
@@ -704,6 +709,31 @@ impl Dock {
         }
     }
 
+    /// Makes a worktree in `worktrees` for `request`, with the yes recorded for the repository's filters (BD-012).
+    /// Remove from E6 Code… is off in that repository meanwhile. Waits until it is made, refused, failed or stopped,
+    /// so callers run it off the window's thread.
+    pub fn make_worktree(
+        &self,
+        worktrees: &Worktrees,
+        request: &WorktreeRequest,
+        stop: &Stop,
+    ) -> Made {
+        let folder = request.repository.clone();
+        let agreed = self.change(|flow| {
+            flow.worktree_started(&folder);
+            flow.agreed(&folder)
+        });
+        let _making = Making { dock: self, folder };
+        worktrees.make(request, &agreed, stop)
+    }
+
+    /// Records a yes for `filters` in the repository of `folder`. Nothing the window sends calls this: the window can
+    /// record a yes only after ENG-444 (BD-012, "File filters").
+    pub fn agree(&self, folder: &Path, filters: Vec<Filter>) -> Result<bool, NotSaved> {
+        // A yes isn't shown, so the window isn't told.
+        self.lock().flow.agree(folder, filters)
+    }
+
     /// Changes the flow, then shows the change, with the flow locked so that changes show in order.
     fn change<T>(&self, change: impl FnOnce(&mut Flow) -> T) -> T {
         let mut state = self.lock();
@@ -737,6 +767,18 @@ impl Dock {
 
     fn lock(&self) -> MutexGuard<'_, Revised> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A worktree being made in the repository of `folder`, until it is dropped, also by a panic.
+struct Making<'a> {
+    dock: &'a Dock,
+    folder: PathBuf,
+}
+
+impl Drop for Making<'_> {
+    fn drop(&mut self) {
+        self.dock.change(|flow| flow.worktree_ended(&self.folder));
     }
 }
 

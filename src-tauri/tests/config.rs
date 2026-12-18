@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use e6_code::menu::{DOCK_REMOVE, DOCK_SHOW_IN_FINDER, Item, MENUS};
 use e6_code::session::FRESH_START_VAR;
 use e6_code::window_place::{DEFAULT_SIZE, MIN_SIZE};
 use serde_json::Value;
@@ -351,4 +352,63 @@ fn the_registered_commands_are_listed_in_the_build_and_allowed_in_the_capability
         registered, allowed,
         "the commands lib.rs registers differ from the ones main-window.json allows"
     );
+}
+
+/// BD-012 criterion 23: in the first worktree pull request, nothing that the window sends records a yes for a filter.
+/// The page can send these commands and choose these menu items, and no others. A slice that adds one, as the one with
+/// the filter dialog will (ENG-444), changes this list on purpose.
+#[test]
+fn the_window_can_send_only_these_commands_and_menu_choices() {
+    let build = read_text("build.rs");
+    let mut built: Vec<String> = between(&build, "const COMMANDS: &[&str] = &[", "];", "build.rs")
+        .split(',')
+        .map(|name| name.trim().trim_matches('"').to_owned())
+        .filter(|name| !name.is_empty())
+        .collect();
+    built.sort();
+    let mut commands = [
+        "accept_offer",
+        "add_dropped",
+        "add_repository",
+        "choose_another_folder",
+        "choose_theme",
+        "leave_offer",
+        "open_added",
+        "open_repository",
+        "repositories",
+        "repository_menu",
+        "shortcuts",
+        "title_bar_double_click",
+    ];
+    commands.sort_unstable();
+    assert_eq!(built, commands, "the page's commands changed");
+
+    let mut chosen: Vec<&str> = MENUS
+        .iter()
+        .flat_map(|menu| menu.items)
+        .filter_map(|item| match item {
+            Item::Own(command) => Some(command.id),
+            Item::Action(action) => Some(action.id),
+            _ => None,
+        })
+        .chain([DOCK_SHOW_IN_FINDER.id, DOCK_REMOVE.id])
+        .collect();
+    chosen.sort_unstable();
+    let mut choices = [
+        "add-repository",
+        "dock-remove-repository",
+        "dock-show-in-finder",
+        "go-to-agents-at-work",
+        "go-to-branches",
+        "go-to-code",
+        "go-to-overview",
+        "go-to-pull-requests",
+        "next-repository",
+        "previous-repository",
+        "remove-repository",
+        "settings",
+        "show-in-finder",
+    ];
+    choices.sort_unstable();
+    assert_eq!(chosen, choices, "the menu's items changed");
 }
