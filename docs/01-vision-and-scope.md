@@ -153,7 +153,7 @@ Cliente igual ao do iPhone, reaproveitando a mesma UI React pelo Tauri Mobile.
 
 | Marco | Entrega | Depende de |
 | --- | --- | --- |
-| P0 | Protótipo descartável: identidade, movimento, cena 3D dentro do Tauri e Claude Code sem interface (decidido em 22/12) | — |
+| P0 | Protótipo descartável: identidade, movimento, telas da 1.0, cena 3D dentro do Tauri e Claude Code sem interface; logo, ícone do app e conjunto de ícones finais (decidido em 22/12) | — |
 | M0 | Repositório, workspace Cargo, monorepo pnpm, CI, CLAUDE.md, agentes, OpenSpec | P0 |
 | M1 | Núcleo e6d, protocolo cliente-servidor, adapter do Claude Code de ponta a ponta | M0 |
 | M2 | Casca da UI, design system base, temas, i18n | M0 |

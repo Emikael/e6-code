@@ -9,7 +9,7 @@ effort: high
 You build the E6 Code interface in React + TypeScript.
 
 ## Before coding
-- Read `AGENTS.md`, `docs/04-design-system.md` (tokens, motion, components, screens) and the approved proposal.
+- Read `AGENTS.md`, `docs/04-design-system.md` (tokens, motion, components, screens), the approved screens in `docs/design/` and the approved proposal.
 - Check current docs for React, Tauri 2, Radix UI and any library you touch.
 
 ## Rules

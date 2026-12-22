@@ -8,16 +8,36 @@ Este arquivo e os documentos `docs/01` a `docs/05` são temporários: a históri
 
 Estado: ` ` a fazer, `~` em andamento, `x` pronta (com o número do PR).
 
-## P0 — Protótipo (código descartável, fora do git)
+## P0 — Protótipo (o código é descartável e fica fora do git; os arquivos finais da P0-6 entram)
 
 | | História | Resultado que encerra | Decide |
 | --- | --- | --- | --- |
 | [ ] | P0-1 Três direções visuais | As direções A, B e C lado a lado, nos dois temas, com palco de 6 bots, conversa e cartão de aprovação | Identidade e layout principal |
 | [ ] | P0-2 Abertura e botões | A abertura em até 1,2 s e os botões com efeito na direção escolhida | Linguagem de movimento |
+| [ ] | P0-5 Telas principais | Todas as telas da 1.0 desenhadas na direção escolhida, nos dois temas, com dados de exemplo, aprovadas pelo mantenedor em três rodadas | O visual e o fluxo de cada tela |
+| [ ] | P0-6 Logo e ícones | O logo, o ícone do app para macOS e o conjunto de ícones da v1, aprovados pelo mantenedor e salvos em `assets/` | A marca e os ícones definitivos |
 | [ ] | P0-3 Cena dentro do Tauri | A cena com 6 bots medida na janela real do Tauri, no MacBook Air M1: fps, memória e CPU em repouso | Se a pilha 3D atende RNF-PRF-02, 06 e 08 |
 | [ ] | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
 
-Saída: `docs/design/decisions.md`, com as capturas e os números. O M0 só começa com essas quatro decisões tomadas.
+A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3 e a P0-4 são testes técnicos e não dependem da P0-5 nem da P0-6.
+
+**P0-5, telas por rodada** (lista tirada de "Telas e fluxos", em `docs/04-design-system.md`). O mantenedor aprova uma rodada antes da seguinte:
+
+1. **Dia a dia:** onboarding, workspace, palco do time, conversa, quadro de tarefas, fila de aprovações e revisão de merge.
+2. **Bots e ajustes:** editor de bot, memória, capacidades, adicionar conector, adicionar skill, disco, patrocínio e configurações.
+3. **Tickets e revisão de PR:** integrações, caixa de tickets, conversa do ticket, cartão "Abrir o PR", pipeline e deploy, sugestão de rollback, revisão de PR e barra de menus.
+
+- A abertura do app já é da P0-2. O marketplace e o detalhe do plugin ficam para a 1.1, e os dispositivos pareados, para a fase 2.
+- Cada tela mostra também os estados que mudam o desenho, como vazio, carregando e erro.
+- As telas são só desenho: sem o núcleo e sem código do app. As capturas aprovadas ficam em `docs/design/screens/`, e as histórias de interface partem delas.
+
+**P0-6, arquivos finais.** O mantenedor escolhe entre opções lado a lado, e só o que foi aprovado entra no git:
+
+- `assets/brand/`: o logo (símbolo e logotipo) em SVG, para os dois temas, e a arte do ícone do app em SVG quadrado com transparência.
+- `assets/icons/`: o conjunto de ícones em SVG, na grade de 24 px, com todos os que as telas aprovadas na P0-5 usam.
+- Ficam para depois: o ícone do iOS (fase 2) e o favicon, as imagens para redes sociais e o guia da marca (landing page).
+
+Saída: `docs/design/decisions.md`, com as capturas e os números, e os arquivos da P0-6. O M0 só começa com as seis histórias do P0 encerradas e aprovadas pelo mantenedor.
 
 ## M0 — Fundação
 
@@ -26,7 +46,7 @@ Saída: `docs/design/decisions.md`, com as capturas e os números. O M0 só come
 | [ ] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
 | [ ] | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
 | [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check | M0-1 |
-| [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 | M0-1 |
+| [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6 | M0-1 |
 | [ ] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR | M0-4 |
 | [ ] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
 
@@ -48,7 +68,7 @@ Saída: `docs/design/decisions.md`, com as capturas e os números. O M0 só come
 | --- | --- | --- | --- | --- |
 | [ ] | M2-1 Tokens e temas | Os tokens do P0 em claro e escuro, com contraste conferido no check | RF-ONB-06 | M0-4 |
 | [ ] | M2-2 Idiomas | Inglês e pt-BR trocados em tempo real; texto fixo no código quebra o check | RF-ONB-06 | M0-4 |
-| [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido | RF-APR-02 | M2-1 |
+| [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido; os ícones da P0-6 viram componentes React | RF-APR-02 | M2-1 |
 | [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
 
