@@ -1,0 +1,46 @@
+# macOS
+.DS_Store
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Node
+node_modules/
+dist/
+.vite/
+.astro/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# Tauri
+**/src-tauri/target/
+**/src-tauri/gen/schemas/
+
+# Secrets and signing material
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Local agent state
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+
+# Internal notes that never go to this public repository
+/docs/internal/
+
+# Throwaway prototypes: the decision is versioned, the code is not
+/prototypes/
+
+# Logs and profiles
+*.log
+*.trace
+*.profraw
