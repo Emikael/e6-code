@@ -1,0 +1,37 @@
+schema: spec-driven
+
+context: |
+  Read AGENTS.md first. Requirements are in docs/02-requirements.md (ids RF-* and RNF-*).
+  Each change implements one story of docs/backlog.md and must fit one reviewable pull request.
+  This repository is public. Never copy anything from docs/internal/ into an artifact.
+  Write every artifact in English. Product docs stay in Brazilian Portuguese.
+
+rules:
+  proposal:
+    - Name the story id and the RF/RNF ids the change covers.
+    - List what stays out of scope and every ASSUMPTION for the human to decide.
+    - Give each new dependency a line with its reason, license and maintenance
+      status.
+  specs:
+    - Tie each requirement to its RF or RNF id.
+    - Include a failure scenario for each requirement that touches files,
+      processes, git or network.
+  design:
+    - Compare two shapes (types, module boundaries) and say why one wins.
+    - Name the performance budget and the threat the change could affect, or say
+      none.
+  tasks:
+    - Give each task a finish condition that a command or a screen can prove.
+    - Name the sub-agent that owns each task.
+    - End with the validation steps of AGENTS.md that apply to this change.
+
+operations:
+  apply:
+    guidance:
+      - Start only after the human approved the proposal in this session or in
+        the change itself.
+      - Commit locally after each verified task. Do not push.
+  archive:
+    guidance:
+      - Mark the story as done in docs/backlog.md in the same commit.
+skillsScope: project

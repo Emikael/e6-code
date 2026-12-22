@@ -1,0 +1,80 @@
+# Backlog da fase 1
+
+Lista única de histórias. Cada linha vira uma mudança do OpenSpec só quando chega a vez dela, e cabe em um pull request. Os marcos M4 em diante são quebrados em histórias quando o marco anterior estiver no meio.
+
+Decidido em 22/12/2026: o protótipo (P0) vem antes do M0, cada história é um pull request com merge feito pelo mantenedor, e as histórias ficam neste arquivo, sem espelho em outra ferramenta.
+
+Este arquivo e os documentos `docs/01` a `docs/05` são temporários: a história M12-1 remove todos quando a versão 1.0 estiver pronta. Até lá, cada história atualiza no mesmo pull request o que ela mudar neles.
+
+Estado: ` ` a fazer, `~` em andamento, `x` pronta (com o número do PR).
+
+## P0 — Protótipo (código descartável, fora do git)
+
+| | História | Resultado que encerra | Decide |
+| --- | --- | --- | --- |
+| [ ] | P0-1 Três direções visuais | As direções A, B e C lado a lado, nos dois temas, com palco de 6 bots, conversa e cartão de aprovação | Identidade e layout principal |
+| [ ] | P0-2 Abertura e botões | A abertura em até 1,2 s e os botões com efeito na direção escolhida | Linguagem de movimento |
+| [ ] | P0-3 Cena dentro do Tauri | A cena com 6 bots medida na janela real do Tauri, no MacBook Air M1: fps, memória e CPU em repouso | Se a pilha 3D atende RNF-PRF-02, 06 e 08 |
+| [ ] | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
+
+Saída: `docs/design/decisions.md`, com as capturas e os números. O M0 só começa com essas quatro decisões tomadas.
+
+## M0 — Fundação
+
+| | História | Resultado que encerra | Depende de |
+| --- | --- | --- | --- |
+| [ ] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
+| [ ] | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
+| [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check | M0-1 |
+| [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 | M0-1 |
+| [ ] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR | M0-4 |
+| [ ] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
+
+## M1 — Núcleo com o Claude Code
+
+| | História | Resultado que encerra | Requisitos | Depende de |
+| --- | --- | --- | --- | --- |
+| [ ] | M1-1 Protocolo | Tipos em Rust geram o TypeScript; um tipo alterado sem regenerar quebra o check | RF-CLI-02 | M0 |
+| [ ] | M1-2 Núcleo no ar | `e6d serve` abre, aceita um cliente local e fecha sem deixar processo | RF-DSK-02 | M1-1 |
+| [ ] | M1-3 Registro de eventos | Eventos gravados no SQLite sobrevivem a uma queda e o cliente continua de onde parou | RF-ORQ-07 | M1-2 |
+| [ ] | M1-4 CLI falsa | Um binário de teste repete gravações de sessões para todos os testes seguintes | RF-CLI-02 | M1-1 |
+| [ ] | M1-5 Detectar CLIs | O núcleo lista as CLIs instaladas, a versão e se há login, sem ler credenciais | RF-ONB-01, RF-CLI-06 | M1-2 |
+| [ ] | M1-6 Sessão do Claude Code | Uma conversa real com streaming, interrupção e retomada | RF-CLI-01, RF-CLI-03 | M1-3, M1-4 |
+| [ ] | M1-7 Pedido de permissão | Um pedido do Claude Code chega ao cliente, é respondido e a sessão segue | RF-CLI-05, RF-APR-01 | M1-6 |
+
+## M2 — Interface base
+
+| | História | Resultado que encerra | Requisitos | Depende de |
+| --- | --- | --- | --- | --- |
+| [ ] | M2-1 Tokens e temas | Os tokens do P0 em claro e escuro, com contraste conferido no check | RF-ONB-06 | M0-4 |
+| [ ] | M2-2 Idiomas | Inglês e pt-BR trocados em tempo real; texto fixo no código quebra o check | RF-ONB-06 | M0-4 |
+| [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido | RF-APR-02 | M2-1 |
+| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3 |
+| [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
+
+## M12 — Release 1.0 (história já definida)
+
+As outras histórias do M12 são quebradas quando o marco chegar perto.
+
+| | História | Resultado que encerra | Depende de |
+| --- | --- | --- | --- |
+| [ ] | M12-1 Remover a documentação de produto | `docs/01` a `docs/05` e este arquivo saem do repositório sem deixar referência quebrada, e o `just check` continua verde | Todas as outras histórias da 1.0; é a última antes da tag |
+
+O que a M12-1 faz, nesta ordem:
+
+1. Leva para o lugar definitivo o que ainda vale e só existe nesses documentos: os requisitos com os ids `RF-` e `RNF-` para `openspec/specs/`, os orçamentos de performance e de 3D para a configuração que o `just bench` lê, e o modelo de ameaças com a lista de fixtures maliciosos para junto dos testes de segurança. A proposta diz o que vai para onde.
+2. Pergunta ao mantenedor onde ficam as histórias da 1.1 e das fases 2 a 4, porque esta lista deixa de existir.
+3. Troca tudo o que aponta para esses arquivos: "Read first", "Stories", regras e definição de pronto do `AGENTS.md`, `CLAUDE.md`, os sub-agentes, `openspec/config.yaml`, as skills e os textos do código.
+4. Remove os arquivos. `AGENTS.md`, `CLAUDE.md`, os sub-agentes, as skills, os ADRs, `docs/design/` e as specs ficam, porque são mantidos junto com o código.
+5. Prova: `git grep -nE "docs/0[1-5]|(^|[^0-9])0[1-5]-[a-z-]+\.md|backlog\.md" -- ':!openspec/changes/archive'` não encontra nada.
+
+Os arquivos removidos continuam no histórico do Git.
+
+## Ordem depois disso
+
+1. **M3 Worktrees e merge manual**, depois **M6 Aprovações**. Com os dois, o E6 Code já serve para desenvolver o próprio E6 Code, com um agente.
+2. **M4 Memória, MCP e skills**, depois **M5 Outras CLIs**.
+3. **M7 Modo time**.
+4. **M8 3D e acabamento** e **M9 Disco, patrocínio e coleta**.
+5. **M10 Tickets**, **M11 Revisão de PR** e **M12 Release 1.0**, que termina com a M12-1.
+6. **M13 Marketplace (1.1)**.
