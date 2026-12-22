@@ -1,0 +1,12 @@
+* text=auto eol=lf
+
+*.blend filter=lfs diff=lfs merge=lfs -text
+
+*.glb   binary
+*.ktx2  binary
+*.png   binary
+*.jpg   binary
+*.webp  binary
+*.icns  binary
+*.ico   binary
+*.woff2 binary
