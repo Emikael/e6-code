@@ -1,6 +1,6 @@
 # Decisões de design
 
-Aprovado em 23/12/2026. Encerra a história P0-1.
+Aprovado em 23/12/2026. Encerra as histórias P0-1 e P0-2.
 
 Este documento diz como o E6 Code se parece e se move. As capturas estão em [`screens/`](screens/). O protótipo que gerou tudo isto é descartável e fica fora do git: o app parte destes valores e das capturas, nunca do código dele.
 
@@ -89,6 +89,8 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | `ctl` | `0.325 0.014 240` | `0.89 0.013 235` | Botão |
 | `ctl-hover` | `0.37 0.015 240` | `0.86 0.015 235` | Botão sob o mouse |
 | `ctl-press` | `0.29 0.014 240` | `0.83 0.017 235` | Botão apertado |
+| `main-hover` | `0.88 0.01 232` | `0.31 0.022 245` | Botão principal sob o mouse |
+| `main-press` | `0.79 0.012 235` | `0.39 0.022 245` | Botão principal apertado |
 | `field` | `0.2 0.016 245` | `0.955 0.012 235` | Busca e caixa de marcar |
 | `ring-off` | `0.42 0.014 240` | `0.76 0.016 235` | Parte vazia do anel e das barras de risco |
 
@@ -109,7 +111,8 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | `turn-glow` | `0.62 0.15 62` | `0.82 0.15 72` | Âmbar no ar, na fresta |
 | `turn-hot` | `0.96 0.075 92` | `0.9 0.12 88` | Fio da fresta |
 | `turn-dim` | `0.335 0.048 74` | `0.91 0.06 80` | Segure para aprovar, em repouso |
-| `hold-ink` | `0.86 0.15 80` | `0.34 0.075 52` | Texto do Segure para aprovar |
+| `hold-ink` | `0.86 0.15 80` | `0.34 0.075 52` | Texto do Segure para aprovar, e da resposta em âmbar sob o mouse ou apertada |
+| `hold-edge` | `0.96 0.075 92` | `0.6 0.15 58` | Fio na frente do preenchimento do Segure para aprovar |
 | `turn-ink` | `0.21 0.045 70` | igual | Texto sobre o âmbar cheio |
 
 **Resultado**
@@ -184,7 +187,41 @@ Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto 18/26
 - **Bots:** 20 px nas listas, 22 px no cabeçalho, 28 px na conversa.
 - **Vidro:** desfoque de 24 px em menus e 30 px na paleta, com saturação de 1,5.
 
-Os estados finais dos botões são da P0-2.
+## Botões
+
+![Botões e estados no tema escuro](screens/buttons-dark.webp)
+
+| Tipo | Quando usar |
+| --- | --- |
+| Principal | Um por tela, como "Abrir o PR" |
+| Comum | Todo o resto, também recusar |
+| Sua vez | A resposta que um pedido espera. Só o texto é âmbar |
+| Ícone | Ação repetida e conhecida, sempre com nome para o leitor de tela |
+| Enviar | No campo de mensagem |
+| Texto | Leva a outro lugar. Não decide nada |
+| Caixa | Liga ou desliga uma opção |
+| Segure para aprovar | Comando arriscado que um bot pediu |
+| Segure para apagar | O que a pessoa começou e não dá para desfazer, como limpar o disco |
+
+| Estado | O que muda |
+| --- | --- |
+| Mouse em cima | A cor de fundo, em 120 ms. No botão de texto, a cor do texto |
+| Apertado | A cor de fundo, na hora, sem transição |
+| Foco | O anel de 2 px, só pelo teclado |
+| Desativado | 50% de opacidade. O botão de enviar troca de cor em vez disso |
+| Em andamento | Um anel girando e o verbo no gerúndio, como "Publicando" |
+
+- **Em andamento** aparece no que sai do computador: push, PR e revisão. O botão mantém a largura e o foco e ignora outro clique. Quando termina, o foco só anda se a pessoa ainda estiver no pedido.
+- **Falha:** o botão volta com "Tentar de novo", e o motivo aparece ao lado.
+- **Copiar:** o ícone vira um check por um instante.
+
+### Segurar
+
+Os dois controles pedem 600 ms, com o mouse, Espaço ou Enter. O preenchimento avança da esquerda para a direita. No de aprovar, um fio marca a frente, e a luz da fresta ao lado do pedido cresce junto.
+
+- **Soltar antes,** ou acionar pelo leitor de tela, mostra "aprove sem segurar" ou "apague sem segurar".
+- **Quem demora a soltar a tecla** não aciona o próximo pedido.
+- **Apagar não usa âmbar,** porque ninguém espera por aquilo. Usa as cores dos botões comum e principal.
 
 ## Movimento
 
@@ -194,14 +231,32 @@ Os estados finais dos botões são da P0-2.
 | `slide` | 160 ms | Aba escolhida |
 | `panel` | 240 ms | Troca de tela, cartão que muda de lugar, mensagem nova |
 | `rare` | 480 ms | Troca de tema e a fresta que acende |
-| `hold` | 600 ms | Segure para aprovar; 180 ms para voltar quando solta antes |
+| `hold` | 600 ms | Segurar para aprovar ou apagar; 180 ms para voltar quando solta antes |
 
 - **Curva:** `cubic-bezier(0.2, 0.8, 0.2, 1)`.
 - **O pedido** sai da conversa ou da fila e vira a linha resolvida, sem sumir e reaparecer.
 - **O tema novo** abre em círculo, a partir do pé da barra lateral.
 - **Movimento reduzido:** tudo vira uma transição de até 120 ms, e o que é contínuo para. "Segure para aprovar" continua funcionando.
 
-**Segure para aprovar** é o único controle especial e só aparece em pedidos arriscados. Funciona com o mouse, Espaço ou Enter. Soltar antes, ou acionar pelo leitor de tela, mostra "aprove sem segurar". Quem demora a soltar a tecla não aciona o próximo pedido.
+### Abertura do app
+
+![Abertura no tema escuro, em seis momentos](screens/opening-dark.webp)
+
+Os seis momentos são 0,20, 0,36, 0,54, 0,64 e 0,80 s, e o fim. A sequência leva 1,08 s:
+
+| Tempo | O que acontece |
+| --- | --- |
+| 0 a 290 ms | O ícone do app surge apagado, com 132 px, no centro da fresta. O raio entra pela esquerda até ele |
+| 270 a 430 ms | O raio bate no ícone, toma a forma dele e o acende |
+| 440 a 940 ms | O ícone vai para o lugar dele na barra lateral. De onde ele estava, os dois painéis se abrem pela fresta, e o raio acompanha a borda |
+| 500 a 960 ms | A luz desce pela fresta. A barra lateral e o conteúdo aparecem |
+| 860 a 1.060 ms | O âmbar acende ao lado do que espera a pessoa |
+
+- **Não atrasa nada:** o app já está montado e carregando por baixo. O tempo começa a contar depois que a placa de vídeo prepara a luz.
+- **Pular:** qualquer tecla ou clique leva ao fim em cerca de 120 ms. Essa tecla só pula: Espaço e R não respondem um pedido que a pessoa ainda não viu. Atalhos com ⌘, ⌃ ou ⌥ encerram a abertura e já valem.
+- **No fim,** o foco vai para a resposta do primeiro pedido.
+- **Movimento reduzido:** não há abertura.
+- **3D:** o objeto 3D da 1.0 fica aqui, no lugar do ícone, até ele ir para a barra lateral. Será desenhado junto com a logo, na P0-6, dentro do mesmo limite de 1,2 s.
 
 ## Bots
 
@@ -283,8 +338,12 @@ Feitas em 23/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 sem janela, com 
 | Quadros por segundo com 6 bots | 60 com a tela parada e rolando; 56 a 57 em média ao trocar de tela |
 | Pior quadro ao trocar de tela | 33 ms na versão compilada; 50 ms no servidor de desenvolvimento |
 | Movimento reduzido | Nada passa de 120 ms, e nada se move sozinho |
+| Abertura, versão compilada, 1440x900 em tela de alta densidade | 1,05 s de movimento, a 60 quadros por segundo |
+| Preparo da luz antes da abertura | 0,07 a 0,17 s |
+| Abertura com o preparo, navegador recém-aberto, 3 vezes | 1,25, 1,15 e 1,15 s. Na primeira, um quadro perto do fim levou 217 ms |
+| Pular a abertura | 14 verificações, 0 falhas |
 
-**Contraste.** São 44 pares por tema, todos acima do mínimo de 4,5 para texto e 3 para controles. Os principais:
+**Contraste.** Todos os pares medidos nos dois temas ficam acima do mínimo de 4,5 para texto e 3 para controles. Os principais:
 
 | Par | Escuro | Claro | Mínimo |
 | --- | --- | --- | --- |
@@ -293,7 +352,13 @@ Feitas em 23/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 sem janela, com 
 | Hora no pedido | 5,28 | 5,78 | 4,5 |
 | "Sua vez" na conversa | 10,50 | 6,57 | 4,5 |
 | Resposta em âmbar no botão | 7,29 | 4,83 | 4,5 |
+| Resposta em âmbar, sob o mouse | 6,60 | 7,89 | 4,5 |
+| Resposta em âmbar, apertada | 8,99 | 7,12 | 4,5 |
+| Botão principal, apertado | 9,27 | 9,33 | 4,5 |
+| Atalho no botão principal, apertado | 5,37 | 6,10 | 4,5 |
 | Segure para aprovar | 7,67 | 9,20 | 4,5 |
+| Atalho no Segure para aprovar | 5,62 | 5,46 | 4,5 |
+| Fio do Segure para aprovar sobre o fundo | 10,64 | 3,17 | 3 |
 | Código | 14,22 | 13,94 | 4,5 |
 | Código em linha nova | 11,76 | 13,01 | 4,5 |
 | Código em linha removida | 12,55 | 12,81 | 4,5 |
@@ -332,7 +397,9 @@ Feitas em 23/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 sem janela, com 
 | Fontes | Geist e Geist Mono | Instrument Sans e Commit Mono |
 | Raios | 6, 10 e 16 | 8, 10 e 14; 16 em menus e 22 na paleta |
 | Botões | Borda animada, atração ao cursor e brilho | Lisos |
-| Segurar 600 ms | Apagar e recusar, em vermelho | Aprovar o que é arriscado, em âmbar |
+| Abertura | Células de luz viram o palco do time, e painéis de vidro deslizam | O raio acende o ícone, e os painéis se abrem de onde ele estava |
+| Onde fica o 3D na 1.0 | Palco, bots, animações e notificações | Só na abertura do app |
+| Segurar 600 ms | Apagar e recusar, em vermelho, com anel de progresso | Aprovar o que é arriscado, em âmbar, e apagar, em cor neutra. Recusar é um clique |
 | Aprovar | Verde, com um check que se desenha | Âmbar; verde só depois, no resultado |
 | Resposta de controles | 80 ms | 120 ms |
 
@@ -340,7 +407,8 @@ Feitas em 23/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 sem janela, com 
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Objetos 3D na 1.0 (`docs/01`, M8 e os orçamentos de 3D) | O design não tem 3D. **Decisão em aberto:** a sugestão é a 1.0 sair sem 3D | Decisão do mantenedor |
+| Objetos 3D na 1.0 (`docs/01`, M8 e os orçamentos de 3D) | Decidido em 23/12/2026: na 1.0, o 3D fica só na abertura do app | P0-6 desenha, junto com a logo |
+| RNF-PRF-01: abertura de no máximo 1,2 s | O movimento cabe (1,08 s). Com o preparo da luz, a primeira partida a frio chegou a 1,25 s | P0-3 mede no Tauri |
 | RNF-PRF-02: nenhum quadro acima de 32 ms | A troca de tela perde um quadro (33 ms) em cerca de metade das vezes. O caminho mais provável é manter montadas as telas já visitadas | P0-3 mede; M2-4 |
 | RNF-PRF-08: nada se redesenha quando nada muda, CPU abaixo de 2% | A névoa e os bots se movem o tempo todo com a janela em foco | P0-3 mede e traz opções |
 | RF-BOT-02: 9 modelos de bot | Há 6 papéis desenhados. Faltam design, DevOps e documentação, e a forma dos bots criados pela pessoa | P0-5, rodada 2 |
@@ -355,6 +423,7 @@ Em 1440x900, com o dobro da resolução e as animações paradas. Cada nome tem 
 
 | Arquivo | Tela |
 | --- | --- |
+| `opening` | Abertura do app, em seis momentos |
 | `queue` | Fila, a primeira tela ao abrir |
 | `conversation` | Tarefa aberta, com a conversa e o diff |
 | `bot-conversation` | Conversa com um bot |
@@ -372,4 +441,5 @@ Em 1440x900, com o dobro da resolução e as animações paradas. Cada nome tem 
 | `appearance` | Escolha do tema |
 | `sidebar-collapsed` | Barra lateral recolhida |
 | `new-task`, `loading`, `error`, `queue-clear` | Vazio, carregando, erro e fila zerada |
+| `buttons` | Todos os botões e estados |
 | `bots` | Todos os papéis e estados, a 48 e 20 px, e a versão de autor a 28 px |
