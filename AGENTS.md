@@ -25,6 +25,8 @@ Before proposing or changing anything, read the parts of these that touch your t
 | Specs and active changes | `openspec/` |
 | Architecture decision records | `docs/adr/` |
 
+Design restarted from zero on 2026-12-22. Read "Situação do design" in `docs/04-design-system.md` before any visual work: it says what is decided, what was refused and what is still open. No earlier version of E6 Code, its design system or a refused prototype is a source, even when it is on the same machine or in a tool's memory.
+
 The product docs (`docs/01` to `docs/05`) and `docs/backlog.md` are temporary. They guide the build up to 1.0, and story M12-1 removes them just before the 1.0 tag, so nobody reads an outdated description of the app. Until then, a story that changes what they describe updates them in the same PR. Do not remove them earlier. This file, `CLAUDE.md`, the sub-agents, the skills, the ADRs and `openspec/specs/` stay and are kept current with the code.
 
 `docs/internal/` is ignored by git and exists only on the maintainer's machine. It holds the full decision log (the P and L codes), the sponsorship plan and the server details. Read it when it is there, never copy anything from it into a tracked file, a commit message, an issue or a pull request: this repository is public.
@@ -172,7 +174,7 @@ Delegate to the specialist instead of doing everything in the main thread. Run i
 | Rust core crates, daemon, protocol, storage | `rust-core` |
 | A CLI adapter or its contract fixtures | `cli-adapter` |
 | React UI, client, i18n wiring | `frontend` |
-| Identity, tokens, icons, 3D models, shaders, motion | `design-3d` |
+| Identity, layout, tokens, bots, icons, 3D objects, shaders, motion | `design-3d` |
 | Tests, verification, E2E | `qa` |
 | Threat model, security review, dependency audit | `security` |
 | Profiling, budgets, startup, FPS, disk | `performance` |

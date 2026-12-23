@@ -12,18 +12,20 @@ Estado: ` ` a fazer, `~` em andamento, `x` pronta (com o número do PR).
 
 | | História | Resultado que encerra | Decide |
 | --- | --- | --- | --- |
-| [ ] | P0-1 Três direções visuais | As direções A, B e C lado a lado, nos dois temas, com palco de 6 bots, conversa e cartão de aprovação | Identidade e layout principal |
-| [ ] | P0-2 Abertura e botões | A abertura em até 1,2 s e os botões com efeito na direção escolhida | Linguagem de movimento |
-| [ ] | P0-5 Telas principais | Todas as telas da 1.0 desenhadas na direção escolhida, nos dois temas, com dados de exemplo, aprovadas pelo mantenedor em três rodadas | O visual e o fluxo de cada tela |
+| [ ] | P0-1 Direção visual (nova rodada) | A tela principal com uma tarefa real de exemplo (conversa, código e diff, PR e uma aprovação esperando), prática para quem programa, e depois os bots em tamanho real, nos dois temas, aprovados pelo mantenedor | Layout principal, bots e identidade |
+| [ ] | P0-2 Abertura e botões | A abertura em até 1,2 s e os botões com efeito na direção aprovada | Linguagem de movimento |
+| [ ] | P0-5 Telas principais | Todas as telas da 1.0 desenhadas na direção aprovada, nos dois temas, com dados de exemplo, aprovadas pelo mantenedor em três rodadas | O visual e o fluxo de cada tela |
 | [ ] | P0-6 Logo e ícones | O logo, o ícone do app para macOS e o conjunto de ícones da v1, aprovados pelo mantenedor e salvos em `assets/` | A marca e os ícones definitivos |
-| [ ] | P0-3 Cena dentro do Tauri | A cena com 6 bots medida na janela real do Tauri, no MacBook Air M1: fps, memória e CPU em repouso | Se a pilha 3D atende RNF-PRF-02, 06 e 08 |
+| [ ] | P0-3 Interface dentro do Tauri | A tela aprovada na P0-1, com 6 bots ativos e o 3D que ela tiver, medida na janela real do Tauri, no MacBook Air M1: fps, memória e CPU em repouso | Se a interface e a pilha 3D atendem RNF-PRF-02, 06 e 08 |
 | [ ] | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
 
 A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3 e a P0-4 são testes técnicos e não dependem da P0-5 nem da P0-6.
 
+**P0-1, nova rodada.** As três direções da primeira rodada foram recusadas em 22/12/2026. O que foi decidido, o que foi recusado e o que está em aberto fica em "Situação do design", em `docs/04-design-system.md`. Nenhuma versão anterior do E6 Code nem protótipo recusado serve de fonte.
+
 **P0-5, telas por rodada** (lista tirada de "Telas e fluxos", em `docs/04-design-system.md`). O mantenedor aprova uma rodada antes da seguinte:
 
-1. **Dia a dia:** onboarding, workspace, palco do time, conversa, quadro de tarefas, fila de aprovações e revisão de merge.
+1. **Dia a dia:** onboarding, workspace, time do repositório, conversa com código e diff, quadro de tarefas, fila de aprovações e revisão de merge.
 2. **Bots e ajustes:** editor de bot, memória, capacidades, adicionar conector, adicionar skill, disco, patrocínio e configurações.
 3. **Tickets e revisão de PR:** integrações, caixa de tickets, conversa do ticket, cartão "Abrir o PR", pipeline e deploy, sugestão de rollback, revisão de PR e barra de menus.
 
@@ -69,7 +71,7 @@ Saída: `docs/design/decisions.md`, com as capturas e os números, e os arquivos
 | [ ] | M2-1 Tokens e temas | Os tokens do P0 em claro e escuro, com contraste conferido no check | RF-ONB-06 | M0-4 |
 | [ ] | M2-2 Idiomas | Inglês e pt-BR trocados em tempo real; texto fixo no código quebra o check | RF-ONB-06 | M0-4 |
 | [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido; os ícones da P0-6 viram componentes React | RF-APR-02 | M2-1 |
-| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3 |
+| [ ] | M2-4 Casca do app | A estrutura da tela principal aprovada na P0-1, ligada ao núcleo real | RF-ORQ-07 | M1-3, M2-3 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
 
 ## M12 — Release 1.0 (história já definida)

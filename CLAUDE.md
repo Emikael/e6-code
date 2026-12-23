@@ -29,6 +29,7 @@ When they disagree: `AGENTS.md`, then the approved proposal, then pstack.
 
 ## How to work here
 
+- For the product and its design, the only sources are this repository and what the human says in the session. Do not look for earlier versions of E6 Code in other folders, memories or past sessions, and do not reuse them.
 - One story per session. Start in plan mode: read, write the OpenSpec proposal, stop and wait for approval.
 - Give each sub-agent the task, the file paths, the RF/RNF ids and the expected result, because it starts with an empty context.
 - Run sub-agents in parallel only on disjoint files, at most two at a time. Rust and app builds compete for memory, and more agents spend usage limits quickly.

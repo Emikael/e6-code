@@ -291,13 +291,13 @@ Não entra na 1.0. Um plugin pode trazer conectores MCP, skills e bots prontos. 
 | Id | Categoria | Requisito | Meta medível |
 | --- | --- | --- | --- |
 | RNF-PRF-01 | Performance | Abertura a frio até a tela inicial interativa, num MacBook Air M1 | Menos de 2 s, animação de abertura com no máximo 1,2 s |
-| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos e cena 3D | 60 fps (120 em telas ProMotion), sem quadros acima de 32 ms em uso normal |
+| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos e o 3D que a tela tiver | 60 fps (120 em telas ProMotion), sem quadros acima de 32 ms em uso normal |
 | RNF-PRF-03 | Performance | Latência do evento da CLI até a tela, local | Menos de 100 ms no p95 |
 | RNF-PRF-04 | Performance | Latência pelo Tailscale | Menos de 300 ms no p95 |
 | RNF-PRF-05 | Performance | Memória do núcleo em repouso com 3 repositórios | Menos de 150 MB, sem contar as CLIs |
-| RNF-PRF-06 | Performance | Memória da interface | Menos de 400 MB com cena 3D ativa |
+| RNF-PRF-06 | Performance | Memória da interface | Menos de 400 MB com 6 bots ativos e o 3D que a tela tiver |
 | RNF-PRF-07 | Performance | Busca na memória com 100 mil itens | Menos de 50 ms no p95 |
-| RNF-PRF-08 | Performance | Cena 3D parada quando nada muda | Renderização sob demanda, CPU da UI abaixo de 2% em repouso |
+| RNF-PRF-08 | Performance | 3D e animações parados quando nada muda | Renderização sob demanda, CPU da UI abaixo de 2% em repouso |
 | RNF-PRF-09 | Performance | Tamanho do instalador macOS | Menos de 60 MB, sem modelos 3D pesados embutidos além do necessário |
 | RNF-CNF-01 | Confiabilidade | Queda de uma CLI não derruba o núcleo nem outros bots | Isolamento por processo, reinício com backoff |
 | RNF-CNF-02 | Confiabilidade | Queda do núcleo não perde estado | SQLite com WAL; estado de tarefas e fila recuperado ao reiniciar |

@@ -36,7 +36,7 @@ As CLIs de agentes são fortes, mas cada uma vive isolada: contexto, memória, r
 6. **Um worktree por agente.** Cada agente trabalha isolado; o orquestrador faz o merge na branch principal e remove os worktrees.
 7. **Merge configurável.** O padrão espera a aprovação do usuário. O orquestrador pode sugerir merge automático para os próximos, e aí segue um workflow de desenvolvimento rígido (revisão, validação, performance e qualidade).
 8. **Uma fila de aprovações.** Todos os pedidos de permissão de todas as CLIs caem numa fila só, no desktop e no iPhone, com nível de autonomia por agente.
-9. **Experiência visual marcante.** Efeitos modernos e leves da abertura do app às interações entre bots, objetos 3D detalhados (bots, animações, notificações) e botões com efeitos que impressionam.
+9. **Experiência visual marcante.** Efeitos modernos e leves da abertura do app às interações entre bots, objetos 3D detalhados (bots, animações, notificações) e botões com efeitos que impressionam. Nada disso tira o foco da conversa, do código, dos pull requests e das issues (decidido em 22/12); onde o 3D aparece sai do novo protótipo.
 10. **Performance e disco sob controle.** App fluido, arquivos temporários removidos após o uso, caches gerenciados e uso de disco visível por bot, por repositório e do app.
 11. Skills nativas do E6 Code. O app traz skills próprias (e6-\*) que ensinam qualquer CLI a trabalhar dentro do E6: o que o E6 consegue fazer, como reportar, conversar com outros bots, usar a memória e pedir merge.
 12. Conectores e skills de fora desde a 1.0. O usuário adiciona um servidor MCP pelo endereço (URL) e faz login ali mesmo, traz skills por link do GitHub ou usa as que já tem nas pastas das CLIs. Na 1.1, o marketplace junta tudo isso num catálogo, com bots prontos.
@@ -145,7 +145,7 @@ Cliente igual ao do iPhone, reaproveitando a mesma UI React pelo Tauri Mobile.
 | Estrelas e forks | GitHub | Acompanhar mensalmente |
 | Issues de bug abertas por versão | GitHub Issues | Queda a cada release |
 | Tempo de abertura do app | Benchmark interno no M1 | Menos de 2 s até a tela inicial |
-| Fluidez | Benchmark interno | 60 fps na tela do time com 6 bots |
+| Fluidez | Benchmark interno | 60 fps na tela de trabalho com 6 bots ativos |
 | Patrocinadores ativos | Painel do Stripe | Primeiro patrocinador empresa |
 | Uso por função, CLIs mais usadas, abertura e FPS em máquinas reais | Coleta anônima, só de quem deixou ligada (P14) | Acompanhar a cada versão |
 
@@ -153,7 +153,7 @@ Cliente igual ao do iPhone, reaproveitando a mesma UI React pelo Tauri Mobile.
 
 | Marco | Entrega | Depende de |
 | --- | --- | --- |
-| P0 | Protótipo descartável: identidade, movimento, telas da 1.0, cena 3D dentro do Tauri e Claude Code sem interface; logo, ícone do app e conjunto de ícones finais (decidido em 22/12) | — |
+| P0 | Protótipo descartável: identidade, movimento, telas da 1.0, interface medida dentro do Tauri e Claude Code sem interface; logo, ícone do app e conjunto de ícones finais (decidido em 22/12) | — |
 | M0 | Repositório, workspace Cargo, monorepo pnpm, CI, CLAUDE.md, agentes, OpenSpec | P0 |
 | M1 | Núcleo e6d, protocolo cliente-servidor, adapter do Claude Code de ponta a ponta | M0 |
 | M2 | Casca da UI, design system base, temas, i18n | M0 |

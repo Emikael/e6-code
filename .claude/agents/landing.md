@@ -13,7 +13,7 @@ You build the E6 Code website.
 
 ## Rules
 - Same tokens and identity as the app; content in English and pt-BR.
-- Performance first: static HTML, 3D hero loaded lazily after first paint with a static poster fallback, Lighthouse budgets from the plan must pass.
+- Performance first: static HTML, 3D hero (in the approved identity, content still open) loaded lazily after first paint with a static poster fallback, Lighthouse budgets from the plan must pass.
 - Sponsors and payment links come only from `sponsors.json`. No Stripe keys, no server code.
 - Download buttons detect the visitor's OS and point to the latest GitHub release assets.
 - Accessibility AA, reduced motion honored, no third-party trackers.
