@@ -1,6 +1,6 @@
 # E6 Code — Arquitetura
 
-Versão de 22/12/2026
+Versão de 24/12/2026
 
 > Códigos como P15 ou L4 apontam para o registro interno de decisões do projeto, que não faz parte deste repositório.
 
@@ -85,7 +85,7 @@ e6-code/
 │  └─ mobile/           # Tauri Mobile — iOS, depois Android
 ├─ packages/
 │  ├─ ui/               # componentes React, tokens, temas, i18n
-│  ├─ three/            # cenas R3F, shaders, carregamento de glTF
+│  ├─ three/            # abertura, luz de fundo e objetos 3D: shaders, carregamento de glTF
 │  └─ client/           # cliente WebSocket tipado
 ├─ assets/              # .blend, glTF otimizado, ícones, imagens
 ├─ site/                # landing page e6code.com (Astro)
@@ -106,7 +106,7 @@ e6-code/
 | --- | --- |
 | Workspace | id, nome, pasta de dados, configurações |
 | Repo | id, caminho, branch principal, política de merge, modo (time ou único) |
-| Bot | id, repo, nome, papel, instruções, capacidades, cli, modelo, autonomia, é\_orquestrador |
+| Bot | id, repo, nome, papel, instruções, capacidades, cli, modelo, esforço, autonomia, é\_orquestrador |
 | Session | id, bot, cli, id\_da\_sessão\_na\_cli, worktree, estado, uso |
 | Task | id, repo, título, descrição, dono (bot), estado, pai, critérios de pronto |
 | Message | id, de, para (bot, orquestrador ou usuário), tarefa, conteúdo |
@@ -128,7 +128,7 @@ pub trait CliAdapter: Send + Sync {
     fn kind(&self) -> CliKind;                         // Claude, Codex, OpenCode, Antigravity, Grok
     async fn detect(&self) -> DetectResult;            // instalada? versão? autenticada?
     fn capabilities(&self, version: &Version) -> CliCapabilities;
-    async fn start(&self, spec: SessionSpec) -> Result<SessionHandle>;  // cwd, modelo, mcp, autonomia, contexto
+    async fn start(&self, spec: SessionSpec) -> Result<SessionHandle>;  // cwd, modelo, esforço, mcp, autonomia, contexto
     async fn send(&self, h: &SessionHandle, input: UserInput) -> Result<()>;
     async fn interrupt(&self, h: &SessionHandle) -> Result<()>;
     async fn resume(&self, spec: SessionSpec, cli_session_id: &str) -> Result<SessionHandle>;
@@ -153,6 +153,7 @@ Regras comuns a todos os adapters:
 - **Arquivos gerados no worktree** (configs de MCP, contexto) vão para caminhos listados em `info/exclude` do repositório, para nunca entrarem num commit. Um gate de merge recusa qualquer diff que contenha esses arquivos.
 - **Cuidado com o Claude Code**: sem `--bare`, `claude -p` executa hooks de `.claude/settings.json` e MCPs de `.mcp.json` do repositório sem pedir confiança. O adapter roda com `--strict-mcp-config` e mostra no onboarding de cada repositório quais hooks e MCPs o repositório traz, pedindo confirmação. `--bare` não serve como padrão porque exige chave de API e não usa a assinatura do usuário.
 - **Contrato por versão**: cada adapter tem testes com saídas gravadas da CLI e um teste rápido na inicialização que confere se a versão instalada ainda fala o formato esperado (RF-CLI-07).
+- **Modelo e esforço** (RF-BOT-01): o adapter informa os modelos que a CLI oferece e os níveis de esforço que cada um aceita, com o padrão. Os níveis são do modelo, não da CLI, e há modelo sem nenhum. Trocar um dos dois na mesma CLI vale a partir da próxima mensagem, sem resumo de passagem.
 - **Sub-agentes nativos**: Claude Code (Task/Agent), Codex e OpenCode têm sub-agentes próprios; o adapter repassa os eventos deles como SubagentStarted e SubagentEnded. Onde não houver, a ferramenta `spawn_subagent` do e6-mcp abre uma sessão paralela da mesma CLI no mesmo worktree, com escrita restrita a arquivos atribuídos.
 
 ## Orquestração
@@ -162,7 +163,7 @@ O orquestrador é um bot comum, numa CLI escolhida pelo usuário, com ferramenta
 | Ferramenta MCP | Quem pode usar | O que faz |
 | --- | --- | --- |
 | `create_bot`, `update_bot`, `remove_bot` | Só o orquestrador | Cria e muda bots. No modo agente único, vira uma sugestão que o usuário confirma (RF-BOT-05) |
-| `create_task`, `assign_task`, `update_task` | Orquestrador | Quadro de tarefas |
+| `create_task`, `assign_task`, `update_task` | Orquestrador | Plano do pedido: tarefas, donos e dependências |
 | `send_message` | Todos | Mensagem para outro bot ou para o orquestrador |
 | `report` | Todos | Progresso, bloqueio ou conclusão da tarefa |
 | `ask_user` | Orquestrador | Pergunta ao usuário, com opções |
@@ -282,7 +283,7 @@ O classificador usa regras declarativas (padrões de comando, caminhos, hosts) e
 
 ## App iPhone (fase 2)
 
-- Tauri 2 Mobile com a mesma UI React em layout compacto; cenas 3D com qualidade reduzida.
+- Tauri 2 Mobile com a mesma UI React em layout compacto; luz e efeitos com qualidade reduzida.
 - Conexão direta ao e6d para todos os dados, sem servidor intermediário. Os avisos com o app fechado chegam pelo relay de push do E6, que não vê o conteúdo (P7, seção abaixo).
 - Distribuição pelo TestFlight e App Store (P8).
 

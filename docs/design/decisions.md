@@ -6,7 +6,7 @@ Este documento diz como o E6 Code se parece e se move. As capturas estão em [`s
 
 - **Aparência, layout, bots e movimento:** vale este documento.
 - **Comportamento, requisitos, arquitetura e segurança:** valem `AGENTS.md` e os outros documentos.
-- **`docs/04-design-system.md`** ainda descreve direções recusadas. Onde os dois discordam na aparência, vale este. A lista está em [Diferenças em relação aos documentos](#diferenças-em-relação-aos-documentos).
+- **`docs/04-design-system.md`:** diz o que cada tela resolve, os textos obrigatórios, o orçamento de 3D e a acessibilidade, e aponta para cá na aparência. O plano inicial e o que mudou estão em [Diferenças em relação ao plano inicial](#diferenças-em-relação-ao-plano-inicial).
 
 ![Conversa no tema escuro](screens/conversation-dark.webp)
 
@@ -380,11 +380,13 @@ Feitas em 23/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 sem janela, com 
 - Textos em inglês e textos 30% mais longos.
 - A volta da luz depois de o sistema derrubar o contexto gráfico.
 
-## Diferenças em relação aos documentos
+## Diferenças em relação ao plano inicial
 
-### Aparência: vale este documento
+### Aparência
 
-| Assunto | Nos documentos | Aprovado |
+A coluna do meio é o que a documentação dizia até 23/12/2026. Ela foi ajustada em 24/12/2026.
+
+| Assunto | Plano inicial | Aprovado |
 | --- | --- | --- |
 | P0-1 | Três direções, A, B e C, com palco de 6 bots | Uma direção nova, refinada em etapas |
 | Centro da tela | Palco 3D | Conversa e código |
@@ -407,7 +409,7 @@ Feitas em 23/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 sem janela, com 
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Objetos 3D na 1.0 (`docs/01`, M8 e os orçamentos de 3D) | Decidido em 23/12/2026: na 1.0, o 3D fica só na abertura do app | P0-6 desenha, junto com a logo |
+| Objetos 3D na 1.0 (`docs/01`, M8 e os orçamentos de 3D) | Decidido em 23/12/2026: na 1.0, a cena 3D fica só na abertura do app. Outra tela pode usar uma imagem ou um objeto 3D quando ajuda a explicar (24/12/2026) | P0-6 desenha, junto com a logo |
 | RNF-PRF-01: abertura de no máximo 1,2 s | O movimento cabe (1,08 s). Com o preparo da luz, a primeira partida a frio chegou a 1,25 s | P0-3 mede no Tauri |
 | RNF-PRF-02: nenhum quadro acima de 32 ms | A troca de tela perde um quadro (33 ms) em cerca de metade das vezes. O caminho mais provável é manter montadas as telas já visitadas | P0-3 mede; M2-4 |
 | RNF-PRF-08: nada se redesenha quando nada muda, CPU abaixo de 2% | A névoa e os bots se movem o tempo todo com a janela em foco | P0-3 mede e traz opções |

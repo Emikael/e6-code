@@ -1,6 +1,6 @@
 # E6 Code — Requisitos funcionais e não funcionais
 
-Versão de 22/12/2026
+Versão de 24/12/2026
 
 > Códigos como P15 ou L4 apontam para o registro interno de decisões do projeto, que não faz parte deste repositório.
 
@@ -15,7 +15,7 @@ Prioridade: **Obrigatório** bloqueia o release da fase; **Importante** entra na
 | RF-ONB-01 | Detectar quais das 5 CLIs estão instaladas, a versão de cada uma e se estão autenticadas, sem pedir credenciais ao usuário. | Obrigatório | 1 |
 | RF-ONB-02 | Mostrar, para cada CLI ausente, como instalá-la (comando e link oficial), sem instalar nada por conta própria. | Obrigatório | 1 |
 | RF-ONB-03 | Deixar o usuário escolher modo time ou modo agente único na primeira execução, com explicação curta e animada de cada um. | Obrigatório | 1 |
-| RF-ONB-04 | No modo time, sugerir um time inicial conforme o tipo de projeto detectado no repositório (ex.: SaaS web, API, app mobile, biblioteca), editável antes de confirmar. | Obrigatório | 1 |
+| RF-ONB-04 | No modo time, sugerir um time inicial conforme o tipo de projeto detectado no repositório (ex.: SaaS web, API, app mobile, biblioteca), editável antes de confirmar, inclusive a CLI, o modelo e o esforço de cada bot. | Obrigatório | 1 |
 | RF-ONB-05 | Conectar o primeiro repositório local (pasta git) e validar que é um repositório git com working tree limpo ou avisar o que está sujo. | Obrigatório | 1 |
 | RF-ONB-06 | Escolher idioma (inglês ou pt-BR) e tema (claro, escuro ou do sistema). | Obrigatório | 1 |
 | RF-ONB-07 | Permitir pular o onboarding e voltar a ele depois pelas configurações. | Importante | 1 |
@@ -34,7 +34,7 @@ Prioridade: **Obrigatório** bloqueia o release da fase; **Importante** entra na
 
 | Id | Requisito | Prioridade | Fase |
 | --- | --- | --- | --- |
-| RF-BOT-01 | Criar bot com nome, papel, instruções, capacidades (skills, ferramentas, regras), CLI, modelo e nível de autonomia. | Obrigatório | 1 |
+| RF-BOT-01 | Criar bot com nome, papel, instruções, capacidades (skills, ferramentas, regras), CLI, modelo, esforço e nível de autonomia. Os níveis de esforço dependem do modelo: o E6 mostra só os que ele aceita e qual é o padrão. Modelo e esforço podem mudar no meio da conversa e valem a partir da próxima mensagem; trocar a CLI segue RF-BOT-06. | Obrigatório | 1 |
 | RF-BOT-02 | Oferecer templates de bots: orquestrador, arquiteto, backend, frontend, QA, segurança, design, DevOps e documentação. | Obrigatório | 1 |
 | RF-BOT-03 | Salvar cada bot como uma pasta legível (agent.toml, instructions.md, skills/, rules/), no estilo agente como pasta do Eve, para versionar e compartilhar. | Importante | 1 |
 | RF-BOT-04 | Só o orquestrador cria, edita ou remove bots. O usuário também pode, pela interface. Nenhum outro bot pode. | Obrigatório | 1 |
@@ -47,7 +47,7 @@ Prioridade: **Obrigatório** bloqueia o release da fase; **Importante** entra na
 
 | Id | Requisito | Prioridade | Fase |
 | --- | --- | --- | --- |
-| RF-ORQ-01 | O orquestrador recebe o pedido do usuário, quebra em tarefas, atribui a bots e acompanha num quadro de tarefas visível. | Obrigatório | 1 |
+| RF-ORQ-01 | O orquestrador recebe o pedido do usuário, quebra em tarefas, atribui a bots e acompanha num plano visível, com o estado, o dono e as dependências de cada tarefa. | Obrigatório | 1 |
 | RF-ORQ-02 | No modo time, bots trocam mensagens entre si por um canal do E6 (não pelo terminal) e reportam progresso ao orquestrador. | Obrigatório | 1 |
 | RF-ORQ-03 | O orquestrador resolve bloqueios entre bots ou faz uma pergunta ao usuário; perguntas aparecem como cartão com opções quando possível. | Obrigatório | 1 |
 | RF-ORQ-04 | Todo agente pode abrir sub-agentes para paralelizar. Usar os sub-agentes nativos da CLI quando existirem; senão, o E6 abre sessões paralelas da mesma CLI. | Obrigatório | 1 |
@@ -200,7 +200,7 @@ Decidido em 22/12/2026: se o usuário ligar, o E6 revisa os PRs em que ele foi m
 | --- | --- | --- | --- |
 | RF-APR-01 | Centralizar numa fila única os pedidos de permissão de todas as CLIs e bots. | Obrigatório | 1 |
 | RF-APR-02 | Cada pedido mostra bot, CLI, tipo (comando, edição, rede, ferramenta MCP), comando ou diff, diretório e nível de risco. | Obrigatório | 1 |
-| RF-APR-03 | Respostas: aprovar uma vez, aprovar sempre para este bot (gera regra), recusar, recusar com orientação. | Obrigatório | 1 |
+| RF-APR-03 | Respostas: aprovar uma vez, aprovar sempre para este bot (gera regra), recusar, recusar com orientação. "Aprovar sempre" só existe para risco baixo e médio e diz o que a regra cobre; risco alto pergunta toda vez. | Obrigatório | 1 |
 | RF-APR-04 | Três níveis de autonomia por bot: pergunta tudo; pergunta só o arriscado; autônomo dentro do worktree. | Obrigatório | 1 |
 | RF-APR-05 | Classificar risco por regras: escrita fora do worktree, comandos destrutivos, rede, push, instalação de pacotes, acesso a segredos e ferramentas MCP de escrita são sempre arriscados. | Obrigatório | 1 |
 | RF-APR-06 | No nível autônomo, qualquer ação fora do worktree volta a pedir aprovação. | Obrigatório | 1 |
@@ -291,13 +291,13 @@ Não entra na 1.0. Um plugin pode trazer conectores MCP, skills e bots prontos. 
 | Id | Categoria | Requisito | Meta medível |
 | --- | --- | --- | --- |
 | RNF-PRF-01 | Performance | Abertura a frio até a tela inicial interativa, num MacBook Air M1 | Menos de 2 s, animação de abertura com no máximo 1,2 s |
-| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos e cena 3D | 60 fps (120 em telas ProMotion), sem quadros acima de 32 ms em uso normal |
+| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos e a luz de fundo ligada | 60 fps (120 em telas ProMotion), sem quadros acima de 32 ms em uso normal |
 | RNF-PRF-03 | Performance | Latência do evento da CLI até a tela, local | Menos de 100 ms no p95 |
 | RNF-PRF-04 | Performance | Latência pelo Tailscale | Menos de 300 ms no p95 |
 | RNF-PRF-05 | Performance | Memória do núcleo em repouso com 3 repositórios | Menos de 150 MB, sem contar as CLIs |
-| RNF-PRF-06 | Performance | Memória da interface | Menos de 400 MB com cena 3D ativa |
+| RNF-PRF-06 | Performance | Memória da interface | Menos de 400 MB com 6 bots ativos e a luz de fundo ligada |
 | RNF-PRF-07 | Performance | Busca na memória com 100 mil itens | Menos de 50 ms no p95 |
-| RNF-PRF-08 | Performance | Cena 3D parada quando nada muda | Renderização sob demanda, CPU da UI abaixo de 2% em repouso |
+| RNF-PRF-08 | Performance | Luz, bots e objetos 3D parados quando nada muda | Renderização sob demanda, CPU da UI abaixo de 2% em repouso |
 | RNF-PRF-09 | Performance | Tamanho do instalador macOS | Menos de 60 MB, sem modelos 3D pesados embutidos além do necessário |
 | RNF-CNF-01 | Confiabilidade | Queda de uma CLI não derruba o núcleo nem outros bots | Isolamento por processo, reinício com backoff |
 | RNF-CNF-02 | Confiabilidade | Queda do núcleo não perde estado | SQLite com WAL; estado de tarefas e fila recuperado ao reiniciar |

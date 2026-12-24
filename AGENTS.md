@@ -17,11 +17,11 @@ Before proposing or changing anything, read the parts of these that touch your t
 | Vision and scope per phase | `docs/01-vision-and-scope.md` |
 | Requirements (`RF-` and `RNF-` ids) | `docs/02-requirements.md` |
 | Architecture | `docs/03-architecture.md` |
-| Design system and UX | `docs/04-design-system.md` |
+| Screens, required texts, 3D budgets, accessibility | `docs/04-design-system.md` |
 | Test and security plan | `docs/05-test-and-security-plan.md` |
 | Landing page plan (internal, not in the public repository) | `docs/internal/06-landing-page.md` |
 | Stories by milestone | `docs/backlog.md` |
-| Design decisions from the prototype | `docs/design/` |
+| Approved look: colors, type, light, motion, buttons, bots, layout (wins on appearance) | `docs/design/decisions.md`, `docs/design/screens/` |
 | Specs and active changes | `openspec/` |
 | Architecture decision records | `docs/adr/` |
 
@@ -68,7 +68,7 @@ apps/
   mobile/        Tauri 2 mobile client (iOS, later Android)
 packages/
   ui/            React components, tokens, themes, i18n
-  three/         React Three Fiber scenes, shaders, glTF loading
+  three/         launch scene, background light, 3D objects: shaders, glTF loading
   client/        typed WebSocket client (generated types)
 assets/          Blender sources (Git LFS), optimized glTF, icons, images
 skills/          built-in e6-* skills (Agent Skills format) + evals
@@ -172,7 +172,7 @@ Delegate to the specialist instead of doing everything in the main thread. Run i
 | Rust core crates, daemon, protocol, storage | `rust-core` |
 | A CLI adapter or its contract fixtures | `cli-adapter` |
 | React UI, client, i18n wiring | `frontend` |
-| Identity, tokens, icons, 3D models, shaders, motion | `design-3d` |
+| Identity, tokens, icons, bots, images, launch scene, shaders, motion | `design-3d` |
 | Tests, verification, E2E | `qa` |
 | Threat model, security review, dependency audit | `security` |
 | Profiling, budgets, startup, FPS, disk | `performance` |

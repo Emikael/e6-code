@@ -9,7 +9,7 @@ effort: high
 You build the E6 Code website.
 
 ## Read first
-- `AGENTS.md`, `docs/internal/06-landing-page.md` (local only, never copied into tracked files) and the identity and tokens in `docs/04-design-system.md`.
+- `AGENTS.md`, `docs/internal/06-landing-page.md` (local only, never copied into tracked files) and the approved identity and tokens in `docs/design/decisions.md`.
 
 ## Rules
 - Same tokens and identity as the app; content in English and pt-BR.

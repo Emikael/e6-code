@@ -1,6 +1,6 @@
 # E6 Code — Visão e escopo por fase
 
-Versão de 22/12/2026
+Versão de 24/12/2026
 
 > Códigos como P15 ou L4 apontam para o registro interno de decisões do projeto, que não faz parte deste repositório.
 
@@ -36,7 +36,7 @@ As CLIs de agentes são fortes, mas cada uma vive isolada: contexto, memória, r
 6. **Um worktree por agente.** Cada agente trabalha isolado; o orquestrador faz o merge na branch principal e remove os worktrees.
 7. **Merge configurável.** O padrão espera a aprovação do usuário. O orquestrador pode sugerir merge automático para os próximos, e aí segue um workflow de desenvolvimento rígido (revisão, validação, performance e qualidade).
 8. **Uma fila de aprovações.** Todos os pedidos de permissão de todas as CLIs caem numa fila só, no desktop e no iPhone, com nível de autonomia por agente.
-9. **Experiência visual marcante.** Efeitos modernos e leves da abertura do app às interações entre bots, objetos 3D detalhados (bots, animações, notificações) e botões com efeitos que impressionam.
+9. **Experiência visual marcante.** Visual moderno e componentes de qualidade, com luz e movimento próprios, da abertura do app às interações entre bots. Na 1.0, a cena 3D fica na abertura; não há palco 3D (decidido em 23/12).
 10. **Performance e disco sob controle.** App fluido, arquivos temporários removidos após o uso, caches gerenciados e uso de disco visível por bot, por repositório e do app.
 11. Skills nativas do E6 Code. O app traz skills próprias (e6-\*) que ensinam qualquer CLI a trabalhar dentro do E6: o que o E6 consegue fazer, como reportar, conversar com outros bots, usar a memória e pedir merge.
 12. Conectores e skills de fora desde a 1.0. O usuário adiciona um servidor MCP pelo endereço (URL) e faz login ali mesmo, traz skills por link do GitHub ou usa as que já tem nas pastas das CLIs. Na 1.1, o marketplace junta tudo isso num catálogo, com bots prontos.
@@ -76,7 +76,7 @@ As CLIs de agentes são fortes, mas cada uma vive isolada: contexto, memória, r
 
 | Fase | Plataforma | O que entrega | Critério de saída |
 | --- | --- | --- | --- |
-| 1 | macOS 26 ou mais novo (P38), só Macs com chip Apple (P3) | App desktop completo: núcleo, 5 adapters, time e agente único, worktrees, memória, fila, design system, 3D, disco, patrocínio | Release assinado e notarizado no GitHub Releases, com atualização automática e todos os gates do plano de testes verdes |
+| 1 | macOS 26 ou mais novo (P38), só Macs com chip Apple (P3) | App desktop completo: núcleo, 5 adapters, time e agente único, worktrees, memória, fila, design system, abertura com objeto 3D, disco, patrocínio | Release assinado e notarizado no GitHub Releases, com atualização automática e todos os gates do plano de testes verdes |
 | 1.1 | macOS | Marketplace de plugins: conectores MCP, skills e bots prontos de terceiros, instalados e concedidos por bot; o bot sugere conectores na conversa | Catálogo público no GitHub, instalação verificada por hash, permissões por bot e conectores passando pelo gateway do E6 com aprovações |
 | 2 | iPhone | Cliente que comanda o núcleo do Mac ou de um servidor, pela rede local ou Tailscale, com avisos mesmo com o app fechado (relay de push, P7) | App aprovado no TestFlight, pareamento por QR code e fila de aprovações funcionando fora de casa via Tailscale |
 | 3 | Windows e Linux | App desktop com o mesmo núcleo e a mesma UI | Instaladores assinados (MSI e AppImage, deb, rpm) no GitHub Releases e testes E2E nos dois sistemas |
@@ -89,15 +89,15 @@ As CLIs de agentes são fortes, mas cada uma vive isolada: contexto, memória, r
 
 - Onboarding: detecta CLIs instaladas, escolhe modo time ou agente único, sugere um time por tipo de projeto, conecta o primeiro repositório.
 - Workspace com vários repositórios; cada repositório tem seu time ou agente.
-- Criação, edição e troca de CLI de bots; templates de bots (arquiteto, backend, frontend, QA, segurança, design, DevOps, docs).
-- Orquestrador com quadro de tarefas, mensagens entre bots e perguntas ao usuário.
+- Criação e edição de bots, com troca de CLI, modelo e esforço; templates de bots (arquiteto, backend, frontend, QA, segurança, design, DevOps, docs).
+- Orquestrador com o plano de cada pedido à vista (tarefas, donos e dependências), mensagens entre bots e perguntas ao usuário.
 - Sub-agentes paralelos (nativos da CLI quando ela suporta; senão, sessões paralelas abertas pelo E6).
 - Adapters para Claude Code, Codex, OpenCode, Antigravity e Grok, com matriz de capacidades.
 - Memória compartilhada com servidor MCP próprio e geração de AGENTS.md e CLAUDE.md por worktree.
 - Worktree por agente, merge manual ou automático, limpeza automática.
 - Fila de aprovações com nível de autonomia por agente.
 - Painel de disco (por bot, por repositório e do app), limpeza de temporários e caches.
-- Design system completo, temas claro e escuro, 3D, inglês e pt-BR.
+- Design system completo, temas claro e escuro, abertura com objeto 3D, inglês e pt-BR.
 - Patrocínio no app com Stripe Payment Links.
 - Atualização automática pelo GitHub Releases.
 - Modo servidor: o mesmo núcleo roda sem interface num Mac ou Linux remoto (preparação para a fase 2).
@@ -145,7 +145,7 @@ Cliente igual ao do iPhone, reaproveitando a mesma UI React pelo Tauri Mobile.
 | Estrelas e forks | GitHub | Acompanhar mensalmente |
 | Issues de bug abertas por versão | GitHub Issues | Queda a cada release |
 | Tempo de abertura do app | Benchmark interno no M1 | Menos de 2 s até a tela inicial |
-| Fluidez | Benchmark interno | 60 fps na tela do time com 6 bots |
+| Fluidez | Benchmark interno | 60 fps na conversa com 6 bots ativos |
 | Patrocinadores ativos | Painel do Stripe | Primeiro patrocinador empresa |
 | Uso por função, CLIs mais usadas, abertura e FPS em máquinas reais | Coleta anônima, só de quem deixou ligada (P14) | Acompanhar a cada versão |
 
@@ -153,7 +153,7 @@ Cliente igual ao do iPhone, reaproveitando a mesma UI React pelo Tauri Mobile.
 
 | Marco | Entrega | Depende de |
 | --- | --- | --- |
-| P0 | Protótipo descartável: identidade, movimento, telas da 1.0, cena 3D dentro do Tauri e Claude Code sem interface; logo, ícone do app e conjunto de ícones finais (decidido em 22/12) | — |
+| P0 | Protótipo descartável: identidade, movimento, telas da 1.0, o visual aprovado medido dentro do Tauri e Claude Code sem interface; logo, ícone do app e conjunto de ícones finais (decidido em 22/12) | — |
 | M0 | Repositório, workspace Cargo, monorepo pnpm, CI, CLAUDE.md, agentes, OpenSpec | P0 |
 | M1 | Núcleo e6d, protocolo cliente-servidor, adapter do Claude Code de ponta a ponta | M0 |
 | M2 | Casca da UI, design system base, temas, i18n | M0 |
@@ -162,7 +162,7 @@ Cliente igual ao do iPhone, reaproveitando a mesma UI React pelo Tauri Mobile.
 | M5 | Adapters de Codex, OpenCode, Antigravity e Grok, troca de CLI | M1, M4 |
 | M6 | Fila de aprovações, níveis de autonomia, classificador de risco | M1 |
 | M7 | Modo time: orquestrador, mensagens entre bots, sub-agentes, merge automático com gates | M3 a M6 |
-| M8 | 3D, animações, abertura do app, polimento visual | M2 |
+| M8 | Abertura do app com objeto 3D, luz, animações, polimento visual | M2 |
 | M9 | Painel de disco, gestão de caches, patrocínio no app, coleta anônima com escolha no onboarding | M1, M2 |
 | M10 | Tickets: logins e consultas do GitHub Issues, do Jira e do Linear, caixa de tickets, ciclo do ticket com conversa e bots, modo de merge por PR, uma aprovação por ticket para o push e o PR, correção da pipeline, teste em DEV, acompanhamento do deploy, sugestão de rollback, limites e fixtures maliciosos | M3, M6, M7 |
 | M11 | Revisão de PR no GitHub e no Bitbucket: descoberta dos PRs, revisão só lendo, tela de achados, publicação com aprovação, PR de fork malicioso no teste | M10 |
