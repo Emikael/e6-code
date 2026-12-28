@@ -1,6 +1,6 @@
 # Decisões de design
 
-Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2, P0-5 e P0-7.
+Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2, P0-5, P0-7 e P0-8.
 
 Este documento diz como o E6 Code se parece e se move. As capturas estão em [`screens/`](screens/). O protótipo que gerou tudo isto é descartável e fica fora do git: o app parte destes valores e das capturas, nunca do código dele.
 
@@ -15,7 +15,7 @@ Na interface, o bot se chama **agente**. Aqui, "bot" é a figura e o personagem.
 ## Princípios
 
 1. **Ordem de atenção:** conversa, depois código, depois PR, testes e terminal, depois o que espera decisão e, por último, os bots. Se algo de baixo chama mais atenção que algo de cima, o desenho está errado.
-2. **Âmbar quer dizer "é a sua vez"** e nada mais. Verde e vermelho são só para diff, testes e resultado. As logos das CLIs são a única exceção. O âmbar também é raro: ele diz **onde** agir, não quantos nem quem. Se a mesma tela já mostra o pedido, o nome, o estado e a contagem ficam em cor neutra. A exceção é "Esperando você", na barra lateral: é sempre âmbar, porque é o caminho para a fila em qualquer tela.
+2. **Âmbar quer dizer "é a sua vez"** e nada mais. Verde e vermelho são só para diff, testes e resultado. As logos das CLIs são a única exceção. O âmbar também é raro: ele diz **onde** agir, não quantos nem quem. Se a mesma tela já mostra o pedido, o nome, o estado e a contagem ficam em cor neutra. Há duas exceções: "Esperando você", na barra lateral, é sempre âmbar, porque é o caminho para a fila em qualquer tela; e o bot que espera leva um ponto âmbar, para mostrar quem pediu.
 3. **A luz é um momento, não um enfeite.** Ela existe na abertura do app e na fresta, enquanto a pessoa segura para aprovar. Durante o uso, o fundo é liso.
 4. **Texto e código em superfície plana e opaca.** Vidro só em menus e na paleta.
 5. **O movimento explica.** O que muda de lugar se transforma. Nada aparece do nada, e parado nada se mexe.
@@ -205,7 +205,8 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | Token | Escuro | Claro | Uso |
 | --- | --- | --- | --- |
 | `turn` | `0.84 0.165 77` | `0.485 0.12 52` | Texto em âmbar |
-| `turn-fill` | `0.84 0.165 77` | `0.79 0.165 70` | Botão preenchido e corpo do bot |
+| `turn-fill` | `0.84 0.165 77` | `0.79 0.165 70` | Botão preenchido e etapa do ticket que espera |
+| `turn-dot` | `0.84 0.165 77` | `0.6 0.15 58` | Ponto no bot que espera. No claro é mais escuro, para ter contraste de 3 ou mais com o fundo |
 | `turn-glow` | `0.62 0.15 62` | `0.82 0.15 72` | Âmbar no ar, na fresta |
 | `turn-hot` | `0.96 0.075 92` | `0.9 0.12 88` | Fio da fresta |
 | `turn-dim` | `0.335 0.048 74` | `0.91 0.06 80` | Segure para aprovar, em repouso, e fundo da contagem |
@@ -279,7 +280,7 @@ Luminosidade, croma e matiz. Os matizes são frios ou rosados, para não invadir
 | Concluído | `0.79 0.15 155` | `0.7 0.16 155` |
 | Erro | `0.73 0.16 22` | `0.66 0.19 24` |
 
-Ocioso usa a cor do papel com luminosidade 0,46 no escuro e 0,8 no claro, e 60% do croma. Esperando você usa `turn-fill`.
+Ocioso usa a cor do papel com luminosidade 0,46 no escuro e 0,8 no claro, e 60% do croma. Esperando você usa a cor do papel, com o ponto em `turn-dot`.
 
 ## Luz
 
@@ -398,7 +399,7 @@ O ícone é a **Horizonte**: uma galáxia azul em espiral que forma um 6, com um
 
 ![Papéis e estados](screens/bots-dark.webp)
 
-Figuras de feltro com olhos. A silhueta diz o papel, a cor do corpo diz o estado e o texto ao lado sempre repete o estado.
+Figuras de feltro com olhos. A silhueta e a cor dizem o papel, e os olhos e o gesto dizem o estado. Quem espera a pessoa ganha um ponto âmbar. Só o erro e o concluído trocam a cor do corpo; o ocioso apenas a apaga. O estado também está sempre em texto: ao lado do bot ou, onde os rostos ficam juntos, na linha ou na dica que aparece com o ponteiro.
 
 | Papel | Silhueta | Forma, num quadro de 32 px | Olhos: altura e meia distância |
 | --- | --- | --- | --- |
@@ -429,13 +430,15 @@ Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbul
 | Ocioso | cor do papel, apagada | fechados | respira fundo |
 | Pensando, acompanhando | cor do papel | olham para cima, de um lado ao outro | balança |
 | Trabalhando | cor do papel | leem da esquerda para a direita | batidas curtas; a silhueta gira ou balança |
-| Esperando você | âmbar | maiores | dois pulos e um aceno |
+| Esperando você | cor do papel, com um ponto âmbar | maiores | dois pulos e um aceno |
 | Erro | vermelho, partido ao meio | em X | treme de vez em quando |
 | Concluído | verde | sorrindo | um pulo e um balanço, com pausa longa |
 
 - **O texto do erro diz a causa:** "sem resposta" quando o bot está preso num comando, "CLI parada" quando a CLI fechou, ou mudou e não passou no teste, e "travado" nos outros casos. Com o nome do agente ao lado, a causa é a mesma: "Backend: CLI parada". Só a contagem junta as três, como "2 travados".
 - **Ciclos:** 1,4 s, 2,8 s, 4,8 s e 9,6 s, com uma piscada a cada 5,2 s. Cada bot começa num ponto diferente, para não andarem juntos.
-- **Quem fala na conversa** fica na cor do papel. A cor de estado aparece só na lista do time, no cabeçalho e no pedido aberto. Nas linhas fechadas da fila e na barra de menus, o bot fica na cor do papel. Nos rostos pequenos da barra lateral, um ponto âmbar marca quem espera.
+- **O ponto âmbar** aparece em todo lugar que mostra o estado: pedido aberto, topo da tarefa, time, tickets, repositórios, barra lateral e lista do `@`. Fica no canto de cima, à direita, com 7 px nos bots de até 24 px e 28% da largura nos maiores. Um vão de 1,5 px o separa do pelo, e ele não se mexe quando o bot pula. Nos rostos encostados, o vizinho se afasta para não cobri-lo. O contraste vale também na linha escolhida e sob o ponteiro.
+- **Onde o ponto não aparece:** nas linhas fechadas da fila e na barra de menus. Ali o título "Esperando você" já diz isso de todos. Também não aparece onde o bot só identifica alguém, sem mostrar o estado, como no plano, nos arquivos, no terminal, na memória, nas cópias de trabalho e na paleta de comandos.
+- **Quem fala na conversa** fica na cor do papel. O verde de concluído aparece na lista do time, no topo da tarefa, nos tickets e na lista do `@`; nos rostos da barra lateral e da lista de repositórios, só os olhos mudam.
 - **Ao lado do código e do título,** os bots só piscam. Enquanto a pessoa escreve, os da conversa olham para o campo.
 
 ## Atalhos
@@ -477,6 +480,7 @@ Não propor de novo nem variar.
 | Bots como cristais, bolhas e esferas com ícone, robôs de brinquedo, criaturas de vidro, insetos, linhas dobradas com rosto, pedras com olhos, cabeças de animais, robôs macios e pessoas | Roubam o foco |
 | Bots como chapéus, casinhas, vasos e símbolos de código | Não foram escolhidos |
 | Bots de perninhas, blocos e piões, e os selos com ondas ou luz | A escolha foi o feltro com olhos |
+| Bot inteiro em âmbar enquanto espera a pessoa | Perde a cor do papel, e fica difícil saber quem é |
 | Botões com relevo e brilho | Parecem botões de jogo |
 | Luz de vidro canelado, faixa diagonal, horizonte, leque e contraluz | A luz precisa parecer um raio de verdade |
 | Raio de luz cortando a lateral durante o uso | Faz sentido na abertura, mas é estranho atravessando o app |
@@ -496,7 +500,7 @@ Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa
 
 | O que | Resultado |
 | --- | --- |
-| Fluxos automáticos | 999 verificações em português e 999 em inglês, 0 falhas |
+| Fluxos automáticos | 1.012 verificações em português e 1.012 em inglês, 0 falhas |
 | Botões, um por vez | 2.051 em 97 telas, nenhum problema, e o foco nunca se perde |
 | Teclado | Um dia de uso inteiro sem mouse |
 | Tamanhos | 1100 × 700, 1440 × 900 e 1920 × 1080, em português no tema escuro e em inglês no claro: nenhuma aba, filtro ou rótulo cortado; nome comprido termina em reticências |
@@ -532,6 +536,7 @@ Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa
 | Título do conteúdo de fora | 8,67 | 6,55 | 4,5 |
 | Letra no quadrado do repositório, pior caso | 7,37 | 5,31 | 4,5 |
 | Interruptor desligado, pior caso | 3,55 | 3,24 | 3 |
+| Ponto de quem espera, na linha escolhida | 7,66 | 3,18 | 3 |
 | Anel de foco, pior caso | 6,99 | 5,68 | 3 |
 | Anel de foco no seletor de tema, pior caso | 4,20 | 3,03 | 3 |
 
@@ -569,7 +574,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | Centro da tela | Palco 3D | Conversa e código |
 | Visão do time | Cena 3D | Linhas de texto sob a tarefa aberta, e uma tela com a lista |
 | Bots | Cristal hexagonal com acessório por papel, em 3D e sem rosto | Feltro com olhos, em SVG, com a silhueta no lugar do acessório |
-| Cor dos bots | 8 matizes de identidade | 9 papéis, o agente único e 4 formas livres; no aviso de estado, a cor é a do estado |
+| Cor dos bots | 8 matizes de identidade | 9 papéis, o agente único e 4 formas livres. O bot que espera mantém a cor e ganha um ponto âmbar; só o erro e o concluído trocam a cor |
 | Cor de ação | Ciano, com brilho | Nenhuma: o botão principal usa a cor do texto |
 | Âmbar | "Aprovação pendente" | Tudo o que espera a pessoa, e só isso |
 | Painéis | Vidro | Planos e opacos |
@@ -590,7 +595,6 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Cor do bot que espera a pessoa | No aviso de estado, o corpo inteiro fica âmbar, e o bot perde a cor do papel. Na lista de repositórios, o mesmo bot não tem marca nenhuma. A crítica de design sugere manter a cor do papel e pôr só um ponto âmbar, como já é nos rostos pequenos | O mantenedor decide |
 | Ícone do app e símbolo de uma cor | O desenho está aprovado, mas é uma imagem com milhares de estrelas, que não cabe num SVG. Falta também a versão de uma cor, para a barra de menus | P0-6 |
 | Símbolo na barra de menus e na notificação | As capturas `menu-bar` e `mac-notification` usam um desenho provisório | P0-6 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
