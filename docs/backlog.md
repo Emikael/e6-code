@@ -19,7 +19,7 @@ Estado: ` ` a fazer, `~` em andamento, `x` pronta (com o número do PR).
 | [ ] | P0-3 Visual dentro do Tauri | A tela aprovada com 6 bots e as duas aberturas medidas na janela real do Tauri, no MacBook Air M1: tempo de abertura, fps, memória e CPU em repouso | Se o visual aprovado atende RNF-PRF-01, 02, 06 e 08 |
 | [ ] | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
 
-A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3 e a P0-4 são testes técnicos e não dependem da P0-5 nem da P0-6.
+A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3 e a P0-4 são testes técnicos. A P0-3 usa a tela e as aberturas aprovadas na P0-5; a P0-4 não depende de nenhuma outra.
 
 **P0-5, telas por rodada** (lista tirada de "Telas e fluxos", em `docs/04-design-system.md`). O mantenedor aprova uma rodada antes da seguinte:
 
