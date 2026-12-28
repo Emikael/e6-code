@@ -13,7 +13,7 @@ Na aparência, vale sempre o documento de decisões. As direções que estavam a
 
 ## Identidade
 
-O nome E6 sugere simetria e encaixe: agentes diferentes que se encaixam num todo. A identidade aprovada junta um raio de luz que bate nos painéis, superfícies planas e bots de feltro com olhos. O símbolo escolhido é a garça; a arte final, com o logotipo, é da P0-6.
+O nome E6 sugere simetria e encaixe: agentes diferentes que se encaixam num todo. A identidade aprovada junta uma galáxia azul em espiral que forma um 6, superfícies planas e bots de feltro com olhos. A galáxia é o ícone do app e a abertura; os arquivos finais, o símbolo de uma cor e o logotipo são da P0-6.
 
 Entregáveis da identidade: logo (símbolo e logotipo), ícone do app para macOS e iOS (e depois Windows, Linux e Android), favicon, imagens para redes sociais, guia curto de uso da marca. Nada pode copiar ou lembrar marcas, personagens ou obras existentes.
 
@@ -49,9 +49,9 @@ Inventário: botão, ícone-botão, campo de texto, área de prompt com anexos e
 
 ## 3D
 
-Na 1.0, a única cena 3D ao vivo planejada é o objeto da abertura do app, desenhado na P0-6 junto com a logo. Não há palco do time nem bots em 3D. Se outra tela precisar de um objeto 3D, a preferência é uma imagem renderizada dele; uma cena ao vivo passa pela mesma aprovação de tela e pelo mesmo orçamento.
+Na 1.0, a única cena 3D ao vivo é a galáxia da primeira abertura do app, descrita nas [decisões de design](design/decisions.md#abertura-do-app). A abertura de todo dia é uma imagem. Não há palco do time nem bots em 3D. Se outra tela precisar de um objeto 3D, a preferência é uma imagem renderizada dele; uma cena ao vivo passa pela mesma aprovação de tela e pelo mesmo orçamento.
 
-A luz de fundo é um shader 2D em WebGL, descrito nas [decisões de design](design/decisions.md#luz).
+Durante o uso, não há luz de fundo. A luz aparece só na abertura e enquanto a pessoa segura para aprovar, como descrito nas [decisões de design](design/decisions.md#luz).
 
 **Pipeline de assets**, para objetos modelados:
 
@@ -112,11 +112,11 @@ Em nenhum texto do app ou do site o E6 Code é chamado de “open source”; o t
 **Tickets e revisão de PR (decidido em 22/12; detalhes de tela são premissa).** Telas novas da 1.0, todas com os mesmos tokens, componentes e movimento do resto do app (RF-TKT, RF-REV):
 
 - **Integrações** (Configurações): um cartão por serviço (GitHub, Jira, Linear, Bitbucket) com o estado do login, o que cada login permite em palavras simples, a lista de repositórios, projetos e times observados (P48), o mapeamento de projeto para repositório (P60), os limites (P49), a opção de rodar em segundo plano (P50) e, por repositório, o modo de merge (local ou PR), abrir PR sem perguntar (desligado) e revisão de PR (desligada). No login do GitHub, o código do device flow aparece grande, com botão de copiar e o botão que abre a página oficial.
-- **Caixa de tickets**: lista com a chave, o título, a origem (ícone do serviço), o estado do ciclo como uma barra de etapas (análise, implementação, PR, pipeline, DEV, merge, deploy) e os bots trabalhando; filtros por estado e por serviço; fila de espera quando os limites estão cheios. Ticket marcado como suspeito mostra o aviso em destaque e espera um clique.
+- **Caixa de tickets**: lista com a chave, o título, a origem (ícone do serviço), o estado do ciclo como uma barra de etapas (análise, código, PR, pipeline, DEV, merge, deploy) e os bots trabalhando; filtros por estado e por serviço; fila de espera quando os limites estão cheios. Ticket marcado como suspeito mostra o aviso em destaque e espera um clique.
 - **Conversa do ticket**: a conversa do orquestrador para aquele ticket, com o texto do ticket num bloco com moldura de “conteúdo de fora” (cor e ícone próprios, nunca parecido com uma mensagem do E6), o time da tarefa e as ações pausar, retomar, cancelar e só analisar.
-- **Cartão “Abrir o PR”** (o ok do ticket): resumo, diff, gates, título e texto do PR editáveis e uma frase fixa sobre o que o ok cobre: “Envia a branch e6/\<chave>, abre este PR e deixa o E6 corrigir a pipeline nele sem perguntar de novo. Merge e qualquer outra branch continuam pedindo aprovação.” Botão principal “Abrir PR”.
+- **Cartão “Abrir o PR”** (o ok do ticket): resumo, diff, gates, título e texto do PR editáveis e a lista “O ok vale para”, com tudo o que ele libera naquele ticket: enviar a branch, abrir o PR, comentar o link do PR no ticket, mudar o estado do ticket e corrigir a pipeline desse PR sem perguntar de novo. Logo abaixo, “Ainda pede ok” diz: merge e qualquer outra branch. Botão “Abrir PR”.
 - **Pipeline e deploy**: linha do tempo dos checks com o job que falhou, a tentativa atual de correção (por exemplo 1 de 3) e, depois do merge, o deploy por ambiente.
-- **Cartão de sugestão de rollback**: cor de atenção, as evidências (job, status do deploy, teste de saúde) e as opções lado a lado (preparar PR de reversão, abrir a página do deploy anterior, avisar o time). Nenhuma opção executa sem confirmação. Também vira notificação do macOS.
+- **Cartão de sugestão de rollback**: cor de atenção, as evidências (job, status do deploy, teste de saúde) e as opções em lista, cada uma com o seu efeito: voltar ao deploy anterior pela página dele, que é a sugestão, ou preparar o PR que desfaz. “Deixar como está” e “Avisar o time” ficam nos botões. Nenhuma opção executa sem confirmação. Também vira notificação do macOS.
 - **Revisão de PR**: diff com os achados presos às linhas, cada achado com gravidade, explicação e o comentário sugerido editável, caixa para escolher, e no rodapé a escolha entre Comentar, Pedir mudanças e Aprovar, mostrando o texto final antes do botão “Publicar no GitHub” ou “Publicar no Bitbucket”. Se o PR mudou desde a revisão, o rodapé avisa e oferece revisar de novo.
 - **Barra de menus**: com o segundo plano ligado, um ícone mostra quantos pedidos estão esperando por você.
 
@@ -139,8 +139,8 @@ O [layout do desktop](design/decisions.md#layout) e os [atalhos](design/decision
 ## Entregáveis do agente de design
 
 - [x] Direção visual, cores, luz, tipografia, botões, bots e movimento aprovados (P0-1 e P0-2)
-- [ ] Telas da 1.0 aprovadas em três rodadas (P0-5)
-- [ ] Logo, ícone do app para macOS, conjunto de ícones da v1 e objeto 3D da abertura (P0-6)
+- [x] Telas da 1.0, desenho do ícone e abertura aprovados em três rodadas (P0-5)
+- [ ] Logo, arquivos finais do ícone do app para macOS, símbolo de uma cor e conjunto de ícones da v1 (P0-6)
 - [ ] Tokens finais (JSON) com contraste verificado nos dois temas
 - [ ] Ícone do app para iOS (fase 2)
 - [ ] Biblioteca de componentes com estados e variantes

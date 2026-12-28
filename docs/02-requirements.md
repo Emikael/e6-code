@@ -291,11 +291,11 @@ Não entra na 1.0. Um plugin pode trazer conectores MCP, skills e bots prontos. 
 | Id | Categoria | Requisito | Meta medível |
 | --- | --- | --- | --- |
 | RNF-PRF-01 | Performance | Abertura a frio até a tela inicial interativa, num MacBook Air M1 | Menos de 2 s, sem contar a animação de abertura, que roda por cima enquanto o app carrega: cerca de 2 s na primeira vez e 0,6 s nas seguintes, e qualquer tecla ou clique pula |
-| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos e a luz de fundo ligada | 60 fps (120 em telas ProMotion), sem quadros acima de 32 ms em uso normal |
+| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos | 60 fps (120 em telas ProMotion), sem quadros acima de 32 ms em uso normal |
 | RNF-PRF-03 | Performance | Latência do evento da CLI até a tela, local | Menos de 100 ms no p95 |
 | RNF-PRF-04 | Performance | Latência pelo Tailscale | Menos de 300 ms no p95 |
 | RNF-PRF-05 | Performance | Memória do núcleo em repouso com 3 repositórios | Menos de 150 MB, sem contar as CLIs |
-| RNF-PRF-06 | Performance | Memória da interface | Menos de 400 MB com 6 bots ativos e a luz de fundo ligada |
+| RNF-PRF-06 | Performance | Memória da interface | Menos de 400 MB com 6 bots ativos |
 | RNF-PRF-07 | Performance | Busca na memória com 100 mil itens | Menos de 50 ms no p95 |
 | RNF-PRF-08 | Performance | Luz, bots e objetos 3D parados quando nada muda | Renderização sob demanda, CPU da UI abaixo de 2% em repouso |
 | RNF-PRF-09 | Performance | Tamanho do instalador macOS | Menos de 60 MB, sem modelos 3D pesados embutidos além do necessário |
