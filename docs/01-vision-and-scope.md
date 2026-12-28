@@ -144,7 +144,7 @@ Cliente igual ao do iPhone, reaproveitando a mesma UI React pelo Tauri Mobile.
 | Downloads por release | GitHub Releases | Acompanhar a cada versão |
 | Estrelas e forks | GitHub | Acompanhar mensalmente |
 | Issues de bug abertas por versão | GitHub Issues | Queda a cada release |
-| Tempo de abertura do app | Benchmark interno no M1 | Menos de 2 s até a tela inicial |
+| Tempo de abertura do app | Benchmark interno no M1 | Menos de 2 s até a tela inicial, sem contar a animação de abertura (RNF-PRF-01) |
 | Fluidez | Benchmark interno | 60 fps na conversa com 6 bots ativos |
 | Patrocinadores ativos | Painel do Stripe | Primeiro patrocinador empresa |
 | Uso por função, CLIs mais usadas, abertura e FPS em máquinas reais | Coleta anônima, só de quem deixou ligada (P14) | Acompanhar a cada versão |

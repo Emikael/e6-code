@@ -50,6 +50,7 @@ Na interface, o bot se chama **agente**. Aqui, "bot" é a figura e o personagem.
 
 - Cinco grupos, nesta ordem: produção, comandos arriscados, edições e ferramentas, perguntas e decisões, prontos para o seu ok. Grupo vazio não aparece. Cada linha mostra o repositório, o risco em barras neutras e há quanto tempo espera.
 - O pedido aberto na fila é o mesmo cartão da conversa. Responder num lugar resolve no outro.
+- **Pedido novo:** "1 novo" aparece no cabeçalho da fila e leva até ele.
 - **Depois:** tira o pedido da contagem e o leva para o fim. Ele volta sozinho quando há novidade.
 - **Avisos do sistema** (bot travado, CLI que mudou, pouco disco, cópias que sobraram) ficam no pé da fila, com a ação que resolve, e não contam como pedido.
 
@@ -103,6 +104,7 @@ As regras valem para todas. As capturas de cada tela estão em [Capturas](#captu
 
 - **CLI, modelo e esforço** se escolhem juntos, na mesma janela, em todo lugar onde se escolhe a CLI (RF-BOT-01). Ela tem 680 px de largura, e as listas, 420 px de altura. Os níveis de esforço mudam com o modelo, e a lista vem da CLI.
 - **Editor de agente:** é um rascunho até "Salvar". Sair no meio guarda o rascunho.
+- **Autonomia:** "Pergunta tudo", "Pergunta só o arriscado" e "Autônomo na cópia dele". Numa CLI que não espera resposta no meio de um comando, os dois primeiros viram "Só lê" e "Bloqueia o arriscado", e a tela diz por quê (RF-APR-08).
 - **Criar:** 9 modelos, do zero, ou pedir a uma CLI que escreva o agente. No repositório com um agente só, criar o segundo liga o time ali.
 - **Sugestão de outro agente:** um cartão neutro na conversa, fora da fila, porque nada para se a pessoa ignorar.
 - **Memória:** grupos que abrem e fecham, busca, filtros e a origem de cada item. Segredo é barrado.
@@ -173,7 +175,7 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | --- | --- | --- | --- |
 | `ink` | `0.95 0.006 230` | `0.23 0.022 245` | Principal |
 | `ink-2` | `0.79 0.012 235` | `0.39 0.022 245` | Secundário |
-| `ink-3` | `0.67 0.016 238` | `0.48 0.024 245` | Detalhes, horas e atalhos. Na linha aberta da fila, eles passam para `ink-2` |
+| `ink-3` | `0.67 0.016 238` | `0.48 0.024 245` | Detalhes, horas e atalhos. No item aberto de uma lista, sobre `talk-picked`, eles passam para `ink-2` |
 
 **Sua vez**
 
@@ -299,12 +301,12 @@ Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto e do 
 | Texto | Leva a outro lugar. Não decide nada |
 | Caixa e interruptor | Ligam ou desligam uma opção |
 | Escolha em linha | Uma entre poucas opções, como o filtro do terminal |
-| Segure para aprovar | Comando, ferramenta e edição de risco que um agente pediu, e o merge |
+| Segure para aprovar | Todo comando e toda ferramenta que um agente pediu, a edição de risco médio ou alto, e o merge |
 | Segure para apagar | O que a pessoa começou e não dá para desfazer, como limpar o disco, e ligar uma permissão que dispensa o ok |
 
 | Estado | O que muda |
 | --- | --- |
-| Mouse em cima | A cor de fundo, em 120 ms. No botão de texto, a cor do texto |
+| Mouse em cima | A cor de fundo, em 120 ms. No botão de texto, a cor do texto. No Segure para aprovar, `turn-dim` com 12% de `turn-fill` |
 | Apertado | A cor de fundo, na hora, sem transição |
 | Foco | O anel de 2 px, só pelo teclado |
 | Desativado | Fundo `talk-raised` e texto `ink-3`, que continua legível. Dentro de um pedido, que já tem esse fundo, usa metade da cor do botão. A caixa de marcar fica com 50% de opacidade, e o botão só de ícone, com 40% |
@@ -318,8 +320,8 @@ Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto e do 
 
 Os dois controles pedem 600 ms, com o mouse, Espaço ou Enter. O preenchimento avança da esquerda para a direita. No de aprovar, um fio marca a frente, e a luz da fresta cresce junto.
 
-- **Aprovar, em âmbar:** todo comando e toda ferramenta que um agente pede, a edição de risco médio ou alto, e o merge ("Segure para juntar na main"). A edição de risco baixo é um clique.
-- **Apagar, em cor neutra:** apagar de vez uma memória ou as cópias que sobraram, liberar disco além dos temporários, remover conector, skill, agente ou repositório, descartar uma cópia, cancelar um ticket e desconectar um serviço. "Segure para ligar" usa a mesma peça, para a permissão que dispensa o ok.
+- **Aprovar, em âmbar:** todo comando e toda ferramenta que um agente pede, a edição de risco médio ou alto, e o merge ("Segure para juntar na main"). A edição de risco baixo é um clique em "Aprovar".
+- **Apagar, em cor neutra:** apagar de vez uma memória ou as cópias que sobraram, liberar disco além dos temporários, remover conector, skill, agente ou repositório, descartar uma cópia, cancelar um ticket e desconectar um serviço. O primeiro clique, como em "Cancelar" no ticket, só abre esse passo, que diz o que se perde. "Segure para ligar" usa a mesma peça, para a permissão que dispensa o ok.
 - **Sem estado desativado:** quando falta algo, como o login ou a mensagem do commit, o pedido diz o que falta no lugar do botão.
 - **Soltar antes,** ou acionar pelo leitor de tela, mostra "aprove sem segurar" ou "apague sem segurar". Em risco alto, esse caminho pergunta mais uma vez: "Aprovar mesmo assim?".
 - **Cancela:** apertar outra tecla ou trocar de janela no meio.
@@ -405,9 +407,10 @@ Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbul
 | Pensando, acompanhando | cor do papel | olham para cima, de um lado ao outro | balança |
 | Trabalhando | cor do papel | leem da esquerda para a direita | batidas curtas; a silhueta gira ou balança |
 | Esperando você | âmbar | maiores | dois pulos e um aceno |
-| Erro, com o texto "travado", "sem resposta" ou "CLI parada" | vermelho, partido ao meio | em X | treme de vez em quando |
+| Erro | vermelho, partido ao meio | em X | treme de vez em quando |
 | Concluído | verde | sorrindo | um pulo e um balanço, com pausa longa |
 
+- **O texto do erro diz a causa:** "sem resposta" quando o bot está preso num comando, "CLI parada" quando a CLI mudou e não passou no teste, e "travado" nos outros casos.
 - **Ciclos:** 1,4 s, 2,8 s, 4,8 s e 9,6 s, com uma piscada a cada 5,2 s. Cada bot começa num ponto diferente, para não andarem juntos.
 - **Quem fala na conversa** fica na cor do papel. A cor de estado aparece só na lista do time, no cabeçalho e no pedido aberto. Nas linhas fechadas da fila e na barra de menus, o bot fica na cor do papel. Nos rostos pequenos da barra lateral, um ponto âmbar marca quem espera.
 - **Ao lado do código e do título,** os bots só piscam. Enquanto a pessoa escreve, os da conversa olham para o campo.
@@ -430,10 +433,11 @@ Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbul
 | ⌘B e ⌥⌘B | Esconder a barra lateral e esconder o painel da direita |
 | ⌘Z | Desfazer a última mudança. Num campo com texto, desfaz o texto |
 | ⌘Enter | Enviar a mensagem, o comentário ou a orientação, e seguir no primeiro uso |
-| Espaço ou Enter, segurando | Aprovar o pedido arriscado em foco |
+| Espaço ou Enter, segurando | Aprovar o pedido em foco, quando ele pede o gesto |
 | R e ⇧R | Recusar e recusar com orientação, só com o foco no pedido |
 | ↑ ↓, Home e End | Andar em qualquer lista |
 | C e F | No diff: comentar a linha e abrir em tela cheia |
+| N | Nova memória, na tela Memória |
 | ⌘⌫ | Apagar a memória escolhida |
 | Esc | Fechar o que está por cima ou voltar |
 
@@ -465,7 +469,7 @@ Também ficaram de fora etiquetas coloridas, porque tiram o sentido do âmbar, d
 
 ## Medições
 
-Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3.
+Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3. O número de repetições de cada medida não foi guardado, e a P0-3 mede de novo.
 
 | O que | Resultado |
 | --- | --- |
@@ -487,7 +491,7 @@ Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa
 | Texto na conversa | 15,48 | 16,49 | 4,5 |
 | Texto secundário na conversa | 9,28 | 9,36 | 4,5 |
 | Hora no pedido e botão desativado | 5,28 | 5,77 | 4,5 |
-| Botão desativado dentro do pedido | 5,09 | 5,51 | 4,5 |
+| Botão desativado dentro do pedido | 4,71 | 5,22 | 4,5 |
 | "Sua vez" na conversa | 10,51 | 6,54 | 4,5 |
 | "Sua vez" na barra lateral | 11,81 | 4,91 | 4,5 |
 | Detalhe na barra lateral | 6,74 | 4,78 | 4,5 |
@@ -513,7 +517,7 @@ Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa
 - O app inteiro no WebKit. Só a abertura foi medida ali. O protótipo depende de recursos recentes de CSS e do navegador, como transições de tela, posição por âncora e cor relativa.
 - Leitor de tela de verdade.
 - Um Mac mais fraco que o M1, telas de 120 Hz e memória.
-- Cores dos bots e dos repositórios para quem tem daltonismo.
+- Cores dos bots e dos repositórios para quem tem daltonismo. Falta decidir em qual história entra.
 
 ## Regras para o app de verdade
 
@@ -551,7 +555,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | Abertura | Células de luz viram o palco do time, em até 1,2 s | Uma galáxia vira o ícone: 2 s na primeira vez, 0,6 s depois |
 | Onde fica o 3D na 1.0 | Palco, bots, animações e notificações | Só na abertura do app |
 | Luz de fundo | Sempre ligada | Só na abertura e ao segurar para aprovar |
-| Segurar 600 ms | Apagar e recusar, em vermelho, com anel de progresso | Aprovar o que é arriscado, em âmbar, e apagar, em cor neutra. Recusar é um clique |
+| Segurar 600 ms | Apagar e recusar, em vermelho, com anel de progresso | Aprovar comandos, ferramentas, edições de risco e o merge, em âmbar, e apagar, em cor neutra. Recusar é um clique |
 | Aprovar | Verde, com um check que se desenha | Âmbar; verde só depois, no resultado |
 | Resposta de controles | 80 ms | 120 ms |
 | Etapa do ticket | "Implementação" | "Código", que cabe na linha |
@@ -564,6 +568,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | --- | --- | --- |
 | Ícone do app e símbolo de uma cor | O desenho está aprovado, mas é uma imagem com milhares de estrelas, que não cabe num SVG. Falta também a versão de uma cor, para a barra de menus | P0-6 |
 | Símbolo na barra de menus e na notificação | As capturas `menu-bar` e `mac-notification` usam um desenho provisório | P0-6 |
+| RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
 | React Three Fiber em `docs/03-architecture.md` e no `README.md` | O único 3D da 1.0 é a abertura, feita em WebGL2 sem biblioteca. A biblioteca pode não ser necessária no app | P0-3 traz a recomendação |
 | RNF-PRF-01: tempo da abertura | Cabe no Chrome e no WKWebView. O preparo soma de 0,1 a 0,7 s na primeira vez | P0-3 mede no Tauri |
 | RNF-PRF-02: nenhum quadro acima de 32 ms | O pior quadro da primeira abertura no WKWebView levou 33 ms. A troca de tela também chegou a 33 ms em 23/12/2026 e não foi medida de novo | P0-3 mede; M2-4 |
