@@ -1,6 +1,6 @@
 # Decisões de design
 
-Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2 e P0-5.
+Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2, P0-5 e P0-7.
 
 Este documento diz como o E6 Code se parece e se move. As capturas estão em [`screens/`](screens/). O protótipo que gerou tudo isto é descartável e fica fora do git: o app parte destes valores e das capturas, nunca do código dele.
 
@@ -15,7 +15,7 @@ Na interface, o bot se chama **agente**. Aqui, "bot" é a figura e o personagem.
 ## Princípios
 
 1. **Ordem de atenção:** conversa, depois código, depois PR, testes e terminal, depois o que espera decisão e, por último, os bots. Se algo de baixo chama mais atenção que algo de cima, o desenho está errado.
-2. **Âmbar quer dizer "é a sua vez"** e nada mais. Verde e vermelho são só para diff, testes e resultado. As logos das CLIs são a única exceção.
+2. **Âmbar quer dizer "é a sua vez"** e nada mais. Verde e vermelho são só para diff, testes e resultado. As logos das CLIs são a única exceção. O âmbar também é raro: ele diz **onde** agir, não quantos nem quem. Se a mesma tela já mostra o pedido, o nome, o estado e a contagem ficam em cor neutra. A exceção é "Esperando você", na barra lateral: é sempre âmbar, porque é o caminho para a fila em qualquer tela.
 3. **A luz é um momento, não um enfeite.** Ela existe na abertura do app e na fresta, enquanto a pessoa segura para aprovar. Durante o uso, o fundo é liso.
 4. **Texto e código em superfície plana e opaca.** Vidro só em menus e na paleta.
 5. **O movimento explica.** O que muda de lugar se transforma. Nada aparece do nada, e parado nada se mexe.
@@ -25,38 +25,43 @@ Na interface, o bot se chama **agente**. Aqui, "bot" é a figura e o personagem.
 | Parte | Medida | O que tem |
 | --- | --- | --- |
 | Barra lateral | 268 px; some com ⌘B | Ícone, tema, configurações, busca, fila com a contagem, as áreas do app e os repositórios com as tarefas |
-| Painel da esquerda | metade do espaço; no mínimo 340 px | Conversa, fila ou lista |
-| Fresta | 18 px | Divide os painéis, redimensiona e acende em âmbar enquanto a pessoa segura |
-| Painel da direita | a outra metade; no mínimo 380 px; some com ⌥⌘B | A prova: Plano, Código, Testes, PR, Terminal e Ticket, em abas, ou o detalhe da lista. Checagens entra com o pedido de merge e vira Conflito enquanto houver um |
+| Painel da esquerda | 47% do espaço; 38% em Configurações e Repositórios, onde a lista é curta; no mínimo 340 px | Conversa, fila ou lista |
+| Fresta | 18 px | Divide os painéis, redimensiona e acende em âmbar enquanto a pessoa segura. Dois cliques voltam ao tamanho normal |
+| Painel da direita | o resto; no mínimo 380 px; some com ⌥⌘B | A prova: Plano, Código, Testes, PR, Terminal e Ticket, em abas, ou o detalhe da lista. Checagens entra com o pedido de merge e vira Conflito enquanto houver um |
 | Moldura da janela | 10 px | Espaço em cima, embaixo e à direita dos painéis |
 
-- **Janela mínima:** 1100 × 700. Nesse tamanho, o resultado na aba vira um sinal: ponto verde ou quadrado vermelho.
+- **Janela mínima:** 1100 × 700.
+- **Cabeçalho do painel da direita:** aperta pelo espaço que sobra, não por uma largura fixa, porque os textos mudam com a tarefa e o idioma. Saem primeiro os traços dos testes, depois quantos rodam, e por fim o resultado vira um sinal: ponto verde ou quadrado vermelho. Se ainda faltar espaço, somem os números e, por último, o botão de ver lado a lado, que continua na tela cheia. Todas as abas ficam visíveis até na janela mínima, de 1100 × 700, e os botões da direita nunca saem da tela.
 - **Largura de leitura:** o texto da conversa para em 760 px e fica no meio.
 - **Ao abrir o app:** a fila "Esperando você". Ao voltar para o app já aberto, a última tarefa no ponto em que parou.
 - **Conversa, decisão ou lista à esquerda, prova ou detalhe à direita**, em todas as telas. A fila ocupa o lugar da conversa e mostra à direita a prova do pedido escolhido.
 - **Mensagens:** as da pessoa à direita, as dos bots à esquerda.
 - **Diff:** unificado ao lado da conversa, com a lista de arquivos em cima. Em tela cheia, lado a lado, com a lista numa coluna à esquerda. A lista mostra o bot que mexeu em cada arquivo.
 - **Um time ou um agente só:** a escolha é de cada repositório (RF-REP-01). Com um agente só, somem dali o time, os rostos e a autoria dos arquivos, sem deixar espaço vazio. Se todos os repositórios forem assim, a área Time passa a se chamar Agentes. O time fica guardado e volta igual.
-- **Guardado por tarefa:** aba, rolagem, linha do diff e texto não enviado. A divisão dos painéis sobrevive a fechar o app.
+- **Guardado por tarefa:** aba, rolagem, linha do diff e texto não enviado. A divisão dos painéis sobrevive a fechar o app, com um valor para a conversa e outro para as listas curtas.
+- **Linha de código que não cabe** continua com dois caracteres a mais que o recuo dela, para não parecer uma linha nova.
+- **Área de clique:** no mínimo 24 × 24 px, também nos botões só de ícone e nos links, mesmo quando o que se vê é menor. O botão de comentar o código só aparece na linha sob o ponteiro, e a área dele passa por cima das linhas vizinhas. Só as divisões entre os painéis são mais finas, com 10 e 18 px: elas têm a altura da janela inteira, e as setas do teclado fazem o mesmo.
+- **Rodapé fixo:** o conteúdo some aos poucos nos 24 px acima dele, para mostrar que há mais.
 
 ### Barra lateral
 
-- **Áreas:** Tickets e PRs, Time, Memória, Capacidades e Conversas, cada uma com um ícone de cor própria. A cor serve para achar, não para enfeitar. Um número em âmbar ao lado de Capacidades conta os conectores que esperam o login da pessoa.
+- **Áreas:** Tickets e PRs, Time, Memória, Capacidades e Conversas, cada uma com um ícone de cor própria. A cor serve para achar, não para enfeitar. Um número neutro ao lado de Capacidades conta os conectores que esperam o login da pessoa: eles não estão na fila, então não usam âmbar.
 - **Repositório:** um grupo com a letra e a cor dele, a contagem de pedidos e as tarefas dentro. A tarefa aberta mostra os bots e o estado de cada um em texto; as outras mostram até três rostos.
+- **Ao abrir o app,** só o repositório em uso vem aberto. A contagem é âmbar no repositório fechado, porque é a única pista do que há dentro, e neutra no aberto, porque a tarefa já mostra que é a sua vez.
 - **Ordem das tarefas:** primeiro o que espera a pessoa. As concluídas ficam recolhidas.
 - **Anel da tarefa:** etapas prontas entre Plano, Código, Testes, PR e Pipeline.
 
 ### Fila
 
-- Cinco grupos, nesta ordem: produção, comandos arriscados, edições e ferramentas, perguntas e decisões, prontos para o seu ok. Grupo vazio não aparece. Cada linha mostra o repositório, o risco em barras neutras e há quanto tempo espera.
-- O pedido aberto na fila é o mesmo cartão da conversa. Responder num lugar resolve no outro.
+- Cinco grupos, nesta ordem: produção, comandos arriscados, edições e ferramentas, perguntas e decisões, prontos para o seu ok. Grupo vazio não aparece. Cada linha mostra o repositório, o risco em barras neutras e há quanto tempo espera. Seis pedidos cabem sem rolar em 1440 × 900, quando não há aviso no pé.
+- O pedido aberto na fila é o mesmo cartão da conversa, com um texto mais curto: o que está escrito na linha ou aparece no painel da direita não se repete. "Abrir a conversa" fica junto das respostas. Responder num lugar resolve no outro.
 - **Pedido novo:** "1 novo" aparece no cabeçalho da fila e leva até ele.
 - **Depois:** tira o pedido da contagem e o leva para o fim. Ele volta sozinho quando há novidade.
 - **Avisos do sistema** (bot travado, CLI que mudou, pouco disco, cópias que sobraram) ficam no pé da fila, com a ação que resolve, e não contam como pedido.
 
 ### Pedido
 
-- Mostra bot, CLI, o que será feito, tipo, pasta, risco com o motivo e o que acontece ao aprovar e ao recusar.
+- Mostra bot, CLI, o que será feito, tipo, onde roda, risco com o motivo e o que acontece ao aprovar e ao recusar. O lugar se chama "Cópia" quando é a cópia de trabalho do agente, e "Pasta" quando é outra.
 - **Alcance:** risco alto diz "Só desta vez" e pede ok sempre. "Sempre aprovar" só aparece em risco baixo ou médio e diz o que a regra cobre (RF-APR-03). Marcada, o botão muda para "Segure para aprovar sempre".
 - **Edição e ferramenta (RF-APR-02):** o mesmo cartão, com um diff curto, ou com o conector, a ferramenta e os dados em palavras simples. Escrever fora da cópia de trabalho ou em outro serviço é risco alto.
 - **Pedido refeito:** depois de uma orientação, volta com a recusa anterior e a diferença entre o comando antigo e o novo, e espera outra aprovação.
@@ -82,6 +87,10 @@ As regras valem para todas. As capturas de cada tela estão em [Capturas](#captu
 - **Segurar.** Pede o gesto o que não volta, em dois grupos, descritos em [Segurar](#segurar): o que um agente pediu, e o que a pessoa apaga, remove ou libera.
 - **Um clique, sem desfazer.** "Abrir PR" e "Publicar" saem do computador com um clique, porque o texto inteiro está à vista. O botão mostra que está em andamento.
 - **Nenhum estado parado** sem o motivo e o próximo passo.
+- **Erro no lugar onde aconteceu.** Uma CLI que para vira um aviso no fim da conversa, com o que parou, o que está salvo e o botão que resolve. A conversa, a fila e o campo de mensagem seguem funcionando, e os pedidos dos outros agentes ainda podem ser respondidos.
+- **Pedido de um agente cuja CLI fechou.** Continua na fila e na conversa, com tudo o que ajuda a decidir, mas sem os botões de resposta: ela não chegaria a ninguém. No lugar, uma frase diz o motivo e um botão abre a CLI de novo. As respostas voltam em seguida, no mesmo pedido. Ele continua na contagem, porque só a pessoa pode abrir a CLI, mas a barra lateral aponta primeiro o que já dá para responder.
+- **Procurar e filtrar:** abas em cima, se houver, depois o campo de busca e, por último, os filtros: ao lado do campo, se couberem, ou na linha de baixo. O campo e o botão de limpar são os mesmos em todas as telas, e o nome de um filtro nunca sai cortado: com quatro, são dois por linha até caberem lado a lado.
+- **Gravidade e risco têm desenhos diferentes:** risco é em barras. A gravidade de um comentário é uma seta para cima, um traço ou uma seta para baixo: alta, média ou baixa.
 - **Verde só com prova:** um teste ou um resultado.
 - **Lista é uma parada só do Tab.** Setas andam, Enter entra, Esc volta.
 - **O texto da pessoa** nunca some ao sair da tela e nunca é traduzido.
@@ -90,7 +99,8 @@ As regras valem para todas. As capturas de cada tela estão em [Capturas](#captu
 
 ### Dia a dia
 
-- **Primeiro uso:** seis passos na mesma moldura do app: idioma e tema, CLIs, repositórios, time, dados de uso e pronto. Idioma e tema começam iguais aos do Mac. "Pular" leva ao app e deixa a coleta desligada, porque a pergunta não foi respondida (RF-ONB-08).
+- **Primeiro uso:** seis passos na mesma moldura do app: idioma e tema, CLIs, repositórios, time, dados de uso e pronto. O time vem montado e resumido, com a CLI e o modelo de cada agente: dá para continuar sem decidir nada. Um clique abre só aquele agente, e "Personalizar" mostra os controles do time todo. Idioma e tema começam iguais aos do Mac. "Pular" leva ao app e deixa a coleta desligada, porque a pergunta não foi respondida (RF-ONB-08).
+- **Nova tarefa:** um painel só, com três ideias para começar. A ideia escolhida vai para o campo, sem ser enviada. O painel da direita aparece com a primeira mensagem, ou ao abrir o terminal.
 - **Repositório:** a pessoa escolhe uma ou várias pastas do Mac. Pasta sem git é dita na hora. O que não pôde ser lido aparece como "Não verificado".
 - **Plano da tarefa:** lista com estado, dono e dependências, na aba Plano. Não é um quadro de colunas.
 - **Mensagens ricas:** imagens, diagramas, tabelas, código, listas de tarefas, opções clicáveis e anexos de até 10 MB. O anexo grande demais aparece, diz o motivo e não vai junto. Se o modelo não lê imagens, o aviso vem antes do envio.
@@ -107,9 +117,9 @@ As regras valem para todas. As capturas de cada tela estão em [Capturas](#captu
 - **Autonomia:** "Pergunta tudo", "Pergunta só o arriscado" e "Autônomo na cópia dele". Numa CLI que não espera resposta no meio de um comando, os dois primeiros viram "Só lê" e "Bloqueia o arriscado", e a tela diz por quê (RF-APR-08).
 - **Criar:** 9 modelos, do zero, ou pedir a uma CLI que escreva o agente. No repositório com um agente só, criar o segundo liga o time ali.
 - **Sugestão de outro agente:** um cartão neutro na conversa, fora da fila, porque nada para se a pessoa ignorar.
-- **Memória:** grupos que abrem e fecham, busca, filtros e a origem de cada item. Segredo é barrado.
+- **Memória:** grupos que abrem e fecham, busca, filtros e a origem de cada item. A memória fixada aparece só em Fixadas, com o lugar dela escrito embaixo. Segredo é barrado.
 - **Conectores e skills:** entram sem acesso para ninguém. O conteúdo dos scripts aparece antes de instalar. "Todo o time, e quem entrar depois" é uma escolha própria; marcar um por um vale só para aqueles.
-- **Disco:** "Liberar" apaga só temporários. A limpeza geral usa caixas de marcar e pede para segurar.
+- **Disco:** a barra tem uma legenda, com o nome e o tamanho de cada parte. "Liberar" apaga só temporários. A limpeza geral usa caixas de marcar e pede para segurar.
 - **Patrocínio:** uma faixa no pé da fila, no máximo uma vez a cada 30 dias, só depois de 7 dias de uso, com "Não mostrar mais" (RF-SPO-02).
 
 ### Tickets e revisão de PR
@@ -122,6 +132,19 @@ As regras valem para todas. As capturas de cada tela estão em [Capturas](#captu
 - **Revisão de PR:** comentários presos às linhas, com gravidade que só a pessoa vê. A caixa de publicar fica fixa embaixo, e o texto final aparece sempre antes. Nada muda enquanto ela é enviada.
 - **Segundo plano:** ligado por padrão. Sem ele, fechar a janela pararia os tickets sem a pessoa perceber.
 - **Barra de menus:** o número é o da fila inteira. Até seis pedidos, o menu mostra todos; com mais, mostra cinco e "Ver os outros N". Produção vem primeiro. O que ficou para depois não conta, e sem pedidos o número some.
+
+### Palavras
+
+Uma coisa tem um nome só, em todas as telas.
+
+| Usar | Quando | Em inglês |
+| --- | --- | --- |
+| Juntar | A ação, em botões e perguntas: "Segure para juntar na main" | Merge |
+| Merge | A etapa e o registro: "Registro de merges" | Merge |
+| Cópia de trabalho | A pasta em que o agente trabalha (worktree). "Cópia", depois da primeira vez | Working copy |
+| Agente | O bot, na interface | Agent |
+| Trabalhando | O agente em ação, no estado dele e nas contagens: "2 de 6 trabalhando" | Working |
+| Pedido | O que espera uma resposta da pessoa | Request |
 
 ## Cores
 
@@ -410,7 +433,7 @@ Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbul
 | Erro | vermelho, partido ao meio | em X | treme de vez em quando |
 | Concluído | verde | sorrindo | um pulo e um balanço, com pausa longa |
 
-- **O texto do erro diz a causa:** "sem resposta" quando o bot está preso num comando, "CLI parada" quando a CLI mudou e não passou no teste, e "travado" nos outros casos.
+- **O texto do erro diz a causa:** "sem resposta" quando o bot está preso num comando, "CLI parada" quando a CLI fechou, ou mudou e não passou no teste, e "travado" nos outros casos. Com o nome do agente ao lado, a causa é a mesma: "Backend: CLI parada". Só a contagem junta as três, como "2 travados".
 - **Ciclos:** 1,4 s, 2,8 s, 4,8 s e 9,6 s, com uma piscada a cada 5,2 s. Cada bot começa num ponto diferente, para não andarem juntos.
 - **Quem fala na conversa** fica na cor do papel. A cor de estado aparece só na lista do time, no cabeçalho e no pedido aberto. Nas linhas fechadas da fila e na barra de menus, o bot fica na cor do papel. Nos rostos pequenos da barra lateral, um ponto âmbar marca quem espera.
 - **Ao lado do código e do título,** os bots só piscam. Enquanto a pessoa escreve, os da conversa olham para o campo.
@@ -473,10 +496,11 @@ Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa
 
 | O que | Resultado |
 | --- | --- |
-| Fluxos automáticos | 965 verificações em português e 965 em inglês, 0 falhas |
-| Botões, um por vez | 2.017 em 96 telas, nenhum problema, e o foco nunca se perde |
+| Fluxos automáticos | 999 verificações em português e 999 em inglês, 0 falhas |
+| Botões, um por vez | 2.051 em 97 telas, nenhum problema, e o foco nunca se perde |
 | Teclado | Um dia de uso inteiro sem mouse |
-| Tamanhos | De 1100 × 700 a 1920 × 1080, nos dois temas e idiomas |
+| Tamanhos | 1100 × 700, 1440 × 900 e 1920 × 1080, em português no tema escuro e em inglês no claro: nenhuma aba, filtro ou rótulo cortado; nome comprido termina em reticências |
+| Áreas de clique | 70 telas: 24 × 24 px ou mais, menos as divisões entre os painéis |
 | Contraste em todas as telas, também com o ponteiro em cima | Mínimo de 4,52 no escuro e 4,60 no claro |
 | App parado (RNF-PRF-08, limite de 2% da CPU) | Até 0,37% |
 | Primeira abertura no Chrome | 2,1 a 2,4 s com o preparo; 118 quadros, média de 16,4 ms, pior de 30 ms |
@@ -566,6 +590,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
+| Cor do bot que espera a pessoa | No aviso de estado, o corpo inteiro fica âmbar, e o bot perde a cor do papel. Na lista de repositórios, o mesmo bot não tem marca nenhuma. A crítica de design sugere manter a cor do papel e pôr só um ponto âmbar, como já é nos rostos pequenos | O mantenedor decide |
 | Ícone do app e símbolo de uma cor | O desenho está aprovado, mas é uma imagem com milhares de estrelas, que não cabe num SVG. Falta também a versão de uma cor, para a barra de menus | P0-6 |
 | Símbolo na barra de menus e na notificação | As capturas `menu-bar` e `mac-notification` usam um desenho provisório | P0-6 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
