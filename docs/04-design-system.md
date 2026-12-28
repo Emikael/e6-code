@@ -1,121 +1,59 @@
 # E6 Code — Design system e UX
 
-Versão de 22/12/2026
+Versão de 24/12/2026
 
 > Códigos como P15 ou L4 apontam para o registro interno de decisões do projeto, que não faz parte deste repositório.
 
-O E6 Code ganha uma identidade visual nova, com temas claro e escuro, movimento leve e objetos 3D detalhados feitos em código (shaders no React Three Fiber) e em Blender (modelos glTF otimizados). Todo efeito tem orçamento de performance e respeita a preferência de movimento reduzido. Este documento é a referência do agente de design e do agente de frontend.
+A referência de design do E6 Code está em dois documentos:
+
+- **[Decisões de design](design/decisions.md)**: a aparência aprovada. Cores, luz, tipografia, espaços, botões, movimento, abertura, bots, layout, atalhos e o que foi recusado, com as [capturas](design/screens/).
+- **Este documento**: o que cada tela resolve, os textos obrigatórios, os componentes, o orçamento de 3D, os idiomas e a acessibilidade.
+
+Na aparência, vale sempre o documento de decisões. As direções que estavam aqui até 23/12/2026 (treliça hexagonal, aurora e órbita, com palco 3D) foram recusadas. Todo efeito tem orçamento de performance e respeita a preferência de movimento reduzido.
 
 ## Identidade
 
-O nome E6 sugere simetria e encaixe (E6 também é um grupo de simetria excepcional da matemática). A identidade parte daí: agentes diferentes que se encaixam num todo. O agente de design explora três direções e apresenta as três ao mantenedor antes de fechar.
-
-| Direção | Ideia | Formas e materiais | Sensação |
-| --- | --- | --- | --- |
-| A. Treliça hexagonal (ponto de partida sugerido) | Cada bot é uma célula de uma estrutura que cresce | Hexágonos, cristal, vidro fosco, arestas com luz | Precisão, engenharia, time |
-| B. Aurora | Inteligência como luz em movimento | Gradientes fluidos, partículas, brilho suave | Leveza, criatividade |
-| C. Órbita | Bots orbitam um núcleo, o orquestrador | Esferas, anéis, trilhas de luz | Coordenação, foco |
+O nome E6 sugere simetria e encaixe: agentes diferentes que se encaixam num todo. A identidade aprovada junta uma galáxia azul em espiral que forma um 6, superfícies planas e bots de feltro com olhos. A galáxia é o ícone do app e a abertura; os arquivos finais, o símbolo de uma cor e o logotipo são da P0-6.
 
 Entregáveis da identidade: logo (símbolo e logotipo), ícone do app para macOS e iOS (e depois Windows, Linux e Android), favicon, imagens para redes sociais, guia curto de uso da marca. Nada pode copiar ou lembrar marcas, personagens ou obras existentes.
 
 ## Princípios visuais
 
-1. **Profundidade com propósito.** O 3D mostra estado (quem está trabalhando, quem espera, o que precisa do usuário), não só enfeita.
-2. **Leve.** Superfícies de vidro, muito espaço, poucas cores fortes. A cor forte é reservada para o que pede ação.
-3. **Vivo, mas calmo.** Movimento contínuo e sutil em repouso; movimento marcante só em momentos de mudança de estado.
-4. **Legível primeiro.** Código, diffs e conversas sempre em superfícies planas e de alto contraste; o 3D fica no palco, nunca atrás de texto longo.
-5. **Rápido é bonito.** Se um efeito derruba o frame rate, ele perde.
+Os cinco princípios estão nas [decisões de design](design/decisions.md#princípios). Somam-se a eles:
+
+1. **Rápido é bonito.** Se um efeito derruba o frame rate, ele perde.
+2. **Acabamento de produto pronto.** Componentes de qualidade e visual moderno em toda tela, também nos estados vazios, nos avisos e nos erros.
+3. **Imagem ou objeto 3D quando ajuda.** Uma tela pode usar uma ilustração ou um objeto 3D para explicar algo ou dar identidade a um momento raro. Nunca atrás de texto ou código, nunca disputando a atenção com a conversa.
 
 ## Tokens
 
-Tokens vivem em `packages/ui/tokens` como CSS variables geradas de um arquivo único (JSON) e exportadas também para TypeScript e para os shaders (uniformes de cor). Cores em OKLCH, que mantém o brilho percebido estável entre tons.
+- Vivem em `packages/ui/tokens`, como CSS variables geradas de um arquivo único (JSON) e exportadas também para TypeScript e para os shaders.
+- Os valores aprovados estão nas decisões de design: [cores](design/decisions.md#cores), [tipografia](design/decisions.md#tipografia), [espaços, raios e controles](design/decisions.md#espaços-raios-e-controles) e [movimento](design/decisions.md#movimento).
+- Cores em OKLCH, que mantém o brilho percebido estável entre tons.
+- Contraste mínimo AA verificado por script no CI, nos dois temas.
+- As cores dos bots são testadas para daltonismo (deuteranopia, protanopia, tritanopia). Cor nunca é o único sinal: a silhueta diz o papel e o texto repete o estado.
 
-### Cor semântica
+## Movimento
 
-Valores iniciais para o agente de design ajustar; contraste mínimo AA verificado por script no CI.
+Tempos, curva, abertura e gestos dos bots estão nas [decisões de design](design/decisions.md#movimento).
 
-| Token | Escuro | Claro | Uso |
-| --- | --- | --- | --- |
-| `bg.canvas` | oklch(0.16 0.02 265) | oklch(0.98 0.005 265) | Fundo do app e do palco 3D |
-| `bg.surface` | oklch(0.21 0.02 265 / 0.72) | oklch(1 0 0 / 0.72) | Painéis de vidro |
-| `bg.elevated` | oklch(0.25 0.02 265) | oklch(1 0 0) | Menus, diálogos |
-| `fg.primary` | oklch(0.96 0.01 265) | oklch(0.22 0.02 265) | Texto principal |
-| `fg.secondary` | oklch(0.75 0.02 265) | oklch(0.45 0.02 265) | Texto de apoio |
-| `accent` | oklch(0.78 0.16 200) | oklch(0.55 0.17 200) | Ação principal, foco |
-| `accent.glow` | oklch(0.82 0.18 200 / 0.6) | oklch(0.6 0.18 200 / 0.35) | Brilhos e bordas animadas |
-| `status.attention` | oklch(0.82 0.15 85) | oklch(0.62 0.15 75) | Aprovação pendente |
-| `status.success` | oklch(0.8 0.15 155) | oklch(0.55 0.15 155) | Gates verdes, merge |
-| `status.danger` | oklch(0.7 0.19 25) | oklch(0.55 0.2 25) | Erro, risco alto |
-| `border.subtle` | oklch(1 0 0 / 0.08) | oklch(0 0 0 / 0.08) | Linhas finas |
+- **Abertura:** cerca de 2 s na primeira vez e 0,6 s nas seguintes (RNF-PRF-01), pode ser pulada com qualquer tecla e nunca atrasa o carregamento real.
+- **Movimento reduzido:** transições de no máximo 120 ms, sem abertura e sem efeito contínuo.
+- **Plugin concedido a um bot (1.1):** o desenho desse momento é feito junto com as telas do marketplace.
 
-**Cores de bots**: 8 matizes distintos para identificar bots no 3D, nos avatares e nas conversas, testados para daltonismo (deuteranopia, protanopia, tritanopia). Cor nunca é o único sinal: cada bot também tem forma de acessório e iniciais.
+## Componentes
 
-### Tipografia, espaço e forma
+Tipos e estados dos botões estão nas [decisões de design](design/decisions.md#botões). Primitivos acessíveis vêm do Radix UI; o estilo é próprio. Todo componente respeita o foco do teclado (anel visível de 2 px), os estados desabilitado e carregando, e o movimento reduzido.
 
-| Token | Valor inicial |
-| --- | --- |
-| Fonte de interface | Geist (variável), licença aberta (P16) |
-| Fonte de código | Geist Mono |
-| Escala | 12 · 13 · 14 (base) · 16 · 20 · 24 · 32 · 48 px |
-| Espaçamento | Base 4 px: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 |
-| Raios | 6 (controles) · 10 (cartões) · 16 (painéis) · 999 (pílulas) |
-| Vidro | blur 24 px, saturação 140%, ruído de 2% para evitar banding |
-| Elevação | 3 níveis de sombra + brilho de borda no tema escuro |
-
-### Movimento
-
-| Token | Valor | Uso |
-| --- | --- | --- |
-| `motion.instant` | 80 ms | Hover, foco |
-| `motion.quick` | 160 ms | Botões, toggles |
-| `motion.base` | 240 ms | Painéis, listas |
-| `motion.expressive` | 480 ms | Mudança de tela, chegada de bot |
-| `spring.snappy` | rigidez 420, amortecimento 32 | Elementos interativos |
-| `spring.soft` | rigidez 180, amortecimento 24 | Painéis e câmera |
-| `ease.out` | cubic-bezier(0.2, 0.8, 0.2, 1) | Entradas |
-
-Com movimento reduzido ligado, transições viram fade de no máximo 120 ms, a câmera 3D não se move sozinha e efeitos contínuos param.
-
-## Movimento e momentos marcantes
-
-**Abertura do app (máximo 1,2 s, RNF-PRF-01)**
-
-1. 0 a 300 ms: o símbolo E6 se monta a partir de células de luz sobre o fundo.
-2. 300 a 800 ms: as células se abrem como uma treliça e viram o palco do time; os bots do último repositório entram em suas posições.
-3. 800 a 1.200 ms: painéis de vidro deslizam para os lados e a interface fica interativa. A abertura pode ser pulada com qualquer tecla e nunca atrasa o carregamento real: ela roda enquanto o núcleo conecta.
-
-**Outros momentos**
-
-- **Bot nasce**: o orquestrador emite uma célula que se expande no novo bot, com a cor dele.
-- **Bot fala com bot**: um feixe de luz curto viaja de um ao outro; a mensagem aparece no painel de conversa.
-- **Aprovação pendente**: uma esfera âmbar flutua sobre o bot e pulsa devagar; o ícone da barra de menu mostra o contador.
-- **Merge concluído**: as células do worktree se fundem à estrutura principal, com brilho verde curto.
-- **Erro**: o bot fica opaco e com contorno vermelho, sem tremer a tela.
-- Plugin concedido a um bot (1.1): um anel de luz com a cor do plugin envolve o bot por 1 segundo e o ícone do plugin fica no acessório dele.
-
-## Botões e componentes
-
-| Variante | Efeito | Quando usar |
-| --- | --- | --- |
-| Primário | Borda com gradiente cônico animado (shader ou CSS), leve atração magnética ao cursor, brilho que segue o mouse, afundamento de 1 px ao clicar | Uma ação principal por tela |
-| Secundário | Vidro com borda fina que acende no hover | Ações comuns |
-| Fantasma | Só texto e ícone, fundo aparece no hover | Barras de ferramentas |
-| Perigo | Vermelho, confirmação segurando o botão por 600 ms com anel de progresso | Apagar, recusar merge, limpar disco |
-| Aprovar | Verde com check que se desenha ao confirmar | Fila de aprovações |
-
-Efeitos respeitam foco do teclado (anel de foco visível de 2 px), estados desabilitado e carregando, e movimento reduzido. Primitivos acessíveis vêm do Radix UI; o estilo é próprio.
-
-Inventário de componentes: botão, ícone-botão, campo de texto, área de prompt com anexos e menções a bots, seletor, toggle, abas, menu, paleta de comandos (⌘K), diálogo, folha lateral, toast, cartão de aprovação, cartão de tarefa, visualizador de diff, bloco de código, linha do tempo de eventos, avatar de bot 2D, medidor de disco, gráfico de uso, QR code de pareamento, cartão de patrocínio, cartão de plugin, selo de confiança (Oficial, Verificado, Comunidade), lista de permissões com risco, estado de login do conector, cartão de sugestão de conector na conversa (1.1).
+Inventário: botão, ícone-botão, campo de texto, área de prompt com anexos e menções a bots, seletor, seletor de CLI com modelo e esforço, toggle, abas, menu, paleta de comandos (⌘K), diálogo, folha lateral, toast, pedido de aprovação, linha de tarefa, visualizador de diff, bloco de código, linha do tempo de eventos, bot, medidor de disco, gráfico de uso, QR code de pareamento, cartão de patrocínio, cartão de plugin, selo de confiança (Oficial, Verificado, Comunidade), lista de permissões com risco, estado de login do conector, cartão de sugestão de conector na conversa (1.1).
 
 ## 3D
 
-**Pilha**: React Three Fiber, drei, @react-three/postprocessing (bloom suave, SMAA), shaders GLSL próprios em `packages/three/shaders`.
+Na 1.0, a única cena 3D ao vivo é a galáxia da primeira abertura do app, descrita nas [decisões de design](design/decisions.md#abertura-do-app). A abertura de todo dia é uma imagem. Não há palco do time nem bots em 3D. Se outra tela precisar de um objeto 3D, a preferência é uma imagem renderizada dele; uma cena ao vivo passa pela mesma aprovação de tela e pelo mesmo orçamento.
 
-**Bots**: cada bot é um personagem abstrato, sem rosto humano, montado de um corpo base (forma de cristal hexagonal) mais um acessório por papel (arquiteto: compasso de luz; QA: lente; segurança: escudo; design: prisma; backend: engrenagens; frontend: moldura). Estados com animação própria: ocioso, pensando, trabalhando, esperando aprovação, travado, erro e concluído. A cor do bot entra como uniforme do shader.
+Durante o uso, não há luz de fundo. A luz aparece só na abertura e enquanto a pessoa segura para aprovar, como descrito nas [decisões de design](design/decisions.md#luz).
 
-**Palco do time**: cena principal do repositório, com o orquestrador no centro e os bots ao redor; clicar num bot abre a conversa dele. No modo agente único, o palco mostra só o orquestrador, com espaço visível para outros bots sugeridos.
-
-**Pipeline de assets**
+**Pipeline de assets**, para objetos modelados:
 
 1. Modelagem e animação no Blender, arquivos .blend versionados em `assets/source` com Git LFS.
 2. Exportação por script Python do Blender sem interface (`blender -b -P export.py`) para glTF.
@@ -124,33 +62,33 @@ Inventário de componentes: botão, ícone-botão, campo de texto, área de prom
 
 | Orçamento | Valor |
 | --- | --- |
-| Modelo de bot (com animações) | até 400 KB compactado, até 15 mil triângulos |
-| Cena completa do time | até 8 MB de assets, até 150 draw calls |
+| Objeto 3D (com animações) | até 400 KB compactado, até 15 mil triângulos |
+| Cena completa | até 8 MB de assets, até 150 draw calls |
 | Texturas | KTX2, até 1024 px no desktop e 512 px no iPhone |
 | Frame | 16,6 ms a 60 fps; meta de 8,3 ms em telas de 120 Hz |
 
-**Performance**: `frameloop="demand"` com invalidação por evento, DPR adaptativo e `PerformanceMonitor` reduzindo pós-processamento quando o frame passa do limite, instancing para partículas e células, LOD nos bots, descarte de geometrias e texturas ao sair da cena, cena pausada quando a janela não está visível. Se a GPU for fraca ou o movimento reduzido estiver ligado, o palco vira uma versão 2D com avatares estáticos.
+**Performance**: desenho sob demanda (`frameloop="demand"` quando a cena usa React Three Fiber), DPR adaptativo, descarte de geometrias e texturas ao sair da cena, cena pausada quando a janela não está visível. Se a GPU for fraca ou o movimento reduzido estiver ligado, entra uma imagem parada no lugar da cena.
 
 ## Ícones e imagens
 
 - Conjunto próprio de ícones em SVG, grade de 24 px, traço de 1,5 px, cantos arredondados, exportados como componentes React.
 - Ícone do app nos formatos de cada sistema (squircle do macOS, iOS com versões clara, escura e tingida).
-- Ilustrações para estados vazios, onboarding e erros, renderizadas a partir das mesmas cenas 3D para manter a linguagem.
-- O agente de design cria ícones por código (SVG) e imagens por renderização no Blender sem interface; imagens geradas por IA externas só com aprovação do mantenedor e com licença clara.
+- Ilustrações para estados vazios, onboarding e erros, na mesma linguagem do app: o feltro dos bots, a luz e as cores aprovadas.
+- Os ícones são feitos por código (SVG). As imagens podem ser renderizadas no Blender ou geradas por IA (liberado pelo mantenedor em 24/12/2026). Cada imagem é aprovada com a tela em que aparece, e a origem e a licença ficam registradas.
 
 ## Telas e fluxos
 
 | Tela | O que resolve |
 | --- | --- |
 | Abertura | Marca e carregamento |
-| Onboarding | CLIs detectadas, modo time ou único, time sugerido, primeiro repositório, idioma e tema, coleta anônima de uso (P14) |
+| Onboarding | CLIs detectadas, modo time ou único, time sugerido com CLI, modelo e esforço, primeiro repositório, idioma e tema, coleta anônima de uso (P14) |
 | Workspace | Lista de repositórios na barra lateral, com status, aprovações e disco |
-| Palco do time | Cena 3D do repositório, com bots e estados |
-| Conversa | Chat com orquestrador ou com um bot, eventos de ferramenta recolhíveis, menções a bots com @ |
-| Quadro de tarefas | Tarefas por estado, dono e dependências |
-| Fila de aprovações | Cartões com comando ou diff, risco e ações |
-| Revisão de merge | Diff, resultado dos gates, notas dos revisores e do juiz, botão aprovar |
-| Editor de bot | Papel, instruções, capacidades, CLI, modelo, autonomia |
+| Time | Os bots da tarefa aberta, na barra lateral, com o estado de cada um; os detalhes de um bot abrem à direita |
+| Conversa | Chat com orquestrador ou com um bot, eventos de ferramenta recolhíveis, menções a bots com @, troca de modelo e esforço, busca nas conversas (RF-ORQ-07) |
+| Plano | Aba da tarefa: etapas com estado, dono e dependências (RF-ORQ-01) |
+| Fila de aprovações | Pedidos com comando ou diff, risco e ações |
+| Revisão de merge | Diff, resultado dos gates, notas dos revisores e do juiz, conflito quando houver, botão aprovar |
+| Editor de bot | Papel, instruções, capacidades, CLI, modelo, esforço, autonomia |
 | Memória | Busca, edição, origem, fixar e apagar |
 | Disco | Uso por bot, repositório e app; limpeza |
 | Dispositivos | QR de pareamento, dispositivos conectados, revogar (fase 2) |
@@ -174,15 +112,15 @@ Em nenhum texto do app ou do site o E6 Code é chamado de “open source”; o t
 **Tickets e revisão de PR (decidido em 22/12; detalhes de tela são premissa).** Telas novas da 1.0, todas com os mesmos tokens, componentes e movimento do resto do app (RF-TKT, RF-REV):
 
 - **Integrações** (Configurações): um cartão por serviço (GitHub, Jira, Linear, Bitbucket) com o estado do login, o que cada login permite em palavras simples, a lista de repositórios, projetos e times observados (P48), o mapeamento de projeto para repositório (P60), os limites (P49), a opção de rodar em segundo plano (P50) e, por repositório, o modo de merge (local ou PR), abrir PR sem perguntar (desligado) e revisão de PR (desligada). No login do GitHub, o código do device flow aparece grande, com botão de copiar e o botão que abre a página oficial.
-- **Caixa de tickets**: lista com a chave, o título, a origem (ícone do serviço), o estado do ciclo como uma barra de etapas (análise, implementação, PR, pipeline, DEV, merge, deploy) e os bots trabalhando; filtros por estado e por serviço; fila de espera quando os limites estão cheios. Ticket marcado como suspeito mostra o aviso em destaque e espera um clique.
-- **Conversa do ticket**: a conversa do orquestrador para aquele ticket, com o texto do ticket num bloco com moldura de “conteúdo de fora” (cor e ícone próprios, nunca parecido com uma mensagem do E6), os bots no palco do time e as ações pausar, retomar, cancelar e só analisar.
-- **Cartão “Abrir o PR”** (o ok do ticket): resumo, diff, gates, título e texto do PR editáveis e uma frase fixa sobre o que o ok cobre: “Envia a branch e6/\<chave>, abre este PR e deixa o E6 corrigir a pipeline nele sem perguntar de novo. Merge e qualquer outra branch continuam pedindo aprovação.” Botão principal “Abrir PR”.
+- **Caixa de tickets**: lista com a chave, o título, a origem (ícone do serviço), o estado do ciclo como uma barra de etapas (análise, código, PR, pipeline, DEV, merge, deploy) e os bots trabalhando; filtros por estado e por serviço; fila de espera quando os limites estão cheios. Ticket marcado como suspeito mostra o aviso em destaque e espera um clique.
+- **Conversa do ticket**: a conversa do orquestrador para aquele ticket, com o texto do ticket num bloco com moldura de “conteúdo de fora” (cor e ícone próprios, nunca parecido com uma mensagem do E6), o time da tarefa e as ações pausar, retomar, cancelar e só analisar.
+- **Cartão “Abrir o PR”** (o ok do ticket): resumo, diff, gates, título e texto do PR editáveis e a lista “O ok vale para”, com tudo o que ele libera naquele ticket: enviar a branch, abrir o PR, comentar o link do PR no ticket, mudar o estado do ticket e corrigir a pipeline desse PR sem perguntar de novo. Logo abaixo, “Ainda pede ok” diz: merge e qualquer outra branch. Botão “Abrir PR”.
 - **Pipeline e deploy**: linha do tempo dos checks com o job que falhou, a tentativa atual de correção (por exemplo 1 de 3) e, depois do merge, o deploy por ambiente.
-- **Cartão de sugestão de rollback**: cor de atenção, as evidências (job, status do deploy, teste de saúde) e as opções lado a lado (preparar PR de reversão, abrir a página do deploy anterior, avisar o time). Nenhuma opção executa sem confirmação. Também vira notificação do macOS.
+- **Cartão de sugestão de rollback**: cor de atenção, as evidências (job, status do deploy, teste de saúde) e as opções em lista, cada uma com o seu efeito: voltar ao deploy anterior pela página dele, que é a sugestão, ou preparar o PR que desfaz. “Deixar como está” e “Avisar o time” ficam nos botões. Nenhuma opção executa sem confirmação. Também vira notificação do macOS.
 - **Revisão de PR**: diff com os achados presos às linhas, cada achado com gravidade, explicação e o comentário sugerido editável, caixa para escolher, e no rodapé a escolha entre Comentar, Pedir mudanças e Aprovar, mostrando o texto final antes do botão “Publicar no GitHub” ou “Publicar no Bitbucket”. Se o PR mudou desde a revisão, o rodapé avisa e oferece revisar de novo.
-- **Barra de menus**: com o segundo plano ligado, um ícone mostra quantos tickets e revisões estão esperando por você.
+- **Barra de menus**: com o segundo plano ligado, um ícone mostra quantos pedidos estão esperando por você.
 
-Layout do desktop: barra lateral de repositórios à esquerda, palco 3D ao centro, painel de conversa e detalhes à direita, redimensionável. No iPhone, o palco vira um cabeçalho compacto e a navegação vai para abas inferiores. Atalhos: ⌘K paleta de comandos, ⌘1 a ⌘9 repositórios, ⌘⇧A fila de aprovações, ⌘Enter enviar.
+O [layout do desktop](design/decisions.md#layout) e os [atalhos](design/decisions.md#atalhos) estão nas decisões de design. No iPhone (fase 2), a navegação vai para abas inferiores; o desenho é feito naquela fase.
 
 ## Texto e idiomas
 
@@ -195,17 +133,16 @@ Layout do desktop: barra lateral de repositórios à esquerda, palco 3D ao centr
 
 - WCAG 2.2 AA nos dois temas, checado por script de contraste e por axe nos testes de componente.
 - Tudo operável por teclado, com ordem de foco lógica.
-- O palco 3D tem equivalente acessível: lista de bots com estado, lida por leitor de tela.
+- O estado de cada bot está sempre em texto, lido por leitor de tela. Imagens e objetos 3D decorativos ficam fora da leitura.
 - Avisos importantes (aprovação, erro) também por texto, nunca só por cor ou animação.
 
 ## Entregáveis do agente de design
 
-- [ ] Três direções de identidade com logo, paleta e um quadro do palco 3D
+- [x] Direção visual, cores, luz, tipografia, botões, bots e movimento aprovados (P0-1 e P0-2)
+- [x] Telas da 1.0, desenho do ícone e abertura aprovados em três rodadas (P0-5)
+- [ ] Logo, arquivos finais do ícone do app para macOS, símbolo de uma cor e conjunto de ícones da v1 (P0-6)
 - [ ] Tokens finais (JSON) com contraste verificado nos dois temas
-- [ ] Conjunto de ícones da v1
-- [ ] Ícone do app para macOS e iOS
-- [ ] Modelo base do bot e 6 acessórios, com as 7 animações de estado
-- [ ] Cena do palco e sequência de abertura
+- [ ] Ícone do app para iOS (fase 2)
 - [ ] Biblioteca de componentes com estados e variantes
 - [ ] Ilustrações de onboarding, estados vazios e erros
 - [ ] Imagens para a landing page e redes sociais

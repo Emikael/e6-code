@@ -12,28 +12,33 @@ Estado: ` ` a fazer, `~` em andamento, `x` pronta (com o número do PR).
 
 | | História | Resultado que encerra | Decide |
 | --- | --- | --- | --- |
-| [ ] | P0-1 Três direções visuais | As direções A, B e C lado a lado, nos dois temas, com palco de 6 bots, conversa e cartão de aprovação | Identidade e layout principal |
-| [ ] | P0-2 Abertura e botões | A abertura em até 1,2 s e os botões com efeito na direção escolhida | Linguagem de movimento |
-| [ ] | P0-5 Telas principais | Todas as telas da 1.0 desenhadas na direção escolhida, nos dois temas, com dados de exemplo, aprovadas pelo mantenedor em três rodadas | O visual e o fluxo de cada tela |
-| [ ] | P0-6 Logo e ícones | O logo, o ícone do app para macOS e o conjunto de ícones da v1, aprovados pelo mantenedor e salvos em `assets/` | A marca e os ícones definitivos |
-| [ ] | P0-3 Cena dentro do Tauri | A cena com 6 bots medida na janela real do Tauri, no MacBook Air M1: fps, memória e CPU em repouso | Se a pilha 3D atende RNF-PRF-02, 06 e 08 |
+| [x] #5 | P0-1 Direção visual | A direção aprovada em etapas, nos dois temas, com 6 bots, conversa, fila e pedido de aprovação | Identidade e layout principal |
+| [x] #7 | P0-2 Abertura e botões | A abertura e os botões com todos os estados, na direção escolhida. O tempo e o desenho da abertura mudaram na P0-5 | Linguagem de movimento |
+| [~] | P0-5 Telas principais | Todas as telas da 1.0 desenhadas na direção escolhida, nos dois temas, com dados de exemplo, e o desenho do ícone e da abertura, aprovados pelo mantenedor em três rodadas | O visual e o fluxo de cada tela, o ícone e a abertura |
+| [ ] | P0-6 Logo e ícones | O logo, os arquivos finais do ícone do app para macOS, o símbolo de uma cor e o conjunto de ícones da v1, aprovados pelo mantenedor e salvos em `assets/` | A marca e os ícones definitivos |
+| [ ] | P0-3 Visual dentro do Tauri | A tela aprovada com 6 bots e as duas aberturas medidas na janela real do Tauri, no MacBook Air M1: tempo de abertura, fps, memória e CPU em repouso | Se o visual aprovado atende RNF-PRF-01, 02, 06 e 08, e se o app ainda precisa do React Three Fiber |
 | [ ] | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
 
-A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3 e a P0-4 são testes técnicos e não dependem da P0-5 nem da P0-6.
+A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3 e a P0-4 são testes técnicos. A P0-3 usa a tela e as aberturas aprovadas na P0-5; a P0-4 não depende de nenhuma outra.
 
 **P0-5, telas por rodada** (lista tirada de "Telas e fluxos", em `docs/04-design-system.md`). O mantenedor aprova uma rodada antes da seguinte:
 
-1. **Dia a dia:** onboarding, workspace, palco do time, conversa, quadro de tarefas, fila de aprovações e revisão de merge.
-2. **Bots e ajustes:** editor de bot, memória, capacidades, adicionar conector, adicionar skill, disco, patrocínio e configurações.
+1. **Dia a dia:** onboarding, workspace, time, conversa, plano da tarefa, fila de aprovações e revisão de merge.
+2. **Bots e ajustes:** editor de bot, memória, capacidades, adicionar conector, adicionar skill, disco, patrocínio e configurações. Inclui o que faltou nas duas primeiras rodadas:
+   - CLI, modelo e esforço em todo lugar onde se escolhe a CLI (RF-BOT-01).
+   - Sugestão de outro bot no modo agente único (RF-BOT-05), busca nas conversas (RF-ORQ-07) e anexos na caixa de mensagem.
+   - Conflito no merge (RF-GIT-07) e registro das decisões de merge (RF-GIT-10).
+   - Pedidos de edição de arquivo e de ferramenta MCP (RF-APR-02).
+   - Avisos de bot travado (RF-ORQ-08), CLI que quebrou a integração (RF-CLI-07), pouco disco (RF-DSK-06) e cópias de trabalho que sobraram (RNF-CNF-03), e as diferenças entre as CLIs (RF-CLI-05).
 3. **Tickets e revisão de PR:** integrações, caixa de tickets, conversa do ticket, cartão "Abrir o PR", pipeline e deploy, sugestão de rollback, revisão de PR e barra de menus.
 
-- A abertura do app já é da P0-2. O marketplace e o detalhe do plugin ficam para a 1.1, e os dispositivos pareados, para a fase 2.
+- A abertura da P0-2 foi refeita aqui, junto com o ícone: uma galáxia em 3D que vira o ícone do app. O marketplace e o detalhe do plugin ficam para a 1.1, e os dispositivos pareados, para a fase 2.
 - Cada tela mostra também os estados que mudam o desenho, como vazio, carregando e erro.
 - As telas são só desenho: sem o núcleo e sem código do app. As capturas aprovadas ficam em `docs/design/screens/`, e as histórias de interface partem delas.
 
 **P0-6, arquivos finais.** O mantenedor escolhe entre opções lado a lado, e só o que foi aprovado entra no git:
 
-- `assets/brand/`: o logo (símbolo e logotipo) em SVG, para os dois temas, e a arte do ícone do app em SVG quadrado com transparência.
+- `assets/brand/`: o logo (símbolo e logotipo) em SVG, para os dois temas, o símbolo de uma cor, para a barra de menus, e a arte do ícone do app, quadrada e com transparência. O ícone aprovado na P0-5 é uma imagem com milhares de estrelas, que não cabe num SVG: o formato do arquivo se decide aqui.
 - `assets/icons/`: o conjunto de ícones em SVG, na grade de 24 px, com todos os que as telas aprovadas na P0-5 usam.
 - Ficam para depois: o ícone do iOS (fase 2) e o favicon, as imagens para redes sociais e o guia da marca (landing page).
 
@@ -95,6 +100,6 @@ Os arquivos removidos continuam no histórico do Git.
 1. **M3 Worktrees e merge manual**, depois **M6 Aprovações**. Com os dois, o E6 Code já serve para desenvolver o próprio E6 Code, com um agente.
 2. **M4 Memória, MCP e skills**, depois **M5 Outras CLIs**.
 3. **M7 Modo time**.
-4. **M8 3D e acabamento** e **M9 Disco, patrocínio e coleta**.
+4. **M8 Abertura 3D e acabamento** e **M9 Disco, patrocínio e coleta**.
 5. **M10 Tickets**, **M11 Revisão de PR** e **M12 Release 1.0**, que termina com a M12-1.
 6. **M13 Marketplace (1.1)**.

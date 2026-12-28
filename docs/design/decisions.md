@@ -1,12 +1,14 @@
 # Decisões de design
 
-Aprovado em 23/12/2026. Encerra as histórias P0-1 e P0-2.
+Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2 e P0-5.
 
 Este documento diz como o E6 Code se parece e se move. As capturas estão em [`screens/`](screens/). O protótipo que gerou tudo isto é descartável e fica fora do git: o app parte destes valores e das capturas, nunca do código dele.
 
 - **Aparência, layout, bots e movimento:** vale este documento.
 - **Comportamento, requisitos, arquitetura e segurança:** valem `AGENTS.md` e os outros documentos.
-- **`docs/04-design-system.md`** ainda descreve direções recusadas. Onde os dois discordam na aparência, vale este. A lista está em [Diferenças em relação aos documentos](#diferenças-em-relação-aos-documentos).
+- **`docs/04-design-system.md`:** diz o que cada tela resolve, os textos obrigatórios, o orçamento de 3D e a acessibilidade, e aponta para cá na aparência. O plano inicial e o que mudou estão em [Diferenças em relação ao plano inicial](#diferenças-em-relação-ao-plano-inicial).
+
+Na interface, o bot se chama **agente**. Aqui, "bot" é a figura e o personagem.
 
 ![Conversa no tema escuro](screens/conversation-dark.webp)
 
@@ -14,70 +16,141 @@ Este documento diz como o E6 Code se parece e se move. As capturas estão em [`s
 
 1. **Ordem de atenção:** conversa, depois código, depois PR, testes e terminal, depois o que espera decisão e, por último, os bots. Se algo de baixo chama mais atenção que algo de cima, o desenho está errado.
 2. **Âmbar quer dizer "é a sua vez"** e nada mais. Verde e vermelho são só para diff, testes e resultado. As logos das CLIs são a única exceção.
-3. **A luz fica atrás dos painéis** e só aparece nos vãos. Nunca passa atrás de texto ou código.
+3. **A luz é um momento, não um enfeite.** Ela existe na abertura do app e na fresta, enquanto a pessoa segura para aprovar. Durante o uso, o fundo é liso.
 4. **Texto e código em superfície plana e opaca.** Vidro só em menus e na paleta.
-5. **O movimento explica.** O que muda de lugar se transforma. Nada aparece do nada.
+5. **O movimento explica.** O que muda de lugar se transforma. Nada aparece do nada, e parado nada se mexe.
 
 ## Layout
 
 | Parte | Medida | O que tem |
 | --- | --- | --- |
-| Barra lateral | 240 px; 88 px recolhida | Logo, tema, busca, fila com a contagem, repositórios, tarefas e o time da tarefa aberta |
-| Painel da esquerda | 480 px; de 380 a 720 px | Conversa, fila ou revisão de PR |
-| Fresta | 18 px | Divide os painéis, redimensiona e acende em âmbar |
-| Painel da direita | o resto | A prova: Código, Testes, PR, Terminal e Ticket, em abas |
+| Barra lateral | 268 px; some com ⌘B | Ícone, tema, configurações, busca, fila com a contagem, as áreas do app e os repositórios com as tarefas |
+| Painel da esquerda | metade do espaço; no mínimo 340 px | Conversa, fila ou lista |
+| Fresta | 18 px | Divide os painéis, redimensiona e acende em âmbar enquanto a pessoa segura |
+| Painel da direita | a outra metade; no mínimo 380 px; some com ⌥⌘B | A prova: Plano, Código, Testes, PR, Terminal e Ticket, em abas, ou o detalhe da lista. Checagens entra com o pedido de merge e vira Conflito enquanto houver um |
 | Moldura da janela | 10 px | Espaço em cima, embaixo e à direita dos painéis |
 
+- **Janela mínima:** 1100 × 700. Nesse tamanho, o resultado na aba vira um sinal: ponto verde ou quadrado vermelho.
+- **Largura de leitura:** o texto da conversa para em 760 px e fica no meio.
 - **Ao abrir o app:** a fila "Esperando você". Ao voltar para o app já aberto, a última tarefa no ponto em que parou.
-- **Conversa ou decisão à esquerda, prova à direita**, em todas as telas. A fila ocupa o lugar da conversa e mostra à direita a prova do pedido escolhido.
+- **Conversa, decisão ou lista à esquerda, prova ou detalhe à direita**, em todas as telas. A fila ocupa o lugar da conversa e mostra à direita a prova do pedido escolhido.
 - **Mensagens:** as da pessoa à direita, as dos bots à esquerda.
-- **Diff:** unificado ao lado da conversa, lado a lado em tela cheia. A lista de arquivos fica em cima e mostra o bot que mexeu em cada um.
-- **Um agente só:** somem o time da barra lateral, os bots do cabeçalho e a autoria dos arquivos. Não fica espaço vazio.
-- **Guardado por tarefa:** aba, rolagem, linha do diff e texto não enviado. A largura da conversa sobrevive a fechar o app.
+- **Diff:** unificado ao lado da conversa, com a lista de arquivos em cima. Em tela cheia, lado a lado, com a lista numa coluna à esquerda. A lista mostra o bot que mexeu em cada arquivo.
+- **Um time ou um agente só:** a escolha é de cada repositório (RF-REP-01). Com um agente só, somem dali o time, os rostos e a autoria dos arquivos, sem deixar espaço vazio. Se todos os repositórios forem assim, a área Time passa a se chamar Agentes. O time fica guardado e volta igual.
+- **Guardado por tarefa:** aba, rolagem, linha do diff e texto não enviado. A divisão dos painéis sobrevive a fechar o app.
+
+### Barra lateral
+
+- **Áreas:** Tickets e PRs, Time, Memória, Capacidades e Conversas, cada uma com um ícone de cor própria. A cor serve para achar, não para enfeitar. Um número em âmbar ao lado de Capacidades conta os conectores que esperam o login da pessoa.
+- **Repositório:** um grupo com a letra e a cor dele, a contagem de pedidos e as tarefas dentro. A tarefa aberta mostra os bots e o estado de cada um em texto; as outras mostram até três rostos.
+- **Ordem das tarefas:** primeiro o que espera a pessoa. As concluídas ficam recolhidas.
+- **Anel da tarefa:** etapas prontas entre Plano, Código, Testes, PR e Pipeline.
 
 ### Fila
 
-- Três grupos, nesta ordem: comandos arriscados, perguntas e decisões, prontos para o seu ok. Cada linha mostra o repositório, o risco em barras neutras e há quanto tempo espera.
+- Cinco grupos, nesta ordem: produção, comandos arriscados, edições e ferramentas, perguntas e decisões, prontos para o seu ok. Grupo vazio não aparece. Cada linha mostra o repositório, o risco em barras neutras e há quanto tempo espera.
 - O pedido aberto na fila é o mesmo cartão da conversa. Responder num lugar resolve no outro.
+- **Pedido novo:** "1 novo" aparece no cabeçalho da fila e leva até ele.
 - **Depois:** tira o pedido da contagem e o leva para o fim. Ele volta sozinho quando há novidade.
+- **Avisos do sistema** (bot travado, CLI que mudou, pouco disco, cópias que sobraram) ficam no pé da fila, com a ação que resolve, e não contam como pedido.
 
 ### Pedido
 
-- Mostra bot, CLI, comando, pasta, risco com o motivo e o que acontece ao aprovar e ao recusar.
+- Mostra bot, CLI, o que será feito, tipo, pasta, risco com o motivo e o que acontece ao aprovar e ao recusar.
+- **Alcance:** risco alto diz "Só desta vez" e pede ok sempre. "Sempre aprovar" só aparece em risco baixo ou médio e diz o que a regra cobre (RF-APR-03). Marcada, o botão muda para "Segure para aprovar sempre".
+- **Edição e ferramenta (RF-APR-02):** o mesmo cartão, com um diff curto, ou com o conector, a ferramenta e os dados em palavras simples. Escrever fora da cópia de trabalho ou em outro serviço é risco alto.
 - **Pedido refeito:** depois de uma orientação, volta com a recusa anterior e a diferença entre o comando antigo e o novo, e espera outra aprovação.
-- **Perguntas com opções:** todas com o mesmo peso. O app não sugere a resposta.
-- **Próximo pedido:** uma linha acima do campo de mensagem leva ao seguinte sem passar pela fila.
+- **Perguntas com opções:** todas com o mesmo peso. O app só marca uma sugestão no conflito de merge e no rollback, com o motivo, e no resultado da revisão de PR, com a palavra "sugerido".
+- **Próximo pedido:** uma linha acima do campo de mensagem leva ao seguinte sem passar pela fila. Termina os da tarefa antes de ir para outra.
+- **Um gesto nunca responde dois pedidos:** Enter ou clique repetido em menos de 400 ms não alcança o próximo, e um pedido novo não empurra o botão que está sob o ponteiro.
 - Na conversa, o foco vai para o campo de mensagem, para que digitar não responda um pedido sem querer. Na fila, vai para a resposta.
 
 ### Outras peças
 
-- **Anel da tarefa:** etapas prontas entre Plano, Código, Testes, PR e Pipeline.
 - **Nome no código:** o bot que trabalha num arquivo aparece no fim da linha em que está, sem cobrir código.
 - **Cabeçalho da tarefa:** três bots, os mais urgentes primeiro, e "+N".
 - **Logo da CLI** ao lado do nome do bot, nas cores oficiais. O nome aparece ao parar o mouse e é lido pelo leitor de tela.
+- **Conteúdo de fora:** texto de ticket, comentário ou PR de outra pessoa fica num bloco violeta, com ícone próprio. Nenhum outro bloco de texto usa fundo violeta.
+
+## Telas
+
+As regras valem para todas. As capturas de cada tela estão em [Capturas](#capturas).
+
+### Regras comuns
+
+- **Desfazer.** O que é reversível acontece na hora e mostra "Desfazer" por 6 s, também com ⌘Z. Apagar uma memória entra aqui: ela fica 30 dias em Apagadas.
+- **Segurar.** Pede o gesto o que não volta, em dois grupos, descritos em [Segurar](#segurar): o que um agente pediu, e o que a pessoa apaga, remove ou libera.
+- **Um clique, sem desfazer.** "Abrir PR" e "Publicar" saem do computador com um clique, porque o texto inteiro está à vista. O botão mostra que está em andamento.
+- **Nenhum estado parado** sem o motivo e o próximo passo.
+- **Verde só com prova:** um teste ou um resultado.
+- **Lista é uma parada só do Tab.** Setas andam, Enter entra, Esc volta.
+- **O texto da pessoa** nunca some ao sair da tela e nunca é traduzido.
+- **Sem login no serviço,** o pedido diz o que falta e leva até lá, em vez de oferecer um botão que não funciona. Depois do login, um botão volta ao pedido.
+- **O bot que tem uma pergunta aberta** aparece como "esperando você" em todas as telas, mesmo que siga trabalhando em outra tarefa.
+
+### Dia a dia
+
+- **Primeiro uso:** seis passos na mesma moldura do app: idioma e tema, CLIs, repositórios, time, dados de uso e pronto. Idioma e tema começam iguais aos do Mac. "Pular" leva ao app e deixa a coleta desligada, porque a pergunta não foi respondida (RF-ONB-08).
+- **Repositório:** a pessoa escolhe uma ou várias pastas do Mac. Pasta sem git é dita na hora. O que não pôde ser lido aparece como "Não verificado".
+- **Plano da tarefa:** lista com estado, dono e dependências, na aba Plano. Não é um quadro de colunas.
+- **Mensagens ricas:** imagens, diagramas, tabelas, código, listas de tarefas, opções clicáveis e anexos de até 10 MB. O anexo grande demais aparece, diz o motivo e não vai junto. Se o modelo não lê imagens, o aviso vem antes do envio.
+- **PR de tarefa sem ticket:** com teste falhando ou pedido em aberto, o botão vira "Abrir como rascunho". Rascunho não chama revisores e nunca entra sozinho.
+- **Merge:** o pedido só nasce depois que a pipeline passa, com as notas do juiz ao lado do nome de cada critério. Conflito só chega à pessoa quando a regra é dela, com as duas versões, uma embaixo da outra, e o "Como fica" antes do ok.
+- **Registro de merges:** no detalhe do repositório, com checagens, notas, quem aprovou e o commit. O que foi barrado também aparece.
+- **Comentário no código:** pode ser guardado e enviado com outros, para o bot não parar a cada um.
+- **Busca:** ⌘K procura comandos, tarefas, agentes, ajustes e conversas. Com o campo vazio, a primeira opção nunca decide um pedido.
+
+### Agentes e ajustes
+
+- **CLI, modelo e esforço** se escolhem juntos, na mesma janela, em todo lugar onde se escolhe a CLI (RF-BOT-01). Ela tem 680 px de largura, e as listas, 420 px de altura. Os níveis de esforço mudam com o modelo, e a lista vem da CLI.
+- **Editor de agente:** é um rascunho até "Salvar". Sair no meio guarda o rascunho.
+- **Autonomia:** "Pergunta tudo", "Pergunta só o arriscado" e "Autônomo na cópia dele". Numa CLI que não espera resposta no meio de um comando, os dois primeiros viram "Só lê" e "Bloqueia o arriscado", e a tela diz por quê (RF-APR-08).
+- **Criar:** 9 modelos, do zero, ou pedir a uma CLI que escreva o agente. No repositório com um agente só, criar o segundo liga o time ali.
+- **Sugestão de outro agente:** um cartão neutro na conversa, fora da fila, porque nada para se a pessoa ignorar.
+- **Memória:** grupos que abrem e fecham, busca, filtros e a origem de cada item. Segredo é barrado.
+- **Conectores e skills:** entram sem acesso para ninguém. O conteúdo dos scripts aparece antes de instalar. "Todo o time, e quem entrar depois" é uma escolha própria; marcar um por um vale só para aqueles.
+- **Disco:** "Liberar" apaga só temporários. A limpeza geral usa caixas de marcar e pede para segurar.
+- **Patrocínio:** uma faixa no pé da fila, no máximo uma vez a cada 30 dias, só depois de 7 dias de uso, com "Não mostrar mais" (RF-SPO-02).
+
+### Tickets e revisão de PR
+
+- **Etapas do ticket:** Análise, Código, PR, Pipeline, DEV, Merge e Deploy, numa barra curta. Etapa que o repositório não tem não aparece.
+- **O ok do ticket** é dado só no pedido, que nasce com os testes verdes e mostra tudo o que ele vale (RF-TKT-08). O botão é "Abrir PR". A aba PR leva até ele.
+- **Ticket suspeito:** nada começa até a pessoa ler o trecho marcado e escolher.
+- **Depois do merge,** o ticket fica "Em revisão" no serviço. Fechar é da pessoa.
+- **Rollback:** as opções ficam em lista, uma por linha, com o efeito de cada uma. A primeira sugestão é voltar ao deploy anterior.
+- **Revisão de PR:** comentários presos às linhas, com gravidade que só a pessoa vê. A caixa de publicar fica fixa embaixo, e o texto final aparece sempre antes. Nada muda enquanto ela é enviada.
+- **Segundo plano:** ligado por padrão. Sem ele, fechar a janela pararia os tickets sem a pessoa perceber.
+- **Barra de menus:** o número é o da fila inteira. Até seis pedidos, o menu mostra todos; com mais, mostra cinco e "Ver os outros N". Produção vem primeiro. O que ficou para depois não conta, e sem pedidos o número some.
 
 ## Cores
 
 Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 
-**Luz de fundo**
+**Fundo e abertura**
 
 | Token | Escuro | Claro | Uso |
 | --- | --- | --- | --- |
 | `env` | `0.13 0.02 252` | `0.895 0.022 238` | Fundo da janela |
-| `light-deep` | `0.34 0.115 264` | `0.865 0.05 244` | Luz longe do raio |
-| `light-mid` | `0.62 0.115 238` | `0.875 0.085 226` | Corpo do raio |
-| `light-core` | `0.95 0.055 208` | `1 0.008 210` | Núcleo do raio |
+| `group` | `0.178 0.016 245` | `0.952 0.012 238` | Grupo sobre o fundo da janela, como um repositório |
+| `group-line` | `0.245 0.018 245` | `0.87 0.016 238` | Divisória dentro do grupo |
+| `space` | `0.155 0.035 268` | igual | Espaço da abertura e do ícone |
+| `eye` | `0.994 0.006 95` | igual | Olhos do ícone |
+| `light-mid` | `0.62 0.115 238` | `0.755 0.136 230` | Trecho achado na busca, a 34% |
+| `light-line` | `0.84 0.09 220` | `0.62 0.14 235` | Traço que corre nos desenhos do primeiro uso |
 
 **Superfícies**
 
 | Token | Escuro | Claro | Uso |
 | --- | --- | --- | --- |
 | `talk` | `0.205 0.012 240` | `0.992 0.003 235` | Painel da conversa |
-| `talk-raised` | `0.255 0.014 240` | `0.958 0.009 235` | Pedido e tarefa escolhida |
+| `talk-raised` | `0.255 0.014 240` | `0.958 0.009 235` | Pedido, tarefa escolhida e botão desativado fora do pedido |
 | `talk-hover` | `0.295 0.015 240` | `0.918 0.013 235` | Mensagem da pessoa e item sob o mouse |
+| `talk-picked` | `0.31 0.017 240` | `0.91 0.014 235` | Item aberto numa lista da esquerda |
 | `proof` | `0.168 0.012 240` | `0.975 0.005 235` | Painel da direita, comandos e campo de mensagem |
-| `proof-raised` | `0.225 0.014 240` | `0.932 0.011 235` | Arquivo escolhido, comentário e campo no painel da direita |
+| `proof-raised` | `0.225 0.014 240` | `0.932 0.011 235` | Comentário e campo no painel da direita |
+| `proof-hover` | `0.2 0.013 240` | `0.953 0.008 235` | Item sob o mouse no painel da direita |
+| `proof-picked` | `0.265 0.016 240` | `0.917 0.014 235` | Arquivo aberto |
 | `line` | `0.29 0.014 240` | `0.86 0.014 235` | Linhas finas e rolagem |
 | `rim` | `1 0 0 / 0.09` | `1 0 0 / 0.9` | Borda dos painéis |
 | `sheet` | `0.27 0.014 240 / 0.94` | `0.985 0.004 235 / 0.95` | Menus e paleta |
@@ -93,6 +166,8 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | `main-press` | `0.79 0.012 235` | `0.39 0.022 245` | Botão principal apertado |
 | `field` | `0.2 0.016 245` | `0.955 0.012 235` | Busca e caixa de marcar |
 | `ring-off` | `0.42 0.014 240` | `0.76 0.016 235` | Parte vazia do anel e das barras de risco |
+| `switch-off` | `0.54 0.014 240` | `0.63 0.018 235` | Interruptor desligado |
+| `knob` | `0.95 0.006 230` | `1 0 0` | Bolinha do interruptor |
 
 **Texto**
 
@@ -100,7 +175,7 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | --- | --- | --- | --- |
 | `ink` | `0.95 0.006 230` | `0.23 0.022 245` | Principal |
 | `ink-2` | `0.79 0.012 235` | `0.39 0.022 245` | Secundário |
-| `ink-3` | `0.67 0.016 238` | `0.48 0.024 245` | Detalhes, horas e atalhos |
+| `ink-3` | `0.67 0.016 238` | `0.48 0.024 245` | Detalhes, horas e atalhos. No item aberto de uma lista, sobre `talk-picked`, eles passam para `ink-2` |
 
 **Sua vez**
 
@@ -110,7 +185,7 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | `turn-fill` | `0.84 0.165 77` | `0.79 0.165 70` | Botão preenchido e corpo do bot |
 | `turn-glow` | `0.62 0.15 62` | `0.82 0.15 72` | Âmbar no ar, na fresta |
 | `turn-hot` | `0.96 0.075 92` | `0.9 0.12 88` | Fio da fresta |
-| `turn-dim` | `0.335 0.048 74` | `0.91 0.06 80` | Segure para aprovar, em repouso |
+| `turn-dim` | `0.335 0.048 74` | `0.91 0.06 80` | Segure para aprovar, em repouso, e fundo da contagem |
 | `hold-ink` | `0.86 0.15 80` | `0.34 0.075 52` | Texto do Segure para aprovar, e da resposta em âmbar sob o mouse ou apertada |
 | `hold-edge` | `0.96 0.075 92` | `0.6 0.15 58` | Fio na frente do preenchimento do Segure para aprovar |
 | `turn-ink` | `0.21 0.045 70` | igual | Texto sobre o âmbar cheio |
@@ -135,6 +210,29 @@ Em OKLCH. O tema claro foi desenhado à parte, não invertido.
 | `code-note` | `0.66 0.018 238` | `0.5 0.022 245` | Comentário |
 | `flag-ink` | `0.2 0.03 250` | igual | Nome do bot na linha |
 
+**Conteúdo de fora e serviços**
+
+| Token | Escuro | Claro | Uso |
+| --- | --- | --- | --- |
+| `outside` | `0.79 0.1 293` | `0.47 0.15 293` | Ícone e título do que outra pessoa escreveu |
+| `outside-bg` | `0.225 0.032 290` | `0.965 0.018 293` | Fundo desse bloco |
+| `atlassian` | `0.64 0.19 258` | `0.55 0.21 261` | Marca do Jira e do Bitbucket |
+| `linear` | `0.65 0.14 277` | `0.54 0.16 277` | Marca do Linear |
+
+**Repositórios**
+
+Uma cor para cada um, na ordem em que entraram, só no quadrado com a letra. Nenhuma é âmbar, verde ou vermelha. Do sétimo em diante, as cores se repetem. As cinco primeiras servem também aos ícones das áreas: Time, Memória, Capacidades, Tickets e PRs, e Conversas.
+
+| Token | Escuro | Claro |
+| --- | --- | --- |
+| `repo-1` | `0.74 0.13 252` | `0.52 0.16 256` |
+| `repo-2` | `0.77 0.13 342` | `0.55 0.17 345` |
+| `repo-3` | `0.8 0.1 205` | `0.52 0.09 212` |
+| `repo-4` | `0.72 0.14 295` | `0.51 0.18 293` |
+| `repo-5` | `0.83 0.045 240` | `0.47 0.045 245` |
+| `repo-6` | `0.76 0.13 318` | `0.53 0.17 320` |
+| `repo-ink` | `0.17 0.03 255` | `1 0 0` |
+
 ### Bots
 
 Luminosidade, croma e matiz. Os matizes são frios ou rosados, para não invadir âmbar, verde e vermelho.
@@ -147,7 +245,14 @@ Luminosidade, croma e matiz. Os matizes são frios ou rosados, para não invadir
 | Frontend | `0.82 0.09 335` | `0.7 0.14 340` |
 | QA | `0.8 0.09 298` | `0.66 0.14 300` |
 | Segurança | `0.83 0.035 225` | `0.64 0.05 225` |
+| Design | `0.81 0.1 316` | `0.67 0.15 318` |
+| DevOps | `0.75 0.115 278` | `0.6 0.15 280` |
+| Documentação | `0.87 0.065 206` | `0.72 0.09 208` |
 | Agente único | `0.86 0.05 235` | `0.6 0.09 240` |
+| Losango | `0.84 0.075 350` | `0.7 0.12 352` |
+| Cogumelo | `0.86 0.05 285` | `0.66 0.09 288` |
+| Arco | `0.89 0.035 215` | `0.62 0.05 218` |
+| Folha | `0.79 0.085 243` | `0.64 0.12 245` |
 | Concluído | `0.79 0.15 155` | `0.7 0.16 155` |
 | Erro | `0.73 0.16 22` | `0.66 0.19 24` |
 
@@ -155,15 +260,9 @@ Ocioso usa a cor do papel com luminosidade 0,46 no escuro e 0,8 no claro, e 60% 
 
 ## Luz
 
-Um raio entra pela esquerda, bate na lateral do painel da conversa, abre em curva e escorre pela borda até a quina. Outra luz desce do topo pela fresta e some. É um shader 2D em WebGL. Sem WebGL, fica a cor de fundo lisa.
-
-- **Onde bate:** a 54% da distância entre o fim do texto da barra lateral e o pé da janela. A luz larga só começa abaixo do último texto da barra.
-- **Forma:** a meia-espessura do raio é `2.2 + min(espaço, 330) × 2.7 / (distância até o painel + 7)` px.
-- **Cor:** a intensidade passa por `1 − exp(−luz)` e percorre `env`, `light-deep`, `light-mid` e `light-core`, misturadas em OKLab. Em telas P3, usa P3.
-- **Grão de filme:** até 3,5% nos meios-tons, o que também evita faixas no degradê.
-- **Quando desenha:** a janela inteira só quando algo muda. Na barra lateral, a névoa anda a 24 quadros por segundo e para com a janela sem foco ou com movimento reduzido.
-- **Sua vez:** a fresta acende em âmbar na altura de cada pedido visível que espera resposta.
-- **Borda dos painéis:** um fio de 1 px devolve a luz perto do raio e some longe dele.
+- **Na abertura:** a galáxia do ícone, em 3D. Está em [Abertura do app](#abertura-do-app).
+- **Na fresta:** enquanto a pessoa segura para aprovar, um fio âmbar de 2 px nasce ao lado do pedido, com 6 px de luz em volta, e cresce até o fim. Ao soltar, apaga. Parado, não aparece.
+- **Durante o uso:** nenhuma luz de ambiente. O raio que cortava a lateral saiu, porque competia com a conversa.
 
 ## Tipografia
 
@@ -175,7 +274,7 @@ Um raio entra pela esquerda, bate na lateral do painel da conversa, abre em curv
 | Detalhes, horas e atalhos | Instrument Sans 400 | 12 px, o mínimo |
 | Código | Commit Mono 400 | 13/20 px |
 
-Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto 18/26 px. As duas fontes têm licença OFL 1.1.
+Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto e do ticket 18/26 px, letra dentro do quadrado do repositório 10 a 16 px. As duas fontes têm licença OFL 1.1.
 
 ## Espaços, raios e controles
 
@@ -184,7 +283,8 @@ Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto 18/26
 - **Botões:** lisos, de cor chapada, sem relevo, brilho ou sombra. 30 px de altura; 32 px nas respostas em âmbar; 38 px no "Segure para aprovar".
 - **Botão principal:** fundo na cor do texto e texto na cor do painel. Não há cor de marca nos controles.
 - **Foco:** anel de 2 px na cor do texto, com 72% de opacidade. O campo de mensagem usa um contorno em `ink-3`, e o seletor de tema usa 50% de opacidade.
-- **Bots:** 20 px nas listas, 22 px no cabeçalho, 28 px na conversa.
+- **Bots:** 18 a 22 px nas listas e no cabeçalho, 28 px na conversa, 44 px na sugestão de um agente novo.
+- **Quadrado colorido** da área ou do repositório: 24 px, 28 px no cabeçalho do grupo e 34 px no detalhe.
 - **Vidro:** desfoque de 24 px em menus e 30 px na paleta, com saturação de 1,5.
 
 ## Botões
@@ -193,22 +293,23 @@ Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto 18/26
 
 | Tipo | Quando usar |
 | --- | --- |
-| Principal | Um por tela, como "Abrir o PR" |
+| Principal | Um por tela, como "Abrir PR" na aba PR |
 | Comum | Todo o resto, também recusar |
-| Sua vez | A resposta que um pedido espera. Só o texto é âmbar |
+| Sua vez | A resposta que um pedido espera, como "Abrir PR" no pedido do ticket. Só o texto é âmbar |
 | Ícone | Ação repetida e conhecida, sempre com nome para o leitor de tela |
 | Enviar | No campo de mensagem |
 | Texto | Leva a outro lugar. Não decide nada |
-| Caixa | Liga ou desliga uma opção |
-| Segure para aprovar | Comando arriscado que um bot pediu |
-| Segure para apagar | O que a pessoa começou e não dá para desfazer, como limpar o disco |
+| Caixa e interruptor | Ligam ou desligam uma opção |
+| Escolha em linha | Uma entre poucas opções, como o filtro do terminal |
+| Segure para aprovar | Todo comando e toda ferramenta que um agente pediu, a edição de risco médio ou alto, e o merge |
+| Segure para apagar | O que a pessoa começou e não dá para desfazer, como limpar o disco, e ligar uma permissão que dispensa o ok |
 
 | Estado | O que muda |
 | --- | --- |
-| Mouse em cima | A cor de fundo, em 120 ms. No botão de texto, a cor do texto |
+| Mouse em cima | A cor de fundo, em 120 ms. No botão de texto, a cor do texto. No Segure para aprovar, `turn-dim` com 12% de `turn-fill` |
 | Apertado | A cor de fundo, na hora, sem transição |
 | Foco | O anel de 2 px, só pelo teclado |
-| Desativado | 50% de opacidade. O botão de enviar troca de cor em vez disso |
+| Desativado | Fundo `talk-raised` e texto `ink-3`, que continua legível. Dentro de um pedido, que já tem esse fundo, usa metade da cor do botão. A caixa de marcar fica com 50% de opacidade, e o botão só de ícone, com 40% |
 | Em andamento | Um anel girando e o verbo no gerúndio, como "Publicando" |
 
 - **Em andamento** aparece no que sai do computador: push, PR e revisão. O botão mantém a largura e o foco e ignora outro clique. Quando termina, o foco só anda se a pessoa ainda estiver no pedido.
@@ -217,11 +318,17 @@ Exceções: nome do app 15 px, busca da paleta 17 px, título do PR aberto 18/26
 
 ### Segurar
 
-Os dois controles pedem 600 ms, com o mouse, Espaço ou Enter. O preenchimento avança da esquerda para a direita. No de aprovar, um fio marca a frente, e a luz da fresta ao lado do pedido cresce junto.
+Os dois controles pedem 600 ms, com o mouse, Espaço ou Enter. O preenchimento avança da esquerda para a direita. No de aprovar, um fio marca a frente, e a luz da fresta cresce junto.
 
-- **Soltar antes,** ou acionar pelo leitor de tela, mostra "aprove sem segurar" ou "apague sem segurar".
+- **Aprovar, em âmbar:** todo comando e toda ferramenta que um agente pede, a edição de risco médio ou alto, e o merge ("Segure para juntar na main"). A edição de risco baixo é um clique em "Aprovar".
+- **Apagar, em cor neutra:** apagar de vez uma memória ou as cópias que sobraram, liberar disco além dos temporários, remover conector, skill, agente ou repositório, descartar uma cópia, cancelar um ticket e desconectar um serviço. O primeiro clique, como em "Cancelar" no ticket, só abre esse passo, que diz o que se perde. "Segure para ligar" usa a mesma peça, para a permissão que dispensa o ok.
+- **Sem estado desativado:** quando falta algo, como o login ou a mensagem do commit, o pedido diz o que falta no lugar do botão.
+- **Soltar antes,** ou acionar pelo leitor de tela, mostra "aprove sem segurar" ou "apague sem segurar". Em risco alto, esse caminho pergunta mais uma vez: "Aprovar mesmo assim?".
+- **Cancela:** apertar outra tecla ou trocar de janela no meio.
 - **Quem demora a soltar a tecla** não aciona o próximo pedido.
 - **Apagar não usa âmbar,** porque ninguém espera por aquilo. Usa as cores dos botões comum e principal.
+- **Movimento reduzido:** a barra anda em quatro passos e só termina na hora da aprovação.
+- **Mac lento:** vale a hora do gesto, não a hora em que o app o ouviu. Soltar cedo nunca aprova nem apaga, mesmo que a tela tenha travado.
 
 ## Movimento
 
@@ -230,33 +337,39 @@ Os dois controles pedem 600 ms, com o mouse, Espaço ou Enter. O preenchimento a
 | `fast` | 120 ms | Cor de controles, menus e paleta |
 | `slide` | 160 ms | Aba escolhida |
 | `panel` | 240 ms | Troca de tela, cartão que muda de lugar, mensagem nova |
-| `rare` | 480 ms | Troca de tema e a fresta que acende |
+| `rare` | 480 ms | Troca de tema |
 | `hold` | 600 ms | Segurar para aprovar ou apagar; 180 ms para voltar quando solta antes |
 
 - **Curva:** `cubic-bezier(0.2, 0.8, 0.2, 1)`.
 - **O pedido** sai da conversa ou da fila e vira a linha resolvida, sem sumir e reaparecer.
-- **O tema novo** abre em círculo, a partir do pé da barra lateral.
-- **Movimento reduzido:** tudo vira uma transição de até 120 ms, e o que é contínuo para. "Segure para aprovar" continua funcionando.
+- **O tema novo** abre em círculo, a partir do botão de tema.
+- **Descanso:** depois de 30 s sem mouse nem teclado, nada se mexe, nem os bots nem o cursor de texto (RNF-PRF-08). O primeiro toque devolve o movimento.
+- **Movimento reduzido:** as trocas são na hora, e o que é contínuo para. "Segure para aprovar" continua funcionando.
 
 ### Abertura do app
 
-![Abertura no tema escuro, em seis momentos](screens/opening-dark.webp)
+![Abertura no tema escuro, em nove momentos](screens/opening-dark.webp)
 
-Os seis momentos são 0,20, 0,36, 0,54, 0,64 e 0,80 s, e o fim. A sequência leva 1,08 s:
+O ícone é a **Horizonte**: uma galáxia azul em espiral que forma um 6, com um centro escuro, um anel dourado e dois olhos. A abertura e o ícone saem do mesmo desenho.
+
+**Primeira vez, 2 s.** Na imagem, os momentos 0,15, 0,5, 0,9, 1,25, 1,6 e 1,9 s:
 
 | Tempo | O que acontece |
 | --- | --- |
-| 0 a 290 ms | O ícone do app surge apagado, com 132 px, no centro da fresta. O raio entra pela esquerda até ele |
-| 270 a 430 ms | O raio bate no ícone, toma a forma dele e o acende |
-| 440 a 940 ms | O ícone vai para o lugar dele na barra lateral. De onde ele estava, os dois painéis se abrem pela fresta, e o raio acompanha a borda |
-| 500 a 960 ms | A luz desce pela fresta. A barra lateral e o conteúdo aparecem |
-| 860 a 1.060 ms | O âmbar acende ao lado do que espera a pessoa |
+| 0 a 1.220 ms | A câmera começa dentro da galáxia. O braço de luz entra, se enrola e vira o 6, enquanto a vista recua até caber na placa do ícone |
+| 560 a 1.050 ms | O centro acende e escurece, com o anel dourado em volta |
+| 1.170 a 1.470 ms | Os olhos abrem e piscam uma vez |
+| 1.520 a 1.890 ms | O ícone voa até o lugar dele na barra lateral |
+| 1.560 a 1.980 ms | O app, já montado, aparece por baixo |
 
-- **Não atrasa nada:** o app já está montado e carregando por baixo. O tempo começa a contar depois que a placa de vídeo prepara a luz.
-- **Pular:** qualquer tecla ou clique leva ao fim em cerca de 120 ms. Essa tecla só pula: Espaço e R não respondem um pedido que a pessoa ainda não viu. Atalhos com ⌘, ⌃ ou ⌥ encerram a abertura e já valem.
+**Todo dia, 0,6 s.** Na imagem, os momentos 0,06, 0,25 e 0,45 s. O ícone pronto chega, abre os olhos e vai para o lugar. É imagem, sem 3D. Serve também de reserva quando a máquina não desenha a galáxia.
+
+- **Não atrasa nada:** o app carrega por baixo.
+- **Pular:** qualquer tecla ou clique termina na hora. Essa tecla só pula, e quem chega digitando não responde um pedido que ainda não viu. Atalhos com ⌘, ⌃ ou ⌥ encerram a abertura e já valem.
 - **No fim,** o foco vai para a resposta do primeiro pedido.
+- **Desligar:** em Configurações > Geral.
 - **Movimento reduzido:** não há abertura.
-- **3D:** o objeto 3D da 1.0 fica aqui, no lugar do ícone, até ele ir para a barra lateral. Será desenhado junto com a logo, na P0-6, dentro do mesmo limite de 1,2 s.
+- **Como é feita:** WebGL2 sem biblioteca, fora da linha principal, com quatro níveis de qualidade. Dois quadros atrasados seguidos descem um nível.
 
 ## Bots
 
@@ -272,7 +385,19 @@ Figuras de feltro com olhos. A silhueta diz o papel, a cor do corpo diz o estado
 | Frontend | estrela | raio 12,3; 5 lóbulos de 21% | 0,5 e 4,3 |
 | QA | oval deitado | raio 11,8; 2 lóbulos de 30% | 0 e 6,6 |
 | Segurança | escudo | 26 px de largura por 27,5 px de altura | −2,5 e 4,8 |
+| Design | gota | 21 px de largura por 28,5 px de altura | 4 e 4,6 |
+| DevOps | nuvem de base reta | quatro círculos juntos, cortados a 8,8 px do centro | 0,5 e 4,8 |
+| Documentação | folha de papel com um canto cortado | 19,6 px de largura por 28 px de altura | −1 e 4,4 |
 | Agente único | almofada | raio 13; 4 lóbulos de 12%, girados 45° | −0,5 e 4,9 |
+
+Agente criado pela pessoa usa a forma do modelo de que partiu. Se ela já está no time, ganha uma destas:
+
+| Forma livre | Forma, num quadro de 32 px | Olhos: altura e meia distância |
+| --- | --- | --- |
+| Losango | superelipse de grau 1,15, raio 15 | 0 e 4,4 |
+| Cogumelo | três círculos no chapéu e um no pé | −3 e 4,9 |
+| Arco | três círculos em cima e três pés | −2,5 e 4,6 |
+| Folha | duas curvas entre os cantos opostos | 0 e 4,4 |
 
 Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbulos × ângulo))`. O pelo são três camadas do mesmo contorno, a 86%, 72% e 52%, com 38, 32 e 24 tufos inclinados para o mesmo lado. As de trás são mais escuras.
 
@@ -285,28 +410,38 @@ Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbul
 | Erro | vermelho, partido ao meio | em X | treme de vez em quando |
 | Concluído | verde | sorrindo | um pulo e um balanço, com pausa longa |
 
+- **O texto do erro diz a causa:** "sem resposta" quando o bot está preso num comando, "CLI parada" quando a CLI mudou e não passou no teste, e "travado" nos outros casos.
 - **Ciclos:** 1,4 s, 2,8 s, 4,8 s e 9,6 s, com uma piscada a cada 5,2 s. Cada bot começa num ponto diferente, para não andarem juntos.
-- **Quem fala na conversa** fica na cor do papel. A cor de estado aparece só na lista do time, no cabeçalho e no pedido que espera.
+- **Quem fala na conversa** fica na cor do papel. A cor de estado aparece só na lista do time, no cabeçalho e no pedido aberto. Nas linhas fechadas da fila e na barra de menus, o bot fica na cor do papel. Nos rostos pequenos da barra lateral, um ponto âmbar marca quem espera.
 - **Ao lado do código e do título,** os bots só piscam. Enquanto a pessoa escreve, os da conversa olham para o campo.
 
 ## Atalhos
 
 | Atalho | Ação |
 | --- | --- |
-| ⌘K | Paleta |
+| ⌘K | Buscar comandos, tarefas, agentes, ajustes e conversas |
 | ⌘⇧A | Fila "Esperando você" |
-| ⌘1 a ⌘9 | Repositórios |
+| ⌘⇧I | Tickets e PRs |
+| ⌘⇧T, ⌘⇧M, ⌘⇧S, ⌘⇧F | Time, Memória, Capacidades e Conversas |
+| ⌘0 | Repositórios |
+| ⌘1 a ⌘9 | Um repositório da barra lateral |
+| ⌘P | PR da tarefa |
+| ⌘, | Configurações, e de volta |
+| ⌘/ | Lista de atalhos |
+| ⌘N | Nova tarefa |
 | ⌘J | Alternar entre a conversa e o painel da direita |
-| ⌘P | PR, com o foco no título; na revisão, o primeiro comentário |
-| ⌘B | Recolher a barra lateral |
-| ⌘Enter | Enviar a mensagem, o comentário ou a orientação, e abrir o PR a partir do título ou da descrição |
-| Espaço ou Enter, segurando | Aprovar o pedido arriscado em foco |
+| ⌘B e ⌥⌘B | Esconder a barra lateral e esconder o painel da direita |
+| ⌘Z | Desfazer a última mudança. Num campo com texto, desfaz o texto |
+| ⌘Enter | Enviar a mensagem, o comentário ou a orientação, e seguir no primeiro uso |
+| Espaço ou Enter, segurando | Aprovar o pedido em foco, quando ele pede o gesto |
 | R e ⇧R | Recusar e recusar com orientação, só com o foco no pedido |
-| ↑ ↓ | Andar na fila, nos arquivos e nas linhas do diff |
+| ↑ ↓, Home e End | Andar em qualquer lista |
 | C e F | No diff: comentar a linha e abrir em tela cheia |
+| N | Nova memória, na tela Memória |
+| ⌘⌫ | Apagar a memória escolhida |
 | Esc | Fechar o que está por cima ou voltar |
 
-Aprovar pela paleta só leva ao botão de segurar. O protótipo repete alguns atalhos com ⌥ porque o navegador pode capturar os de ⌘. O app não precisa disso.
+Quando a aprovação pede o gesto, a paleta só leva ao botão de segurar.
 
 ## Recusado
 
@@ -317,10 +452,16 @@ Não propor de novo nem variar.
 | Palco 3D no centro, com os bots em volta; bots grandes sentados nos painéis; mapa com bots voando | Os bots tiram o foco da conversa, do código, dos PRs e das issues |
 | Uma decisão por vez em tela cheia, como tela principal | Não foi escolhida |
 | Bots como cristais, bolhas e esferas com ícone, robôs de brinquedo, criaturas de vidro, insetos, linhas dobradas com rosto, pedras com olhos, cabeças de animais, robôs macios e pessoas | Roubam o foco |
-| Bots como chapéus, casinhas, vasos e símbolos de código | Recusados na primeira rodada, sem motivo registrado |
+| Bots como chapéus, casinhas, vasos e símbolos de código | Não foram escolhidos |
 | Bots de perninhas, blocos e piões, e os selos com ondas ou luz | A escolha foi o feltro com olhos |
 | Botões com relevo e brilho | Parecem botões de jogo |
-| Luz de vidro canelado, faixa diagonal, horizonte, leque e contraluz | A luz precisa parecer um raio de verdade. A escolhida bate no painel e toma a forma dele |
+| Luz de vidro canelado, faixa diagonal, horizonte, leque e contraluz | A luz precisa parecer um raio de verdade |
+| Raio de luz cortando a lateral durante o uso | Faz sentido na abertura, mas é estranho atravessando o app |
+| Fio âmbar sempre aceso na fresta | Com dois pedidos, cortava a tela de cima a baixo |
+| Ícone de garça | Não tem relação com o E6 Code |
+| Ícone com "E6" sobre uma placa azul, prisma, eclipse, pulso, camadas e fresta | Sem vida, ou parecido com outros apps |
+| Ícone de feltro, de fios coloridos, de vidro e de luz | Colorido demais fica infantil; os outros não foram escolhidos |
+| Galáxia de fios finos, inclinada ou em nebulosa | Fina demais não parece uma galáxia; a escolha foi a Horizonte |
 | Todas as mensagens alinhadas à esquerda | Fica difícil separar a pessoa dos bots |
 | Cara de template, chat cheio de cartões, gradiente roxo, vidro em tudo, borda em volta de tudo e números grandes de painel | Fora do estilo desde o início |
 
@@ -328,118 +469,148 @@ Também ficaram de fora etiquetas coloridas, porque tiram o sentido do âmbar, d
 
 ## Medições
 
-Feitas em 23/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 sem janela, com a placa de vídeo real. **Não foram feitas no Tauri:** isso é da P0-3.
+Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3. O número de repetições de cada medida não foi guardado, e a P0-3 mede de novo.
 
 | O que | Resultado |
 | --- | --- |
-| Fluxos automáticos | 178 verificações, 0 falhas |
-| Teclado | O dia inteiro sem mouse, sem perder o foco |
-| Tamanhos | 21 telas em 1280x800, 1440x900 e 1920x1080, nos dois temas, sem texto cortado por engano nem sobreposto |
-| Quadros por segundo com 6 bots | 60 com a tela parada e rolando; 56 a 57 em média ao trocar de tela |
-| Pior quadro ao trocar de tela | 33 ms na versão compilada; 50 ms no servidor de desenvolvimento |
-| Movimento reduzido | Nada passa de 120 ms, e nada se move sozinho |
-| Abertura, versão compilada, 1440x900 em tela de alta densidade | 1,05 s de movimento, a 60 quadros por segundo |
-| Preparo da luz antes da abertura | 0,07 a 0,17 s |
-| Abertura com o preparo, navegador recém-aberto, 3 vezes | 1,25, 1,15 e 1,15 s. Na primeira, um quadro perto do fim levou 217 ms |
-| Pular a abertura | 14 verificações, 0 falhas |
+| Fluxos automáticos | 965 verificações em português e 965 em inglês, 0 falhas |
+| Botões, um por vez | 2.017 em 96 telas, nenhum problema, e o foco nunca se perde |
+| Teclado | Um dia de uso inteiro sem mouse |
+| Tamanhos | De 1100 × 700 a 1920 × 1080, nos dois temas e idiomas |
+| Contraste em todas as telas, também com o ponteiro em cima | Mínimo de 4,52 no escuro e 4,60 no claro |
+| App parado (RNF-PRF-08, limite de 2% da CPU) | Até 0,37% |
+| Primeira abertura no Chrome | 2,1 a 2,4 s com o preparo; 118 quadros, média de 16,4 ms, pior de 30 ms |
+| Primeira abertura no WKWebView | 2,2 s; 2,7 s na primeira vez de todas, enquanto o Mac compila. Média de 16,5 ms, pior de 33 ms |
+| Abertura de todo dia | 612 a 626 ms no Chrome; 600 a 603 ms no WKWebView |
+| Pular a abertura, no Chrome | 17 a 26 ms |
 
-**Contraste.** Todos os pares medidos nos dois temas ficam acima do mínimo de 4,5 para texto e 3 para controles. Os principais:
+**Contraste.** Os pares principais, calculados a partir dos tokens. O mínimo é 4,5 para texto e 3 para controles:
 
 | Par | Escuro | Claro | Mínimo |
 | --- | --- | --- | --- |
-| Texto na conversa | 15,48 | 16,51 | 4,5 |
-| Texto secundário na conversa | 9,27 | 9,33 | 4,5 |
-| Hora no pedido | 5,28 | 5,78 | 4,5 |
-| "Sua vez" na conversa | 10,50 | 6,57 | 4,5 |
-| Resposta em âmbar no botão | 7,29 | 4,83 | 4,5 |
-| Resposta em âmbar, sob o mouse | 6,60 | 7,89 | 4,5 |
-| Resposta em âmbar, apertada | 8,99 | 7,12 | 4,5 |
-| Botão principal, apertado | 9,27 | 9,33 | 4,5 |
-| Atalho no botão principal, apertado | 5,37 | 6,10 | 4,5 |
-| Segure para aprovar | 7,67 | 9,20 | 4,5 |
-| Atalho no Segure para aprovar | 5,62 | 5,46 | 4,5 |
-| Fio do Segure para aprovar sobre o fundo | 10,64 | 3,17 | 3 |
-| Código | 14,22 | 13,94 | 4,5 |
-| Código em linha nova | 11,76 | 13,01 | 4,5 |
-| Código em linha removida | 12,55 | 12,81 | 4,5 |
-| Comentário do código em linha nova | 5,10 | 5,19 | 4,5 |
-| Teste que passou | 10,46 | 5,47 | 4,5 |
-| Teste que falhou | 7,47 | 5,64 | 4,5 |
-| Barra lateral sobre a luz, pior caso | 6,07 | 4,75 | 4,5 |
-| Anel de foco nos painéis e na barra lateral, pior caso | 7,70 | 5,71 | 3 |
-| Contorno do campo de mensagem | 6,01 | 6,39 | 3 |
-| Anel de foco no seletor de tema, calculado | 4,38 | 3,25 | 3 |
-| Seta de enviar parada | 4,64 | 5,15 | 3 |
+| Texto na conversa | 15,48 | 16,49 | 4,5 |
+| Texto secundário na conversa | 9,28 | 9,36 | 4,5 |
+| Hora no pedido e botão desativado | 5,28 | 5,77 | 4,5 |
+| Botão desativado dentro do pedido | 4,71 | 5,22 | 4,5 |
+| "Sua vez" na conversa | 10,51 | 6,54 | 4,5 |
+| "Sua vez" na barra lateral | 11,81 | 4,91 | 4,5 |
+| Detalhe na barra lateral | 6,74 | 4,78 | 4,5 |
+| Resposta em âmbar no botão | 7,29 | 4,82 | 4,5 |
+| Resposta em âmbar, sob o mouse | 6,61 | 7,90 | 4,5 |
+| Resposta em âmbar, apertada | 8,94 | 7,16 | 4,5 |
+| Segure para aprovar | 7,67 | 9,19 | 4,5 |
+| Código | 14,24 | 14,00 | 4,5 |
+| Código em linha nova | 11,81 | 13,01 | 4,5 |
+| Código em linha removida | 12,49 | 12,81 | 4,5 |
+| Comentário do código em linha nova | 5,13 | 5,17 | 4,5 |
+| Teste que passou | 10,52 | 5,46 | 4,5 |
+| Teste que falhou | 7,47 | 5,65 | 4,5 |
+| Título do conteúdo de fora | 8,67 | 6,55 | 4,5 |
+| Letra no quadrado do repositório, pior caso | 7,37 | 5,31 | 4,5 |
+| Interruptor desligado, pior caso | 3,55 | 3,24 | 3 |
+| Anel de foco, pior caso | 6,99 | 5,68 | 3 |
+| Anel de foco no seletor de tema, pior caso | 4,20 | 3,03 | 3 |
 
 **Não testado:**
 
-- WebKit, o motor que o Tauri usa no macOS. O protótipo depende de recursos recentes de CSS e do navegador, como transições de tela, posição por âncora e cor relativa.
+- Uma janela de verdade do Tauri, o Dock e a barra de menus do macOS. As telas da barra de menus e da notificação são desenhos.
+- O app inteiro no WebKit. Só a abertura foi medida ali. O protótipo depende de recursos recentes de CSS e do navegador, como transições de tela, posição por âncora e cor relativa.
 - Leitor de tela de verdade.
-- Telas de 120 Hz, memória e CPU em repouso.
-- Cores dos bots para quem tem daltonismo.
-- Textos em inglês e textos 30% mais longos.
-- A volta da luz depois de o sistema derrubar o contexto gráfico.
+- Um Mac mais fraco que o M1, telas de 120 Hz e memória.
+- Cores dos bots e dos repositórios para quem tem daltonismo. Falta decidir em qual história entra.
 
-## Diferenças em relação aos documentos
+## Regras para o app de verdade
 
-### Aparência: vale este documento
+O protótipo mostrou estes pontos. Eles não aparecem nas capturas.
 
-| Assunto | Nos documentos | Aprovado |
+- **Identidade do agente:** um identificador próprio, separado do nome, da forma e do papel.
+- **Resposta de um teste** (conector, skill, chave): vale só para o endereço, o commit e os dados testados. Mudou um deles, testa de novo.
+- **Acesso:** guarda se a pessoa escolheu "estes agentes" ou "o time todo".
+- **Dados de uso:** nada é coletado antes da resposta.
+- **Pasta escolhida:** o git confirma a raiz e o primeiro commit. O que não foi lido aparece como "Não verificado".
+- **Diff lado a lado:** comentar também no lado removido.
+- **Telas já visitadas** continuam montadas, para a troca não perder quadro.
+- **Gestos:** usar a hora do evento, não a hora em que o código rodou. Um segurar que termina atrasado espera mais 100 ms, para ouvir um soltar que ficou na fila.
+- **Abertura no WebKit:** um só programa que lê textura (cinco levavam 1.360 ms no preparo a frio, um leva cerca de 700 ms). A página marca o compasso dos quadros, e o worker segue sozinho depois de 34 ms. No máximo dois quadros na placa de vídeo por vez.
+
+## Diferenças em relação ao plano inicial
+
+### Aparência
+
+A coluna do meio é o que a documentação dizia até 23/12/2026.
+
+| Assunto | Plano inicial | Aprovado |
 | --- | --- | --- |
 | P0-1 | Três direções, A, B e C, com palco de 6 bots | Uma direção nova, refinada em etapas |
 | Centro da tela | Palco 3D | Conversa e código |
-| Visão do time | Cena 3D | Linhas de texto sob a tarefa aberta |
+| Visão do time | Cena 3D | Linhas de texto sob a tarefa aberta, e uma tela com a lista |
 | Bots | Cristal hexagonal com acessório por papel, em 3D e sem rosto | Feltro com olhos, em SVG, com a silhueta no lugar do acessório |
-| Cor dos bots | 8 matizes de identidade | 6 papéis e o agente único; no aviso de estado, a cor é a do estado |
+| Cor dos bots | 8 matizes de identidade | 9 papéis, o agente único e 4 formas livres; no aviso de estado, a cor é a do estado |
 | Cor de ação | Ciano, com brilho | Nenhuma: o botão principal usa a cor do texto |
 | Âmbar | "Aprovação pendente" | Tudo o que espera a pessoa, e só isso |
 | Painéis | Vidro | Planos e opacos |
 | Fontes | Geist e Geist Mono | Instrument Sans e Commit Mono |
 | Raios | 6, 10 e 16 | 8, 10 e 14; 16 em menus e 22 na paleta |
 | Botões | Borda animada, atração ao cursor e brilho | Lisos |
-| Abertura | Células de luz viram o palco do time, e painéis de vidro deslizam | O raio acende o ícone, e os painéis se abrem de onde ele estava |
+| Abertura | Células de luz viram o palco do time, em até 1,2 s | Uma galáxia vira o ícone: 2 s na primeira vez, 0,6 s depois |
 | Onde fica o 3D na 1.0 | Palco, bots, animações e notificações | Só na abertura do app |
-| Segurar 600 ms | Apagar e recusar, em vermelho, com anel de progresso | Aprovar o que é arriscado, em âmbar, e apagar, em cor neutra. Recusar é um clique |
+| Luz de fundo | Sempre ligada | Só na abertura e ao segurar para aprovar |
+| Segurar 600 ms | Apagar e recusar, em vermelho, com anel de progresso | Aprovar comandos, ferramentas, edições de risco e o merge, em âmbar, e apagar, em cor neutra. Recusar é um clique |
 | Aprovar | Verde, com um check que se desenha | Âmbar; verde só depois, no resultado |
 | Resposta de controles | 80 ms | 120 ms |
+| Etapa do ticket | "Implementação" | "Código", que cabe na linha |
+| Opções do rollback | Lado a lado | Em lista, porque cada uma precisa de uma frase sobre o efeito |
+| Número na barra de menus | Tickets e revisões que esperam | A fila inteira |
 
 ### Pontos que ainda pedem trabalho ou decisão
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Objetos 3D na 1.0 (`docs/01`, M8 e os orçamentos de 3D) | Decidido em 23/12/2026: na 1.0, o 3D fica só na abertura do app | P0-6 desenha, junto com a logo |
-| RNF-PRF-01: abertura de no máximo 1,2 s | O movimento cabe (1,08 s). Com o preparo da luz, a primeira partida a frio chegou a 1,25 s | P0-3 mede no Tauri |
-| RNF-PRF-02: nenhum quadro acima de 32 ms | A troca de tela perde um quadro (33 ms) em cerca de metade das vezes. O caminho mais provável é manter montadas as telas já visitadas | P0-3 mede; M2-4 |
-| RNF-PRF-08: nada se redesenha quando nada muda, CPU abaixo de 2% | A névoa e os bots se movem o tempo todo com a janela em foco | P0-3 mede e traz opções |
-| RF-BOT-02: 9 modelos de bot | Há 6 papéis desenhados. Faltam design, DevOps e documentação, e a forma dos bots criados pela pessoa | P0-5, rodada 2 |
-| RF-APR-02: o pedido mostra o tipo | O tipo só aparece no nome do grupo da fila, não no cartão | P0-5, rodada 1 |
-| RF-TKT-08: resumo, diff, gates e texto do PR na aprovação do ticket | O cartão traz a branch e o que acontece. O resto fica nas abas da direita | P0-5, rodada 3 |
+| Ícone do app e símbolo de uma cor | O desenho está aprovado, mas é uma imagem com milhares de estrelas, que não cabe num SVG. Falta também a versão de uma cor, para a barra de menus | P0-6 |
+| Símbolo na barra de menus e na notificação | As capturas `menu-bar` e `mac-notification` usam um desenho provisório | P0-6 |
+| RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
+| React Three Fiber em `docs/03-architecture.md` e no `README.md` | O único 3D da 1.0 é a abertura, feita em WebGL2 sem biblioteca. A biblioteca pode não ser necessária no app | P0-3 traz a recomendação |
+| RNF-PRF-01: tempo da abertura | Cabe no Chrome e no WKWebView. O preparo soma de 0,1 a 0,7 s na primeira vez | P0-3 mede no Tauri |
+| RNF-PRF-02: nenhum quadro acima de 32 ms | O pior quadro da primeira abertura no WKWebView levou 33 ms. A troca de tela também chegou a 33 ms em 23/12/2026 e não foi medida de novo | P0-3 mede; M2-4 |
+| RNF-PRF-08: CPU abaixo de 2% com nada mudando | Parado, cabe. Com os bots em movimento, a tela gasta de 17 a 48% de um núcleo | P0-3 mede e traz opções |
 
-As logos das CLIs vêm de desenhos com licença MIT, que não cobre as marcas. As regras de uso de cada empresa precisam ser conferidas antes do lançamento. Os ícones do protótipo são provisórios (Lucide, licença ISC): o conjunto próprio, a logo e o ícone do app são da P0-6.
+As logos das CLIs vêm de desenhos com licença MIT, que não cobre as marcas, e o mesmo vale para as dos serviços. As regras de uso de cada empresa precisam ser conferidas antes do lançamento. Os ícones do protótipo são provisórios (Lucide, licença ISC): o conjunto próprio é da P0-6.
 
 ## Capturas
 
-Em 1440x900, com o dobro da resolução e as animações paradas. Cada nome tem duas versões, `-dark` e `-light`. Todos os dados são inventados.
+Em 1440 × 900, com o dobro da resolução e as animações paradas. Cada nome tem duas versões, `-dark` e `-light`. Pessoas, empresas e repositórios são inventados.
 
 | Arquivo | Tela |
 | --- | --- |
-| `opening` | Abertura do app, em seis momentos |
-| `queue` | Fila, a primeira tela ao abrir |
-| `conversation` | Tarefa aberta, com a conversa e o diff |
-| `bot-conversation` | Conversa com um bot |
-| `single-agent` | Modo com um agente só |
-| `bot-in-code` | Bot na linha em que trabalha |
-| `mention` | Eventos abertos e menção com @ |
-| `request-revised` | Pedido refeito depois de uma orientação |
-| `request-set-aside` | Pedido deixado para depois |
-| `diff-full-screen` | Diff lado a lado, com comentário |
-| `tests`, `terminal`, `ticket` | Abas do painel da direita |
-| `pull-request` | PR antes de abrir |
-| `pipeline` | PR aberto, com falha e correção |
-| `pr-review` | Revisão do PR de outra pessoa |
-| `command-palette` | Paleta de comandos |
-| `appearance` | Escolha do tema |
-| `sidebar-collapsed` | Barra lateral recolhida |
-| `new-task`, `loading`, `error`, `queue-clear` | Vazio, carregando, erro e fila zerada |
-| `buttons` | Todos os botões e estados |
-| `bots` | Todos os papéis e estados, a 48 e 20 px, e a versão de autor a 28 px |
+| `opening` | As duas aberturas, em nove momentos |
+| `queue`, `queue-clear` | Fila, a primeira tela ao abrir, e a fila zerada |
+| `conversation`, `bot-conversation` | Tarefa aberta, com o time e com um bot |
+| `rich-conversation`, `attachments` | Mensagens ricas e anexos |
+| `single-agent`, `agent-suggestion` | Repositório com um agente só, e a sugestão de outro |
+| `bot-in-code`, `mention` | Bot na linha em que trabalha, e menção com @ |
+| `request-revised`, `request-set-aside` | Pedido refeito e pedido deixado para depois |
+| `request-edit`, `request-tool` | Pedido de edição e de ferramenta |
+| `plan` | Plano da tarefa |
+| `diff-full-screen`, `comments-kept` | Diff lado a lado, e comentários guardados para enviar juntos |
+| `tests`, `terminal` | Abas do painel da direita |
+| `pull-request`, `pipeline` | PR antes de abrir, e PR aberto com falha e correção |
+| `merge`, `merge-conflict`, `merge-record` | Pedido de merge, conflito e registro |
+| `conversation-search`, `command-palette` | Busca nas conversas e paleta |
+| `appearance`, `sidebar-collapsed` | Escolha do tema, e barra lateral escondida |
+| `new-task`, `loading`, `error` | Vazio, carregando e erro |
+| `notice-stuck-agent`, `notice-cli-changed`, `notice-low-disk`, `notice-leftover-copies` | Avisos do sistema, com a tela que a ação deles abre |
+| `onboarding-1-language` a `onboarding-6-done` | Primeiro uso, em seis passos |
+| `repositories`, `repository-add` | Repositórios, e adicionar pastas |
+| `team`, `agent-editor`, `agent-templates`, `engine-picker` | Time, editor, modelos e a escolha de CLI, modelo e esforço |
+| `memory` | Memória |
+| `capabilities`, `connector-add`, `skill-add` | Capacidades, adicionar conector e adicionar skill |
+| `settings-general`, `settings-clis`, `settings-work`, `settings-disk`, `settings-privacy`, `settings-sponsorship`, `settings-integrations` | Configurações, por seção |
+| `github-sign-in` | Entrar no GitHub |
+| `tickets`, `ticket`, `ticket-suspicious` | Caixa de tickets, conversa do ticket e ticket suspeito |
+| `ticket-open-pr`, `ticket-dev-test`, `ticket-merge`, `rollback` | O ok do ticket, o teste em DEV, o merge e a sugestão de rollback |
+| `pr-review`, `pr-review-final-text` | Revisão do PR de outra pessoa, e o texto final antes de publicar |
+| `menu-bar`, `mac-notification` | Barra de menus e notificação do Mac |
+| `buttons` | Os botões e os estados de cada um |
+| `bots` | Todas as formas e estados, e a versão de autor |
+
+A linha "Só neste protótipo", em `onboarding-3-repositories` e `repository-add`, existe só no protótipo e não vai para o app.
