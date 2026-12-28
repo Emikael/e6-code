@@ -85,7 +85,7 @@ e6-code/
 │  └─ mobile/           # Tauri Mobile — iOS, depois Android
 ├─ packages/
 │  ├─ ui/               # componentes React, tokens, temas, i18n
-│  ├─ three/            # abertura, luz de fundo e objetos 3D: shaders, carregamento de glTF
+│  ├─ three/            # abertura e objetos 3D: shaders, carregamento de glTF
 │  └─ client/           # cliente WebSocket tipado
 ├─ assets/              # .blend, glTF otimizado, ícones, imagens
 ├─ site/                # landing page e6code.com (Astro)

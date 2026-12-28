@@ -37,7 +37,7 @@ Os cinco princípios estão nas [decisões de design](design/decisions.md#princ�
 
 Tempos, curva, abertura e gestos dos bots estão nas [decisões de design](design/decisions.md#movimento).
 
-- **Abertura:** no máximo 1,2 s (RNF-PRF-01), pode ser pulada com qualquer tecla e nunca atrasa o carregamento real.
+- **Abertura:** cerca de 2 s na primeira vez e 0,6 s nas seguintes (RNF-PRF-01), pode ser pulada com qualquer tecla e nunca atrasa o carregamento real.
 - **Movimento reduzido:** transições de no máximo 120 ms, sem abertura e sem efeito contínuo.
 - **Plugin concedido a um bot (1.1):** o desenho desse momento é feito junto com as telas do marketplace.
 
@@ -118,7 +118,7 @@ Em nenhum texto do app ou do site o E6 Code é chamado de “open source”; o t
 - **Pipeline e deploy**: linha do tempo dos checks com o job que falhou, a tentativa atual de correção (por exemplo 1 de 3) e, depois do merge, o deploy por ambiente.
 - **Cartão de sugestão de rollback**: cor de atenção, as evidências (job, status do deploy, teste de saúde) e as opções lado a lado (preparar PR de reversão, abrir a página do deploy anterior, avisar o time). Nenhuma opção executa sem confirmação. Também vira notificação do macOS.
 - **Revisão de PR**: diff com os achados presos às linhas, cada achado com gravidade, explicação e o comentário sugerido editável, caixa para escolher, e no rodapé a escolha entre Comentar, Pedir mudanças e Aprovar, mostrando o texto final antes do botão “Publicar no GitHub” ou “Publicar no Bitbucket”. Se o PR mudou desde a revisão, o rodapé avisa e oferece revisar de novo.
-- **Barra de menus**: com o segundo plano ligado, um ícone mostra quantos tickets e revisões estão esperando por você.
+- **Barra de menus**: com o segundo plano ligado, um ícone mostra quantos pedidos estão esperando por você.
 
 O [layout do desktop](design/decisions.md#layout) e os [atalhos](design/decisions.md#atalhos) estão nas decisões de design. No iPhone (fase 2), a navegação vai para abas inferiores; o desenho é feito naquela fase.
 

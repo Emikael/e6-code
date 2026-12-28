@@ -68,7 +68,7 @@ apps/
   mobile/        Tauri 2 mobile client (iOS, later Android)
 packages/
   ui/            React components, tokens, themes, i18n
-  three/         launch scene, background light, 3D objects: shaders, glTF loading
+  three/         launch scene, 3D objects: shaders, glTF loading
   client/        typed WebSocket client (generated types)
 assets/          Blender sources (Git LFS), optimized glTF, icons, images
 skills/          built-in e6-* skills (Agent Skills format) + evals
