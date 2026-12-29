@@ -4,15 +4,15 @@ One local commit per task that changes a file. Nothing is pushed before 3.1.
 
 ## 1. Workflow and rule
 
-- [ ] 1.1 (`release`) Write `.github/workflows/check.yml` as in design sections 1 and 2. Done when its steps, run in order in a fresh clone with an isolated home and none of the user's tools on the path, exit with zero and leave `git status` clean.
+- [x] 1.1 (`release`) Write `.github/workflows/check.yml` as in design sections 1 and 2. Done when its steps, run in order in a fresh clone with an isolated home and none of the user's tools on the path, exit with zero and leave `git status` clean.
 - [ ] 1.2 (`qa`) Break the preparation in that clone, one thing at a time: another valid SHA-256 for each of the three archives, a download address that does not answer, and the `just` and nextest minimums raised above the pinned versions. Done when each run exits with non-zero, a wrong SHA-256 leaves nothing unpacked from that archive, and a raised minimum is named in the output.
-- [ ] 1.3 (`release`) Run actionlint 1.7.12 and zizmor 1.33.1 from a temporary folder, after verifying the checksum of each download. Done when both report nothing on the workflow and neither is installed.
-- [ ] 1.4 (`release`) Add the rule of design section 3 to `main.json` and its read-back to `setup-github.sh`. Done when `bash scripts/setup-github.sh --check`, with the rule not applied yet, exits with non-zero and reports as WRONG only "main rules" and the new line.
+- [x] 1.3 (`release`) Run actionlint 1.7.12 and zizmor 1.33.1 from a temporary folder, after verifying the checksum of each download. Done when both report nothing on the workflow and neither is installed.
+- [x] 1.4 (`release`) Add the rule of design section 3 to `main.json` and its read-back to `setup-github.sh`. Done when `bash scripts/setup-github.sh --check`, with the rule not applied yet, exits with non-zero and reports as WRONG only "main rules" and the new line.
 
 ## 2. Docs
 
-- [ ] 2.1 (`docs-i18n`) `AGENTS.md`: `main` takes only a PR whose `just check` passed on GitHub on top of the current `main`, and `.github/` enters the map. `release.md`: downloaded tools are pinned by version and SHA-256. Done when the diff shows only those lines.
-- [ ] 2.2 (`docs-i18n`) `docs/03`: `.github/` in the tree. `docs/05`, "Gates de qualidade no CI": the gates that exist run in one required check, `just check`, and each story adds its own. `docs/backlog.md`: under M12, the line `M12-2 Contribuições de fora`, result "O `CLA.md` está publicado e um check obrigatório só passa com o acordo aceito; só então o repositório recebe PR de quem não é colaborador", depends on M0-2. Done when the diff shows only those lines and `just check` passes.
+- [x] 2.1 (`docs-i18n`) `AGENTS.md`: `main` takes only a PR whose `just check` passed on GitHub on top of the current `main`, and `.github/` enters the map. `release.md`: downloaded tools are pinned by version and SHA-256. Done when the diff shows only those lines.
+- [x] 2.2 (`docs-i18n`) `docs/03`: `.github/` in the tree. `docs/05`, "Gates de qualidade no CI": the gates that exist run in one required check, `just check`, and each story adds its own. `docs/backlog.md`: under M12, the line `M12-2 Contribuições de fora`, result "O `CLA.md` está publicado e um check obrigatório só passa com o acordo aceito; só então o repositório recebe PR de quem não é colaborador", depends on M0-2. Done when the diff shows only those lines and `just check` passes.
 
 ## 3. Proof on GitHub (approved as a whole by ASSUMPTION 4)
 

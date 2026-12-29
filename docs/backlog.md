@@ -83,13 +83,14 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 | [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
 
-## M12 — Release 1.0 (história já definida)
+## M12 — Release 1.0 (histórias já definidas)
 
 As outras histórias do M12 são quebradas quando o marco chegar perto.
 
 | | História | Resultado que encerra | Depende de |
 | --- | --- | --- | --- |
 | [ ] | M12-1 Remover a documentação de produto | `docs/01` a `docs/05` e este arquivo saem do repositório sem deixar referência quebrada, e o `just check` continua verde | Todas as outras histórias da 1.0; é a última antes da tag |
+| [ ] | M12-2 Contribuições de fora | O `CLA.md` está publicado e um check obrigatório só passa com o acordo aceito; só então o repositório recebe PR de quem não é colaborador | M0-2 |
 
 O que a M12-1 faz, nesta ordem:
 

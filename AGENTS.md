@@ -48,6 +48,7 @@ The product docs are written in Brazilian Portuguese. Code, identifiers, commit 
 ## Repository map
 
 ```text
+.github/         CI workflow and the rules of `main`
 crates/
   e6-protocol/   shared protocol + domain types (generate TypeScript)
   e6-core/       domain: workspace, repo, team, bot, task, orchestration
@@ -134,7 +135,7 @@ These come with the story that needs them:
 - Conventional Commits (`feat(adapters): add codex app-server session`).
 - Branches: `feat/<change-id>`, `fix/<issue>`, `chore/<topic>`. Work in a git worktree per task when running in parallel.
 - Commit locally after each verified step. One story is one branch and one PR. Push when the story passes the validation below, and ask the human first.
-- `main` changes only through a squash-merged PR. The PR title becomes the commit, so write it as a Conventional Commit. The human merges.
+- `main` changes only through a squash-merged PR whose `just check` passed on GitHub (`.github/workflows/check.yml`) on top of the current `main`. The PR title becomes the commit, so write it as a Conventional Commit. The human merges.
 - Start the next story from an updated `main`. If it depends on a PR that is still open, branch from that PR and say so in the description.
 
 ## Stories

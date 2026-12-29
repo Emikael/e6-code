@@ -63,6 +63,7 @@ e6-code/
 ├─ justfile             # comandos do repositório
 ├─ CLA.md               # acordo de contribuição, aceito uma vez no pull request (P35, P47)
 ├─ TELEMETRY.md         # lista pública dos eventos da coleta anônima (P34)
+├─ .github/             # workflow de CI e regras da main
 ├─ .claude/agents/      # sub-agentes do Claude Code (design, QA, segurança…)
 ├─ .agents/skills/      # skills do OpenSpec, geradas pela CLI dele
 ├─ scripts/             # preparo do clone e configuração do GitHub
