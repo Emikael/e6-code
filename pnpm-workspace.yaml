@@ -1,0 +1,11 @@
+packages:
+  - packages/*
+
+# 3 days, in minutes. Setting it makes pnpm refuse a newer version instead of only avoiding it.
+minimumReleaseAge: 4320
+
+# The default, `install`, would let `just check` install packages and rewrite the lockfile.
+verifyDepsBeforeRun: error
+
+# Packages allowed to run an install script.
+allowBuilds: {}

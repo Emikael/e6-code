@@ -1,0 +1,22 @@
+{
+  "name": "e6-code",
+  "private": true,
+  "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "packageManager": "pnpm@12.30.1",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.15.1",
+      "onFail": "download"
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  }
+}
