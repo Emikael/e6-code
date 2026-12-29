@@ -1,4 +1,4 @@
-const MAX_PORT = 65535;
+const MAX_PORT   =   65535
 
 /**
  * WebSocket address of a core running on this machine. It has no TLS because
