@@ -477,7 +477,7 @@ São 90, desenhados para o E6 Code, em `assets/icons/`: um arquivo SVG por ícon
 - **Leitor de tela:** o ícone é decorativo quando há texto ao lado. O botão só de ícone tem nome.
 - **Fora do conjunto:** as logos das CLIs e dos serviços, que são marcas de outras empresas.
 
-Um desenho tem um sentido só, o mesmo na tela e na paleta de comandos: `hand` é um pedido que espera você, `view` é ver sem mudar nada, e `queued` é o que fica para depois. Estes são os que se confundem:
+Um desenho tem um sentido só, o mesmo na tela e na paleta de comandos: `hand` é o que depende do seu ok, `view` é ver sem mudar nada, e `queued` é o que fica para depois. A exceção é o grupo Do E6, em Capacidades, que também usa `view`. Estes são os que se confundem:
 
 | Ícone | Sentido | Não confundir com |
 | --- | --- | --- |
@@ -549,7 +549,7 @@ Também ficaram de fora etiquetas coloridas, porque tiram o sentido do âmbar, d
 
 ## Medições
 
-Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3. O número de repetições de cada medida não foi guardado, e a P0-3 mede de novo. Com os ícones da P0-6 foram repetidos os fluxos, os botões, os tamanhos, as áreas de clique, o contraste e a duração da abertura no Chrome. A CPU parada, os quadros por segundo e o WKWebView são de antes deles.
+Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3. O número de repetições de cada medida não foi guardado, e a P0-3 mede de novo. Com os ícones da P0-6 tudo foi repetido no Chrome, menos a CPU parada. Ela e o WKWebView são de antes deles.
 
 | O que | Resultado |
 | --- | --- |
@@ -652,7 +652,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
 | React Three Fiber em `docs/03-architecture.md` e no `README.md` | O único 3D da 1.0 é a abertura, feita em WebGL2 sem biblioteca. A biblioteca pode não ser necessária no app | P0-3 traz a recomendação |
 | RNF-PRF-01: tempo da abertura | Cabe no Chrome e no WKWebView. O preparo soma de 0,1 a 0,7 s na primeira vez | P0-3 mede no Tauri |
-| RNF-PRF-02: nenhum quadro acima de 32 ms | O pior quadro da primeira abertura no WKWebView levou 33 ms. A troca de tela também chegou a 33 ms em 23/12/2026 e não foi medida de novo | P0-3 mede; M2-4 |
+| RNF-PRF-02: nenhum quadro acima de 32 ms | O pior quadro da primeira abertura no WKWebView levou 33 ms. No Chrome, a de todo dia teve um quadro de 33 ms em 10 rodadas. A troca de tela também chegou a 33 ms em 23/12/2026 e não foi medida de novo | P0-3 mede; M2-4 |
 | RNF-PRF-08: CPU abaixo de 2% com nada mudando | Parado, cabe. Com os bots em movimento, a tela gasta de 17 a 48% de um núcleo | P0-3 mede e traz opções |
 
 As logos das CLIs vêm de desenhos com licença MIT, que não cobre as marcas, e o mesmo vale para as dos serviços. As regras de uso de cada empresa precisam ser conferidas antes do lançamento. Falta também uma busca de marcas parecidas com o símbolo e com o nome, antes do lançamento.
