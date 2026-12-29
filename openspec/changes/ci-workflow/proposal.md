@@ -8,7 +8,7 @@ Today `just check` runs only on the author's machine, and nothing stops a pull r
 
 ## What Changes
 
-- `.github/workflows/check.yml`: one job, `just check`, on every pull request. It installs the pinned tools, then runs `just setup` and `just check`.
+- `.github/workflows/check.yml`: one job, `just check`, on every pull request to `main`. It installs the pinned tools, then runs `just setup` and `just check`.
 - `.github/rulesets/main.json`: one more rule. The `just check` job must pass on the latest commit, and the branch must be up to date with `main`.
 - `scripts/setup-github.sh`: reads that rule back, as it does for the other settings.
 - `AGENTS.md`, `.claude/agents/release.md`, `docs/03-architecture.md`, `docs/05-test-and-security-plan.md` and `docs/backlog.md`: a line or two each.
@@ -46,7 +46,7 @@ No product code. Every later PR waits for one run and, when another PR merges fi
 Answer "all" or by number. The first five change how you work; the others are details.
 
 1. **One action, no third-party ones.** Tools come from their official release archives, each with a pinned SHA-256. Reason: no outside code gets into the job through an action. Cost: these versions are raised by hand.
-2. **Runs only on pull requests, and the branch must be up to date with `main`.** Reason: the tree that was tested is then the tree that lands, so a run on `main` would repeat it. Cost: one "Update branch" click and a new run when another PR merges first.
+2. **Runs only on pull requests to `main`, and the branch must be up to date with it.** Reason: the tree that was tested is then the tree that lands, so a run on `main` would repeat it. Cost: one "Update branch" click and a new run when another PR merges first.
 3. **Nobody bypasses the check, you included**, and only GitHub Actions can report it. Reason: the current rules already have no bypass. The way out of a broken check is in the design, "Migration Plan".
 4. **One approval for the GitHub proof**: open the PR, you apply the rule, push a broken commit, push its revert (design, section 4). Any other push asks again. The PR opens before the `reviewer` verdict, because the real run exists only there.
 5. **A PR can weaken its own check**, by editing the workflow or the `justfile`. Accepted. Reason: only collaborators open PRs, and you read every diff before merging.

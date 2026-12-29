@@ -33,7 +33,7 @@ Also rejected: `brew install`, the shortest, because the versions move by themse
 ### 2. The workflow
 
 ```yaml
-on: pull_request
+on: { pull_request: { branches: [main] } }
 permissions: { contents: read }
 concurrency: { group: "check-${{ github.event.pull_request.number }}", cancel-in-progress: true }
 defaults: { run: { shell: bash } } # adds pipefail
@@ -52,7 +52,8 @@ jobs:
 ```
 
 - No path filter and no `if`. A skipped workflow leaves the check [pending and blocks the merge](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks), as does `[skip ci]` in a commit; a skipped job reports success and lets it through.
-- `pull_request` tests the [merge of the branch with its base](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows). With the branch up to date, that is the tree the squash puts on `main`. This also covers a PR that started from another open PR.
+- `pull_request` tests the [merge of the branch with its base](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows). With the branch up to date, that is the tree the squash puts on `main`.
+- Only PRs that target `main` run. A check belongs to a commit, and changing the target of a PR does not start a new run, so a green result earned on top of another branch would still count for `main`. A PR that started from another one gets its check with the first push after it targets `main`.
 - No other job may be called `just check`: [names must be unique](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches), and the rule does not see which workflow a job belongs to.
 
 ### 3. The rule
@@ -80,6 +81,7 @@ Each push waits for the previous run, or the cancellation would hide the red. Th
 - **Inferred:** the runner takes longer, with 3 CPUs and a cold network. The PR records the real time.
 - **Not tested:** anything on a GitHub runner, and a well-formed but wrong SHA-256. The tasks prove both.
 - **Read back only:** the block after `main` moves, the refusal of another source and the refusal of an unpinned action. Trying them needs a second PR, a second app and one more push.
+- **From GitHub's docs, not tried:** a PR that targets another branch gets no check, and changing its target does not start one.
 
 ## Risks / Trade-offs
 

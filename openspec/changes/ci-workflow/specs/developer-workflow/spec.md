@@ -2,8 +2,8 @@
 
 ## ADDED Requirements
 
-### Requirement: Every pull request is checked on a clean machine
-Each push to a pull request SHALL run `just setup` and `just check` on a clean Apple silicon Mac hosted by GitHub, whatever files it changes. Any step that fails SHALL fail the check. (RNF-SEG-04, RNF-MAN-01)
+### Requirement: Every pull request to main is checked on a clean machine
+Each push to a pull request that targets `main` SHALL run `just setup` and `just check` on a clean Apple silicon Mac hosted by GitHub, whatever files it changes. Any step that fails SHALL fail the check. (RNF-SEG-04, RNF-MAN-01)
 
 #### Scenario: The change is correct
 - **WHEN** a pull request passes every gate
@@ -16,6 +16,10 @@ Each push to a pull request SHALL run `just setup` and `just check` on a clean A
 #### Scenario: The machine cannot be prepared
 - **WHEN** a download fails, or a tool is older than the repository's minimum
 - **THEN** the check fails at that step and the gates do not run
+
+#### Scenario: The pull request targets another branch
+- **WHEN** a pull request starts from another open one and targets its branch
+- **THEN** no check runs, and after its target changes to `main` the merge stays blocked until a new push passes
 
 ### Requirement: Main accepts only a checked change
 `main` SHALL accept a pull request only after GitHub Actions reports `just check` as passed on its latest commit, with the current `main` included in the branch. No person SHALL be exempt. (RNF-SEG-04, RNF-MAN-01)

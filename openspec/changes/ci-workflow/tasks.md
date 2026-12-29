@@ -26,7 +26,7 @@ One local commit per task that changes a file. Nothing is pushed before 3.1.
 Step 1 is the design, step 4 is section 3, and step 7 does not apply. 4.1 and 4.2 come before 3.1.
 
 - [x] 4.1 (`release`, steps 3 and 5) Remove what no requirement needs. Done when `just check` passes and every line of the workflow has a use the design names.
-- [ ] 4.2 (`security`, step 6) Try to break it: token reach, script injection from PR fields, downloads, the rule. Done when there is no open finding, or each one is fixed and proved again.
+- [x] 4.2 (`security`, step 6) Try to break it: token reach, script injection from PR fields, downloads, the rule. Done when there is no open finding, or each one is fixed and proved again.
 - [ ] 4.3 `openspec validate ci-workflow --strict` passes, and the PR says which task proved each scenario and which ones were only read back.
 - [ ] 4.4 (`reviewer`, step 8) Score the diff with the evidence of section 3. Done with 11 of 14 or more and no zero.
 
