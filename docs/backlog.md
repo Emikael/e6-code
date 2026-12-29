@@ -52,10 +52,10 @@ As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a últim
 
 | | História | Resultado que encerra | Depende de |
 | --- | --- | --- | --- |
-| [ ] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
+| [~] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
 | [ ] | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
-| [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check | M0-1 |
-| [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6 | M0-1 |
+| [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check, e também um crate ou pacote nosso sem `FSL-1.1-ALv2` ou que aceite ser publicado | M0-1 |
+| [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6; o lint e os tipos do `just check` passam a cobrir `apps/` | M0-1 |
 | [ ] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR | M0-4 |
 | [ ] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
 
@@ -64,7 +64,7 @@ As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a últim
 | | História | Resultado que encerra | Requisitos | Depende de |
 | --- | --- | --- | --- | --- |
 | [ ] | M1-1 Protocolo | Tipos em Rust geram o TypeScript; um tipo alterado sem regenerar quebra o check | RF-CLI-02 | M0 |
-| [ ] | M1-2 Núcleo no ar | `e6d serve` abre, aceita um cliente local e fecha sem deixar processo | RF-DSK-02 | M1-1 |
+| [ ] | M1-2 Núcleo no ar | `e6d serve` abre, aceita um cliente local e fecha sem deixar processo; menos de 80% de cobertura nas crates de domínio quebra o check | RF-DSK-02, RNF-MAN-01 | M1-1 |
 | [ ] | M1-3 Registro de eventos | Eventos gravados no SQLite sobrevivem a uma queda e o cliente continua de onde parou | RF-ORQ-07 | M1-2 |
 | [ ] | M1-4 CLI falsa | Um binário de teste repete gravações de sessões para todos os testes seguintes | RF-CLI-02 | M1-1 |
 | [ ] | M1-5 Detectar CLIs | O núcleo lista as CLIs instaladas, a versão e se há login, sem ler credenciais | RF-ONB-01, RF-CLI-06 | M1-2 |

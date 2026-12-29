@@ -1,0 +1,11 @@
+[package]
+name = "e6-protocol"
+description = "Shared protocol between the E6 Code core and its clients"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

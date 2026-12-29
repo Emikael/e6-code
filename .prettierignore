@@ -1,0 +1,9 @@
+*.md
+/docs/
+/openspec/
+/skills/
+/assets/
+/.agents/
+/.claude/
+/.github/
+pnpm-lock.yaml

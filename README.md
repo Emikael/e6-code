@@ -29,6 +29,22 @@ The interface will ship in English and Brazilian Portuguese.
 
 A Rust core runs the agents, the shared memory and the approval queue. The desktop app uses Tauri and React, and talks to the core over a local connection.
 
+## Building from source
+
+There is no app to run yet. These steps prepare a clone and run every check. You need a Mac with Apple silicon, [Homebrew](https://brew.sh) and [rustup](https://rustup.rs).
+
+```sh
+brew install just
+git clone https://github.com/Emikael/e6-code.git
+cd e6-code
+just setup
+just check
+```
+
+`just setup` lists what is missing and asks before it installs a global tool. `just --list` shows the other commands.
+
+By default, rustup downloads the Rust version a project pins, about 470 MB here, as soon as you run `cargo` in it. To be asked first, run `rustup set auto-install disable`. This changes rustup for all your projects.
+
 ## Contributing
 
 Issues with ideas and questions are welcome. Pull requests from outside are closed for now, because the contributor agreement is not ready yet.
