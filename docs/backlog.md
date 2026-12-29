@@ -19,7 +19,7 @@ Estado: ` ` a fazer, `~` em andamento, `x` pronta (com o número do PR).
 | [x] #10 | P0-8 Cor do agente que espera | O agente que espera a pessoa mantém a cor do papel e ganha um ponto âmbar, em todas as telas que mostram o estado, com as capturas refeitas | Como o estado "esperando você" aparece no agente |
 | [x] #11 | P0-6 Logo e ícones | O logo, os arquivos finais do ícone do app para macOS, o símbolo de uma cor e o conjunto de ícones da v1, aprovados pelo mantenedor e salvos em `assets/` | A marca e os ícones definitivos |
 | [x] #12 | P0-3 Visual dentro do Tauri | A tela aprovada com 6 bots e as duas aberturas medidas na janela real do Tauri, no MacBook Air M1: tempo de abertura, fps, memória e CPU em repouso | Se o visual aprovado atende RNF-PRF-01, 02, 06 e 08, e se o app ainda precisa do React Three Fiber |
-| [~] | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
+| [x] #13 | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
 
 A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3 e a P0-4 são testes técnicos. A P0-3 usa a tela e as aberturas aprovadas na P0-5; a P0-4 não depende de nenhuma outra.
 
@@ -44,7 +44,9 @@ A ordem é a da tabela; as histórias que já existiam mantêm o número. A P0-3
 - `assets/icons/`: o conjunto de ícones em SVG, na grade de 24 px, com todos os que as telas aprovadas na P0-5 e na P0-7 usam.
 - Ficam para depois: o ícone do iOS (fase 2) e o favicon, as imagens para redes sociais e o guia da marca (landing page).
 
-Saída: `docs/design/decisions.md`, com as capturas e os números, e os arquivos da P0-6. O M0 só começa com as oito histórias do P0 encerradas e aprovadas pelo mantenedor.
+Saída: `docs/design/decisions.md`, com as capturas e os números, os arquivos da P0-6 e a seção "Claude Code sem interface" de `docs/03-architecture.md` (P0-4).
+
+As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a última em 29/12/2026. O M0 só começa com o ok dele.
 
 ## M0 — Fundação
 
@@ -68,6 +70,8 @@ Saída: `docs/design/decisions.md`, com as capturas e os números, e os arquivos
 | [ ] | M1-5 Detectar CLIs | O núcleo lista as CLIs instaladas, a versão e se há login, sem ler credenciais | RF-ONB-01, RF-CLI-06 | M1-2 |
 | [ ] | M1-6 Sessão do Claude Code | Uma conversa real com streaming, interrupção e retomada | RF-CLI-01, RF-CLI-03 | M1-3, M1-4 |
 | [ ] | M1-7 Pedido de permissão | Um pedido do Claude Code chega ao cliente, é respondido e a sessão segue | RF-CLI-05, RF-APR-01 | M1-6 |
+
+A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/03-architecture.md`, que diz o que cada uma precisa resolver.
 
 ## M2 — Interface base
 
