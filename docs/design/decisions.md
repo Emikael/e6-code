@@ -458,10 +458,10 @@ O símbolo é a **Órbita**: o 6 da galáxia do ícone em um traço só, com os 
 - **Cor:** a do texto principal (`ink`) de cada tema. O símbolo e o logotipo não usam a galáxia, brilho nem gradiente.
 - **Letras:** Instrument Sans, peso 600, já em curvas. A licença dela (OFL 1.1) permite o uso em logotipo.
 - **Logotipo a partir de 20 px de altura.** Abaixo disso, só o símbolo, até 16 px.
-- **Barra de menus:** o desenho é próprio desse tamanho, com os olhos presos à grade de pixels, para ficar nítido em tela Retina e comum. Entra como imagem-modelo: só a transparência conta, e o macOS escolhe a cor.
+- **Barra de menus:** o desenho é próprio desse tamanho, com os olhos presos à grade de pixels da tela Retina. Em tela comum, só a base deles perde um pouco de nitidez. Entra como imagem-modelo: só a transparência conta, e o macOS escolhe a cor.
 - **Número ao lado do símbolo:** sempre com fundo próprio. Sem o fundo, um 3 ao lado do símbolo se lê "63".
 - **Ícone do app:** três camadas, espaço, galáxia e olhos. Só os olhos são vetor, porque a galáxia tem milhares de estrelas. Com esse arquivo, o macOS desenha sozinho as versões escura, transparente e tingida. A escura é igual à padrão. O `actool` gera dele também o `.icns` de reserva.
-- **Olhos do ícone:** maiores e mais afastados que no primeiro desenho da galáxia, e olhando para a frente. Continuam visíveis em 16 pontos. A abertura termina nesse mesmo desenho.
+- **Olhos do ícone:** maiores e mais afastados que no primeiro desenho da galáxia, e olhando para a frente. Continuam visíveis em 16 pontos em tela Retina; em tela comum, nesse tamanho, viram um borrão claro. A abertura termina nesse mesmo desenho.
 - **Tamanhos pequenos dentro do app:** acima de 20 e até 40 pontos, o ícone tem menos estrelas, braço mais grosso e olhos maiores. Até 20 pontos, fica sem os olhos.
 
 ## Ícones
@@ -470,14 +470,14 @@ O símbolo é a **Órbita**: o 6 da galáxia do ícone em um traço só, com os 
 
 São 90, desenhados para o E6 Code, em `assets/icons/`: um arquivo SVG por ícone, com o nome em inglês pelo **sentido**, não pela forma. Todos aparecem em alguma tela aprovada.
 
-- **Desenho:** grade de 24 px, traço contínuo de 1,5, pontas e cantos redondos, formas fechadas. Usam a cor do texto em volta.
+- **Desenho:** grade de 24 px, traço contínuo de 1,5, pontas e cantos redondos, formas fechadas sempre que o desenho permite. Usam a cor do texto em volta.
 - **Tamanhos no app:** quase todos entre 13 e 16 px.
 - **Traço nos tamanhos pequenos:** engrossa no desenho, com `máx(1,5; 30 ÷ tamanho)`, e nunca fica abaixo de 1,25 px na tela.
 - **Os olhos do símbolo** aparecem só nos ícones que falam de um agente ou do modelo dele: `team`, `agent`, `add-agent` e `model`.
 - **Leitor de tela:** o ícone é decorativo quando há texto ao lado. O botão só de ícone tem nome.
 - **Fora do conjunto:** as logos das CLIs e dos serviços, que são marcas de outras empresas.
 
-Um desenho tem um sentido só. Estes são os que se confundem:
+Um desenho tem um sentido só, o mesmo na tela e na paleta de comandos: `hand` é um pedido que espera você, `view` é ver sem mudar nada, e `queued` é o que fica para depois. Estes são os que se confundem:
 
 | Ícone | Sentido | Não confundir com |
 | --- | --- | --- |
@@ -490,6 +490,7 @@ Um desenho tem um sentido só. Estes são os que se confundem:
 | `outside` | Texto que outra pessoa escreveu | `open-external`, abrir no navegador |
 | `alert` | Um campo ou ajuste para corrigir | `warning`, algo que quebrou em produção, e `suspicious`, conteúdo suspeito |
 | `stop` | Parar um agente | `pause`, que dá para retomar |
+| `pause` | Pausar | `split`, o diff lado a lado, com barras mais largas |
 
 ## Atalhos
 
@@ -548,7 +549,7 @@ Também ficaram de fora etiquetas coloridas, porque tiram o sentido do âmbar, d
 
 ## Medições
 
-Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3. O número de repetições de cada medida não foi guardado, e a P0-3 mede de novo.
+Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3. O número de repetições de cada medida não foi guardado, e a P0-3 mede de novo. Com os ícones da P0-6 foram repetidos os fluxos, os botões, os tamanhos, as áreas de clique, o contraste e a duração da abertura no Chrome. A CPU parada, os quadros por segundo e o WKWebView são de antes deles.
 
 | O que | Resultado |
 | --- | --- |
@@ -647,7 +648,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Ícone do app no formato `.icon` | O `actool` compila e o macOS desenha certo num app vazio. A documentação do Tauri não cita o formato, e falta provar dentro dele. A reserva é o `.icns` do mesmo desenho | P0-3 ou M0-4 |
+| Ícone do app no formato `.icon` | O `actool` compila, e o macOS 27.3 entrega o ícone certo de um app de teste vazio; no Dock, ninguém viu ainda. A documentação do Tauri não cita o formato, e falta provar dentro dele. A reserva é o `.icns` do mesmo desenho, que o `actool` gera só até 256 px | P0-3 ou M0-4 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
 | React Three Fiber em `docs/03-architecture.md` e no `README.md` | O único 3D da 1.0 é a abertura, feita em WebGL2 sem biblioteca. A biblioteca pode não ser necessária no app | P0-3 traz a recomendação |
 | RNF-PRF-01: tempo da abertura | Cabe no Chrome e no WKWebView. O preparo soma de 0,1 a 0,7 s na primeira vez | P0-3 mede no Tauri |
