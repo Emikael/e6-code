@@ -72,7 +72,7 @@ check      fmt-check -> lint -> types -> test
 
 - One after the other, stopping at the first failure. `just` prints the recipe that failed. Running the Cargo and pnpm groups in parallel was considered and dropped: each gate takes about 1 s, mixed output hides the cause, and both groups compete for 8 GB once Tauri arrives. Adding `[parallel]` later is one line.
 - `cargo test --doc` is separate because nextest does not run doctests.
-- `types` uses `pnpm --recursive exec tsc`, not a script per package: a missing script is skipped in silence, a missing `tsconfig.json` is an error. For that reason the root has only `tsconfig.base.json`: `tsc` would pick up a root `tsconfig.json` for a package without its own.
+- `types` uses `pnpm --recursive exec tsc`, not a script per package: a missing script is skipped in silence, a missing `tsconfig.json` is an error. For that reason the root has only `tsconfig.base.json`: `tsc` would pick up a root `tsconfig.json` for a package without its own. The recipe also refuses a package whose `tsconfig.json` does not extend `tsconfig.base.json`, which would escape every shared option, and a run that finds no package.
 - The justfile exports `RUSTUP_AUTO_INSTALL=0`, and the Cargo gates that resolve dependencies use `--frozen` (locked and offline), because `just setup` already fetched them.
 - ESLint receives explicit paths, so ignored local folders never enter.
 
@@ -104,13 +104,15 @@ check      fmt-check -> lint -> types -> test
 
 The seven OpenSpec skills are committed as generated. The MIT notice goes in `THIRD-PARTY-NOTICES.md` at the root, because `openspec update` rewrites the skills folder. Agents follow these files as instructions, so `security` reads them once and later updates are reviewed as a diff.
 
+That reading found two things the skills lead to. `openspec feedback` opens a public issue with the user's GitHub login, and every `openspec` command sends usage data. `.claude/settings.json` therefore denies `openspec feedback` and `openspec install`, asks before the commands that write outside the change folder, and turns the telemetry off for agents.
+
 ## Evidence so far
 
 A throwaway trial outside the repository, with Rust 1.99.0 and 1.100.1.
 
 - **Rust, failed as wanted:** `unwrap()`, `#[allow]`, `#[expect]` without a reason, `#[expect]` that hides nothing, bad format, failing test, a crate without the shared lints, a manifest changed without `Cargo.lock` under `--frozen`, and a pinned toolchain that is not installed under `RUSTUP_AUTO_INSTALL=0` (nothing was downloaded). `#[expect]` with a reason passed, as wanted.
 - **TypeScript, failed as wanted:** `any`, `@ts-ignore`, `eslint-disable`, type error, failing Vitest test, a package without `tsconfig.json`, a manifest changed without its lockfile and `node_modules` removed under `verifyDepsBeforeRun: error` (nothing was installed), a package newer than 3 days, a package with an install script (the script did not run).
-- **Not tested:** `just`, `cargo-nextest`, Rust 1.101.0, `setup.sh`, the narrower agent permissions.
+- **Not tested in the trial:** `just`, `cargo-nextest`, Rust 1.101.0, `setup.sh`, the narrower agent permissions. The implementation proved them; the evidence is in the PR.
 
 ## Performance budget
 

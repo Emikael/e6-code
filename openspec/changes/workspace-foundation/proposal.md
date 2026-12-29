@@ -87,7 +87,7 @@ A throwaway trial outside the repository, with one crate and one package, ran ru
 5. **Only global installs ask.** Node, the pinned pnpm and the npm packages are downloaded by `just setup` without a question, because they do not change the machine's own versions.
 6. **npm versions wait 3 days** before they can be used.
 7. **A rule can be bypassed only with a written reason**: `#[expect(…, reason = "…")]` in Rust, `@ts-expect-error` with a description in TypeScript. Inline ESLint comments never work; an exception goes in the config file. This is stricter than today's `AGENTS.md` on non-null assertions, whose text is updated.
-8. **Agent permissions get narrower.** `Bash(just *)` also approves `just --command <anything>`, which goes around the deny list. It becomes one rule per recipe, plus `RUSTUP_AUTO_INSTALL=0` in the same file.
+8. **Agent permissions get narrower.** `Bash(just *)` also approves `just --command <anything>`, which goes around the deny list. It becomes one rule per recipe, plus `RUSTUP_AUTO_INSTALL=0` in the same file. Added after the security reading of the skills: `openspec feedback` and `openspec install` are denied, and OpenSpec telemetry is off.
 9. **Gates run one after the other**, with a goal of 15 s for `just check` on a warm 8 GB M1. The goal is recorded, not enforced.
 10. **Prettier skips** Markdown, `docs/`, `openspec/`, `skills/`, `assets/`, `.agents/`, `.claude/` and `.github/`.
 11. **The coverage gate goes to M1-2**, the first story with core code. The backlog line is updated here.
