@@ -141,7 +141,7 @@ pub trait CliAdapter: Send + Sync {
 
 | CLI | Como roda sem interface | Aprovação interativa | Como recebe o MCP do E6 | Resume | Status |
 | --- | --- | --- | --- | --- | --- |
-| Claude Code | `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages` num processo longo; cwd = worktree | Sim: `--permission-prompt-tool` apontando para a ferramenta de aprovação do e6-mcp; `--permission-mode` conforme autonomia | `--mcp-config` com JSON gerado e `--strict-mcp-config` | `--resume <id>` | Documentado |
+| Claude Code | `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages` num processo longo; cwd = worktree | Sim: `--permission-prompt-tool stdio`; o pedido chega no próprio stream e a resposta volta pela entrada. A autonomia é do E6, não da CLI | `--mcp-config` com JSON gerado e `--strict-mcp-config` | `--resume <id>` | Testado na P0-4; ver "Claude Code sem interface" |
 | Codex | `codex app-server` (JSON-RPC em JSONL no stdio): initialize, thread/start, turn/start, turn/interrupt | Sim: o servidor envia `item/commandExecution/requestApproval` e `item/fileChange/requestApproval`; o E6 responde accept, acceptForSession, decline ou cancel | Tabela `[mcp_servers.e6]` em `.codex/config.toml` do worktree (só em projetos confiáveis) ou override `-c` na linha de comando \[verificar\] | `thread/resume` | Documentado; WebSocket do app-server é experimental, usar stdio |
 | OpenCode | `opencode serve` (API HTTP) com sessões, prompts e eventos | Sim: regras allow, ask, deny; o cliente responde once, always ou reject \[verificar nome do evento e do endpoint\] | `mcp.servers.e6` com `type: local` no opencode.jsonc do worktree | Sessão persistente no servidor | Parcial: endpoints de permissão a confirmar |
 | Antigravity | `agy -p --input-format stream-json --output-format stream-json`, processo longo | Não no modo sem interface: o que precisa de aprovação é negado em silêncio (soft-deny). O E6 traduz a autonomia em regras `permissions.allow` e usa `--sandbox` | `.agents/mcp_config.json` no worktree (`mcpServers.e6` com command) | `--conversation <id>` ou `-c` | Documentado; limitação de aprovação |
@@ -151,10 +151,71 @@ Regras comuns a todos os adapters:
 
 - **Autenticação** é a da própria CLI (RF-CLI-06). O E6 só verifica se a CLI responde.
 - **Arquivos gerados no worktree** (configs de MCP, contexto) vão para caminhos listados em `info/exclude` do repositório, para nunca entrarem num commit. Um gate de merge recusa qualquer diff que contenha esses arquivos.
-- **Cuidado com o Claude Code**: sem `--bare`, `claude -p` executa hooks de `.claude/settings.json` e MCPs de `.mcp.json` do repositório sem pedir confiança. O adapter roda com `--strict-mcp-config` e mostra no onboarding de cada repositório quais hooks e MCPs o repositório traz, pedindo confirmação. `--bare` não serve como padrão porque exige chave de API e não usa a assinatura do usuário.
+- **Cuidado com o Claude Code**: sem `--bare`, `claude -p` executa hooks de `.claude/settings.json` e MCPs de `.mcp.json` do repositório sem pedir confiança. O adapter deixa tudo isso de fora ("Claude Code sem interface"), e o onboarding de cada repositório mostra o que ele traz e continua desligado. `--bare` não serve como padrão porque exige chave de API e não usa a assinatura do usuário.
 - **Contrato por versão**: cada adapter tem testes com saídas gravadas da CLI e um teste rápido na inicialização que confere se a versão instalada ainda fala o formato esperado (RF-CLI-07).
 - **Modelo e esforço** (RF-BOT-01): o adapter informa os modelos que a CLI oferece e os níveis de esforço que cada um aceita, com o padrão. Os níveis são do modelo, não da CLI, e há modelo sem nenhum. Trocar um dos dois na mesma CLI vale a partir da próxima mensagem, sem resumo de passagem.
 - **Sub-agentes nativos**: Claude Code (Task/Agent), Codex e OpenCode têm sub-agentes próprios; o adapter repassa os eventos deles como SubagentStarted e SubagentEnded. Onde não houver, a ferramenta `spawn_subagent` do e6-mcp abre uma sessão paralela da mesma CLI no mesmo worktree, com escrita restrita a arquivos atribuídos.
+
+### Claude Code sem interface
+
+Testado em 29/12/2026 (P0-4) com o Claude Code 2.1.356, num script descartável fora do git. A sessão abre, o texto chega aos poucos, o pedido de permissão espera a pessoa e outro processo retoma a conversa.
+
+**Caminho da permissão.** O principal é o `stdio`, o mesmo que o SDK oficial usa: chega um `control_request` com `can_use_tool` e o adapter responde com um `control_response`. O `approval_prompt` do e6-mcp fica como reserva, para o caso de o `stdio` mudar.
+
+| | `stdio` (principal) | `approval_prompt` pelo MCP (reserva) |
+| --- | --- | --- |
+| Documentação da CLI | Não cita o valor `stdio`; ele aparece no código do SDK oficial | Documentado |
+| Pessoa que demora | Esperou 32 minutos, e a resposta valeu | Cancela o pedido depois de 30 minutos, sem avisar o E6. `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0` desliga o limite (testado só com espera curta) |
+| Subagentes em paralelo | O pedido traz o `agent_id` de quem pediu | Só o `tool_use_id`, que o adapter cruza com o `parent_tool_use_id` dos eventos |
+| Interromper com pedido aberto | A vez acaba, o E6 é avisado e uma resposta atrasada não faz nada | Igual |
+| Fechar só a entrada do processo | O Claude Code sai | Ele continua esperando |
+
+**Como o adapter abre toda sessão.** A fila do E6 é o único lugar que aprova, e a configuração do repositório não vale:
+
+| Opção | Para quê |
+| --- | --- |
+| `--permission-mode manual` | Sem ele vale o `defaultMode` da configuração, e o `dontAsk` nega tudo em silêncio |
+| `permissions.ask: ["*"]` | Toda ferramenta pede: leitura, comando, escrita, MCP, web e o que um subagente usa. Uma regra `allow` ou o `allowed-tools` de uma skill não pulam a fila. Quem aprova sozinho o que é de baixo risco é o classificador do E6 |
+| `disableAllHooks: true` | Desliga hooks e mods de plugin, inclusive os da pessoa. Sem ele, um hook `PermissionRequest` ou um mod aprova enquanto a pessoa pensa, e o próprio agente pode escrever um hook que aprova os pedidos dele |
+| `sandbox.autoAllowBashIfSandboxed: false` | Sem ele, o modo automático do sandbox roda comandos sem pedir |
+| `--setting-sources user` | Deixa de fora o `.claude/settings.json` do repositório: hooks, `env`, `apiKeyHelper`, sandbox, modo e plugins. Nos testes, um `env` do repositório desviou a conexão da CLI para outro endereço |
+| `--strict-mcp-config` | Deixa de fora o `.mcp.json` do repositório |
+| `--add-dir <worktree>` com `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` no ambiente | Traz de volta só as instruções do repositório: o `CLAUDE.md`, os arquivos que ele importa e `.claude/rules`. Ficam de fora as regras com o campo `paths` e um `AGENTS.md` que nenhum `CLAUDE.md` importa |
+| `--plugin-dir` | Entrega as skills nativas (`e6:e6-basics`, `e6:e6-memory` etc.) e uma cópia das skills e dos agentes do repositório. Os plugins ficam na pasta da sessão, fora do worktree. A cópia recusa um link simbólico que saia do worktree: no teste, a CLI abriu uma skill que era um link para fora |
+| `--disallowedTools` | Tira da lista as ferramentas que disputam com o E6: `EnterWorktree`, `ExitWorktree`, `CronCreate`, `CronDelete`, `CronList`, `ScheduleWakeup`, `RemoteTrigger`, `ListAgents`, `SendMessage`, `SendToProject`, `SendToProjectContext`, `PushNotification`, `SavePlugin` e `Workflow`. Os worktrees, os agendamentos, os avisos e a conversa entre bots são do E6 |
+| `--append-system-prompt-file` | Entrega o pacote de contexto do E6. A CLI não resolve um `@arquivo` dentro dele |
+
+`permissions.ask`, `disableAllHooks` e `sandbox.autoAllowBashIfSandboxed` vão no `--settings`, que vence a configuração da pessoa.
+
+As regras `deny` do repositório também vão ali, com três cuidados. O E6 as lê na branch base, porque no worktree o agente pode apagá-las. Uma regra com `/caminho` vira `//<worktree>/caminho`: repassada como estava, ela não protegeu no teste. As que começam com `!` ficam de fora, porque reabrem caminhos.
+
+Uma última conferência fica no adapter: se chegar o resultado de uma ferramenta, com sucesso ou com erro, sem uma resposta do E6 para o mesmo `tool_use_id`, ele encerra a sessão e avisa a pessoa. Isso serve para o que nenhuma opção garante, como um Mac de empresa cuja configuração gerenciada descarte o `ask`. Há duas exceções, em que a ferramenta não rodou:
+
+- a recusa por uma regra `deny`, que aparece em `permission_denials` no `result` da vez;
+- o erro de validação, cujo texto começa com `<tool_use_error>`. Um comando que falha e imprime essa marca não engana a conferência, porque o texto dele começa com `Exit code`.
+
+O teste só comparou os ids depois da sessão. Encerrá-la na hora fica para a M1-7.
+
+**O preço dessa abertura:**
+
+- Os hooks da pessoa não rodam nas sessões do E6, e os servidores MCP que ela já tem no Claude Code não entram: só o do E6.
+- As skills e os agentes do repositório mudam de nome (`repo:saudar`), então um texto que cite `/saudar` pode não achar a skill. Os agentes copiados perdem `hooks`, `mcpServers` e `permissionMode`, que a CLI ignora em agentes de plugin.
+- Uma skill com comando embutido (`!`) não abre. Com `disableSkillShellExecution: true` ela abre, mas sem o resultado do comando.
+- Ligar os hooks de um repositório, como o desenho aprovado prevê, reabre os furos da tabela. A história que fizer esse botão decide como evitar isso.
+
+**O que o adapter precisa saber:**
+
+- **Encerrar** é com SIGTERM. Se o Claude Code ou o E6 caírem com um pedido aberto, nada é feito no disco e o Claude Code não fica órfão. O `--resume` recupera a conversa, mas o pedido aberto se perde e precisa ser refeito. Com `CLAUDE_CODE_RESUME_INTERRUPTED_TURN=1` no ambiente, ele volta sozinho.
+- **Erro de login** chega como `result` de subtipo `success` com `is_error: true`. O adapter olha o `is_error`, nunca só o subtipo.
+- **Conta**: `claude auth status` diz se há login sem o E6 ler credenciais, e cada `CLAUDE_CONFIG_DIR` tem o próprio login. Aberto pelo Finder, o E6 não vê os aliases nem as variáveis do terminal; a M1-5 precisa deixar a pessoa indicar essa pasta.
+- **Ambiente**: só o necessário passa para a CLI (`HOME`, `PATH`, `USER`, `LOGNAME`, `SHELL`, `TMPDIR`, `TERM`, `LANG` e `CLAUDE_CONFIG_DIR`). Quem entra por variável (chave de API, token ou provedor de nuvem) ou usa proxy fica sem acesso assim; a M1-5 decide como permitir.
+- **Modelos e esforço** (RF-BOT-01): o pedido `initialize` lista os modelos e os níveis de cada um em cerca de 1 s, sem gastar tokens. `set_model` e `apply_flag_settings` trocam os dois sem reabrir a sessão.
+- **Bot parado**: o processo ocupa cerca de 62 MB numa conversa curta. Fechar e retomar na mensagem seguinte funciona: o primeiro texto sai em cerca de 1,2 s, contra 0,6 s com o processo aberto. No M1 ele fica aberto; fechar bots parados só entra se a memória apertar.
+- **Pergunta ao usuário**: o `AskUserQuestion` chega pelo mesmo caminho da permissão, com as opções, e a escolha volta na resposta.
+
+**No M1**, antes de existir o classificador: a M1-6 recusa todo pedido com um motivo fixo, e a M1-7 leva todos ao cliente, sem aprovar nada sozinha.
+
+**Não testado:** outras versões do Claude Code, o adapter em Rust, a cópia de `.claude/commands`, um `CLAUDE.md` em subpasta ou que importa um arquivo de fora do worktree já aprovado antes pela pessoa (sem essa aprovação, o arquivo não chegou), uma sessão inteira aberta por um app iniciado pelo Finder, um Mac com configuração gerenciada, o login por chave de API ou por provedor de nuvem, e o efeito da troca de esforço na resposta (só que a CLI aceita o pedido).
 
 ## Orquestração
 
@@ -171,7 +232,7 @@ O orquestrador é um bot comum, numa CLI escolhida pelo usuário, com ferramenta
 | `request_merge` | Orquestrador | Inicia o pipeline de merge |
 | `memory_search`, `memory_write`, `memory_get` | Todos | Memória compartilhada |
 | `list_capabilities`, `get_skill`, `get_rules` | Todos | Capacidades |
-| `approval_prompt` | Uso interno das CLIs | Ponte de permissão (Claude Code) |
+| `approval_prompt` | Uso interno das CLIs | Ponte de permissão reserva do Claude Code |
 | \<plugin>\_\_\<ferramenta> | Bots com concessão do plugin (1.1) | Ferramentas de conectores do marketplace, repassadas pelo gateway com aprovação e classificação de risco |
 | suggest\_connector | Todos (1.1) | Sugere ao usuário um item do catálogo, por id; vira um cartão com botão na conversa. Não instala nem concede |
 
@@ -183,7 +244,7 @@ Mensagens entre bots não passam pelo terminal: `send_message` grava a mensagem 
 - **Escopos**: usuário, repositório, time, bot e tarefa. Uma busca de um bot olha, nessa ordem, tarefa, bot, time, repositório e usuário.
 - **Filtro de segredos** antes de gravar (RF-MEM-08): padrões de chaves de API, tokens, JWT e chaves privadas.
 - **Servidor MCP**: o binário `e6-mcp` é iniciado pela CLI via stdio, lê `E6_SESSION_TOKEN` e `E6_SOCKET` do ambiente e repassa tudo ao e6d por socket Unix. Cada sessão tem um token próprio, e o e6d sabe qual bot está chamando; é assim que só o orquestrador consegue criar bots.
-- **Contexto por worktree**: o e6d gera um pacote de contexto com regras do repositório, do time e do bot, um resumo da tarefa e o índice de skills. Como o repositório pode já ter AGENTS.md ou CLAUDE.md versionados, o E6 nunca os altera. Ele entrega o contexto assim: Claude Code por `--append-system-prompt-file`; Codex por `AGENTS.override.md` \[verificar\]; OpenCode, Antigravity e Grok pelo arquivo de instruções do projeto quando ele não existir no repositório, ou como preâmbulo do primeiro turno. Todos esses arquivos ficam em `info/exclude`.
+- **Contexto por worktree**: o e6d gera um pacote de contexto com regras do repositório, do time e do bot, um resumo da tarefa e o índice de skills. Como o repositório pode já ter AGENTS.md ou CLAUDE.md versionados, o E6 nunca os altera. Ele entrega o contexto assim: Claude Code por `--append-system-prompt-file`, sem repetir o `CLAUDE.md` do repositório, que a CLI já recebe; se o repositório só tiver `AGENTS.md`, o conteúdo dele vai nesse arquivo, com os `@arquivo` de dentro do worktree já resolvidos; Codex por `AGENTS.override.md` \[verificar\]; OpenCode, Antigravity e Grok pelo arquivo de instruções do projeto quando ele não existir no repositório, ou como preâmbulo do primeiro turno. Todos esses arquivos ficam em `info/exclude`.
 - **Troca de CLI (RF-MEM-05)**: o e6d guarda a transcrição canônica de cada bot em eventos normalizados. Ao trocar, ele encerra a sessão antiga, gera um resumo de passagem (objetivo, decisões, arquivos tocados, próximos passos, pendências) com a própria CLI nova num turno curto ou com o orquestrador, grava o resumo como memória da tarefa e inicia a nova sessão no mesmo worktree com o mesmo pacote de contexto.
 
 ## Skills nativas do E6
@@ -205,7 +266,7 @@ As skills nativas ensinam qualquer CLI a trabalhar dentro do E6 e a saber o que 
 
 Entrega em três camadas, para funcionar em qualquer CLI:
 
-1. **Pasta nativa**: o adapter copia as skills do papel do bot para a pasta de skills que a CLI lê no worktree (Claude Code: .claude/skills; Codex, OpenCode e Antigravity: .agents/skills; Grok: .grok/skills) e lista essa pasta em `info/exclude`.
+1. **Pasta nativa**: o adapter copia as skills do papel do bot para a pasta de skills que a CLI lê no worktree (Codex, OpenCode e Antigravity: .agents/skills; Grok: .grok/skills) e lista essa pasta em `info/exclude`. No Claude Code elas vão num plugin da sessão (`--plugin-dir`), fora do worktree, porque o adapter não carrega o `.claude/` do repositório.
 2. **MCP**: `list_capabilities` e `get_skill` sempre devolvem as skills nativas, as do usuário e as de plugins concedidos.
 3. **Contexto**: o pacote de contexto traz um resumo do E6 e o índice das skills (nome e descrição), com no máximo 2 mil tokens (RNF-PRF-10). O corpo de cada skill só entra quando a CLI decide usar.
 
@@ -509,7 +570,7 @@ Servidores locais (stdio) mostram o comando completo e as variáveis para confir
 
 **Skills que o usuário já tem**: o e6d lê, sem alterar, as pastas globais das CLIs (por exemplo `~/.claude/skills`, `~/.agents/skills`, `~/.config/opencode/skills`, `~/.gemini/config/skills`, `~/.grok/skills`) e lista as skills em Capacidades. Para usar uma delas num bot de outra CLI, o E6 guarda uma cópia na própria biblioteca, com a origem anotada (P29).
 
-Toda skill de fora vai para o worktree só dos bots com concessão, na pasta nativa de cada CLI, listada em `info/exclude`. Scripts de skills de fora sempre pedem aprovação.
+Toda skill de fora vai só para os bots com concessão: na pasta nativa da CLI no worktree, listada em `info/exclude`, ou, no Claude Code, no plugin da sessão, fora do worktree. Scripts de skills de fora sempre pedem aprovação.
 
 ## Marketplace de plugins (versão 1.1)
 
@@ -580,6 +641,7 @@ O `id` segue o formato reverso do registro oficial do MCP. Um publicador Verific
 | Tickets e PRs (22/12) | Crate e6-forge falando direto com as APIs, descoberta por consulta, tokens só no núcleo | Webhooks: exigem endereço público e um servidor do E6 recebendo dados do usuário. Servidores MCP oficiais ou gh e acli como caminho principal: tokens chegariam aos agentes e o E6 perderia o controle de escopo, limites e aprovação |
 | Login nas integrações (22/12) | Device flow no GitHub, OAuth com PKCE no Linear, tokens de API com escopos no Jira e no Bitbucket | OAuth com segredo no app (o app é público, o segredo vazaria) ou um servidor do E6 só para trocar o código pelo token |
 | Revisão de PR (22/12) | Só leitura pela API, sem checkout e sem rodar nada do PR | Checkout e rodar testes do PR: um PR de fork poderia rodar código na máquina do usuário |
+| Permissão do Claude Code (29/12) | Pelo stream (`--permission-prompt-tool stdio`), com `ask` para toda ferramenta, sem hooks e sem a configuração do repositório | Ferramenta `approval_prompt` no e6-mcp como principal: sem um `timeout` próprio, o pedido morre em 30 minutos de silêncio e o E6 não é avisado; fica como reserva. Perguntar se a pessoa confia no repositório e então carregar a configuração dele: o próprio agente poderia escrever um hook que aprova os pedidos dele |
 | Macs aceitos (22/12) | Só chip Apple, mínimo macOS 26 (P38) | Binário universal: 3D mais difícil de manter fluido nos Intel e testes próprios para eles |
 | Coleta de uso (22/12) | Anônima, com escolha no onboarding e lista fechada de eventos | Sem coleta: nenhum dado sobre o uso real para orientar melhorias |
 | Destino da coleta (22/12) | Umami no servidor do projeto, usado pelo app e pelo site, e o relay no mesmo servidor na fase 2 | Serviço de terceiros em nuvem: dados fora do controle do projeto. Serviço próprio: mais código para escrever e manter |
@@ -591,8 +653,7 @@ O `id` segue o formato reverso do registro oficial do MCP. Um publicador Verific
 - OpenCode: nome do evento de pedido de permissão e endpoint de resposta na API do `opencode serve`.
 - Grok: se o ACP entrega pedidos de permissão ao cliente e se suporta sessão longa com resume.
 - Antigravity: se existe um modo com aprovação interativa fora do terminal (ex.: ACP) e como o `--mode` se comporta.
-- Claude Code: comportamento de `--permission-prompt-tool` com sub-agentes em paralelo.
-- Skills: pastas conferidas na documentação oficial em 22/12/2026 (Claude Code: .claude/skills; Codex, OpenCode e Antigravity: .agents/skills; Grok: .grok/skills). Falta confirmar com as CLIs instaladas se o Grok também lê .agents/skills no projeto e se o Antigravity carrega skills no modo -p.
+- Skills: pastas conferidas na documentação oficial em 22/12/2026 (Codex, OpenCode e Antigravity: .agents/skills; Grok: .grok/skills). Falta confirmar com as CLIs instaladas se o Grok também lê .agents/skills no projeto e se o Antigravity carrega skills no modo -p.
 - Erros do app: se a pilha dos panics se resolve no aparelho com o dSYM dentro do app.
 - Relay de push: requisitos atuais do APNs (autenticação por chave .p8 e HTTP/2) e como o Tauri 2 entrega o token do aparelho no iOS.
 - Jira Cloud: nomes exatos dos escopos do token de API para ler, comentar, mudar status e criar link remoto, e os detalhes de paginação do `/rest/api/3/search/jql`.
@@ -605,7 +666,7 @@ O `id` segue o formato reverso do registro oficial do MCP. Um publicador Verific
 
 ## Fontes
 
-- [Claude Code sem interface](https://code.claude.com/docs/en/headless)
+- Claude Code: [sem interface](https://code.claude.com/docs/en/headless), [opções da CLI](https://code.claude.com/docs/en/cli-reference), [permissões](https://code.claude.com/docs/en/permissions) e [SDK oficial em Python](https://github.com/anthropics/claude-agent-sdk-python), que passa `stdio` à CLI
 - [Codex App Server](https://developers.openai.com/codex/app-server) e [MCP no Codex](https://developers.openai.com/codex/mcp)
 - [Servidor do OpenCode](https://opencode.ai/docs/server/), [MCP no OpenCode](https://opencode.ai/docs/mcp-servers) e [permissões do OpenCode](https://opencode.ai/docs/permissions/)
 - [Antigravity CLI sem interface](https://antigravity.google/docs/cli/headless) e [MCP no Antigravity CLI](https://www.antigravity.google/docs/cli/mcp)

@@ -88,7 +88,7 @@ O E6 traz um conjunto próprio de skills que ensina qualquer CLI a operar dentro
 | Id | Requisito | Prioridade | Fase |
 | --- | --- | --- | --- |
 | RF-SKL-01 | O app traz skills nativas com prefixo e6-, no formato Agent Skills (SKILL.md), versionadas e empacotadas junto com o app. | Obrigatório | 1 |
-| RF-SKL-02 | Toda sessão de toda CLI recebe as skills nativas: copiadas para a pasta de skills da CLI no worktree quando ela tem uma, e sempre disponíveis pelo MCP do E6 (list\_capabilities e get\_skill). | Obrigatório | 1 |
+| RF-SKL-02 | Toda sessão de toda CLI recebe as skills nativas: copiadas para a pasta de skills da CLI no worktree quando ela tem uma (no Claude Code, num plugin da sessão, fora do worktree), e sempre disponíveis pelo MCP do E6 (list\_capabilities e get\_skill). | Obrigatório | 1 |
 | RF-SKL-03 | O pacote de contexto de cada worktree traz um resumo curto do E6 (o que é, papel do bot, ferramentas do MCP, como reportar) e o índice das skills nativas, para CLIs que não carregam skills sozinhas (P24). | Obrigatório | 1 |
 | RF-SKL-04 | Skills por papel: o orquestrador recebe as skills de orquestração; bots comuns não recebem skills de ferramentas que não podem usar. | Obrigatório | 1 |
 | RF-SKL-05 | As skills nativas citam só ferramentas que existem na versão instalada; um teste do build compara o texto das skills com as ferramentas do MCP. | Obrigatório | 1 |
