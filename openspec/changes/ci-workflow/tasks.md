@@ -16,8 +16,8 @@ One local commit per task that changes a file. Nothing is pushed before 3.1.
 
 ## 3. Proof on GitHub (approved as a whole by ASSUMPTION 4)
 
-- [ ] 3.1 (main thread) Push the branch and open the PR. Done when `just check` is green on GitHub and the PR has the link and the time of the run.
-- [ ] 3.2 **The maintainer** runs `bash scripts/setup-github.sh` from this branch. Done when every line of the final check says `ok`, with `just check`, 15368 and the up-to-date setting read back.
+- [x] 3.1 (main thread) Push the branch and open the PR. Done when `just check` is green on GitHub and the PR has the link and the time of the run.
+- [x] 3.2 **The maintainer** runs `bash scripts/setup-github.sh` from this branch. Done when every line of the final check says `ok`, with `just check`, 15368 and the up-to-date setting read back.
 - [ ] 3.3 (main thread) Push a commit with one badly formatted file. Done when the run is red, the log names the file, and `gh pr view --json mergeStateStatus` says `BLOCKED`.
 - [ ] 3.4 (main thread) Push the revert of 3.3. Done when `mergeStateStatus` says `BLOCKED` while the run is going, and `CLEAN` once it is green.
 

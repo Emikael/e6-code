@@ -78,8 +78,8 @@ Each push waits for the previous run, or the cancellation would hide the red. Th
 ## Evidence so far
 
 - **Measured**, on a local M1 with an isolated home and no cache: tools, `just setup` (12 s) and `just check` (13 s) passed in 37 s in total, `git status` was clean, and a badly formatted file exited with 1.
-- **Inferred:** the runner takes longer, with 3 CPUs and a cold network. The PR records the real time.
-- **Not tested:** anything on a GitHub runner, and a well-formed but wrong SHA-256. The tasks prove both.
+- **Measured on GitHub:** the first run passed in 37 s, after 5 minutes waiting for a Mac.
+- **Broken on purpose**, in the local rehearsal: a well-formed but wrong SHA-256 for each archive stopped the job before unpacking it.
 - **Read back only:** the block after `main` moves, the refusal of another source and the refusal of an unpinned action. Trying them needs a second PR, a second app and one more push.
 - **From GitHub's docs, not tried:** a PR that targets another branch gets no check, and changing its target does not start one.
 
