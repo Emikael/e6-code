@@ -52,8 +52,8 @@ Saída: `docs/design/decisions.md`, com as capturas e os números, e os arquivos
 | --- | --- | --- | --- |
 | [~] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
 | [ ] | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
-| [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check | M0-1 |
-| [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6 | M0-1 |
+| [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check, e também um crate ou pacote nosso sem `FSL-1.1-ALv2` ou que aceite ser publicado | M0-1 |
+| [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6; o lint e os tipos do `just check` passam a cobrir `apps/` | M0-1 |
 | [ ] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR | M0-4 |
 | [ ] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
 

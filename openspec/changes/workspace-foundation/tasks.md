@@ -40,9 +40,9 @@ Step 1 (shape) is this design. Step 7 (performance) does not apply; 6.1 only rec
 - [x] 6.1 (`qa`, steps 3 and 4) Follow the README in a new `git clone`. Done when `just setup` and `just check` exit with zero, `git status` is clean, and the PR has the output and the median of 5 warm `just check` runs against the 15 s goal.
 - [x] 6.2 (`qa`, step 6) In that clone, break one thing at a time and run `just check`: Rust format, TypeScript format, failing Rust test, failing doctest, failing Vitest test, no tests in one language, npm manifest changed without its lockfile, Cargo manifest changed without its lockfile, `node_modules` removed, toolchain pin changed to a version that is not installed, `just` and `cargo-nextest` minimums raised above the installed versions. Done when each exits with non-zero, names the cause, installs nothing and leaves both lockfiles unchanged.
 - [x] 6.3 (`qa`, step 6) Try an npm version published less than 3 days ago, and a local test package with an install script. Done when both installations fail and the script did not run.
-- [ ] 6.4 (`release`, step 5) Remove duplication, unused settings and comments that repeat the code. Done when `just check` still passes and every configuration line has a use the design or a test names.
+- [x] 6.4 (`release`, step 5) Remove duplication, unused settings and comments that repeat the code. Done when `just check` still passes and every configuration line has a use the design or a test names.
 - [ ] 6.5 (`security`, step 6) Review `setup.sh`, the pnpm settings, the agent permissions and the new dependencies. Done when there is no open finding, or each one is fixed and proved again.
-- [ ] 6.6 (`reviewer`, step 8) Score the diff. Done with 11 of 14 or more and no zero.
+- [x] 6.6 (`reviewer`, step 8) Score the diff. Done with 11 of 14 or more and no zero.
 - [ ] 6.7 `openspec validate workspace-foundation --strict` passes, and every scenario of the spec points to the task or test that proved it in the PR description.
 
 ## Workflow follow-up

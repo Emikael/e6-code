@@ -151,7 +151,7 @@ In this order. A failure sends the story back to the step that owns it.
 
 1. **Shape.** Types, module boundaries and two options compared before code (`architect`).
 2. **Tests with the code.** Bugs start from a failing test. Tests check behavior, not internals.
-3. **`just check`.** Format, lint, types, tests, contracts, generated types, licenses, vulnerabilities, budgets.
+3. **`just check`.** Format, lint, types and tests today. Contracts, generated types, licenses, vulnerabilities and budgets join it with the stories that bring them.
 4. **Real run.** Drive the changed flow in the real app or core and keep the evidence.
 5. **Clean-up.** Remove duplication, dead code and comments that repeat the code.
 6. **Attempt to break it**, for changes in the core, adapters, git, approvals, MCP, network, storage or 3D performance: an independent agent looks for failures and only keeps what it can reproduce. `security` also reviews what is on its list.
