@@ -16,8 +16,8 @@ Estado: ` ` a fazer, `~` em andamento, `x` pronta (com o número do PR).
 | [x] #7 | P0-2 Abertura e botões | A abertura e os botões com todos os estados, na direção escolhida. O tempo e o desenho da abertura mudaram na P0-5 | Linguagem de movimento |
 | [x] #8 | P0-5 Telas principais | Todas as telas da 1.0 desenhadas na direção escolhida, nos dois temas, com dados de exemplo, e o desenho do ícone e da abertura, aprovados pelo mantenedor em três rodadas | O visual e o fluxo de cada tela, o ícone e a abertura |
 | [x] #9 | P0-7 Correções da crítica de design | Os problemas achados na crítica das telas da P0-5 corrigidos no protótipo, com as capturas refeitas e as regras em `docs/design/decisions.md` | Quando usar âmbar, onde o erro aparece e o nome de cada coisa |
-| [~] | P0-8 Cor do agente que espera | O agente que espera a pessoa mantém a cor do papel e ganha um ponto âmbar, em todas as telas que mostram o estado, com as capturas refeitas | Como o estado "esperando você" aparece no agente |
-| [ ] | P0-6 Logo e ícones | O logo, os arquivos finais do ícone do app para macOS, o símbolo de uma cor e o conjunto de ícones da v1, aprovados pelo mantenedor e salvos em `assets/` | A marca e os ícones definitivos |
+| [x] #10 | P0-8 Cor do agente que espera | O agente que espera a pessoa mantém a cor do papel e ganha um ponto âmbar, em todas as telas que mostram o estado, com as capturas refeitas | Como o estado "esperando você" aparece no agente |
+| [~] | P0-6 Logo e ícones | O logo, os arquivos finais do ícone do app para macOS, o símbolo de uma cor e o conjunto de ícones da v1, aprovados pelo mantenedor e salvos em `assets/` | A marca e os ícones definitivos |
 | [ ] | P0-3 Visual dentro do Tauri | A tela aprovada com 6 bots e as duas aberturas medidas na janela real do Tauri, no MacBook Air M1: tempo de abertura, fps, memória e CPU em repouso | Se o visual aprovado atende RNF-PRF-01, 02, 06 e 08, e se o app ainda precisa do React Three Fiber |
 | [ ] | P0-4 Claude Code sem interface | Um script abre uma sessão, recebe o streaming, responde um pedido de permissão e retoma a sessão | Se o caminho de aprovação do M1 e do M6 funciona |
 

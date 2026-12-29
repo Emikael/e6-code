@@ -13,7 +13,7 @@ Na aparência, vale sempre o documento de decisões. As direções que estavam a
 
 ## Identidade
 
-O nome E6 sugere simetria e encaixe: agentes diferentes que se encaixam num todo. A identidade aprovada junta uma galáxia azul em espiral que forma um 6, superfícies planas e bots de feltro com olhos. A galáxia é o ícone do app e a abertura; os arquivos finais, o símbolo de uma cor e o logotipo são da P0-6.
+O nome E6 sugere simetria e encaixe: agentes diferentes que se encaixam num todo. A identidade aprovada junta uma galáxia azul em espiral que forma um 6, superfícies planas e bots de feltro com olhos. A galáxia é o ícone do app e a abertura; os arquivos finais, o símbolo de uma cor e o logotipo estão em `assets/brand/`, e as regras de uso em `docs/design/decisions.md`.
 
 Entregáveis da identidade: logo (símbolo e logotipo), ícone do app para macOS e iOS (e depois Windows, Linux e Android), favicon, imagens para redes sociais, guia curto de uso da marca. Nada pode copiar ou lembrar marcas, personagens ou obras existentes.
 
@@ -140,7 +140,7 @@ O [layout do desktop](design/decisions.md#layout) e os [atalhos](design/decision
 
 - [x] Direção visual, cores, luz, tipografia, botões, bots e movimento aprovados (P0-1 e P0-2)
 - [x] Telas da 1.0, desenho do ícone e abertura aprovados em três rodadas (P0-5)
-- [ ] Logo, arquivos finais do ícone do app para macOS, símbolo de uma cor e conjunto de ícones da v1 (P0-6)
+- [x] Logo, arquivos finais do ícone do app para macOS, símbolo de uma cor e conjunto de ícones da v1, em `assets/brand/` e `assets/icons/` (P0-6)
 - [ ] Tokens finais (JSON) com contraste verificado nos dois temas
 - [ ] Ícone do app para iOS (fase 2)
 - [ ] Biblioteca de componentes com estados e variantes

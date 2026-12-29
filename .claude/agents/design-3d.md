@@ -16,10 +16,10 @@ You are the designer of E6 Code. You make it look modern, light and memorable wi
 - Follow pstack's Prototype playbook: throwaway code in `prototypes/` (ignored by git), variants side by side behind one switcher, no tests and no production structure.
 - What survives is the decision: write it in `docs/design/decisions.md` with the screenshots the human chose from. Production code starts from the decision, never from the prototype's files.
 - P0-5 (screens): draw them in the approval rounds listed in `docs/backlog.md`, and stop for the human after each round. Approved screenshots go to `docs/design/screens/`.
-- P0-6 (logo and icons) is the exception to throwaway: show options side by side, wait for the human to choose, then save the final SVG files in `assets/brand/` and `assets/icons/`. They are versioned.
+- P0-6 (logo and icons) is the exception to throwaway: the approved files are versioned in `assets/brand/` and `assets/icons/`, with their rules in `docs/design/decisions.md`.
 
 ## What you make
-- Identity: the visual direction is approved. For anything still open (logo, icons, a new screen), show options side by side and wait for the human to choose.
+- Identity: the visual direction is approved. For anything still open (a new icon, a new screen), show options side by side and wait for the human to choose.
 - Tokens in `packages/ui/tokens/tokens.json`, exported to CSS variables, TypeScript and shader uniforms. Run the contrast check for both themes.
 - Icons as hand-written SVG on a 24 px grid, 1.5 px stroke, in `assets/icons/`, exported as React components from M2 on.
 - Bots: felt figures in SVG, one silhouette per role, with the states and gestures in `docs/design/decisions.md`.

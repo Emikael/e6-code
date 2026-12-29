@@ -1,0 +1,9 @@
+{
+  "fill" : { "linear-gradient" : [ "srgb:0.07800,0.12200,0.25900,1.00000", "srgb:0.01200,0.02000,0.05100,1.00000" ] },
+  "groups" : [
+    { "name" : "eyes", "layers" : [ { "glass" : false, "image-name" : "eyes.svg", "name" : "eyes" } ], "shadow" : { "kind" : "none", "opacity" : 0 }, "specular" : false, "translucency" : { "enabled" : false, "value" : 0 } },
+    { "name" : "galaxy", "layers" : [ { "glass" : false, "image-name" : "light.png", "name" : "light" } ], "shadow" : { "kind" : "none", "opacity" : 0 }, "specular" : false, "translucency" : { "enabled" : false, "value" : 0 } },
+    { "name" : "space", "layers" : [ { "glass" : false, "image-name" : "space.png", "name" : "space" } ], "shadow" : { "kind" : "none", "opacity" : 0 }, "specular" : false, "translucency" : { "enabled" : false, "value" : 0 } }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}

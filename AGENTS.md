@@ -21,7 +21,7 @@ Before proposing or changing anything, read the parts of these that touch your t
 | Test and security plan | `docs/05-test-and-security-plan.md` |
 | Landing page plan (internal, not in the public repository) | `docs/internal/06-landing-page.md` |
 | Stories by milestone | `docs/backlog.md` |
-| Approved look: colors, type, light, motion, buttons, bots, layout (wins on appearance) | `docs/design/decisions.md`, `docs/design/screens/` |
+| Approved look: brand, icons, colors, type, light, motion, buttons, bots, layout (wins on appearance) | `docs/design/decisions.md`, `docs/design/screens/` |
 | Specs and active changes | `openspec/` |
 | Architecture decision records | `docs/adr/` |
 
