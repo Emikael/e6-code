@@ -36,7 +36,7 @@ O desktop inicia o e6d como processo separado e encerra junto com ele (P4). Num 
 
 | Camada | Escolha | Observação |
 | --- | --- | --- |
-| Núcleo | Rust estável, tokio, axum (WebSocket), serde | Versões fixadas no M0 com a mais recente estável |
+| Núcleo | Rust estável, tokio, axum (WebSocket), serde | Versão do Rust em `rust-toolchain.toml`; das crates, em `Cargo.lock` |
 | Banco | SQLite com WAL, rusqlite, FTS5 e extensão de vetores sqlite-vec | Um arquivo por workspace |
 | Embeddings | fastembed (ONNX) com modelo pequeno, local | P6; modelo baixado na primeira vez e contado no painel de disco |
 | MCP | rmcp, o SDK Rust oficial do MCP | Transporte stdio no binário e6-mcp |
@@ -47,7 +47,7 @@ O desktop inicia o e6d como processo separado e encerra junto com ele (P4). Num 
 | Tipos compartilhados | specta (ou ts-rs) gerando TypeScript do Rust | RNF-MAN-02 |
 | i18n | i18next (UI) e chaves de mensagem no núcleo | Inglês e pt-BR |
 | Mobile | Tauri 2 Mobile (iOS na fase 2, Android na fase 4) | Tauri 2 suporta iOS e Android desde o 2.0 estável |
-| Monorepo | Cargo workspace + pnpm workspaces + just | Um comando por tarefa comum |
+| Monorepo | Cargo workspace + pnpm workspaces + just | Um comando por tarefa comum. Versões do Node, do pnpm e dos pacotes em `package.json` e `pnpm-lock.yaml`; do nextest, em `.config/nextest.toml` |
 | Plataforma macOS | Só Macs com chip Apple (aarch64-apple-darwin), macOS 26 ou mais novo (P38) | Decidido em 22/12 (P3); sem build Intel nem binário universal |
 | Coleta anônima | Crate e6-telemetry no núcleo, envio para o Umami no servidor do projeto; erros para o Bugsink no mesmo servidor (P44) | Decidido em 22/12 (P14); servidor próprio e Umami decididos (P33, P39); valores enviados e prazo de retenção decididos (P41, P40); número mensal, lista de eventos e job de retenção são premissas (P43, P34, P40) |
 | Relay de push | Crate e6-relay: Rust com axum e cliente APNs, sem banco | Fase 2, decidido em 22/12 (P7); mesmo servidor da coleta, decidido em 22/12 (P32) |
@@ -59,9 +59,13 @@ e6-code/
 ├─ AGENTS.md            # fonte única de regras para agentes
 ├─ CLAUDE.md            # importa AGENTS.md + notas do Claude Code
 ├─ LICENSE              # FSL-1.1-ALv2 (P15)
+├─ THIRD-PARTY-NOTICES.md # avisos de licença dos arquivos de terceiros
+├─ justfile             # comandos do repositório
 ├─ CLA.md               # acordo de contribuição, aceito uma vez no pull request (P35, P47)
 ├─ TELEMETRY.md         # lista pública dos eventos da coleta anônima (P34)
 ├─ .claude/agents/      # sub-agentes do Claude Code (design, QA, segurança…)
+├─ .agents/skills/      # skills do OpenSpec, geradas pela CLI dele
+├─ scripts/             # preparo do clone e configuração do GitHub
 ├─ skills/              # skills nativas e6-* (SKILL.md), empacotadas no app
 ├─ openspec/            # propostas e specs (OpenSpec)
 ├─ docs/                # estes documentos em Markdown + ADRs

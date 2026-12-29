@@ -44,6 +44,7 @@ When they disagree: `AGENTS.md`, then the approved proposal, then pstack.
 
 - Never run with `--dangerously-skip-permissions`.
 - `.claude/settings.json` asks the human on every `git push`, PR and `gh api` call, and blocks force-push, pushes to `main`, tags, releases, merges and deploys. GitHub rules block direct changes to `main` too. Do not work around either; ask the human.
+- Each `just` recipe has its own allow rule there. A new recipe gets a new line, never `Bash(just *)`, which also approves `just --command <anything>`.
 
 ## Things that look harmless but are not
 

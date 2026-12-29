@@ -62,7 +62,7 @@ Saída: `docs/design/decisions.md`, com as capturas e os números, e os arquivos
 | | História | Resultado que encerra | Requisitos | Depende de |
 | --- | --- | --- | --- | --- |
 | [ ] | M1-1 Protocolo | Tipos em Rust geram o TypeScript; um tipo alterado sem regenerar quebra o check | RF-CLI-02 | M0 |
-| [ ] | M1-2 Núcleo no ar | `e6d serve` abre, aceita um cliente local e fecha sem deixar processo | RF-DSK-02 | M1-1 |
+| [ ] | M1-2 Núcleo no ar | `e6d serve` abre, aceita um cliente local e fecha sem deixar processo; menos de 80% de cobertura nas crates de domínio quebra o check | RF-DSK-02, RNF-MAN-01 | M1-1 |
 | [ ] | M1-3 Registro de eventos | Eventos gravados no SQLite sobrevivem a uma queda e o cliente continua de onde parou | RF-ORQ-07 | M1-2 |
 | [ ] | M1-4 CLI falsa | Um binário de teste repete gravações de sessões para todos os testes seguintes | RF-CLI-02 | M1-1 |
 | [ ] | M1-5 Detectar CLIs | O núcleo lista as CLIs instaladas, a versão e se há login, sem ler credenciais | RF-ONB-01, RF-CLI-06 | M1-2 |
