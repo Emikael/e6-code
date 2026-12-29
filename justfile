@@ -1,7 +1,12 @@
 set minimum-version := '1.60.0'
 
-# Cargo must not download a toolchain on its own: `just setup` asks first.
+# Only `just setup` downloads, and it asks before a global install.
 export RUSTUP_AUTO_INSTALL := "0"
+export pnpm_config_offline := "true"
+export pnpm_config_frozen_lockfile := "true"
+
+# It would replace the pinned toolchain.
+unexport RUSTUP_TOOLCHAIN
 
 [private]
 default:
@@ -29,15 +34,16 @@ lint: lint-rust lint-ts
 
 # Run clippy, with every warning denied
 lint-rust:
+    @! grep -L '^workspace = true' crates/*/Cargo.toml | sed 's/$/: must inherit the workspace lints/' | grep .
     CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --all-features --frozen
 
 # Run ESLint, with no warnings allowed
 lint-ts:
-    pnpm exec eslint --max-warnings 0 packages '*.config.{js,ts}'
+    pnpm exec eslint --config eslint.config.js --max-warnings 0 packages '*.config.{js,ts}'
 
 # Type-check every package with the shared options; fails when there is none
 types:
-    @! grep -L '"extends": "../../tsconfig.base.json"' packages/*/tsconfig.json | sed 's/$/: must extend tsconfig.base.json/' | grep .
+    @! grep -L '^ *"extends": "../../tsconfig.base.json"' packages/*/tsconfig.json | sed 's/$/: must extend tsconfig.base.json/' | grep .
     pnpm --recursive --fail-if-no-match exec tsc
 
 # Run the Rust, TypeScript and setup tests

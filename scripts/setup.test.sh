@@ -5,6 +5,7 @@
 #   SETUP_SH=/path/to/setup.sh bash scripts/setup.test.sh
 set -u
 
+unset CDPATH
 SETUP_SH=${SETUP_SH:-$(cd "$(dirname "$0")" && pwd -P)/setup.sh}
 if [ ! -f "$SETUP_SH" ]; then
   echo "setup.test: $SETUP_SH does not exist" >&2
@@ -36,7 +37,8 @@ cat >"$tmp/fake" <<'FAKE'
 tool=${0##*/}
 c=$(cd "${0%/*}/.." && pwd -P)
 s=$c/state
-printf '%s|%s|%s|%s\n' "$tool" "$*" "$(pwd -P)" "${RUSTUP_AUTO_INSTALL-unset}" >>"$c/calls"
+printf '%s|%s|%s|%s\n' "$tool" "$*" "$(pwd -P)" \
+  "${RUSTUP_AUTO_INSTALL-unset} ${RUSTUP_TOOLCHAIN-unset} ${pnpm_config_offline-unset}" >>"$c/calls"
 host=aarch64-apple-darwin
 
 fail_if() {
@@ -56,11 +58,11 @@ case "$tool $*" in
     fail_if brew_fail
     ln "$0" "$c/bin/pnpm"
     ;;
+  "brew upgrade pnpm") echo 12.0.0 >"$s/pnpm_version" ;;
   "rustup toolchain list") cat "$s/toolchains" ;;
   "rustup component list --installed --toolchain "*) cat "$s/components-$5" ;;
-  "rustup toolchain install")
-    v=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
-    [ -n "$v" ] || exit 1
+  "rustup toolchain install "[0-9]*" --profile minimal --component rustfmt,clippy")
+    v=$3
     echo "$v-$host" >>"$s/toolchains"
     printf '%s\n' "clippy-$host" "rustfmt-$host" >"$s/components-$v"
     ;;
@@ -68,7 +70,7 @@ case "$tool $*" in
     v=$(cat "$s/nextest_version")
     printf 'cargo-nextest %s (0000000 2026-11-30)\nrelease: %s\nhost: %s\n' "$v" "$v" "$host"
     ;;
-  "pnpm --version") echo 8.0.0 ;;
+  "pnpm --version") cat "$s/pnpm_version" ;;
   "pnpm install --frozen-lockfile") fail_if pnpm_fail ;;
   "cargo fetch --locked") fail_if cargo_fail ;;
   *)
@@ -94,21 +96,24 @@ new_case() {
   RC=
   CWD=$repo
   SCRIPT=scripts/setup.sh
-  mkdir -p "$dir/bin" "$dir/state" "$dir/home" "$dir/elsewhere" "$repo/scripts" "$repo/.config"
+  mkdir -p "$dir/bin" "$dir/state" "$dir/home" "$dir/elsewhere/scripts" "$repo/scripts" "$repo/.config"
   for tool in brew rustup cargo cargo-nextest pnpm curl wget sudo; do
     ln "$tmp/fake" "$dir/bin/$tool"
   done
   cp "$SETUP_SH" "$repo/scripts/setup.sh"
   write_pins 1.73.2 0.9.207 9.8.7
-  printf '[workspace]\n' >"$repo/Cargo.toml"
-  printf 'version = 4\n' >"$repo/Cargo.lock"
   printf '1.73.2-aarch64-apple-darwin (active)\n' >"$dir/state/toolchains"
   printf '%s-aarch64-apple-darwin\n' clippy rustfmt >"$dir/state/components-1.73.2"
   nextest_at 0.9.207
+  echo 10.0.0 >"$dir/state/pnpm_version"
 }
 
+rust_install() { echo "rustup toolchain install $1 --profile minimal --component rustfmt,clippy"; }
 nextest_at() { echo "$1" >"$dir/state/nextest_version"; }
-drop_toolchain() { echo 'stable-aarch64-apple-darwin (default)' >"$dir/state/toolchains"; }
+drop_toolchain() { # a look-alike version stays, so a loose name match is caught
+  echo '11.73.2-aarch64-apple-darwin (default)' >"$dir/state/toolchains"
+  rm "$dir/state/components-1.73.2"
+}
 without() { rm -f "$dir/bin/$1"; }
 flag() { : >"$dir/state/$1"; }
 unflag() { rm -f "$dir/state/$1"; }
@@ -125,24 +130,26 @@ begin_run() {
 
 # Rules that hold for every run, whatever the case.
 end_run() {
-  local tool args cwd auto
+  local tool args cwd env
   [ "$before" = "$(snapshot)" ] || fail "setup changed files in the repository"
-  while IFS='|' read -r tool args cwd auto; do
-    [ "$auto" = 0 ] || fail "RUSTUP_AUTO_INSTALL was '$auto' for: $tool $args"
+  while IFS='|' read -r tool args cwd env; do
+    [ "$env" = "0 unset unset" ] || fail "RUSTUP_AUTO_INSTALL, RUSTUP_TOOLCHAIN, pnpm_config_offline were '$env' for: $tool $args"
     case "$tool $args" in
       "pnpm --version")
         case "$cwd/" in "$repo/"*) fail "pnpm --version ran inside the repository" ;; esac
         ;;
-      "rustup toolchain install" | "$PNPM_INSTALL" | "$CARGO_FETCH")
+      "rustup toolchain install "* | "$PNPM_INSTALL" | "$CARGO_FETCH")
         [ "$cwd" = "$repo" ] || fail "'$tool $args' ran in $cwd, not in the repository root"
         ;;
     esac
   done <"$dir/calls"
 }
 
-# env -i keeps the real HOME, PATH and RUSTUP_AUTO_INSTALL away from the script.
+# env -i keeps the real HOME and PATH away from the script. The last three variables
+# would send it to another folder, toolchain or an offline install if it kept them.
 limited() {
   env -i HOME="$dir/home" PATH="$dir/bin:/usr/bin:/bin" TERM=dumb TMPDIR="$tmp" \
+    CDPATH="$dir/elsewhere" RUSTUP_TOOLCHAIN=nightly pnpm_config_offline=true \
     /usr/bin/perl -e 'alarm shift; exec @ARGV or exit 127' "$LIMIT" "$@"
 }
 
@@ -167,22 +174,15 @@ type_answer() {
   done
 }
 
-in_terminal() { # command line for bash inside a pseudo-terminal
-  cd "$CWD" || return
-  limited /usr/bin/script -q /dev/null /bin/bash -c "$1; echo \$? >\"\$0\"" "$dir/rc" >"$dir/out" 2>&1
-  : >"$dir/ended"
-}
-
 # With a second argument, the script reads a pipe while its output stays on the terminal.
 run_tty() { # answer (printf escapes), command line
   begin_run
-  type_answer "$1" | (in_terminal "${2:-/bin/bash '$SCRIPT'}")
-  if [ -s "$dir/rc" ]; then
-    RC=$(cat "$dir/rc")
-  else
-    RC=timeout
-    fail "timed out after ${LIMIT}s, or the terminal closed early"
-  fi
+  type_answer "$1" | {
+    cd "$CWD" && limited /usr/bin/script -q /dev/null /bin/bash -c \
+      "${2:-/bin/bash '$SCRIPT'}; echo \$? >\"\$0\"" "$dir/rc" >"$dir/out" 2>&1
+    : >"$dir/ended"
+  }
+  RC=$(cat "$dir/rc" 2>/dev/null) || { RC=timeout && fail "timed out, or the terminal closed early"; }
   end_run
 }
 
@@ -199,6 +199,12 @@ expect_changes() {
 }
 
 expect_prepared() { expect_changes "$@" "$PNPM_INSTALL" "$CARGO_FETCH"; }
+
+expect_nothing_installed() { # times asked
+  expect_refused
+  expect_prompts "$1"
+  expect_changes
+}
 
 expect_out() {
   local text
@@ -240,27 +246,21 @@ result "all tools present and newer than the minimum, no terminal"
 new_case
 without cargo-nextest
 run
-expect_refused
-expect_changes
-expect_prompts 0
+expect_nothing_installed 0
 expect_out cargo-nextest missing 0.9.207 "brew install cargo-nextest"
 result "missing tool without a terminal: printed, not installed"
 
 new_case
 without cargo-nextest
 run_tty 'y\n' "echo y | /bin/bash '$SCRIPT'"
-expect_refused
-expect_changes
-expect_prompts 0
+expect_nothing_installed 0
 result "answer piped in installs nothing"
 
 for answer in '\n' 'n\n' 'yes please\n'; do
   new_case
   without cargo-nextest
   run_tty "$answer"
-  expect_refused
-  expect_prompts 1
-  expect_changes
+  expect_nothing_installed 1
   result "answer '${answer%\\n}' installs nothing"
 done
 
@@ -283,8 +283,8 @@ without pnpm
 run_tty 'yes\n'
 expect_ok
 expect_prompts 1
-expect_out 1.73.2 0.9.207 9.8.7 "rustup toolchain install" "brew install cargo-nextest" "brew install pnpm"
-expect_prepared "rustup toolchain install" "brew install cargo-nextest" "brew install pnpm"
+expect_out 0.9.207 9.8.7 "$(rust_install 1.73.2)" "brew install cargo-nextest" "brew install pnpm"
+expect_prepared "$(rust_install 1.73.2)" "brew install cargo-nextest" "brew install pnpm"
 result "several tools missing: all listed, one question"
 
 new_case
@@ -297,11 +297,19 @@ expect_prepared "brew upgrade cargo-nextest"
 result "0.9.99 is older than 0.9.154 and is upgraded"
 
 new_case
+echo 9.15.9 >"$dir/state/pnpm_version"
+run_tty 'y\n'
+expect_ok
+expect_out 9.15.9 "10.0.0 or later"
+expect_prepared "brew upgrade pnpm"
+result "pnpm 9 does not switch to the pinned version and is upgraded"
+
+new_case
 echo rustfmt-aarch64-apple-darwin >"$dir/state/components-1.73.2"
 run_tty 'y\n'
 expect_ok
 expect_out clippy
-expect_prepared "rustup toolchain install"
+expect_prepared "$(rust_install 1.73.2)"
 result "missing component is installed"
 
 new_case
@@ -348,9 +356,7 @@ without brew
 without cargo-nextest
 without pnpm
 run_tty 'y\n'
-expect_refused
-expect_changes
-expect_prompts 0
+expect_nothing_installed 0
 expect_out https://nexte.st https://pnpm.io
 result "no Homebrew: official pages, nothing installed"
 
@@ -358,9 +364,7 @@ new_case
 without rustup
 without cargo
 run_tty 'y\n'
-expect_refused
-expect_changes
-expect_prompts 0
+expect_nothing_installed 0
 expect_out https://rustup.rs
 result "no rustup: official page, nothing installed"
 
@@ -372,15 +376,13 @@ SCRIPT=$repo/scripts/setup.sh
 run_tty 'YES\n'
 expect_ok
 expect_out 1.66.4 0.9.311 7.6.5
-expect_prepared "rustup toolchain install" "brew upgrade cargo-nextest" "brew install pnpm"
+expect_prepared "$(rust_install 1.66.4)" "brew upgrade cargo-nextest" "brew install pnpm"
 result "pins are read from the files, run from another directory"
 
 new_case
 write_pins stable 0.9.207 9.8.7
 run_tty 'y\n'
-expect_refused
-expect_changes
-expect_prompts 0
+expect_nothing_installed 0
 expect_out rust-toolchain.toml
 result "unreadable pin stops and names the file"
 

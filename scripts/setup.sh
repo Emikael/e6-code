@@ -3,6 +3,8 @@
 # Global tools are installed only from here, and only after a yes typed in a terminal.
 set -uo pipefail
 export RUSTUP_AUTO_INSTALL=0
+# Inherited, these would change the folder, the toolchain or the download below.
+unset CDPATH RUSTUP_TOOLCHAIN pnpm_config_offline
 
 die() {
   echo "setup: $*" >&2
@@ -21,6 +23,7 @@ read_pin() { # file, sed substitution that prints the version
 rust_pin=$(read_pin rust-toolchain.toml 's/^channel *= *"\([^"]*\)".*/\1/p') || exit 1
 nextest_min=$(read_pin .config/nextest.toml 's/^nextest-version *=.*required *= *"\([^"]*\)".*/\1/p') || exit 1
 pnpm_pin=$(read_pin package.json 's/.*"packageManager": *"pnpm@\([0-9.]*\)[+"].*/\1/p') || exit 1
+pnpm_min=10.0.0 # Older ones run install scripts and do not switch to the pinned version.
 
 older() { # version, minimum
   local i
@@ -28,8 +31,8 @@ older() { # version, minimum
   IFS=. read -r -a have <<<"$1"
   IFS=. read -r -a want <<<"$2"
   for i in 0 1 2; do
-    ((10#${have[i]} < 10#${want[i]})) && return 0
-    ((10#${have[i]} > 10#${want[i]})) && return 1
+    ((have[i] < want[i])) && return 0
+    ((have[i] > want[i])) && return 1
   done
   return 1
 }
@@ -65,7 +68,8 @@ check_rust() {
     [ -n "$without" ] || return 0
     without="installed without$without"
   fi
-  need "Rust toolchain" "${without:-missing}" "$rust_pin with rustfmt and clippy" "rustup toolchain install"
+  need "Rust toolchain" "${without:-missing}" "$rust_pin with rustfmt and clippy" \
+    "rustup toolchain install $rust_pin --profile minimal --component rustfmt,clippy"
 }
 
 check_nextest() {
@@ -81,13 +85,16 @@ check_nextest() {
 }
 
 check_pnpm() {
-  local found=missing
-  if command -v pnpm >/dev/null; then
-    # Outside the repository, so that pnpm does not switch to (and download) the pinned version.
-    (cd / && pnpm --version >/dev/null) && return 0
-    found="installed, but 'pnpm --version' fails"
+  local found required="$pnpm_min or later, which switches to $pnpm_pin" page=https://pnpm.io
+  if ! command -v pnpm >/dev/null; then
+    need_from_brew pnpm missing "$required" install "$page"
+    return
   fi
-  need_from_brew pnpm "$found" "$pnpm_pin (any installed pnpm switches to it)" install https://pnpm.io
+  # Outside the repository, so that pnpm does not switch to (and download) the pinned version.
+  found=$(cd / && pnpm --version | sed -n '1s/^\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
+  if [ -z "$found" ] || older "$found" "$pnpm_min"; then
+    need_from_brew pnpm "${found:-unreadable version}" "$required" upgrade "$page"
+  fi
 }
 
 check_tools() {
@@ -115,7 +122,6 @@ if [ ${#commands[@]} -gt 0 ]; then
     read -r -a argv <<<"$command_line"
     "${argv[@]}" || die "failed: $command_line"
   done
-  hash -r
   check_tools
   [ ${#commands[@]} -eq 0 ] || die "still missing or outdated after the install, see above."
 fi
