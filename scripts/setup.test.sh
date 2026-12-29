@@ -61,7 +61,7 @@ case "$tool $*" in
   "brew upgrade pnpm") echo 12.0.0 >"$s/pnpm_version" ;;
   "rustup toolchain list") cat "$s/toolchains" ;;
   "rustup component list --installed --toolchain "*) cat "$s/components-$5" ;;
-  "rustup toolchain install "[0-9]*" --profile minimal --component rustfmt,clippy")
+  "rustup toolchain install "[0-9]*" --profile minimal --component rustfmt,clippy --no-self-update")
     v=$3
     echo "$v-$host" >>"$s/toolchains"
     printf '%s\n' "clippy-$host" "rustfmt-$host" >"$s/components-$v"
@@ -108,7 +108,7 @@ new_case() {
   echo 10.0.0 >"$dir/state/pnpm_version"
 }
 
-rust_install() { echo "rustup toolchain install $1 --profile minimal --component rustfmt,clippy"; }
+rust_install() { echo "rustup toolchain install $1 --profile minimal --component rustfmt,clippy --no-self-update"; }
 nextest_at() { echo "$1" >"$dir/state/nextest_version"; }
 drop_toolchain() { # a look-alike version stays, so a loose name match is caught
   echo '11.73.2-aarch64-apple-darwin (default)' >"$dir/state/toolchains"
@@ -130,10 +130,11 @@ begin_run() {
 
 # Rules that hold for every run, whatever the case.
 end_run() {
-  local tool args cwd env
+  local tool args cwd env pin
+  pin=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$repo/rust-toolchain.toml")
   [ "$before" = "$(snapshot)" ] || fail "setup changed files in the repository"
   while IFS='|' read -r tool args cwd env; do
-    [ "$env" = "0 unset unset" ] || fail "RUSTUP_AUTO_INSTALL, RUSTUP_TOOLCHAIN, pnpm_config_offline were '$env' for: $tool $args"
+    [ "$env" = "0 $pin unset" ] || fail "RUSTUP_AUTO_INSTALL, RUSTUP_TOOLCHAIN, pnpm_config_offline were '$env' for: $tool $args"
     case "$tool $args" in
       "pnpm --version")
         case "$cwd/" in "$repo/"*) fail "pnpm --version ran inside the repository" ;; esac

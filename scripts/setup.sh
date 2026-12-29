@@ -3,8 +3,8 @@
 # Global tools are installed only from here, and only after a yes typed in a terminal.
 set -uo pipefail
 export RUSTUP_AUTO_INSTALL=0
-# Inherited, these would change the folder, the toolchain or the download below.
-unset CDPATH RUSTUP_TOOLCHAIN pnpm_config_offline
+# Inherited, these would change the folder or stop the download below.
+unset CDPATH pnpm_config_offline
 
 die() {
   echo "setup: $*" >&2
@@ -21,6 +21,7 @@ read_pin() { # file, sed substitution that prints the version
 }
 
 rust_pin=$(read_pin rust-toolchain.toml 's/^channel *= *"\([^"]*\)".*/\1/p') || exit 1
+export RUSTUP_TOOLCHAIN=$rust_pin # Wins over `rustup override` and a `rust-toolchain` file.
 nextest_min=$(read_pin .config/nextest.toml 's/^nextest-version *=.*required *= *"\([^"]*\)".*/\1/p') || exit 1
 pnpm_pin=$(read_pin package.json 's/.*"packageManager": *"pnpm@\([0-9.]*\)[+"].*/\1/p') || exit 1
 pnpm_min=10.0.0 # Older ones run install scripts and do not switch to the pinned version.
@@ -69,7 +70,7 @@ check_rust() {
     without="installed without$without"
   fi
   need "Rust toolchain" "${without:-missing}" "$rust_pin with rustfmt and clippy" \
-    "rustup toolchain install $rust_pin --profile minimal --component rustfmt,clippy"
+    "rustup toolchain install $rust_pin --profile minimal --component rustfmt,clippy --no-self-update"
 }
 
 check_nextest() {

@@ -5,8 +5,8 @@ export RUSTUP_AUTO_INSTALL := "0"
 export pnpm_config_offline := "true"
 export pnpm_config_frozen_lockfile := "true"
 
-# It would replace the pinned toolchain.
-unexport RUSTUP_TOOLCHAIN
+# The environment wins over `rustup override` and a `rust-toolchain` file, so the pin always applies.
+export RUSTUP_TOOLCHAIN := `sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml`
 
 [private]
 default:
@@ -34,7 +34,8 @@ lint: lint-rust lint-ts
 
 # Run clippy, with every warning denied
 lint-rust:
-    @! grep -L '^workspace = true' crates/*/Cargo.toml | sed 's/$/: must inherit the workspace lints/' | grep .
+    @for f in crates/*/Cargo.toml; do grep -A1 '^\[lints\]$' "$f" | grep -qx 'workspace = true' || echo "$f: must have [lints] with workspace = true"; done | { ! grep .; }
+    @! grep -rn --include='*.rs' '#!\[allow' crates | sed 's/$/  <- use #![expect(…, reason = "…")]/' | grep .
     CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --all-features --frozen
 
 # Run ESLint, with no warnings allowed
