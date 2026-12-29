@@ -109,7 +109,7 @@ Cada teste cita o id do requisito no nome ou num comentário. Um script gera a m
 | Interceptação na rede | Ataque no Wi-Fi | TLS sempre fora do loopback, com certificado fixado pelo QR | Teste com certificado diferente |
 | Outro processo local | Processo do mesmo Mac conecta no socket do e6d | Socket Unix com permissão 0600 e token por sessão | Teste de conexão sem token |
 | Atualização maliciosa | Release adulterado | Assinatura do updater verificada; notarização no macOS; chave privada só no CI | Teste do updater com assinatura inválida |
-| Cadeia de dependências | Pacote comprometido | Lockfiles, cargo deny e audit, actions fixadas por SHA, ferramentas do CI conferidas por SHA-256, revisão de dependências novas | Gates do CI |
+| Cadeia de dependências | Pacote comprometido | Lockfiles, cargo deny e audit, actions fixadas por SHA, ferramentas do CI conferidas por SHA-256 (o Rust, pelo rustup), revisão de dependências novas | Gates do CI |
 | XSS na interface | Saída de agente com HTML ou link malicioso | Markdown renderizado sem HTML bruto; CSP restritiva; webview sem conteúdo remoto; links abrem no navegador do sistema | Testes de componente com cargas de XSS |
 | Perda de trabalho do usuário | Merge sobrescreve alterações não commitadas na principal | Merge feito em worktree de integração; principal suja exige confirmação; nunca `reset --hard` no diretório do usuário | Testes git com principal suja |
 | Esgotamento de recursos | Sub-agentes em cascata ou disco cheio | Limites de sessões, aviso de disco baixo, pausa de novos worktrees | Teste de limite e de disco cheio simulado |

@@ -63,7 +63,7 @@ jobs:
     "required_status_checks": [{ "context": "just check", "integration_id": 15368 }] } }
 ```
 
-15368 is GitHub Actions. `setup-github.sh` adds `required_status_checks` to the "main rules" line, plus one check that reads back the name, the source and the up-to-date setting.
+15368 is GitHub Actions. `setup-github.sh` adds `required_status_checks` to the "main rules" line, plus two checks: one reads back the name, the source and the up-to-date setting, the other that nobody can bypass the rules.
 
 ### 4. Proof on GitHub
 
@@ -86,6 +86,9 @@ Each push waits for the previous run, or the cancellation would hide the red. Th
 No RNF-PRF budget applies. Threat it touches: "Cadeia de dependências" in `docs/05`, a compromised action or tool.
 
 - [A PR weakens the workflow, the `justfile` or a test, and still goes green] → Accepted (ASSUMPTION 5). The human reads the diff. Review this before outsiders can open PRs.
+- [A workflow on a pushed branch asks for `statuses: write` and reports `just check` itself] → Accepted. It needs write access, which only the owner has, and a red run still blocks. Pinning the workflow file is a rule for organizations only.
+- [Rust has a version pin and no SHA-256 here] → Accepted. rustup verifies what it downloads against its own manifest, over TLS.
+- [Older `curl` versions exit with 0 after a failed download when `--retry` is set] → The checksum line stops the step, because the file is missing or incomplete. Never remove it.
 - [GitHub retires `macos-26`] → The PR that changes the label runs with its own workflow, so it can pass by itself.
 
 ## Migration Plan

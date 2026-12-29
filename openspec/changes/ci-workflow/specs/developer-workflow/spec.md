@@ -29,11 +29,11 @@ Each push to a pull request SHALL run `just setup` and `just check` on a clean A
 - **THEN** the merge is blocked until the branch includes the new `main` and the check passes again
 
 #### Scenario: Something else reports the same name
-- **WHEN** another app or a token reports `just check` as passed
+- **WHEN** another app, or a token from outside GitHub Actions, reports `just check` as passed
 - **THEN** the report does not count and the merge stays blocked
 
 #### Scenario: The rule was changed on GitHub
-- **WHEN** the rule is missing, or its name, source or up-to-date setting differs from the repository's
+- **WHEN** the rule is missing, its name, source or up-to-date setting differs from the repository's, or someone may bypass it
 - **THEN** `scripts/setup-github.sh --check` names the difference and exits with non-zero
 
 ### Requirement: The check runs with minimal trust

@@ -5,9 +5,9 @@ One local commit per task that changes a file. Nothing is pushed before 3.1.
 ## 1. Workflow and rule
 
 - [x] 1.1 (`release`) Write `.github/workflows/check.yml` as in design sections 1 and 2. Done when its steps, run in order in a fresh clone with an isolated home and none of the user's tools on the path, exit with zero and leave `git status` clean.
-- [ ] 1.2 (`qa`) Break the preparation in that clone, one thing at a time: another valid SHA-256 for each of the three archives, a download address that does not answer, and the `just` and nextest minimums raised above the pinned versions. Done when each run exits with non-zero, a wrong SHA-256 leaves nothing unpacked from that archive, and a raised minimum is named in the output.
+- [x] 1.2 (`qa`) Break the preparation in that clone, one thing at a time: another valid SHA-256 for each of the three archives, a download address that does not answer, and the `just` and nextest minimums raised above the pinned versions. Done when each run exits with non-zero, a wrong SHA-256 leaves nothing unpacked from that archive, and a raised minimum is named in the output.
 - [x] 1.3 (`release`) Run actionlint 1.7.12 and zizmor 1.33.1 from a temporary folder, after verifying the checksum of each download. Done when both report nothing on the workflow and neither is installed.
-- [x] 1.4 (`release`) Add the rule of design section 3 to `main.json` and its read-back to `setup-github.sh`. Done when `bash scripts/setup-github.sh --check`, with the rule not applied yet, exits with non-zero and reports as WRONG only "main rules" and the new line.
+- [x] 1.4 (`release`) Add the rule of design section 3 to `main.json` and its read-back to `setup-github.sh`. Done when `bash scripts/setup-github.sh --check`, with the rule not applied yet, exits with non-zero and reports as WRONG only "main rules" and the new line about the check.
 
 ## 2. Docs
 
@@ -25,7 +25,7 @@ One local commit per task that changes a file. Nothing is pushed before 3.1.
 
 Step 1 is the design, step 4 is section 3, and step 7 does not apply. 4.1 and 4.2 come before 3.1.
 
-- [ ] 4.1 (`release`, steps 3 and 5) Remove what no requirement needs. Done when `just check` passes and every line of the workflow has a use the design names.
+- [x] 4.1 (`release`, steps 3 and 5) Remove what no requirement needs. Done when `just check` passes and every line of the workflow has a use the design names.
 - [ ] 4.2 (`security`, step 6) Try to break it: token reach, script injection from PR fields, downloads, the rule. Done when there is no open finding, or each one is fixed and proved again.
 - [ ] 4.3 `openspec validate ci-workflow --strict` passes, and the PR says which task proved each scenario and which ones were only read back.
 - [ ] 4.4 (`reviewer`, step 8) Score the diff with the evidence of section 3. Done with 11 of 14 or more and no zero.
