@@ -27,7 +27,7 @@ The interface will ship in English and Brazilian Portuguese.
 
 ## How it is built
 
-A Rust core runs the agents, the shared memory and the approval queue. The desktop app uses Tauri, React and React Three Fiber, and talks to the core over a local connection.
+A Rust core runs the agents, the shared memory and the approval queue. The desktop app uses Tauri and React, and talks to the core over a local connection.
 
 ## Contributing
 

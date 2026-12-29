@@ -12,7 +12,7 @@ Itens marcados **\[verificar\]** vêm de documentação lida em 18/12/2026 e dev
 
 ```text
  ┌────────────── Clientes ──────────────┐
- │  Desktop (Tauri + React + R3F)        │   iPhone (Tauri Mobile, mesma UI)  [fase 2]
+ │  Desktop (Tauri + React)              │   iPhone (Tauri Mobile, mesma UI)  [fase 2]
  └───────────────┬──────────────────────┘          │
                  │ WebSocket + JSON (local ou TLS via LAN/Tailscale)
  ┌───────────────▼───────────────────────────────────▼──────────────┐
@@ -42,7 +42,7 @@ O desktop inicia o e6d como processo separado e encerra junto com ele (P4). Num 
 | MCP | rmcp, o SDK Rust oficial do MCP | Transporte stdio no binário e6-mcp |
 | Git | CLI do git (2.40+) para worktree, merge e rebase | Mais previsível que bibliotecas para worktrees |
 | Desktop | Tauri 2 | Plugins: updater, notification, deep-link, single-instance, window-state, opener |
-| Interface | React, TypeScript, Vite, React Three Fiber, drei, postprocessing, Motion | Detalhes no documento de Design system |
+| Interface | React, TypeScript, Vite, Motion | Detalhes no documento de Design system. O único 3D da 1.0 é a abertura, em WebGL2 sem biblioteca; React Three Fiber fica só na landing page (decidido em 29/12) |
 | Estado da UI | Zustand + cliente WebSocket próprio | Sem servidor HTTP REST |
 | Tipos compartilhados | specta (ou ts-rs) gerando TypeScript do Rust | RNF-MAN-02 |
 | i18n | i18next (UI) e chaves de mensagem no núcleo | Inglês e pt-BR |
@@ -565,7 +565,7 @@ O `id` segue o formato reverso do registro oficial do MCP. Um publicador Verific
 | Decisão | Escolha | Alternativa descartada e motivo |
 | --- | --- | --- |
 | Base do desktop | Tauri 2, núcleo Rust | Electron: mais pesado |
-| Interface | React + React Three Fiber | Svelte: ecossistema 3D menor |
+| Interface | React | Svelte: ecossistema 3D menor. O motivo é de quando o app usaria React Three Fiber, que saiu dele em 29/12; a escolha do React continua |
 | Mobile | Tauri Mobile, só cliente | Swift nativo: duplicaria a UI |
 | Runtime de agentes | CLIs do usuário via adapters | Eve: roda só na Vercel e exige AI Gateway |
 | Memória | SQLite local + MCP próprio | Serviço em nuvem: contra o princípio local primeiro |

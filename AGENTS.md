@@ -117,7 +117,7 @@ All common tasks go through `just`. If a recipe you need is missing, add it in t
 - `strict` mode, no `any`, no non-null assertions without a comment explaining why.
 - Function components, hooks, Zustand stores per domain. Protocol types come only from `packages/client` (generated).
 - Accessible primitives from Radix UI; styling with tokens.
-- 3D: `frameloop="demand"`, dispose resources on unmount, respect `prefers-reduced-motion`, keep within the 3D budgets.
+- 3D: draw on demand, dispose resources on unmount, respect `prefers-reduced-motion`, keep within the 3D budgets.
 
 **Git**
 - Conventional Commits (`feat(adapters): add codex app-server session`).
