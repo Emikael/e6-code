@@ -1,6 +1,6 @@
 # Decisões de design
 
-Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2, P0-5, P0-7 e P0-8.
+Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2, P0-5, P0-6, P0-7 e P0-8.
 
 Este documento diz como o E6 Code se parece e se move. As capturas estão em [`screens/`](screens/). O protótipo que gerou tudo isto é descartável e fica fora do git: o app parte destes valores e das capturas, nunca do código dele.
 
@@ -441,6 +441,56 @@ Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbul
 - **Quem fala na conversa** fica na cor do papel. O verde de concluído aparece na lista do time, no topo da tarefa, nos tickets e na lista do `@`; nos rostos da barra lateral e da lista de repositórios, só os olhos mudam.
 - **Ao lado do código e do título,** os bots só piscam. Enquanto a pessoa escreve, os da conversa olham para o campo.
 
+## Marca
+
+![Logotipo, símbolo, barra de menus e ícone do app](screens/brand-dark.webp)
+
+O símbolo é a **Órbita**: o 6 da galáxia do ícone em um traço só, com os dois olhos dentro. No logotipo, ele é o próprio 6 de "E6 Code". Os arquivos finais estão em `assets/brand/`:
+
+| Arquivo | O que é |
+| --- | --- |
+| `symbol-light.svg`, `symbol-dark.svg` | Símbolo, em 96 × 96. O nome diz o tema em que ele entra |
+| `logo-light.svg`, `logo-dark.svg` | Logotipo, com 96 de altura |
+| `menu-bar.svg` | Símbolo de uma cor, em 18 × 18 pontos, para a barra de menus |
+| `E6Code.icon` | Ícone do app, no formato do Icon Composer |
+| `app-icon.png` | O mesmo ícone em 1024 × 1024, com transparência fora da placa, para onde o macOS não desenha o ícone |
+
+- **Cor:** a do texto principal (`ink`) de cada tema. O símbolo e o logotipo não usam a galáxia, brilho nem gradiente.
+- **Letras:** Instrument Sans, peso 600, já em curvas. A licença dela (OFL 1.1) permite o uso em logotipo.
+- **Logotipo a partir de 20 px de altura.** Abaixo disso, só o símbolo, até 16 px.
+- **Barra de menus:** o desenho é próprio desse tamanho, com os olhos presos à grade de pixels, para ficar nítido em tela Retina e comum. Entra como imagem-modelo: só a transparência conta, e o macOS escolhe a cor.
+- **Número ao lado do símbolo:** sempre com fundo próprio. Sem o fundo, um 3 ao lado do símbolo se lê "63".
+- **Ícone do app:** três camadas, espaço, galáxia e olhos. Só os olhos são vetor, porque a galáxia tem milhares de estrelas. Com esse arquivo, o macOS desenha sozinho as versões escura, transparente e tingida. A escura é igual à padrão. O `actool` gera dele também o `.icns` de reserva.
+- **Olhos do ícone:** maiores e mais afastados que no primeiro desenho da galáxia, e olhando para a frente. Continuam visíveis em 16 pontos. A abertura termina nesse mesmo desenho.
+- **Tamanhos pequenos dentro do app:** acima de 20 e até 40 pontos, o ícone tem menos estrelas, braço mais grosso e olhos maiores. Até 20 pontos, fica sem os olhos.
+
+## Ícones
+
+![Os 90 ícones do app, por área](screens/icons-dark.webp)
+
+São 90, desenhados para o E6 Code, em `assets/icons/`: um arquivo SVG por ícone, com o nome em inglês pelo **sentido**, não pela forma. Todos aparecem em alguma tela aprovada.
+
+- **Desenho:** grade de 24 px, traço contínuo de 1,5, pontas e cantos redondos, formas fechadas. Usam a cor do texto em volta.
+- **Tamanhos no app:** quase todos entre 13 e 16 px.
+- **Traço nos tamanhos pequenos:** engrossa no desenho, com `máx(1,5; 30 ÷ tamanho)`, e nunca fica abaixo de 1,25 px na tela.
+- **Os olhos do símbolo** aparecem só nos ícones que falam de um agente ou do modelo dele: `team`, `agent`, `add-agent` e `model`.
+- **Leitor de tela:** o ícone é decorativo quando há texto ao lado. O botão só de ícone tem nome.
+- **Fora do conjunto:** as logos das CLIs e dos serviços, que são marcas de outras empresas.
+
+Um desenho tem um sentido só. Estes são os que se confundem:
+
+| Ícone | Sentido | Não confundir com |
+| --- | --- | --- |
+| `team` | Os agentes do repositório | `people`, esperando outras pessoas da equipe |
+| `hand` | Esperando você | `privacy`, um cadeado |
+| `plan` | O plano da tarefa | `list`, todos os comandos |
+| `agent` | Trabalhar com um agente só | `person`, a própria pessoa |
+| `ticket` | Tickets e PRs | `pull-request`, um PR |
+| `connector` | Um conector | `integrations`, os serviços de tickets e PRs |
+| `outside` | Texto que outra pessoa escreveu | `open-external`, abrir no navegador |
+| `alert` | Um campo ou ajuste para corrigir | `warning`, algo que quebrou em produção, e `suspicious`, conteúdo suspeito |
+| `stop` | Parar um agente | `pause`, que dá para retomar |
+
 ## Atalhos
 
 | Atalho | Ação |
@@ -489,6 +539,8 @@ Não propor de novo nem variar.
 | Ícone com "E6" sobre uma placa azul, prisma, eclipse, pulso, camadas e fresta | Sem vida, ou parecido com outros apps |
 | Ícone de feltro, de fios coloridos, de vidro e de luz | Colorido demais fica infantil; os outros não foram escolhidos |
 | Galáxia de fios finos, inclinada ou em nebulosa | Fina demais não parece uma galáxia; a escolha foi a Horizonte |
+| Símbolo em forma de horizonte, de braços da galáxia ou de traço único, e logotipo com o símbolo ao lado do nome | A escolha foi a Órbita no lugar do 6 |
+| Ícones de linha aberta ou de dois tons | A escolha foi a linha contínua |
 | Todas as mensagens alinhadas à esquerda | Fica difícil separar a pessoa dos bots |
 | Cara de template, chat cheio de cartões, gradiente roxo, vidro em tudo, borda em volta de tudo e números grandes de painel | Fora do estilo desde o início |
 
@@ -595,15 +647,14 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Ícone do app e símbolo de uma cor | O desenho está aprovado, mas é uma imagem com milhares de estrelas, que não cabe num SVG. Falta também a versão de uma cor, para a barra de menus | P0-6 |
-| Símbolo na barra de menus e na notificação | As capturas `menu-bar` e `mac-notification` usam um desenho provisório | P0-6 |
+| Ícone do app no formato `.icon` | O `actool` compila e o macOS desenha certo num app vazio. A documentação do Tauri não cita o formato, e falta provar dentro dele. A reserva é o `.icns` do mesmo desenho | P0-3 ou M0-4 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
 | React Three Fiber em `docs/03-architecture.md` e no `README.md` | O único 3D da 1.0 é a abertura, feita em WebGL2 sem biblioteca. A biblioteca pode não ser necessária no app | P0-3 traz a recomendação |
 | RNF-PRF-01: tempo da abertura | Cabe no Chrome e no WKWebView. O preparo soma de 0,1 a 0,7 s na primeira vez | P0-3 mede no Tauri |
 | RNF-PRF-02: nenhum quadro acima de 32 ms | O pior quadro da primeira abertura no WKWebView levou 33 ms. A troca de tela também chegou a 33 ms em 23/12/2026 e não foi medida de novo | P0-3 mede; M2-4 |
 | RNF-PRF-08: CPU abaixo de 2% com nada mudando | Parado, cabe. Com os bots em movimento, a tela gasta de 17 a 48% de um núcleo | P0-3 mede e traz opções |
 
-As logos das CLIs vêm de desenhos com licença MIT, que não cobre as marcas, e o mesmo vale para as dos serviços. As regras de uso de cada empresa precisam ser conferidas antes do lançamento. Os ícones do protótipo são provisórios (Lucide, licença ISC): o conjunto próprio é da P0-6.
+As logos das CLIs vêm de desenhos com licença MIT, que não cobre as marcas, e o mesmo vale para as dos serviços. As regras de uso de cada empresa precisam ser conferidas antes do lançamento. Falta também uma busca de marcas parecidas com o símbolo e com o nome, antes do lançamento.
 
 ## Capturas
 
@@ -641,5 +692,7 @@ Em 1440 × 900, com o dobro da resolução e as animações paradas. Cada nome t
 | `menu-bar`, `mac-notification` | Barra de menus e notificação do Mac |
 | `buttons` | Os botões e os estados de cada um |
 | `bots` | Todas as formas e estados, e a versão de autor |
+| `brand` | Logotipo, símbolo, barra de menus e ícone do app, em vários tamanhos |
+| `icons` | Os 90 ícones, por área, com o nome do arquivo |
 
 A linha "Só neste protótipo", em `onboarding-3-repositories` e `repository-add`, existe só no protótipo e não vai para o app.
