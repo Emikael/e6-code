@@ -36,7 +36,7 @@ See `proposal.md` for the why. What shapes the approach:
 
 1. Read the pins from `rust-toolchain.toml`, `package.json` and `.config/nextest.toml`.
 2. Look for rustup, the toolchain with rustfmt and clippy, `cargo-nextest` and pnpm, with read-only commands. `pnpm --version` runs outside the repository so that it does not switch versions.
-3. If something is missing, print tool, version found, version required and command. The commands are `brew install`, `brew upgrade` or `rustup toolchain install <pin>`. The version is written out because, without it, `RUSTUP_TOOLCHAIN` or a `rust-toolchain` file would change what is installed. Without Homebrew or rustup, print the official page. Never pipe a download into a shell.
+3. If something is missing, print tool, version found, version required and command. The commands are `brew install`, `brew upgrade` or `rustup toolchain install <pin>`. The version is written out because, without it, `RUSTUP_TOOLCHAIN` or a `rust-toolchain` file would change what is installed. `--no-self-update` keeps rustup itself as it is. Without Homebrew or rustup, print the official page. Never pipe a download into a shell.
 4. If standard input is not a terminal, stop with non-zero. Otherwise ask once, `Run these commands? [y/N]`, run them and repeat step 2.
 5. Run `pnpm install --frozen-lockfile` and `cargo fetch --locked`, saying first that they download into the project and the package caches only.
 
@@ -73,7 +73,7 @@ check      fmt-check -> lint -> types -> test
 - One after the other, stopping at the first failure. `just` prints the recipe that failed. Running the Cargo and pnpm groups in parallel was considered and dropped: each gate takes about 1 s, mixed output hides the cause, and both groups compete for 8 GB once Tauri arrives. Adding `[parallel]` later is one line.
 - `cargo test --doc` is separate because nextest does not run doctests.
 - `types` uses `pnpm --recursive exec tsc`, not a script per package: a missing script is skipped in silence, a missing `tsconfig.json` is an error. For that reason the root has only `tsconfig.base.json`: `tsc` would pick up a root `tsconfig.json` for a package without its own. The recipe also refuses a package whose `tsconfig.json` does not extend `tsconfig.base.json`, which would escape every shared option, and a run that finds no package.
-- Nothing but `just setup` downloads. The justfile exports `RUSTUP_AUTO_INSTALL=0` and makes pnpm offline and its lockfile frozen; without the last one, a new pnpm pin rewrites `pnpm-lock.yaml`. The Cargo gates that resolve dependencies use `--frozen`. `RUSTUP_TOOLCHAIN` is dropped, because it wins over the pin.
+- Nothing but `just setup` downloads. The justfile exports `RUSTUP_AUTO_INSTALL=0` and makes pnpm offline and its lockfile frozen; without the last one, a new pnpm pin rewrites `pnpm-lock.yaml`. The Cargo gates that resolve dependencies use `--frozen`. `RUSTUP_TOOLCHAIN` is set from the pin, because it wins over `rustup override` and a `rust-toolchain` file.
 - ESLint receives explicit paths, so ignored local folders never enter.
 
 ### 5. Pins and supply chain
@@ -95,17 +95,18 @@ check      fmt-check -> lint -> types -> test
 
 - **Rust**, in `[workspace.lints]`: deny `unsafe_code`, `unwrap_used`, `expect_used`, `allow_attributes`, `allow_attributes_without_reason`. `clippy.toml` allows `unwrap` and `expect` in tests. The two rules about attributes are `forbid`, or an `#![allow]` of the rule itself would turn it off. The others stay `deny`, because `forbid` would refuse an exception with a reason.
 - **Why the last lint:** `allow_attributes` alone accepts `#[expect(…)]` with no reason, which silences a rule just as well.
-- **Inheritance:** a crate without `[lints] workspace = true` escapes every rule. Cargo only warns about it, and denying that lint in `[workspace.lints.cargo]` changes nothing, because the crate at fault does not read that table. `lint-rust` sets `CARGO_BUILD_WARNINGS=deny`, which turns the warning into a failure, and refuses a crate whose manifest has a `[lints]` table of its own.
+- **Inheritance:** a crate without `[lints] workspace = true` escapes every rule. Cargo only warns about it, and denying that lint in `[workspace.lints.cargo]` changes nothing, because the crate at fault does not read that table. `lint-rust` sets `CARGO_BUILD_WARNINGS=deny`, which turns the warning into a failure, and refuses a crate whose `[lints]` table does not say `workspace = true`.
 - **TypeScript:** ESLint recommended plus typescript-eslint `strictTypeChecked`, `noInlineConfig: true` and zero warnings. Without `noInlineConfig`, `eslint-disable` passes. `--config` names the root file, or a config inside a package would replace it.
 - **Compiler:** `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`, `noFallthroughCasesInSwitch`, `verbatimModuleSyntax` in `tsconfig.base.json`.
-- **Limit:** these gates catch mistakes, not someone who wants to get around them. Still accepted, each as a visible line in the diff: a package that turns one compiler option off, an inner `#![allow]` with a reason that hides nothing, and an empty or meaningless reason. The review of the diff covers them.
+- **Inner attributes:** `allow_attributes` ignores `#![allow]`, so `lint-rust` refuses it by text. `#![expect]` works and fails when it hides nothing.
+- **Limit:** these gates catch mistakes, not someone who wants to get around them. Still accepted, each as a visible line in the diff: a package that turns one compiler option off, an `allow` inside `cfg_attr`, and an empty or meaningless reason. The review of the diff covers them.
 - **Biome** was rejected: faster and a single tool, but without an equivalent to the full set of rules that need types.
 
 ### 7. Skills and notice
 
 The seven OpenSpec skills are committed as generated. The MIT notice goes in `THIRD-PARTY-NOTICES.md` at the root, because `openspec update` rewrites the skills folder. Agents follow these files as instructions, so `security` reads them once and later updates are reviewed as a diff.
 
-That reading found two things the skills lead to. `openspec feedback` opens a public issue with the user's GitHub login, and every `openspec` command sends usage data. `.claude/settings.json` therefore allows only the `openspec` commands the skills use that stay inside the project, denies `feedback` and `install`, and turns the telemetry off for agents. Allowing `openspec *` was not enough: `openspec --no-color feedback` went around the deny rule.
+That reading found two things the skills lead to. `openspec feedback` opens a public issue with the user's GitHub login, and every `openspec` command sends usage data. `.claude/settings.json` therefore allows only the `openspec` commands the skills use to read or to write a change, denies `feedback` and `install`, and turns the telemetry off for agents. Allowing `openspec *` was not enough: `openspec --no-color feedback` went around the deny rule.
 
 ## Evidence so far
 

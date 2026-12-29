@@ -166,7 +166,7 @@ At the end of each milestone: a full pass by `security` and `performance`, depen
 A change is done only when all of these hold:
 
 - [ ] The approved OpenSpec proposal's tasks are complete, the change is archived and `docs/backlog.md` is updated.
-- [ ] `just check` is green (fmt, lint, tests, contract tests, type generation clean, budgets).
+- [ ] `just check` is green, with every gate that exists by then.
 - [ ] The changed behavior was verified for real and the evidence is in the PR description (command output, screenshot, benchmark numbers).
 - [ ] New user-facing strings exist in `en` and `pt-BR`.
 - [ ] Security-relevant changes were reviewed by the `security` sub-agent.
