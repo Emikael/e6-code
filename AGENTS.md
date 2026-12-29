@@ -111,6 +111,7 @@ These come with the story that needs them:
 | `just e2e` | End-to-end tests (UI against a core with fake CLIs) | M2-4 |
 | `just skills` | Lint the e6-* skills and check every tool they mention exists for their audience | M4 |
 | `just skills-eval` | Run the skill evals against each installed CLI (before releases) | M4 |
+| `just lint` | Also the token and i18n linters | M2-1, M2-2 |
 | `just assets` | Export Blender sources and optimize glTF (gltf-transform) | M8 |
 | `just site` | Run the landing page locally | Landing page |
 

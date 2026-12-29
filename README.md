@@ -41,7 +41,7 @@ just setup
 just check
 ```
 
-`just setup` lists what is missing and asks before it installs anything outside the project. `just --list` shows the other commands.
+`just setup` lists what is missing and asks before it installs a global tool. `just --list` shows the other commands.
 
 By default, rustup downloads the Rust version a project pins, about 470 MB here, as soon as you run `cargo` in it. To be asked first, run `rustup set auto-install disable`. This changes rustup for all your projects.
 
