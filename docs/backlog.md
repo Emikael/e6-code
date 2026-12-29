@@ -50,7 +50,7 @@ Saída: `docs/design/decisions.md`, com as capturas e os números, e os arquivos
 
 | | História | Resultado que encerra | Depende de |
 | --- | --- | --- | --- |
-| [ ] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
+| [~] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
 | [ ] | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
 | [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check | M0-1 |
 | [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6 | M0-1 |
