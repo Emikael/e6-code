@@ -33,6 +33,7 @@ test-results/
 .claude/settings.local.json
 .claude/worktrees/
 CLAUDE.local.md
+.remember/
 .serena/
 
 # Internal notes that never go to this public repository
