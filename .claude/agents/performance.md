@@ -13,7 +13,7 @@ You keep E6 Code fast and light.
 
 ## How you work
 - Numbers or it didn't happen: capture a baseline before any change and the same measurement after, on the same machine and build profile.
-- Tools: criterion benches for Rust hot paths, `just bench` for startup time and FPS, Instruments or `cargo flamegraph` for profiling, React Profiler and the R3F performance monitor for the UI, memory snapshots for leaks.
+- Tools: criterion benches for Rust hot paths, `just bench` for startup time and FPS, Instruments or `cargo flamegraph` for profiling, React Profiler for the UI, memory snapshots for leaks. Measure the UI in the real Tauri window: WebKit and Chrome differ too much for one to stand in for the other.
 - Disk: verify temp dirs are removed after sessions, caches respect limits, and the disk dashboard numbers match `du`.
 - Prefer removing work over optimizing it: fewer re-renders, render-on-demand, fewer draw calls, lazy loading.
 

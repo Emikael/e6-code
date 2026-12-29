@@ -1,6 +1,6 @@
 # Decisões de design
 
-Aprovado em 28/12/2026. Reúne as histórias P0-1, P0-2, P0-5, P0-6, P0-7 e P0-8.
+Aprovado em 28/12/2026, com as mudanças da P0-3 aprovadas em 29/12/2026. Reúne as histórias P0-1, P0-2, P0-3, P0-5, P0-6, P0-7 e P0-8.
 
 Este documento diz como o E6 Code se parece e se move. As capturas estão em [`screens/`](screens/). O protótipo que gerou tudo isto é descartável e fica fora do git: o app parte destes valores e das capturas, nunca do código dele.
 
@@ -18,7 +18,7 @@ Na interface, o bot se chama **agente**. Aqui, "bot" é a figura e o personagem.
 2. **Âmbar quer dizer "é a sua vez"** e nada mais. Verde e vermelho são só para diff, testes e resultado. As logos das CLIs são a única exceção. O âmbar também é raro: ele diz **onde** agir, não quantos nem quem. Se a mesma tela já mostra o pedido, o nome, o estado e a contagem ficam em cor neutra. Há duas exceções: "Esperando você", na barra lateral, é sempre âmbar, porque é o caminho para a fila em qualquer tela; e o bot que espera leva um ponto âmbar, para mostrar quem pediu.
 3. **A luz é um momento, não um enfeite.** Ela existe na abertura do app e na fresta, enquanto a pessoa segura para aprovar. Durante o uso, o fundo é liso.
 4. **Texto e código em superfície plana e opaca.** Vidro só em menus e na paleta.
-5. **O movimento explica.** O que muda de lugar se transforma. Nada aparece do nada, e parado nada se mexe.
+5. **O movimento explica.** O que muda de lugar desliza. Nada aparece do nada, e parado nada se mexe.
 
 ## Layout
 
@@ -360,14 +360,15 @@ Os dois controles pedem 600 ms, com o mouse, Espaço ou Enter. O preenchimento a
 | --- | --- | --- |
 | `fast` | 120 ms | Cor de controles, menus e paleta |
 | `slide` | 160 ms | Aba escolhida |
-| `panel` | 240 ms | Troca de tela, cartão que muda de lugar, mensagem nova |
+| `panel` | 240 ms | Cartão que muda de lugar, mensagem nova |
 | `rare` | 480 ms | Troca de tema |
 | `hold` | 600 ms | Segurar para aprovar ou apagar; 180 ms para voltar quando solta antes |
 
 - **Curva:** `cubic-bezier(0.2, 0.8, 0.2, 1)`.
-- **O pedido** sai da conversa ou da fila e vira a linha resolvida, sem sumir e reaparecer.
+- **A troca de tela** é na hora, sem fundir a tela antiga com a nova.
+- **O pedido** sai da conversa ou da fila e desliza até virar a linha resolvida, sem sumir e reaparecer.
 - **O tema novo** abre em círculo, a partir do botão de tema.
-- **Descanso:** depois de 30 s sem mouse nem teclado, nada se mexe, nem os bots nem o cursor de texto (RNF-PRF-08). O primeiro toque devolve o movimento.
+- **Descanso:** depois de 30 s sem mouse nem teclado, os bots param, e nada mais se mexe (RNF-PRF-08). O primeiro toque devolve o movimento: os bots voltam um a um, em até 2,4 s. A exceção é o cursor de texto, que o WebKit continua piscando quando um campo tem o foco.
 - **Movimento reduzido:** as trocas são na hora, e o que é contínuo para. "Segure para aprovar" continua funcionando.
 
 ### Abertura do app
@@ -435,10 +436,11 @@ Com lóbulos, o raio em cada ângulo é `raio × (1 + profundidade × cos(lóbul
 | Concluído | verde | sorrindo | um pulo e um balanço, com pausa longa |
 
 - **O texto do erro diz a causa:** "sem resposta" quando o bot está preso num comando, "CLI parada" quando a CLI fechou, ou mudou e não passou no teste, e "travado" nos outros casos. Com o nome do agente ao lado, a causa é a mesma: "Backend: CLI parada". Só a contagem junta as três, como "2 travados".
-- **Ciclos:** 1,4 s, 2,8 s, 4,8 s e 9,6 s, com uma piscada a cada 5,2 s. Cada bot começa num ponto diferente, para não andarem juntos.
+- **Ciclos:** 2,8 s, 4,8 s e 9,6 s, com uma piscada a cada 5,2 s. O ciclo de 1,4 s é dos sinais de andamento, não dos bots. Cada bot começa num ponto diferente, para não andarem juntos.
 - **O ponto âmbar** aparece em todo lugar que mostra o estado: pedido aberto, topo da tarefa, time, tickets, repositórios, barra lateral e lista do `@`. Fica no canto de cima, à direita, com 7 px nos bots de até 24 px e 28% da largura nos maiores. Um vão de 1,5 px o separa do pelo, e ele não se mexe quando o bot pula. Nos rostos encostados, o vizinho se afasta para não cobri-lo. O contraste vale também na linha escolhida e sob o ponteiro.
 - **Onde o ponto não aparece:** nas linhas fechadas da fila e na barra de menus. Ali o título "Esperando você" já diz isso de todos. Também não aparece onde o bot só identifica alguém, sem mostrar o estado, como no plano, nos arquivos, no terminal, na memória, nas cópias de trabalho e na paleta de comandos.
 - **Quem fala na conversa** fica na cor do papel. O verde de concluído aparece na lista do time, no topo da tarefa, nos tickets e na lista do `@`; nos rostos da barra lateral e da lista de repositórios, só os olhos mudam.
+- **Quando começam:** só os que estão à vista, um a um. O primeiro pode se mexer cerca de 0,4 s depois que a tela abre, e o último, em até 2,8 s. A demora de cada um é sorteada, para não acordarem juntos.
 - **Ao lado do código e do título,** os bots só piscam. Enquanto a pessoa escreve, os da conversa olham para o campo.
 
 ## Marca
@@ -549,17 +551,54 @@ Também ficaram de fora etiquetas coloridas, porque tiram o sentido do âmbar, d
 
 ## Medições
 
-Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. **Nada foi medido dentro do Tauri:** isso é da P0-3. O número de repetições de cada medida não foi guardado, e a P0-3 mede de novo. Com os ícones da P0-6 tudo foi repetido no Chrome, menos a CPU parada. Ela e o WKWebView são de antes deles.
+### Na janela real do Tauri
+
+Feitas em 29/12/2026, na P0-3, num MacBook Air M1 com 8 GB, macOS 27.3 e Tauri 2.13.1. Tela de 60 Hz, janela de 1440 × 870, tema escuro, seis bots trabalhando. O app de teste tem só a interface, sem o núcleo em Rust, que ainda vai somar tempo, memória e tamanho.
+
+"Antes" é o protótipo como estava no fim da P0-6. "Agora" é o mesmo desenho com as correções da P0-3. Cada número é a mediana de cinco medidas, com as duas versões alternadas; entre parênteses, a menor e a maior.
+
+| O que | Limite | Antes | Agora |
+| --- | --- | --- | --- |
+| Abrir até responder, no dia a dia (RNF-PRF-01) | 2 s | 0,83 s | 0,73 s (0,71 a 1,00) |
+| Abrir até responder, na primeira vez | 2 s | não medido | 1,01 s (0,72 a 1,15) |
+| Abrir até responder, logo depois de instalar, três medidas | 2 s | não medido | 1,35 s (1,16 a 1,82) |
+| 95% dos quadros, no pior gesto (RNF-PRF-02) | 32 ms | 40 ms | 29 ms (28 a 32) |
+| Pior quadro, voltando a uma tela | 100 ms | 84 ms | 40 ms (36 a 48) |
+| Pior quadro, abrindo uma tela pela primeira vez | 100 ms | 89 ms | 70 ms (52 a 81) |
+| Memória da interface (RNF-PRF-06) | 400 MB | 352 MB | 260 MB (256 a 270) |
+| Memória depois de visitar todas as telas | 400 MB | 494 MB | 292 MB (273 a 306) |
+| CPU em repouso, sem foco num campo (RNF-PRF-08) | 2% | não medido | 0,5% (0,4 a 0,6) |
+| CPU em repouso, com o cursor piscando num campo | 5% | 7,9% | 4,0% (3,7 a 4,0) |
+| CPU com os seis bots trabalhando | sem limite | 59% de um núcleo | 17% (14 a 19) |
+| Energia do processador com os seis bots trabalhando | sem limite | 642 mW | 67 mW (41 a 91) |
+| Instalador, um `.dmg` feito à mão só com o app (RNF-PRF-09) | 60 MB | não medido | 10,8 MB |
+
+- **O que a conta inclui:** CPU, memória e energia somam os processos do app e do WebKit. A energia é só a do processador: a da placa de vídeo, que passou a mover os bots, não foi medida. Fica de fora também o WindowServer, o processo do macOS que junta as janelas do Mac inteiro. Com os seis bots, ele gastou 44% de um núcleo antes e 48% agora; em repouso, com o cursor piscando, 50% antes e 28% agora.
+- **Abrir no dia a dia** não ficou provadamente mais rápido: as faixas de antes e de agora se cruzam.
+- **Quadros por segundo:** 59 a 60 rolando, arrastando a divisão e com texto chegando; 57 a 59 trocando de tela sem parar.
+- **O quadro longo da troca de tela:** vem no clique, antes de qualquer movimento. O WebKit refaz estilo, layout e pintura da tela nova de uma vez, e nenhuma parte sozinha explica o custo. No tema claro, medido duas vezes, uma troca chegou a 104 ms.
+- **Os outros gestos, no pior quadro:** arrastando a divisão, 63 ms (55 a 94), contra 68 ms antes; abrindo a paleta, 42 ms (38 a 73), contra 35 ms antes; rolando, 57 ms (34 a 80), contra 39 ms antes.
+- **A rolagem, medida à parte:** o quadro de 57 ms é o salto que o teste dá para começar do topo. Em duas medidas só do meio da rolagem, nenhum dos 1.678 quadros passou de 32 ms.
+- **O cursor de texto:** uma página vazia com um campo em foco já gasta 4,0%. `caret-color` transparente não muda nada, e o ajuste de tempo do cursor do macOS (`NSTextInsertionPointBlinkPeriod`) também não. Tirar o foco resolve, mas quebra o ditado do macOS, e por isso o limite subiu para 5% nesse caso.
+- **Pico de memória:** visitando todas as telas em sequência, a soma dos picos de cada processo deu 472 MB (661 antes), e a memória desceu em seguida. O limite de 400 MB foi comparado com a memória já estável, não com o pico.
+- **A abertura:** 0,60 s no dia a dia e 2,26 s na primeira vez. Logo depois de instalar, 3,1 s, porque a placa de vídeo ainda prepara a galáxia.
+- **O caso isolado:** na primeira vez que esse Mac viu o app de teste, antes das correções, ele levou 3,28 s para responder. Não se repetiu em três instalações novas.
+- **Num monitor externo de 1920 × 1080 a 60 Hz,** medido duas vezes, os quadros foram parecidos.
+- **Ícone:** o Tauri empacotou o `.icon`, e ele aparece certo no Dock.
+- **O desenho no motor do Tauri:** 70 telas, nos dois temas, fotografadas num WKWebView à parte, fora da janela do Tauri, e comparadas com as capturas de `screens/`. Não apareceu diferença de cor, ícone, bot ou painel, nem erro de JavaScript. Algumas linhas quebram em outro ponto, algumas alturas mudam poucos pixels, e a fila com um pedido refeito para em outro ponto da rolagem.
+
+### No Chrome
+
+Feitas em 27 e 28/12/2026 no mesmo MacBook, no Chrome 151 com a placa de vídeo real. A abertura foi medida também no WKWebView, o motor que o Tauri usa no macOS. O número de repetições não foi guardado: para tempo, memória e CPU, valem as medidas do Tauri. Os fluxos, os botões e o contraste foram repetidos em 29/12, com as correções da P0-3, e 140 capturas de `screens/` foram comparadas com o protótipo no Chrome: o desenho é o mesmo.
 
 | O que | Resultado |
 | --- | --- |
-| Fluxos automáticos | 1.012 verificações em português e 1.012 em inglês, 0 falhas |
-| Botões, um por vez | 2.051 em 97 telas, nenhum problema, e o foco nunca se perde |
+| Fluxos automáticos | 1.013 verificações em português e 1.013 em inglês, 0 falhas |
+| Botões, um por vez | 2.055 em 97 telas, nenhum problema, e o foco nunca se perde |
 | Teclado | Um dia de uso inteiro sem mouse |
 | Tamanhos | 1100 × 700, 1440 × 900 e 1920 × 1080, em português no tema escuro e em inglês no claro: nenhuma aba, filtro ou rótulo cortado; nome comprido termina em reticências |
 | Áreas de clique | 70 telas: 24 × 24 px ou mais, menos as divisões entre os painéis |
 | Contraste em todas as telas, também com o ponteiro em cima | Mínimo de 4,52 no escuro e 4,60 no claro |
-| App parado (RNF-PRF-08, limite de 2% da CPU) | Até 0,37% |
 | Primeira abertura no Chrome | 2,1 a 2,4 s com o preparo; 118 quadros, média de 16,4 ms, pior de 30 ms |
 | Primeira abertura no WKWebView | 2,2 s; 2,7 s na primeira vez de todas, enquanto o Mac compila. Média de 16,5 ms, pior de 33 ms |
 | Abertura de todo dia | 612 a 626 ms no Chrome; 600 a 603 ms no WKWebView |
@@ -595,10 +634,11 @@ Feitas em 27 e 28/12/2026 num MacBook Air M1 com 8 GB, no Chrome 151 com a placa
 
 **Não testado:**
 
-- Uma janela de verdade do Tauri, o Dock e a barra de menus do macOS. As telas da barra de menus e da notificação são desenhos.
-- O app inteiro no WebKit. Só a abertura foi medida ali. O protótipo depende de recursos recentes de CSS e do navegador, como transições de tela, posição por âncora e cor relativa.
+- A barra de menus e as notificações do macOS, que ainda são desenhos, e os atalhos do menu do app.
+- Os fluxos automáticos dentro do WebKit: eles rodam no Chrome. Na janela do Tauri foram medidos abertura, rolagem, arrasto, texto chegando, troca de tela, paleta e repouso.
 - Leitor de tela de verdade.
-- Um Mac mais fraco que o M1, telas de 120 Hz e memória.
+- Um Mac mais fraco que o M1 e telas de 120 Hz.
+- A interface junto com o núcleo e com as CLIs rodando.
 - Cores dos bots e dos repositórios para quem tem daltonismo. Falta decidir em qual história entra.
 
 ## Regras para o app de verdade
@@ -611,8 +651,14 @@ O protótipo mostrou estes pontos. Eles não aparecem nas capturas.
 - **Dados de uso:** nada é coletado antes da resposta.
 - **Pasta escolhida:** o git confirma a raiz e o primeiro commit. O que não foi lido aparece como "Não verificado".
 - **Diff lado a lado:** comentar também no lado removido.
-- **Telas já visitadas** continuam montadas, para a troca não perder quadro.
+- **Troca de tela:** desmonta a antiga e monta a nova. Manter montadas as telas já visitadas não tirou o quadro longo: em 32 trocas de teste, de 44 a 128 ms, com uma de 294 ms.
 - **Gestos:** usar a hora do evento, não a hora em que o código rodou. Um segurar que termina atrasado espera mais 100 ms, para ouvir um soltar que ficou na fila.
+- **Bots no WebKit:** no macOS 27.3, animação dentro de um SVG não vai para a placa de vídeo. Cada parte que se mexe é um elemento HTML com o próprio SVG dentro, e só nos bots à vista. Com o relógio comum, abaixo, e as outras correções, a CPU caiu de 59% para 17%.
+- **Relógio comum:** cada fim de ciclo acorda a página inteira, então os gestos dos bots duram múltiplos de 0,4 s e terminam no mesmo compasso. Os sinais de andamento ainda não seguem isso.
+- **Transição nativa de tela:** só na troca de tema. No WebKit, o fim dela refaz o documento inteiro, de 50 a 65 ms. Os cartões deslizam com animação própria.
+- **Arrasto:** a variável de CSS que muda a cada quadro não pode ser herdada (`@property` com `inherits: false`), senão a página inteira é recalculada.
+- **Campo de texto:** em camada própria, para o cursor piscando redesenhar só ele.
+- **Rolagem:** o WebKit não segura a posição quando algo entra acima do que a pessoa lê. O app precisa corrigir.
 - **Abertura no WebKit:** um só programa que lê textura (cinco levavam 1.360 ms no preparo a frio, um leva cerca de 700 ms). A página marca o compasso dos quadros, e o worker segue sozinho depois de 34 ms. No máximo dois quadros na placa de vídeo por vez.
 
 ## Diferenças em relação ao plano inicial
@@ -636,6 +682,9 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | Botões | Borda animada, atração ao cursor e brilho | Lisos |
 | Abertura | Células de luz viram o palco do time, em até 1,2 s | Uma galáxia vira o ícone: 2 s na primeira vez, 0,6 s depois |
 | Onde fica o 3D na 1.0 | Palco, bots, animações e notificações | Só na abertura do app |
+| Biblioteca de 3D no app | React Three Fiber, drei e postprocessing | Nenhuma: a abertura é WebGL2 puro. React Three Fiber fica só na landing page (P0-3) |
+| Fluidez | 120 fps em telas ProMotion, sem quadros acima de 32 ms | 60 fps, 95% dos quadros em até 32 ms e resposta ao clique em até 100 ms (P0-3) |
+| CPU em repouso | Abaixo de 2% | Abaixo de 2%, ou até 5% com o cursor de texto piscando num campo (P0-3) |
 | Luz de fundo | Sempre ligada | Só na abertura e ao segurar para aprovar |
 | Segurar 600 ms | Apagar e recusar, em vermelho, com anel de progresso | Aprovar comandos, ferramentas, edições de risco e o merge, em âmbar, e apagar, em cor neutra. Recusar é um clique |
 | Aprovar | Verde, com um check que se desenha | Âmbar; verde só depois, no resultado |
@@ -648,12 +697,12 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Ícone do app no formato `.icon` | O `actool` compila, e o macOS 27.3 entrega o ícone certo de um app de teste vazio; no Dock, ninguém viu ainda. A documentação do Tauri não cita o formato, e falta provar dentro dele. A reserva é o `.icns` do mesmo desenho, que o `actool` gera só até 256 px | P0-3 ou M0-4 |
+| Ícone do app no formato `.icon` | Funciona no Tauri 2.13.1 e no Dock, provado na P0-3. A documentação do Tauri não cita o formato, então uma versão nova pode mudar isso. A reserva é o `.icns` do mesmo desenho, que o `actool` gera só até 256 px | M0-4 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
-| React Three Fiber em `docs/03-architecture.md` e no `README.md` | O único 3D da 1.0 é a abertura, feita em WebGL2 sem biblioteca. A biblioteca pode não ser necessária no app | P0-3 traz a recomendação |
-| RNF-PRF-01: tempo da abertura | Cabe no Chrome e no WKWebView. O preparo soma de 0,1 a 0,7 s na primeira vez | P0-3 mede no Tauri |
-| RNF-PRF-02: nenhum quadro acima de 32 ms | O pior quadro da primeira abertura no WKWebView levou 33 ms. No Chrome, a de todo dia teve um quadro de 33 ms em 10 rodadas. A troca de tela também chegou a 33 ms em 23/12/2026 e não foi medida de novo | P0-3 mede; M2-4 |
-| RNF-PRF-08: CPU abaixo de 2% com nada mudando | Parado, cabe. Com os bots em movimento, a tela gasta de 17 a 48% de um núcleo | P0-3 mede e traz opções |
+| `docs/04-design-system.md`, orçamento de 3D | Ainda cita 8,3 ms por quadro em telas de 120 Hz e React Three Fiber, que saíram do app na P0-3 | O mantenedor confirma a mudança no arquivo |
+| RNF-PRF-01: abertura de cerca de 2 s na primeira vez | Logo depois de instalar, ela leva 3,1 s, porque a placa de vídeo prepara a galáxia. O app já responde em 1,35 s, e qualquer tecla pula | O mantenedor decide se o texto aceita os 3 s |
+| Os limites da RNF-PRF-01, 02, 06, 08 e 09 | Cabem só com a interface. Falta medir com o núcleo, as CLIs e dados de verdade | M0-6, para abertura e quadros; M2-4, para o resto |
+| 120 quadros por segundo | Há [relato no WebKit](https://bugs.webkit.org/show_bug.cgi?id=294338) de que o WKWebView limita o app a 60, e o contorno conhecido usa uma API privada da Apple. A 1.0 fica em 60 | Depois da 1.0, se a Apple abrir um caminho |
 
 As logos das CLIs vêm de desenhos com licença MIT, que não cobre as marcas, e o mesmo vale para as dos serviços. As regras de uso de cada empresa precisam ser conferidas antes do lançamento. Falta também uma busca de marcas parecidas com o símbolo e com o nome, antes do lançamento.
 
