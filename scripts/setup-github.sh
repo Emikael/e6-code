@@ -103,6 +103,8 @@ check "read-only workflow token" read,false "$R/actions/permissions/workflow" '[
 check "approval for workflows from outside" all_external_contributors "$R/actions/permissions/fork-pr-contributor-approval" .approval_policy
 check "main rules" deletion,non_fast_forward,pull_request,required_linear_history,required_status_checks "$R/rules/branches/main" 'map(.type) | sort | join(",")'
 check "required check, source, up to date" "just check,15368,true" "$R/rules/branches/main" '.[] | select(.type == "required_status_checks") | .parameters | [(.required_status_checks[] | .context, .integration_id), .strict_required_status_checks_policy] | map(tostring) | join(",")'
+main_id="$(gh api "$R/rulesets" --jq '.[] | select(.name == "Protect main") | .id' || true)"
+check "nobody bypasses the main rules" '[]' "$R/rulesets/$main_id" '.bypass_actors | tostring'
 check "release tag rules" active "$R/rulesets" '.[] | select(.name == "Protect release tags") | .enforcement'
 check "only you have access" 1 "$R/collaborators" length
 
