@@ -1,0 +1,126 @@
+#!/bin/bash
+# Prepares a clone for `just check` (RNF-SEG-04, RNF-MAN-01).
+# Global tools are installed only from here, and only after a yes typed in a terminal.
+set -uo pipefail
+export RUSTUP_AUTO_INSTALL=0
+
+die() {
+  echo "setup: $*" >&2
+  exit 1
+}
+
+cd "$(dirname "$0")/.." || die "cannot enter the repository root"
+
+read_pin() { # file, sed substitution that prints the version
+  local pin
+  pin=$(sed -n "$2" "$1")
+  [[ $pin =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "cannot read a X.Y.Z version pin from $1"
+  echo "$pin"
+}
+
+rust_pin=$(read_pin rust-toolchain.toml 's/^channel *= *"\([^"]*\)".*/\1/p') || exit 1
+nextest_min=$(read_pin .config/nextest.toml 's/^nextest-version *=.*required *= *"\([^"]*\)".*/\1/p') || exit 1
+pnpm_pin=$(read_pin package.json 's/.*"packageManager": *"pnpm@\([0-9.]*\)[+"].*/\1/p') || exit 1
+
+older() { # version, minimum
+  local i
+  local -a have want
+  IFS=. read -r -a have <<<"$1"
+  IFS=. read -r -a want <<<"$2"
+  for i in 0 1 2; do
+    ((10#${have[i]} < 10#${want[i]})) && return 0
+    ((10#${have[i]} > 10#${want[i]})) && return 1
+  done
+  return 1
+}
+
+report() { # tool, version found, version required, command
+  printf '%s\n  found:    %s\n  required: %s\n  command:  %s\n\n' "$@"
+}
+
+need() { # tool, found, required, command that setup may run
+  report "$@"
+  commands+=("$4")
+}
+
+need_from_brew() { # tool, found, required, brew verb, official page
+  need "$1" "$2" "$3" "brew $4 $1"
+  command -v brew >/dev/null || manual+=("$1: Homebrew is not installed, see $5")
+}
+
+check_rust() {
+  local toolchains components component without=
+  if ! command -v rustup >/dev/null; then
+    report rustup missing "any, to install Rust $rust_pin" "none, see https://rustup.rs"
+    manual+=("rustup: install it from https://rustup.rs")
+    return
+  fi
+  toolchains=$(rustup toolchain list) || die "'rustup toolchain list' failed"
+  if awk -v v="$rust_pin" '$1 == v || index($1, v "-") == 1 { found = 1 } END { exit !found }' <<<"$toolchains"; then
+    components=$(rustup component list --installed --toolchain "$rust_pin") ||
+      die "cannot list the components of Rust $rust_pin"
+    for component in rustfmt clippy; do
+      grep -q "^$component" <<<"$components" || without="$without $component"
+    done
+    [ -n "$without" ] || return 0
+    without="installed without$without"
+  fi
+  need "Rust toolchain" "${without:-missing}" "$rust_pin with rustfmt and clippy" "rustup toolchain install"
+}
+
+check_nextest() {
+  local found required="$nextest_min or later" page=https://nexte.st
+  if ! command -v cargo-nextest >/dev/null; then
+    need_from_brew cargo-nextest missing "$required" install "$page"
+    return
+  fi
+  found=$(cargo-nextest --version | sed -n '1s/^[a-z-]* \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
+  if [ -z "$found" ] || older "$found" "$nextest_min"; then
+    need_from_brew cargo-nextest "${found:-unreadable version}" "$required" upgrade "$page"
+  fi
+}
+
+check_pnpm() {
+  local found=missing
+  if command -v pnpm >/dev/null; then
+    # Outside the repository, so that pnpm does not switch to (and download) the pinned version.
+    (cd / && pnpm --version >/dev/null) && return 0
+    found="installed, but 'pnpm --version' fails"
+  fi
+  need_from_brew pnpm "$found" "$pnpm_pin (any installed pnpm switches to it)" install https://pnpm.io
+}
+
+check_tools() {
+  commands=() # what setup can run after a yes
+  manual=()   # what only the person can install
+  check_rust
+  check_nextest
+  check_pnpm
+}
+
+check_tools
+if [ ${#manual[@]} -gt 0 ]; then
+  printf '%s\n' "${manual[@]}" >&2
+  die "nothing was installed. Install the above, then run 'just setup' again."
+fi
+if [ ${#commands[@]} -gt 0 ]; then
+  [ -t 0 ] || die "no terminal, nothing was installed. Run 'just setup' in a terminal."
+  printf 'Run these commands? [y/N] '
+  read -r answer || answer=
+  case "$answer" in
+    [Yy] | [Yy][Ee][Ss]) ;;
+    *) die "nothing was installed." ;;
+  esac
+  for command_line in "${commands[@]}"; do
+    read -r -a argv <<<"$command_line"
+    "${argv[@]}" || die "failed: $command_line"
+  done
+  hash -r
+  check_tools
+  [ ${#commands[@]} -eq 0 ] || die "still missing or outdated after the install, see above."
+fi
+
+echo "Downloading the locked dependencies, into this project and the package caches only."
+pnpm install --frozen-lockfile || die "step failed: pnpm install --frozen-lockfile"
+cargo fetch --locked || die "step failed: cargo fetch --locked"
+echo "setup: done."
