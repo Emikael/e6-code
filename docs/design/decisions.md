@@ -581,7 +581,7 @@ Feitas em 29/12/2026, na P0-3, num MacBook Air M1 com 8 GB, macOS 27.3 e Tauri 2
 - **A rolagem, medida à parte:** o quadro de 57 ms é o salto que o teste dá para começar do topo. Em duas medidas só do meio da rolagem, nenhum dos 1.678 quadros passou de 32 ms.
 - **O cursor de texto:** uma página vazia com um campo em foco já gasta 4,0%. `caret-color` transparente não muda nada, e o ajuste de tempo do cursor do macOS (`NSTextInsertionPointBlinkPeriod`) também não. Tirar o foco resolve, mas quebra o ditado do macOS, e por isso o limite subiu para 5% nesse caso.
 - **Pico de memória:** visitando todas as telas em sequência, a soma dos picos de cada processo deu 472 MB (661 antes), e a memória desceu em seguida. O limite de 400 MB foi comparado com a memória já estável, não com o pico.
-- **A abertura:** 0,60 s no dia a dia e 2,26 s na primeira vez. Logo depois de instalar, 3,1 s, porque a placa de vídeo ainda prepara a galáxia.
+- **A abertura:** 0,60 s no dia a dia e 2,26 s na primeira vez. Logo depois de instalar, 3,1 s, porque a placa de vídeo ainda prepara a galáxia. O mantenedor aceitou esse caso, e a RNF-PRF-01 passou a citá-lo.
 - **O caso isolado:** na primeira vez que esse Mac viu o app de teste, antes das correções, ele levou 3,28 s para responder. Não se repetiu em três instalações novas.
 - **Num monitor externo de 1920 × 1080 a 60 Hz,** medido duas vezes, os quadros foram parecidos.
 - **Ícone:** o Tauri empacotou o `.icon`, e ele aparece certo no Dock.
@@ -680,7 +680,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | Fontes | Geist e Geist Mono | Instrument Sans e Commit Mono |
 | Raios | 6, 10 e 16 | 8, 10 e 14; 16 em menus e 22 na paleta |
 | Botões | Borda animada, atração ao cursor e brilho | Lisos |
-| Abertura | Células de luz viram o palco do time, em até 1,2 s | Uma galáxia vira o ícone: 2 s na primeira vez, 0,6 s depois |
+| Abertura | Células de luz viram o palco do time, em até 1,2 s | Uma galáxia vira o ícone: 2 s na primeira vez, até cerca de 3 s se for logo depois de instalar, e 0,6 s nas seguintes |
 | Onde fica o 3D na 1.0 | Palco, bots, animações e notificações | Só na abertura do app |
 | Biblioteca de 3D no app | React Three Fiber, drei e postprocessing | Nenhuma: a abertura é WebGL2 puro. React Three Fiber fica só na landing page (P0-3) |
 | Fluidez | 120 fps em telas ProMotion, sem quadros acima de 32 ms | 60 fps, 95% dos quadros em até 32 ms e resposta ao clique em até 100 ms (P0-3) |
@@ -699,8 +699,6 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | --- | --- | --- |
 | Ícone do app no formato `.icon` | Funciona no Tauri 2.13.1 e no Dock, provado na P0-3. A documentação do Tauri não cita o formato, então uma versão nova pode mudar isso. A reserva é o `.icns` do mesmo desenho, que o `actool` gera só até 256 px | M0-4 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
-| `docs/04-design-system.md`, orçamento de 3D | Ainda cita 8,3 ms por quadro em telas de 120 Hz e React Three Fiber, que saíram do app na P0-3 | O mantenedor confirma a mudança no arquivo |
-| RNF-PRF-01: abertura de cerca de 2 s na primeira vez | Logo depois de instalar, ela leva 3,1 s, porque a placa de vídeo prepara a galáxia. O app já responde em 1,35 s, e qualquer tecla pula | O mantenedor decide se o texto aceita os 3 s |
 | Os limites da RNF-PRF-01, 02, 06, 08 e 09 | Cabem só com a interface. Falta medir com o núcleo, as CLIs e dados de verdade | M0-6, para abertura e quadros; M2-4, para o resto |
 | 120 quadros por segundo | Há [relato no WebKit](https://bugs.webkit.org/show_bug.cgi?id=294338) de que o WKWebView limita o app a 60, e o contorno conhecido usa uma API privada da Apple. A 1.0 fica em 60 | Depois da 1.0, se a Apple abrir um caminho |
 

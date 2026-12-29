@@ -65,9 +65,9 @@ Durante o uso, não há luz de fundo. A luz aparece só na abertura e enquanto a
 | Objeto 3D (com animações) | até 400 KB compactado, até 15 mil triângulos |
 | Cena completa | até 8 MB de assets, até 150 draw calls |
 | Texturas | KTX2, até 1024 px no desktop e 512 px no iPhone |
-| Frame | 16,6 ms a 60 fps; meta de 8,3 ms em telas de 120 Hz |
+| Frame | 16,6 ms a 60 fps |
 
-**Performance**: desenho sob demanda (`frameloop="demand"` quando a cena usa React Three Fiber), DPR adaptativo, descarte de geometrias e texturas ao sair da cena, cena pausada quando a janela não está visível. Se a GPU for fraca ou o movimento reduzido estiver ligado, entra uma imagem parada no lugar da cena.
+**Performance**: desenho sob demanda, DPR adaptativo, descarte de geometrias e texturas ao sair da cena, cena pausada quando a janela não está visível. Se a GPU for fraca ou o movimento reduzido estiver ligado, entra uma imagem parada no lugar da cena.
 
 ## Ícones e imagens
 
