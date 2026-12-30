@@ -19,7 +19,8 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "trafficLightPosition": { "x": 18, "y": 29 },
-        "visible": false
+        "visible": false,
+        "proxyUrl": "http://127.0.0.1:9"
       }
     ],
     "security": {
