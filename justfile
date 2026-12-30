@@ -9,6 +9,9 @@ export pnpm_config_frozen_lockfile := "true"
 # The environment wins over `rustup override` and a `rust-toolchain` file, so the pin always applies.
 export RUSTUP_TOOLCHAIN := `sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml`
 
+# The minimum macOS. The Tauri CLI sets it for its own builds; when the others differ, each run recompiles.
+export MACOSX_DEPLOYMENT_TARGET := `jq -r .bundle.macOS.minimumSystemVersion apps/desktop/src-tauri/tauri.conf.json`
+
 [private]
 default:
     @just --list
@@ -22,8 +25,18 @@ fmt:
     cargo fmt --all
     pnpm exec prettier --write .
 
-# Run every gate, stopping at the first failure; changes nothing
-check: fmt-check lint types test deps
+# Open the app and reload it on every change
+dev:
+    pnpm --filter @e6-code/desktop exec tauri dev -- --frozen
+
+# Build "E6 Code.app" for this machine, in target/debug/bundle/macos
+build:
+    pnpm --filter @e6-code/desktop exec tauri build --debug --bundles app -- --frozen
+    # Without a working actool, Tauri only logs an error and leaves the icon out.
+    @plutil -extract CFBundleIconName raw -o - 'target/debug/bundle/macos/E6 Code.app/Contents/Info.plist' >/dev/null || { echo 'E6 Code.app has no icon: select Xcode 26 or later'; exit 1; }
+
+# Run every gate, stopping at the first failure; changes no tracked file
+check: fmt-check lint types test build deps
 
 # Check formatting without writing
 fmt-check:
@@ -35,17 +48,17 @@ lint: lint-rust lint-ts
 
 # Run clippy, with every warning denied
 lint-rust:
-    @for f in crates/*/Cargo.toml; do grep -A1 '^\[lints\]$' "$f" | grep -qx 'workspace = true' || echo "$f: must have [lints] with workspace = true"; done | { ! grep .; }
-    @! grep -rn --include='*.rs' '#!\[allow' crates | sed 's/$/  <- use #![expect(…, reason = "…")]/' | grep .
+    @for f in crates/*/Cargo.toml apps/*/src-tauri/Cargo.toml; do grep -A1 '^\[lints\]$' "$f" | grep -qx 'workspace = true' || echo "$f: must have [lints] with workspace = true"; done | { ! grep .; }
+    @! grep -rn --include='*.rs' '#!\[allow' crates apps | sed 's/$/  <- use #![expect(…, reason = "…")]/' | grep .
     CARGO_BUILD_WARNINGS=deny cargo clippy --workspace --all-targets --all-features --frozen
 
 # Run ESLint, with no warnings allowed
 lint-ts:
-    pnpm exec eslint --config eslint.config.js --max-warnings 0 packages '*.config.{js,ts}'
+    pnpm exec eslint --config eslint.config.js --max-warnings 0 apps packages '*.config.{js,ts}'
 
 # Type-check every package with the shared options; fails when there is none
 types:
-    @! grep -L '^ *"extends": "../../tsconfig.base.json"' packages/*/tsconfig.json | sed 's/$/: must extend tsconfig.base.json/' | grep .
+    @! grep -L '^ *"extends": "../../tsconfig.base.json"' apps/*/tsconfig.json packages/*/tsconfig.json | sed 's/$/: must extend tsconfig.base.json/' | grep .
     pnpm --recursive --fail-if-no-match exec tsc
 
 # Run the Rust, TypeScript and setup tests
@@ -70,15 +83,16 @@ deps:
     @! git grep --untracked -niE 'registr(y|ies)|^ *\[? *source|^ *exclude|^ *- *.?!' -- '*.npmrc' '*.cargo/config*' pnpm-workspace.yaml Cargo.toml | sed 's/$/  <- hides a dependency or a crate from this check/' | grep .
     @! { sed -E 's/\{ *id = "[^"]+", reason = "[^"]+", expiry = "[^"]+" *\} *,?//g; s/#.*//' deny.toml | tr -d ' \n' | grep -oE 'ignore=\[[^]]+'; grep -niH 'GHSA-' pnpm-workspace.yaml | grep -vE '# .+ [0-9]{4}-[0-9]{2}-[0-9]{2}'; } | sed 's/$/  <- an exception needs its reason and a date/' | grep .
     # Our own manifests, each one in a workspace.
-    @files=$(git ls-files -co --exclude-standard '*Cargo.toml' '*package.json') && ! echo "$files" | grep -vE '^((crates/[^/]+/)?Cargo\.toml|(packages/[^/]+/)?package\.json)$' | sed 's/$/: must be in a workspace, or nothing checks it/' | grep .
+    @files=$(git ls-files -co --exclude-standard '*Cargo.toml' '*package.json') && ! echo "$files" | grep -vE '^((crates/[^/]+/|apps/[^/]+/src-tauri/)?Cargo\.toml|((apps|packages)/[^/]+/)?package\.json)$' | sed 's/$/: must be in a workspace, or nothing checks it/' | grep .
     cargo metadata --all-features --frozen --format-version 1 | jq -e '[.packages[] | select(.source == null) | select(.license != "FSL-1.1-ALv2" or .publish != []) | .name] | . == [] or ("must be FSL-1.1-ALv2 with publish = false: \(tojson)\n" | halt_error(1))'
-    jq -n -e '[inputs | select(.license != "FSL-1.1-ALv2" or .private != true) | input_filename] | . == [] or ("must be FSL-1.1-ALv2 with private = true: \(tojson)\n" | halt_error(1))' package.json packages/*/package.json
+    jq -n -e '[inputs | select(.license != "FSL-1.1-ALv2" or .private != true) | input_filename] | . == [] or ("must be FSL-1.1-ALv2 with private = true: \(tojson)\n" | halt_error(1))' package.json apps/*/package.json packages/*/package.json
     # npm packages: where each one comes from, then the license it declares and what it carries
     # inside. pnpm only gives the folders: it reads "MIT" out of the text of a commercial license.
+    # A choice of licenses passes only as the exact text here: the list in deny.toml holds single ones.
     @! grep -nE 'resolution: \{(.*, )?(tarball|directory|repo): |: link:' pnpm-lock.yaml | grep -vE 'version: link:(\.\./|packages/)[^/.]+$' | sed 's/$/  <- must come from the npm registry/' | grep .
     files=$(pnpm licenses list --recursive --json | jq -er '.[][].paths[] + "/package.json"') && echo "$files" | tr '\n' '\0' | xargs -0 \
       jq -n -e --argjson allow "$(sed -n 's/^allow = //p' deny.toml)" \
-      '[inputs | {name, license, bundled: (.bundledDependencies // .bundleDependencies // [])} | select((.license | IN($allow[]) | not) or .bundled != [])] | . == [] or ("license not allowed, or carries other packages: \(tojson)\n" | halt_error(1))'
+      '[inputs | {name, license, bundled: (.bundledDependencies // .bundleDependencies // [])} | select((.license | IN($allow[], "Apache-2.0 OR MIT") | not) or .bundled != [])] | . == [] or ("license not allowed, or carries other packages: \(tojson)\n" | halt_error(1))'
     # Crates: licenses, sources and advisories. Then the advisories of npm.
     cargo deny --locked check advisories licenses sources
     pnpm audit --audit-level low

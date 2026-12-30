@@ -98,7 +98,7 @@ build:
 - **The icon line is what makes this gate worth having.** With `actool` missing, Tauri's bundler skips the icon and exits with zero. The prototype reproduced it, and this line stopped the build. By its source, an `actool` older than 26 does the same. It writes `CFBundleIconName` only when the icon was compiled, and it deletes the old bundle first.
 - **The minimum macOS has one owner,** the Tauri config. The prototype repeated it in the `justfile`.
 - **Same patterns, one more folder:** the `[lints]` and `#![allow]` checks, ESLint, the `extends` check of `types`, and the two manifest checks of `deps`. The manifest pattern accepts `apps/<name>/package.json` and `apps/<name>/src-tauri/Cargo.toml`, and nothing else under `apps/`.
-- **Vitest:** `include: ["{apps,packages}/**/*.test.{ts,tsx}"]` replaces `dir`, which takes a single folder. It is anchored at the root, so copies in `.claude/worktrees/` stay out.
+- **Vitest:** `include: ["{apps,packages}/**/*.{test,spec}.?(c|m)[jt]s?(x)"]` replaces `dir`, which takes a single folder. It is Vitest's own pattern, so no test file is left out without a word. It starts at the root, so copies in `.claude/worktrees/` stay out.
 - **ESLint** ignores `**/dist/`.
 - **npm licenses:** `IN($allow[], "Apache-2.0 OR MIT")`. It cannot go in `deny.toml`, whose list holds single licenses. For crates, `cargo-deny` already reads "A or B".
 - **Left as it is:** the `link:` pattern of `deps`. The app uses no package of ours yet; the story that adds the first one widens it.
@@ -135,7 +135,7 @@ build:
 
 - **Measured on 2026-12-30, MacBook Air M1 with 8 GB, macOS 27.3, in a prototype outside the repository that passes `just check`:**
   - Whole `just check`, nothing changed: 20 s, against 16 to 18 s today. From zero: clippy 31 s, tests 30 s, the app 37 s. Another run from zero, on a busy Mac, took 102 s for clippy and tests.
-  - Without a common minimum macOS, going from the app build to clippy and back recompiled 19 crates each time, 12 s and 22 s. With it, the second round compiles nothing: clippy 0.6 s, tests 0.6 s, app 6 s.
+  - Without a common minimum macOS, going from the app build to clippy and back recompiled 19 crates each time, 12 s and 22 s. With it, the second round compiles only `e6-desktop`, and only in the app build, because Vite rewrites the page: clippy 0.6 s, tests 0.6 s, app 6 s.
   - `just dev`: first window in 14 s with the dependencies compiled, a page change in 1 s, a Rust change in 11 s.
   - `target/`: 1.4 GB after the gates, 2.3 GB with the release build and `just dev` too. Release build from zero: 72 s, executable of 11.0 MB.
   - Clippy and tests do not need the page built.

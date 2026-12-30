@@ -20,6 +20,8 @@
   "permissions": {
     "allow": [
       "Bash(just setup)",
+      "Bash(just dev)",
+      "Bash(just build)",
       "Bash(just fmt)",
       "Bash(just fmt-check)",
       "Bash(just lint)",
