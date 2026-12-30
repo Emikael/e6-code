@@ -15,6 +15,7 @@
   background: var(--env);
   color: var(--ink);
   font-family: var(--font-ui);
+  overscroll-behavior: none;
 }
 
 body {
