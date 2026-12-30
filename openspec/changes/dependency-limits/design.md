@@ -29,26 +29,33 @@ Also rejected: a warning instead of a failure when there is no network, because 
 
 ### 2. The recipe
 
-It ran whole in a copy of the repository: 1.4 s, and `just check` took 8 to 9 s with it.
+Three lines and four details changed after `qa` and `security` got past the first version.
 
 ```just
 check: fmt-check lint types test deps
 
+# `pnpm licenses` only gives the folders here: it reads "MIT" out of the text of a commercial license.
+#
 # Check our manifests, licenses and known vulnerabilities; needs the network
 deps:
-    cargo metadata --frozen --format-version 1 | jq -e '[.packages[] | select(.source == null) | select(.license != "FSL-1.1-ALv2" or .publish != []) | .name] | if . == [] then true else error("must be FSL-1.1-ALv2 with publish = false: \(join(", "))") end'
-    pnpm --recursive --include-workspace-root exec jq -e '.license == "FSL-1.1-ALv2" and .private == true' package.json
-    pnpm licenses list --recursive --json | jq -e --argjson allow "$(sed -n 's/^allow = //p' deny.toml)" 'del(.[$allow[]]) | if . == {} then true else error("license not allowed: \(map_values(map(.name)))") end'
+    @! git ls-files -co --exclude-standard '*Cargo.toml' '*package.json' | grep -vE '^((crates/[^/]+/)?Cargo\.toml|(packages/[^/]+/)?package\.json)$' | sed 's/$/: must be in a workspace, or nothing checks it/' | grep .
+    cargo metadata --frozen --format-version 1 | jq -e '[.packages[] | select(.source == null) | select(.license != "FSL-1.1-ALv2" or .publish != []) | .name] | . == [] or ("must be FSL-1.1-ALv2 with publish = false: \(tojson)\n" | halt_error(1))'
+    jq -n -e '[inputs | select(.license != "FSL-1.1-ALv2" or .private != true) | input_filename] | . == [] or ("must be FSL-1.1-ALv2 with private = true: \(tojson)\n" | halt_error(1))' package.json packages/*/package.json
+    @! grep -nE '(tarball|directory|repo): |specifier: link:' pnpm-lock.yaml | sed 's/$/  <- must come from the npm registry/' | grep .
+    files=$(pnpm licenses list --recursive --json | jq -er '.[][].paths[] + "/package.json"') && echo "$files" | tr '\n' '\0' | xargs -0 jq -n -e --argjson allow "$(sed -n 's/^allow = //p' deny.toml)" '[inputs | select(.license | IN($allow[]) | not) | {name, license}] | . == [] or ("license not allowed: \(tojson)\n" | halt_error(1))'
     cargo deny --locked check advisories licenses sources
-    pnpm audit
+    pnpm audit --audit-level low
 ```
 
-- **Our own manifests** are read after Cargo and pnpm resolve them. Text searches like the ones in `lint-rust` would need four patterns for the inherited fields and would refuse a field that is written out. New folders in either workspace are covered by themselves.
-- **`.source == null`** means "read from a folder", so the first line also refuses a third-party crate copied into the repository outside the workspace. The first version of the recipe let one through: GPL, with `publish = false`, which `private` below skips.
+- **Our own manifests.** The first line refuses a `Cargo.toml` or `package.json` that no workspace covers, because no other gate would read it. A story that adds a folder, such as M0-4 with `apps/`, adds it there and to the workspace. The crates are read after Cargo resolves the inherited fields.
+- **`.source == null`** means "read from a folder", so the second line also refuses a third-party crate copied from somewhere else on the machine. `private` below would skip one with `publish = false`.
+- **npm sources.** `cargo-deny` checks where a crate comes from. For npm the lockfile shows it: a package from the registry has no `tarball`, `directory` or `repo`. A linked folder matters twice, because `pnpm licenses` leaves it out.
+- **The license an npm package declares**, not the one `pnpm licenses` reports. When the field is missing or says "SEE LICENSE IN …", pnpm looks for a license name in the text: `survey-creator-core`, a commercial package, came out as MIT. So pnpm only gives the folders, and `jq` reads each `package.json`. A package that declares nothing is refused, even with a clear license text.
 - **`--recursive` matters.** Without it, `pnpm licenses` lists [only the current project](https://pnpm.io/cli/licenses), and a GPL package added to `packages/client` did not show up.
 - **One license list.** A TOML list of plain strings on one line is also JSON, so `jq` reads the line of `deny.toml`. If someone breaks it into several lines, `jq` gets invalid JSON and fails.
-- **`jq -e`** fails when it receives nothing, so a command that dies before the pipe does not pass. When `pnpm licenses` cannot read the lockfile it prints an error object, which is not in the list and is refused too.
-- **Exact match** on the npm license text. `Unknown` and any new expression are refused, `(MIT OR GPL-3.0-or-later)` included. Reading "A OR B" properly is code for a case we do not have.
+- **`jq -e`** fails when it receives nothing, so a command that dies before the pipe does not pass.
+- **Exact match** on the npm license. Any new expression is refused, `(MIT OR GPL-3.0-or-later)` included. Reading "A OR B" properly is code for a case we do not have.
+- **`--audit-level low`** is the default, written so that a setting in `pnpm-workspace.yaml` or in the environment cannot raise it.
 
 ### 3. `deny.toml`
 
@@ -64,6 +71,7 @@ yanked = "deny"
 [licenses]
 # Keep on one line: `just deps` reads it for npm too.
 allow = ["Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MPL-2.0", "Zlib"]
+confidence-threshold = 0.99 # below it, "MIT, but no commercial use" is read as MIT
 include-dev = true
 private = { ignore = true } # `just deps` checks our own crates
 unused-allowed-license = "allow"
@@ -75,6 +83,7 @@ unknown-registry = "deny"
 
 - **The defaults are not enough.** They [skip development dependencies](https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html) in the license check, only [warn about unknown sources](https://embarkstudios.github.io/cargo-deny/checks/sources/cfg.html), and look for unsound crates only among direct dependencies.
 - **`private = { ignore = true }`** skips a crate of ours that refuses publication. The alternative is an exception per crate, about 15 lines by 1.0, and it still lets through a crate of ours declared MIT or publishable.
+- **`confidence-threshold`.** A crate without a license field is judged by its text. At the default of 0.8, the MIT text plus "may not be used for commercial purposes" is read as MIT.
 - **No `[bans]`.** `Cargo.lock` already fixes the versions, duplicate crates are a matter of size, and build scripts are ASSUMPTION 9.
 
 ### 4. When the gate is red and the PR did not cause it
@@ -112,7 +121,8 @@ A PR runs with its own files, so the exception that unblocks it can be in it. No
 
 - **Measured on a local M1, in isolated copies:**
   - `cargo deny check`: 0.9 s on our workspace and on a 414-crate Tauri graph. The first run downloads 8 MB to Cargo's folder, outside the repository. `pnpm audit`: 0.4 s.
-  - The recipe refuses each of these, one at a time, and passes on the untouched copy: our crate or package with another license, without one or publishable; a GPL crate as a normal, development or optional dependency; "MIT AND GPL-3.0-only"; a crate from a Git address; a GPL npm package and one without a license in `packages/client`; a vulnerable crate, an unsound one that only another crate uses, an unmaintained one we use directly, and a vulnerable npm package in `packages/client`. A crate under "MIT OR GPL-3.0-only" passes.
+  - The recipe refuses each of these, one at a time, and passes on the untouched copy: our crate or package with another license, without one or publishable; a GPL crate as a normal, development or optional dependency; "MIT AND GPL-3.0-only"; a crate from a Git address; a GPL npm package and one without a license in `packages/client`; a vulnerable crate, an unsound one that only another crate uses, an unmaintained one we use directly, and a vulnerable npm package in `packages/client`.
+  - Found by `qa` and `security` in the first version, and refused now: a commercial npm package read as MIT; an npm package from GitHub, an archive or a linked folder; a `package.json` or `Cargo.toml` outside the workspaces; a dependency that brings its own `jq`; a low-severity vulnerability under `auditLevel: critical`; a crate whose MIT text forbids commercial use. A crate under "MIT OR GPL-3.0-only" passes.
   - An exception for a crate passes before its expiry date and fails after it. One under `audit.ignore` passes.
   - `allow` broken into two lines, or empty, fails. Apple's own `jq` 1.7.1 gives the same result as 1.8.2.
   - The same lockfile with three known problems: `cargo-deny` fails on all, `cargo-audit` on one, in 3.9 s.
@@ -127,6 +137,10 @@ A PR runs with its own files, so the exception that unblocks it can be in it. No
 No RNF-PRF budget applies. The goal of 15 s for `just check` stays; the new time goes in the PR. Threat it touches: "Cadeia de dependências" in `docs/05`.
 
 - [A license is what the author declares] → Accepted. The proposal line for each new dependency is where a person looks.
+- [RustSec does not have every published advisory: a critical one of `tauri-plugin-shell` 2.2.0, GHSA-c9pr-q8gx-3mgp, is missing] → GitHub's own database has it. Its alerts and the security updates cover `Cargo.lock` after the merge, so such a crate is found on `main`, not in the PR.
+- [`cargo-deny` does not evaluate `cfg(target_feature = …)` or `cfg(debug_assertions)`, so it skips a dependency that only exists under them] → Accepted. In the simulated M0-4 graph, Cargo and `cargo-deny` list the same crates.
+- [An npm package carries another one inside it, `bundledDependencies`] → Accepted: only the outer license is read. No package here does it.
+- [An exception without a reason or an expiry passes] → Accepted: no tool refuses it, the review does.
 - [Packages for other systems are not checked] → They are not installed here and do not ship in phase 1. Phases 3 and 4 add their targets.
 - [A weekly PR brings a version younger than 3 days, an indirect one or one that the group let in] → Reported by others for [pnpm 11](https://dev.classmethod.jp/en/articles/pnpm-11-minimum-release-age-dependabot-ci-failure/) and for [groups](https://dev.classmethod.jp/en/articles/dependabot-wildcard-group-cooldown-trap/). For npm the check is red at `just setup`; run it again when the version is old enough. For crates nothing refuses it. Accepted: there are none today, and you read the diff.
 - [The repository accepts PRs from collaborators only] → GitHub's announcement says Dependabot still opens them. If not, that is found right after the merge (task 6.1) and comes back to you.

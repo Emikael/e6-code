@@ -182,7 +182,7 @@ Cobre RF-TKT, RF-REV, RNF-INT e RF-GIT-09 a RF-GIT-11. Os testes automáticos nu
 - **Revisão de segurança obrigatória** em mudanças de adapters, MCP, aprovações, git, servidor e pareamento, updater, capabilities do Tauri, memória, dependências, lista de eventos da coleta anônima, configuração do Umami e do Bugsink, relay de push, integrações do e6-forge (logins, escopos, escritas na plataforma) e regras de push por ticket. Exceção: um PR verde do Dependabot, só com versões minor ou patch, passa pelo security apenas no fim do milestone.
 - **Antes de cada release**: rodar o modelo de ameaças de novo, auditoria de dependências limpa, fumaça real das 5 CLIs, orçamentos de performance verdes, verificação de assinatura e notarização, e, a partir da 1.0, o Umami e o Bugsink no ar e respondendo, a fumaça real dos tickets e da revisão de PR com contas de teste do GitHub, do Jira, do Linear e do Bitbucket, os fixtures maliciosos das integrações e os testes de privacidade da coleta e dos erros passando.
 - **Divulgação de vulnerabilidades**: `SECURITY.md` com o canal privado de reporte do GitHub e prazo de resposta de 7 dias.
-- **Atualização de dependências**: Dependabot semanal para versões minor e patch, com os mesmos gates; as major, no fim de cada milestone.
+- **Atualização de dependências**: Dependabot semanal para versões minor e patch, com os mesmos gates; as major, no fim de cada milestone. O RustSec não tem todas as falhas publicadas: os alertas do GitHub pegam as outras depois do merge.
 - Catálogo do marketplace (1.1): todo pull request de plugin passa por validação automática e revisão humana do security antes de entrar no índice; revogação de um item em até 24 horas depois de um problema confirmado.
 
 ## Fontes

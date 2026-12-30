@@ -3,29 +3,29 @@
 ## ADDED Requirements
 
 ### Requirement: Dependencies have an allowed license and a known source
-`just check` SHALL reject a third-party crate or npm package, direct or indirect, for development too, whose license is unknown or is not in the repository's single list, and a crate that does not come from crates.io. It covers what is installed or built on Apple silicon. (RNF-LIC-01, RNF-SEG-04)
+`just check` SHALL reject a third-party crate or npm package, direct or indirect, for development too, whose license is unknown or is not in the repository's single list, or that does not come from crates.io or the npm registry. It covers what is installed or built on Apple silicon. (RNF-LIC-01, RNF-SEG-04)
 
 #### Scenario: The license is not allowed
 - **WHEN** a dependency of any crate or package brings a license outside the list
 - **THEN** `just check` exits with non-zero and names the dependency and its license
 
 #### Scenario: The license is unknown
-- **WHEN** a dependency brings neither a license field nor a license text that can be recognized
+- **WHEN** an npm package does not declare a license, or a crate brings neither a license field nor a license text that can be recognized
 - **THEN** `just check` exits with non-zero and names the dependency
 
-#### Scenario: The crate comes from somewhere else
-- **WHEN** a crate comes from a Git address or another registry
-- **THEN** `just check` exits with non-zero and names the crate
+#### Scenario: The dependency comes from somewhere else
+- **WHEN** a crate comes from a Git address or another registry, or an npm package from a Git address, an archive or a folder
+- **THEN** `just check` exits with non-zero and shows where it comes from
 
 #### Scenario: The list cannot be read
 - **WHEN** the license list is empty, or either list cannot be read
 - **THEN** `just check` exits with non-zero
 
 ### Requirement: Known vulnerabilities are refused
-`just check` SHALL reject a locked crate or npm package with a published vulnerability of any severity, and a crate that is marked unsound or was withdrawn by its author. The only way to accept one SHALL be an exception in the repository with its reason, and for a crate also an expiry date. (RNF-SEG-04)
+`just check` SHALL reject a locked crate or npm package with a vulnerability of any severity published in RustSec or by the npm registry, and a crate that is marked unsound or was withdrawn by its author. The only way to accept one SHALL be an exception in the repository, and the review SHALL refuse one without a reason or, for a crate, without an expiry date. (RNF-SEG-04)
 
 #### Scenario: A dependency is vulnerable
-- **WHEN** a direct or indirect dependency has a published advisory
+- **WHEN** a direct or indirect dependency has an advisory there
 - **THEN** `just check` exits with non-zero and names the dependency and the advisory
 
 #### Scenario: There is no fix yet
@@ -82,6 +82,10 @@ Every crate and npm package of this repository SHALL declare `FSL-1.1-ALv2` and 
 #### Scenario: A manifest breaks the rule
 - **WHEN** a crate or package of this repository, the root one included, has another license, has none or accepts publication
 - **THEN** `just check` exits with non-zero and names it
+
+#### Scenario: A manifest is outside the workspaces
+- **WHEN** a `Cargo.toml` or `package.json` is in a folder that no workspace covers
+- **THEN** `just check` exits with non-zero and names the file
 
 #### Scenario: Someone tries to publish
 - **WHEN** a publish command runs for a crate or a package
