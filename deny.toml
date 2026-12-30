@@ -2,6 +2,8 @@
 targets = ["aarch64-apple-darwin"]
 all-features = true
 
+# An exception, for 30 days at most:
+# ignore = [{ id = "RUSTSEC-0000-0000", reason = "why it does not reach us", expiry = "2027-01-31" }]
 [advisories]
 unsound = "all"
 yanked = "deny"
