@@ -37,7 +37,9 @@ jobs:
           e106705404a9d8a6309378437503bc32d5e81c60afb194996ea8079f0936debd https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz
           0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8 https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz
           b122680cd2a0c6278567d03318348d4bc7236f59d51b4e875ee433386a6df747 https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-darwin-arm64.tar.gz
+          be9bf38764d7b87998a27cd1897e507161bd6ac18fca12609cb292b6853ba4c9 https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-aarch64-apple-darwin.tar.gz
           PINS
+          mv "$tools"/cargo-deny-*/cargo-deny "$tools" # the only archive with a folder
           echo "$tools" >> "$GITHUB_PATH"
       - run: rustup toolchain install --no-self-update # reads rust-toolchain.toml
       - run: just setup
