@@ -99,7 +99,7 @@ else
   echo "WRONG  dependency alerts are off"
   FAILED=1
 fi
-check "security updates" true "$R/automated-security-fixes" .enabled
+check "security updates on, not paused" true,false "$R/automated-security-fixes" '[.enabled, .paused] | map(tostring) | join(",")'
 check "actions pinned to a commit" true "$R/actions/permissions" .sha_pinning_required
 check "read-only workflow token" read,false "$R/actions/permissions/workflow" '[.default_workflow_permissions, (.can_approve_pull_request_reviews | tostring)] | join(",")'
 check "approval for workflows from outside" all_external_contributors "$R/actions/permissions/fork-pr-contributor-approval" .approval_policy
