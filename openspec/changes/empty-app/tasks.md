@@ -49,7 +49,7 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 Step 1 is the design, and steps 2 to 4 are sections 1 to 3.
 
 - [x] 5.1 (main thread, step 5) Remove what no requirement needs. Done when `just check` passes and every line of `tauri.conf.json`, `main.json` and `vite.config.ts` has a use the design names.
-- [ ] 5.2 (`security`, step 6, mandatory) Review the capability, the CSP and the dependencies, and try to get past them from the page. Done when there is no open finding, or each one is fixed and proved again, or accepted by the maintainer with a story that closes it.
+- [x] 5.2 (`security`, step 6, mandatory) Review the capability, the CSP and the dependencies, and try to get past them from the page. Done when there is no open finding, or each one is fixed and proved again, or accepted by the maintainer with a story that closes it.
 - [x] 5.3 (`performance`, step 7) Record the first numbers of the app. There is no baseline to compare. Done when the PR has the startup time of five openings of the release build and its size, next to RNF-PRF-01 and RNF-PRF-09, with the way they were measured. The gate comes in M0-6.
 - [x] 5.4 (main thread) `openspec validate empty-app --strict` passes, and the PR says which task proved each scenario.
 - [x] 5.5 (`reviewer`, step 8) Score the diff with the evidence of sections 1 to 3. Done with 11 of 14 or more and no zero.
