@@ -77,7 +77,7 @@ Os gates automáticos que já existem rodam num único check obrigatório, o `ju
 | Testes | nextest, Vitest, integração, contrato, git, MCP, E2E | Sim |
 | Tipos gerados | `just gen-types` não pode gerar diferença | Sim |
 | Orçamentos | Abertura, FPS, memória e tamanho dos assets 3D dentro do limite (tolerância de 10% no CI) | Sim |
-| Dependências | cargo deny (licenças permitidas pela P36 e fontes), verificador de licenças do npm, cargo audit, pnpm audit | Sim |
+| Dependências | `just deps`, com rede: manifestos do projeto, cargo deny (licenças permitidas pela P36, fontes e vulnerabilidades), licenças do npm, pnpm audit | Sim |
 | Cobertura | 80% de linhas nas crates de domínio | Sim, para queda acima de 2 pontos |
 | Revisão | Sub-agente reviewer aprovado; security quando a área é sensível | Sim |
 | Visual | Diferenças de screenshot aprovadas por humano | Sim |
@@ -109,7 +109,7 @@ Cada teste cita o id do requisito no nome ou num comentário. Um script gera a m
 | Interceptação na rede | Ataque no Wi-Fi | TLS sempre fora do loopback, com certificado fixado pelo QR | Teste com certificado diferente |
 | Outro processo local | Processo do mesmo Mac conecta no socket do e6d | Socket Unix com permissão 0600 e token por sessão | Teste de conexão sem token |
 | Atualização maliciosa | Release adulterado | Assinatura do updater verificada; notarização no macOS; chave privada só no CI | Teste do updater com assinatura inválida |
-| Cadeia de dependências | Pacote comprometido | Lockfiles, cargo deny e audit, actions fixadas por SHA, ferramentas do CI conferidas por SHA-256 (o Rust, pelo rustup), revisão de dependências novas | Gates do CI |
+| Cadeia de dependências | Pacote comprometido | Lockfiles, cargo deny, pnpm audit, actions fixadas por SHA, ferramentas do CI conferidas por SHA-256 (o Rust, pelo rustup), revisão de dependências novas | Gates do CI |
 | XSS na interface | Saída de agente com HTML ou link malicioso | Markdown renderizado sem HTML bruto; CSP restritiva; webview sem conteúdo remoto; links abrem no navegador do sistema | Testes de componente com cargas de XSS |
 | Perda de trabalho do usuário | Merge sobrescreve alterações não commitadas na principal | Merge feito em worktree de integração; principal suja exige confirmação; nunca `reset --hard` no diretório do usuário | Testes git com principal suja |
 | Esgotamento de recursos | Sub-agentes em cascata ou disco cheio | Limites de sessões, aviso de disco baixo, pausa de novos worktrees | Teste de limite e de disco cheio simulado |
@@ -179,10 +179,10 @@ Cobre RF-TKT, RF-REV, RNF-INT e RF-GIT-09 a RF-GIT-11. Os testes automáticos nu
 
 ## Processo
 
-- **Revisão de segurança obrigatória** em mudanças de adapters, MCP, aprovações, git, servidor e pareamento, updater, capabilities do Tauri, memória, dependências, lista de eventos da coleta anônima, configuração do Umami e do Bugsink, relay de push, integrações do e6-forge (logins, escopos, escritas na plataforma) e regras de push por ticket.
+- **Revisão de segurança obrigatória** em mudanças de adapters, MCP, aprovações, git, servidor e pareamento, updater, capabilities do Tauri, memória, dependências, lista de eventos da coleta anônima, configuração do Umami e do Bugsink, relay de push, integrações do e6-forge (logins, escopos, escritas na plataforma) e regras de push por ticket. Exceção: um PR verde do Dependabot, só com versões minor ou patch, passa pelo security apenas no fim do milestone.
 - **Antes de cada release**: rodar o modelo de ameaças de novo, auditoria de dependências limpa, fumaça real das 5 CLIs, orçamentos de performance verdes, verificação de assinatura e notarização, e, a partir da 1.0, o Umami e o Bugsink no ar e respondendo, a fumaça real dos tickets e da revisão de PR com contas de teste do GitHub, do Jira, do Linear e do Bitbucket, os fixtures maliciosos das integrações e os testes de privacidade da coleta e dos erros passando.
 - **Divulgação de vulnerabilidades**: `SECURITY.md` com o canal privado de reporte do GitHub e prazo de resposta de 7 dias.
-- **Atualização de dependências**: Dependabot ou Renovate semanal, com os mesmos gates.
+- **Atualização de dependências**: Dependabot semanal para versões minor e patch, com os mesmos gates; as major, no fim de cada milestone.
 - Catálogo do marketplace (1.1): todo pull request de plugin passa por validação automática e revisão humana do security antes de entrar no índice; revogação de um item em até 24 horas depois de um problema confirmado.
 
 ## Fontes
