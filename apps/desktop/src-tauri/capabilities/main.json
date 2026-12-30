@@ -1,0 +1,9 @@
+{
+  "identifier": "main",
+  "description": "The title bar is over the page, so the page moves the window and toggles its size.",
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
+}

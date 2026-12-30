@@ -102,7 +102,7 @@ build:
 - **ESLint** ignores `**/dist/`.
 - **npm licenses:** `IN($allow[], "Apache-2.0 OR MIT")`. It cannot go in `deny.toml`, whose list holds single licenses. For crates, `cargo-deny` already reads "A or B".
 - **Left as it is:** the `link:` pattern of `deps`. The app uses no package of ours yet; the story that adds the first one widens it.
-- **`just check` still changes no tracked file.** The Tauri CLI can rewrite `Cargo.toml` when its features do not match the config, but `tauri-build` refuses that mismatch in clippy, which runs before.
+- **`just check` still changes no tracked file.** The Tauri CLI rewrites `Cargo.toml` when its features do not match the config, but `tauri-build` refuses that mismatch in clippy, which runs before. It also adds an empty `features` where there is none, and clippy accepts that, so the manifest already has it.
 
 ### 4. What the page may do
 
@@ -145,7 +145,7 @@ build:
   - Licenses: `Unicode-3.0` is the only one missing, in 19 crates. No advisory. No npm package needs an install script.
   - The bundle has the compiled icon, and macOS draws it for the `.app`. With only the command line tools selected, `just build` exits with non-zero and names the icon.
   - The two new lines of the `justfile`, the minimum macOS from the Tauri config and the icon check, work.
-- **Read in the source of the pinned versions, not tried:** an `actool` older than 26; the end of the app when `setup` fails; the default menu in English; no CSP in `just dev`; the rewrite of `Cargo.toml`.
+- **Read in the source of the pinned versions, not tried:** an `actool` older than 26; the end of the app when `setup` fails; the default menu in English; no CSP in `just dev`; the rewrite of `Cargo.toml` when the features do not match.
 - **Calculated:** the contrast of the name: about 17 in the dark theme and 12 in the light one, for a minimum of 4.5.
 - **Inferred:** 4 to 6 minutes on GitHub, without a cache. The limit there is 15. Xcode 26.6 is the default on that machine today.
 - **Not known:** the Dock icon under `just dev`, and dragging the window with the mouse. Section 3 of the tasks tries both.
