@@ -4,7 +4,7 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 ## 1. The app
 
-- [ ] 1.1 (`frontend`) The page of `apps/desktop`: `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html` and `src/`, with the font file. `apps/*` joins `pnpm-workspace.yaml`, and `THIRD-PARTY-NOTICES.md` gets the font's origin, version, SHA-256, copyright and full license. Done when `vite build` and `tsc` pass for the package, the built page asks for nothing outside `dist/`, and the SHA-256 in the notice is the one of the file.
+- [x] 1.1 (`frontend`) The page of `apps/desktop`: `package.json`, `tsconfig.json`, `vite.config.ts`, `index.html` and `src/`, with the font file. `apps/*` joins `pnpm-workspace.yaml`, and `THIRD-PARTY-NOTICES.md` gets the font's origin, version, SHA-256, copyright and full license. Done when `vite build` and `tsc` pass for the package, the built page asks for nothing outside `dist/`, and the SHA-256 in the notice is the one of the file.
 - [ ] 1.2 (`rust-core`, after 1.1) `src-tauri/` as in design sections 1, 4 and 5, in the root Cargo workspace, and `assets/brand/app-icon-512.png` reduced from `app-icon.png`. Done when the app opens with the first frame painted, `cargo clippy` passes for `e6-desktop` with every warning denied, the bundle has `Assets.car` and `CFBundleIconName`, and `tauri.conf.json` has the identifier the maintainer approved.
 
 ## 2. Setup and gates

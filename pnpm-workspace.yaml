@@ -1,4 +1,5 @@
 packages:
+  - apps/*
   - packages/*
 
 # 3 days, in minutes. Setting it makes pnpm refuse a newer version instead of only avoiding it.
