@@ -26,6 +26,7 @@ nextest_min=$(read_pin .config/nextest.toml 's/^nextest-version *=.*required *= 
 pnpm_pin=$(read_pin package.json 's/.*"packageManager": *"pnpm@\([0-9.]*\)[+"].*/\1/p') || exit 1
 pnpm_min=10.0.0 # Older ones run install scripts and do not switch to the pinned version.
 deny_min=0.22.3 # Written here because cargo-deny has no setting that requires a version.
+xcode_min=26.0.0 # The app's icon needs the actool of this Xcode.
 
 older() { # version, minimum
   local i
@@ -99,6 +100,24 @@ check_pnpm() {
   fi
 }
 
+# Setup never installs or selects Xcode. actool does not answer when Xcode is missing,
+# not selected or has a license still to accept, so asking it covers all of them.
+check_xcode() {
+  local out found page=https://apps.apple.com/app/xcode/id497799835
+  local select="sudo xcode-select --switch /Applications/Xcode.app"
+  if out=$(xcrun actool --version 2>&1); then
+    found=$(tr -d '[:space:]' <<<"$out" |
+      sed -n 's/.*<key>short-bundle-version<\/key><string>\([0-9][0-9.]*\)<\/string>.*/\1/p')
+    # actool says X.Y, and older compares X.Y.Z.
+    [ -n "$found" ] && ! older "$found.0" "$xcode_min" && return
+    found=${found:-unreadable version}
+  else
+    found=${out%%$'\n'*}
+  fi
+  report Xcode "$found" "$xcode_min or later" "none, see $page"
+  manual+=("Xcode: install or update it from $page, then select it with: $select")
+}
+
 check_tools() {
   commands=() # what setup can run after a yes
   manual=()   # what only the person can install
@@ -106,6 +125,7 @@ check_tools() {
   check_cargo_tool cargo-nextest "$nextest_min" https://nexte.st
   check_cargo_tool cargo-deny "$deny_min" https://embarkstudios.github.io/cargo-deny/
   check_pnpm
+  check_xcode
 }
 
 check_tools

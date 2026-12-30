@@ -9,7 +9,7 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 ## 2. Setup and gates
 
-- [ ] 2.1 (`release`, may run beside 1.1) `scripts/setup.sh` asks for Xcode 26 or later, as in design section 6. `scripts/setup.test.sh` covers it missing, too old and with only the command line tools selected. Done when `just test-setup` passes, the new cases fail against the script from `main` (`SETUP_SH=…`), and `just setup` asks nothing on a prepared machine.
+- [x] 2.1 (`release`, may run beside 1.1) `scripts/setup.sh` asks for Xcode 26 or later, as in design section 6. `scripts/setup.test.sh` covers it missing, too old and with only the command line tools selected. Done when `just test-setup` passes, the new cases fail against the script from `main` (`SETUP_SH=…`), and `just setup` asks nothing on a prepared machine.
 - [ ] 2.2 (`release`, after 1.2 and 2.1) The `justfile`, `eslint.config.js`, `vitest.config.js`, `deny.toml` and the two lines of `.claude/settings.json`, as in design section 3. Done when `just check` passes with `build` before `deps`, `git status` is clean after it, a second round of `just build`, `just lint-rust` and `just test-rust` compiles no crate, and the times are noted for the PR.
 
 ## 3. Proof
