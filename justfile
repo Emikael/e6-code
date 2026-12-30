@@ -63,10 +63,14 @@ test-ts:
 test-setup:
     /bin/bash scripts/setup.test.sh
 
+# `pnpm licenses` only gives the folders here: it reads "MIT" out of the text of a commercial license.
+#
 # Check our manifests, licenses and known vulnerabilities; needs the network
 deps:
-    cargo metadata --frozen --format-version 1 | jq -e '[.packages[] | select(.source == null) | select(.license != "FSL-1.1-ALv2" or .publish != []) | .name] | if . == [] then true else error("must be FSL-1.1-ALv2 with publish = false: \(join(", "))") end'
-    pnpm --recursive --include-workspace-root exec jq -e '.license == "FSL-1.1-ALv2" and .private == true' package.json
-    pnpm licenses list --recursive --json | jq -e --argjson allow "$(sed -n 's/^allow = //p' deny.toml)" 'del(.[$allow[]]) | if . == {} then true else error("license not allowed: \(map_values(map(.name)))") end'
+    @! git ls-files -co --exclude-standard '*Cargo.toml' '*package.json' | grep -vE '^((crates/[^/]+/)?Cargo\.toml|(packages/[^/]+/)?package\.json)$' | sed 's/$/: must be in a workspace, or nothing checks it/' | grep .
+    cargo metadata --frozen --format-version 1 | jq -e '[.packages[] | select(.source == null) | select(.license != "FSL-1.1-ALv2" or .publish != []) | .name] | . == [] or ("must be FSL-1.1-ALv2 with publish = false: \(tojson)\n" | halt_error(1))'
+    jq -n -e '[inputs | select(.license != "FSL-1.1-ALv2" or .private != true) | input_filename] | . == [] or ("must be FSL-1.1-ALv2 with private = true: \(tojson)\n" | halt_error(1))' package.json packages/*/package.json
+    @! grep -nE '(tarball|directory|repo): |specifier: link:' pnpm-lock.yaml | sed 's/$/  <- must come from the npm registry/' | grep .
+    files=$(pnpm licenses list --recursive --json | jq -er '.[][].paths[] + "/package.json"') && echo "$files" | tr '\n' '\0' | xargs -0 jq -n -e --argjson allow "$(sed -n 's/^allow = //p' deny.toml)" '[inputs | select(.license | IN($allow[]) | not) | {name, license}] | . == [] or ("license not allowed: \(tojson)\n" | halt_error(1))'
     cargo deny --locked check advisories licenses sources
-    pnpm audit
+    pnpm audit --audit-level low
