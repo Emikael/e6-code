@@ -25,6 +25,7 @@ export RUSTUP_TOOLCHAIN=$rust_pin # Wins over `rustup override` and a `rust-tool
 nextest_min=$(read_pin .config/nextest.toml 's/^nextest-version *=.*required *= *"\([^"]*\)".*/\1/p') || exit 1
 pnpm_pin=$(read_pin package.json 's/.*"packageManager": *"pnpm@\([0-9.]*\)[+"].*/\1/p') || exit 1
 pnpm_min=10.0.0 # Older ones run install scripts and do not switch to the pinned version.
+deny_min=0.22.3 # Written here because cargo-deny has no setting that requires a version.
 
 older() { # version, minimum
   local i
@@ -73,15 +74,15 @@ check_rust() {
     "rustup toolchain install $rust_pin --profile minimal --component rustfmt,clippy --no-self-update"
 }
 
-check_nextest() {
-  local found required="$nextest_min or later" page=https://nexte.st
-  if ! command -v cargo-nextest >/dev/null; then
-    need_from_brew cargo-nextest missing "$required" install "$page"
+check_cargo_tool() { # name, minimum, official page
+  local found required="$2 or later"
+  if ! command -v "$1" >/dev/null; then
+    need_from_brew "$1" missing "$required" install "$3"
     return
   fi
-  found=$(cargo-nextest --version | sed -n '1s/^[a-z-]* \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
-  if [ -z "$found" ] || older "$found" "$nextest_min"; then
-    need_from_brew cargo-nextest "${found:-unreadable version}" "$required" upgrade "$page"
+  found=$("$1" --version | sed -n '1s/^[a-z-]* \([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p')
+  if [ -z "$found" ] || older "$found" "$2"; then
+    need_from_brew "$1" "${found:-unreadable version}" "$required" upgrade "$3"
   fi
 }
 
@@ -102,7 +103,8 @@ check_tools() {
   commands=() # what setup can run after a yes
   manual=()   # what only the person can install
   check_rust
-  check_nextest
+  check_cargo_tool cargo-nextest "$nextest_min" https://nexte.st
+  check_cargo_tool cargo-deny "$deny_min" https://embarkstudios.github.io/cargo-deny/
   check_pnpm
 }
 

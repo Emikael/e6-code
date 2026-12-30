@@ -11,7 +11,7 @@ if [ ! -f "$SETUP_SH" ]; then
   echo "setup.test: $SETUP_SH does not exist" >&2
   exit 1
 fi
-for tool in brew rustup cargo cargo-nextest pnpm; do
+for tool in brew rustup cargo cargo-nextest cargo-deny pnpm; do
   if [ -e "/usr/bin/$tool" ] || [ -e "/bin/$tool" ]; then
     echo "setup.test: a real $tool is in /usr/bin or /bin, so the fakes cannot isolate it" >&2
     exit 1
@@ -54,6 +54,11 @@ case "$tool $*" in
     [ -e "$c/bin/cargo-nextest" ] || ln "$0" "$c/bin/cargo-nextest"
     echo "FAKE-BREW-DONE"
     ;;
+  "brew install cargo-deny" | "brew upgrade cargo-deny")
+    fail_if brew_fail
+    echo 0.22.3 >"$s/deny_version"
+    [ -e "$c/bin/cargo-deny" ] || ln "$0" "$c/bin/cargo-deny"
+    ;;
   "brew install pnpm")
     fail_if brew_fail
     ln "$0" "$c/bin/pnpm"
@@ -70,6 +75,7 @@ case "$tool $*" in
     v=$(cat "$s/nextest_version")
     printf 'cargo-nextest %s (0000000 2026-11-30)\nrelease: %s\nhost: %s\n' "$v" "$v" "$host"
     ;;
+  "cargo-deny --version") echo "cargo-deny $(cat "$s/deny_version")" ;;
   "pnpm --version") cat "$s/pnpm_version" ;;
   "pnpm install --frozen-lockfile") fail_if pnpm_fail ;;
   "cargo fetch --locked") fail_if cargo_fail ;;
@@ -97,7 +103,7 @@ new_case() {
   CWD=$repo
   SCRIPT=scripts/setup.sh
   mkdir -p "$dir/bin" "$dir/state" "$dir/home" "$dir/elsewhere/scripts" "$repo/scripts" "$repo/.config"
-  for tool in brew rustup cargo cargo-nextest pnpm curl wget sudo; do
+  for tool in brew rustup cargo cargo-nextest cargo-deny pnpm curl wget sudo; do
     ln "$tmp/fake" "$dir/bin/$tool"
   done
   cp "$SETUP_SH" "$repo/scripts/setup.sh"
@@ -105,11 +111,13 @@ new_case() {
   printf '1.73.2-aarch64-apple-darwin (active)\n' >"$dir/state/toolchains"
   printf '%s-aarch64-apple-darwin\n' clippy rustfmt >"$dir/state/components-1.73.2"
   nextest_at 0.9.207
+  deny_at 0.22.3
   echo 10.0.0 >"$dir/state/pnpm_version"
 }
 
 rust_install() { echo "rustup toolchain install $1 --profile minimal --component rustfmt,clippy --no-self-update"; }
 nextest_at() { echo "$1" >"$dir/state/nextest_version"; }
+deny_at() { echo "$1" >"$dir/state/deny_version"; }
 drop_toolchain() { # a look-alike version stays, so a loose name match is caught
   echo '11.73.2-aarch64-apple-darwin (default)' >"$dir/state/toolchains"
   rm "$dir/state/components-1.73.2"
@@ -195,7 +203,7 @@ expect_changes() {
   local want got
   want=$(printf '%s\n' "$@")
   got=$(awk -F'|' '{ print $1 " " $2 }' "$dir/calls" |
-    grep -vE '^(rustup toolchain list|rustup component list --installed --toolchain [^ ]+|cargo-nextest --version|pnpm --version)$')
+    grep -vE '^(rustup toolchain list|rustup component list --installed --toolchain [^ ]+|cargo-nextest --version|cargo-deny --version|pnpm --version)$')
   [ "$got" = "$want" ] || fail "changes: wanted [$(echo $want)], got [$(echo $got)]"
 }
 
@@ -238,6 +246,7 @@ result() {
 
 new_case
 nextest_at 0.10.1
+deny_at 0.100.0
 run
 expect_ok
 expect_prompts 0
@@ -280,12 +289,13 @@ result "yes installs and continues, a second run asks nothing"
 new_case
 drop_toolchain
 without cargo-nextest
+without cargo-deny
 without pnpm
 run_tty 'yes\n'
 expect_ok
 expect_prompts 1
-expect_out 0.9.207 9.8.7 "$(rust_install 1.73.2)" "brew install cargo-nextest" "brew install pnpm"
-expect_prepared "$(rust_install 1.73.2)" "brew install cargo-nextest" "brew install pnpm"
+expect_out 0.9.207 0.22.3 9.8.7 "$(rust_install 1.73.2)" "brew install cargo-nextest" "brew install cargo-deny" "brew install pnpm"
+expect_prepared "$(rust_install 1.73.2)" "brew install cargo-nextest" "brew install cargo-deny" "brew install pnpm"
 result "several tools missing: all listed, one question"
 
 new_case
@@ -296,6 +306,33 @@ expect_ok
 expect_out 0.9.99 0.9.154
 expect_prepared "brew upgrade cargo-nextest"
 result "0.9.99 is older than 0.9.154 and is upgraded"
+
+new_case
+without cargo-deny
+run
+expect_nothing_installed 0
+expect_out cargo-deny missing "0.22.3 or later" "brew install cargo-deny"
+run_tty 'y\n'
+expect_ok
+expect_prompts 1
+expect_prepared "brew install cargo-deny"
+result "missing cargo-deny: installed only after a yes"
+
+new_case
+deny_at 0.22.2
+run_tty 'y\n'
+expect_ok
+expect_out 0.22.2 "0.22.3 or later"
+expect_prepared "brew upgrade cargo-deny"
+result "cargo-deny older than the minimum is upgraded"
+
+new_case
+without brew
+without cargo-deny
+run_tty 'y\n'
+expect_nothing_installed 0
+expect_out https://embarkstudios.github.io/cargo-deny/
+result "no Homebrew: cargo-deny page, nothing installed"
 
 new_case
 echo 9.15.9 >"$dir/state/pnpm_version"
