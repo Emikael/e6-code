@@ -9,3 +9,8 @@ verifyDepsBeforeRun: error
 
 # Packages allowed to run an install script.
 allowBuilds: {}
+
+# An exception to `pnpm audit`. It has no expiry: the review at the end of each milestone reads the date.
+# audit:
+#   ignore:
+#     - GHSA-xxxx-xxxx-xxxx # why it does not reach us, 2027-01-31

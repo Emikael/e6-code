@@ -19,7 +19,7 @@ One local commit per task that changes a file. Nothing is pushed before 3.1.
 - [x] 3.1 (main thread) Push the branch and open the PR. Done when `just check` is green on GitHub and the PR has the link and the time of the run.
 - [x] 3.2 **The maintainer** runs `bash scripts/setup-github.sh` from this branch. Done when every line of the final check says `ok`, with `just check`, 15368 and the up-to-date setting read back.
 - [x] 3.3 (main thread) Push a commit with one badly formatted file. Done when the run is red, the log names the file, and `gh pr view --json mergeStateStatus` says `BLOCKED`.
-- [ ] 3.4 (main thread) Push the revert of 3.3. Done when `mergeStateStatus` says `BLOCKED` while the run is going, and `CLEAN` once it is green.
+- [x] 3.4 (main thread) Push the revert of 3.3. Done when `mergeStateStatus` says `BLOCKED` while the run is going, and `CLEAN` once it is green.
 
 ## 4. Validation (`AGENTS.md`, "Validation of every story")
 
@@ -27,7 +27,7 @@ Step 1 is the design, step 4 is section 3, and step 7 does not apply. 4.1 and 4.
 
 - [x] 4.1 (`release`, steps 3 and 5) Remove what no requirement needs. Done when `just check` passes and every line of the workflow has a use the design names.
 - [x] 4.2 (`security`, step 6) Try to break it: token reach, script injection from PR fields, downloads, the rule. Done when there is no open finding, or each one is fixed and proved again.
-- [ ] 4.3 `openspec validate ci-workflow --strict` passes, and the PR says which task proved each scenario and which ones were only read back.
-- [ ] 4.4 (`reviewer`, step 8) Score the diff with the evidence of section 3. Done with 11 of 14 or more and no zero.
+- [x] 4.3 `openspec validate ci-workflow --strict` passes, and the PR says which task proved each scenario and which ones were only read back.
+- [x] 4.4 (`reviewer`, step 8) Score the diff with the evidence of section 3. Done with 11 of 14 or more and no zero.
 
 After the merge: archive the change and mark M0-2 done with the PR number in `docs/backlog.md`.

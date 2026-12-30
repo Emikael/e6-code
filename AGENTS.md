@@ -39,7 +39,7 @@ The product docs are written in Brazilian Portuguese. Code, identifiers, commit 
 4. **Fix root causes.** No silencing tests, no `#[allow]` or `// @ts-ignore` to get green, no skipped or quarantined tests. A real exception carries its reason in the code: `#[expect(…, reason = "…")]` in Rust, `@ts-expect-error` with a description in TypeScript. ESLint exceptions go in `eslint.config.js`, because inline comments have no effect.
 5. **Small, reviewable steps.** One concern per commit. Conventional Commits.
 6. **Never without explicit human approval:** `git push`, opening or merging PRs, creating tags or GitHub releases, deploying the site, touching Cloudflare, Stripe, Apple Developer or GitHub settings, adding or reading secrets, installing global tools. Force-push is never allowed.
-7. **Dependencies are decisions.** A new crate or npm package needs a line in the proposal: why, alternatives, license (must allow distributing E6 under FSL-1.1-ALv2 and later under Apache-2.0: MIT, BSD, ISC, Apache-2.0, Zlib and MPL-2.0 are fine; GPL, AGPL, SSPL and non-commercial licenses are not), maintenance status. `cargo deny check` and `pnpm audit` must stay green.
+7. **Dependencies are decisions.** A new crate or npm package needs a line in the proposal: why, alternatives, license (must allow distributing E6 under FSL-1.1-ALv2 and later under Apache-2.0: MIT, BSD, ISC, Apache-2.0, Zlib, MPL-2.0 and BlueOak-1.0.0 are fine; GPL, AGPL, SSPL and non-commercial licenses are not), maintenance status. `just deps` must stay green.
 8. **Budgets are requirements.** Performance budgets in `docs/02-requirements.md` (RNF-PRF-*) and 3D budgets in `docs/04-design-system.md` fail the build when exceeded.
 9. **No hard-coded user-facing text.** Every string goes through i18n with both `en` and `pt-BR` keys.
 10. **No hard-coded colors, sizes or durations in UI code.** Use design tokens.
@@ -93,11 +93,12 @@ All common tasks go through `just`. If a recipe you need is missing, add it in t
 | Command | What it does |
 | --- | --- |
 | `just setup` | Install toolchains and dependencies (asks before anything global) |
-| `just check` | Every gate below, in this order, stopping at the first failure; changes no file |
+| `just check` | Every gate below, in this order, stopping at the first failure; changes no file; needs the network |
 | `just fmt-check` | `cargo fmt --check` + Prettier |
 | `just lint` | `just lint-rust` (clippy, every warning denied) + `just lint-ts` (ESLint) |
 | `just types` | `tsc` in every package |
 | `just test` | `just test-rust` (nextest and doctests) + `just test-ts` (Vitest) + `just test-setup` (the setup script) |
+| `just deps` | Our own manifests, licenses, sources and known vulnerabilities of crates and npm packages; needs the network |
 | `just fmt` | Format everything `just fmt-check` covers |
 
 These come with the story that needs them:
@@ -135,7 +136,8 @@ These come with the story that needs them:
 - Conventional Commits (`feat(adapters): add codex app-server session`).
 - Branches: `feat/<change-id>`, `fix/<issue>`, `chore/<topic>`. Work in a git worktree per task when running in parallel.
 - Commit locally after each verified step. One story is one branch and one PR. Push when the story passes the validation below, and ask the human first.
-- `main` changes only through a squash-merged PR whose `just check` passed on GitHub (`.github/workflows/check.yml`) on top of the current `main`. The PR title becomes the commit, so write it as a Conventional Commit. The human merges.
+- `main` changes only through a squash-merged PR whose `just check` passed on GitHub (`.github/workflows/check.yml`) on top of the current `main`. A run cancelled because GitHub had no free Mac counts as failed: run it again, there is nothing to fix. The PR title becomes the commit, so write it as a Conventional Commit. The human merges.
+- A green Dependabot PR with only minor or patch updates needs only the human: no story, proposal or sub-agent. Before merging, they read the lockfile diff and clear the PR body, because the body becomes the commit. A red one, a new license or an exception follows the normal path.
 - Start the next story from an updated `main`. If it depends on a PR that is still open, branch from that PR and say so in the description.
 
 ## Stories
@@ -152,7 +154,7 @@ In this order. A failure sends the story back to the step that owns it.
 
 1. **Shape.** Types, module boundaries and two options compared before code (`architect`).
 2. **Tests with the code.** Bugs start from a failing test. Tests check behavior, not internals.
-3. **`just check`.** Format, lint, types and tests today. Contracts, generated types, licenses, vulnerabilities and budgets join it with the stories that bring them.
+3. **`just check`.** Format, lint, types, tests, licenses and vulnerabilities today. Contracts, generated types and budgets join it with the stories that bring them.
 4. **Real run.** Drive the changed flow in the real app or core and keep the evidence.
 5. **Clean-up.** Remove duplication, dead code and comments that repeat the code.
 6. **Attempt to break it**, for changes in the core, adapters, git, approvals, MCP, network, storage or 3D performance: an independent agent looks for failures and only keeps what it can reproduce. `security` also reviews what is on its list.

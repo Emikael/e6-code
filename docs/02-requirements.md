@@ -305,7 +305,7 @@ Não entra na 1.0. Um plugin pode trazer conectores MCP, skills e bots prontos. 
 | RNF-SEG-01 | Segurança | Conexões remotas | Só clientes pareados, token por dispositivo, criptografia em trânsito |
 | RNF-SEG-02 | Segurança | Superfície do Tauri | Permissões (capabilities) mínimas por janela, CSP restritiva |
 | RNF-SEG-03 | Segurança | Dados | Código, conversas e memória nunca saem da máquina pelo E6. Só saem a coleta anônima e os erros do app (sem a mensagem original) que o usuário aceitou (P14, P34, P44) e, na fase 2, avisos de push sem conteúdo (P7) |
-| RNF-SEG-04 | Segurança | Cadeia de dependências | cargo-deny, cargo-audit e auditoria npm verdes em todo PR |
+| RNF-SEG-04 | Segurança | Cadeia de dependências | cargo-deny e auditoria npm verdes em todo PR |
 | RNF-UX-01 | Usabilidade | Movimento reduzido | Toda animação respeita a preferência do sistema |
 | RNF-UX-02 | Acessibilidade | Contraste e teclado | WCAG 2.2 AA nos dois temas; tudo operável por teclado |
 | RNF-UX-03 | Internacionalização | Idiomas | Inglês e pt-BR completos; nenhum texto fixo no código |

@@ -10,3 +10,7 @@
 *.icns  binary
 *.ico   binary
 *.woff2 binary
+
+# GitHub hides lockfiles in a diff; show what an update changes.
+pnpm-lock.yaml -linguist-generated
+Cargo.lock     -linguist-generated

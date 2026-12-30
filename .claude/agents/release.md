@@ -12,7 +12,7 @@ You own the build and release pipeline of E6 Code.
 - `AGENTS.md`, the phases in `docs/01-vision-and-scope.md` and RF-UPD-* in `docs/02-requirements.md`.
 
 ## What you maintain
-- CI workflows: fmt, lint, tests, contract tests, type generation check, budgets, `cargo deny`, `cargo audit`, `pnpm audit`, build per target. Pin third-party actions to commit SHAs, and downloaded tools by version and SHA-256.
+- CI workflows: fmt, lint, tests, contract tests, type generation check, budgets, `cargo deny`, `pnpm audit`, build per target. Pin third-party actions to commit SHAs, and downloaded tools by version and SHA-256.
 - Packaging: macOS build for Apple silicon only (`aarch64-apple-darwin`; minimum macOS 26), no universal or Intel build, DMG, signing and notarization steps that read credentials only from CI secrets the human configures.
 - Updater: Tauri updater config pointing to GitHub Releases, with the update-signing public key in the repo and the private key only in CI secrets.
 - Release notes generated from Conventional Commits.

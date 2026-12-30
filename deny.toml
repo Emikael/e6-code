@@ -1,0 +1,21 @@
+[graph]
+targets = ["aarch64-apple-darwin"]
+all-features = true
+
+# An exception, for 30 days at most:
+# ignore = [{ id = "RUSTSEC-0000-0000", reason = "why it does not reach us", expiry = "2027-01-31" }]
+[advisories]
+unsound = "all"
+yanked = "deny"
+
+[licenses]
+# Keep on one line: `just deps` reads it for npm too.
+allow = ["Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MPL-2.0", "Zlib"]
+confidence-threshold = 0.99 # below it, "MIT, but no commercial use" is read as MIT
+include-dev = true
+private = { ignore = true } # `just deps` checks our own crates
+unused-allowed-license = "allow"
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

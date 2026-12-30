@@ -67,6 +67,7 @@ JSON
 JSON
   apply "private vulnerability reports" -X PUT "repos/$REPO/private-vulnerability-reporting"
   apply "dependency alerts" -X PUT "repos/$REPO/vulnerability-alerts"
+  apply "security updates" -X PUT "repos/$REPO/automated-security-fixes"
   apply "actions pinned to a commit" -X PUT "repos/$REPO/actions/permissions" --input - <<'JSON'
 { "enabled": true, "allowed_actions": "all", "sha_pinning_required": true }
 JSON
@@ -98,6 +99,7 @@ else
   echo "WRONG  dependency alerts are off"
   FAILED=1
 fi
+check "security updates on, not paused" true,false "$R/automated-security-fixes" '[.enabled, .paused] | map(tostring) | join(",")'
 check "actions pinned to a commit" true "$R/actions/permissions" .sha_pinning_required
 check "read-only workflow token" read,false "$R/actions/permissions/workflow" '[.default_workflow_permissions, (.can_approve_pull_request_reviews | tostring)] | join(",")'
 check "approval for workflows from outside" all_external_contributors "$R/actions/permissions/fork-pr-contributor-approval" .approval_policy
