@@ -14,26 +14,26 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 ## 3. Proof
 
-- [ ] 3.1 (`qa`) Break each gate under `apps/`, one at a time. Done when each line below exits with non-zero and names the file, app or dependency, and the original passes again:
+- [x] 3.1 (`qa`) Break each gate under `apps/`, one at a time. Done when each line below exits with non-zero and names the file, app or dependency, and the original passes again:
   - in Rust: a clippy warning, an `unwrap`, an `#![allow]`, a manifest without `[lints] workspace = true`, and a failing test;
   - in TypeScript: an `any`, a type error, a `tsconfig.json` that does not extend the base, and a failing test in a `.test.ts` and in a `.test.tsx`;
   - format: one Rust and one TypeScript file;
   - manifests: another license, no `publish = false` and no `private`; a `Cargo.toml` in `apps/desktop/`, and a `package.json` in `apps/desktop/src-tauri/`;
   - dependencies: a GPL crate and a GPL npm package used only by the app, and an npm package that declares `MIT OR Apache-2.0`;
   - the bundle: a broken `E6Code.icon`, and a page that does not compile.
-- [ ] 3.2 (`qa`) Look at the built app in both themes. Done when screenshots or a recording show:
+- [x] 3.2 (`qa`) Look at the built app in both themes. Done when screenshots or a recording show:
   - every frame before the page has the color of the page, within 3 of 255 levels per channel, in 3 openings per theme;
   - the name in Instrument Sans, with contrast of at least 4.5, on a machine without the font installed;
   - the window at 1440 × 900, not smaller than 1100 × 700, with the three buttons where `docs/design/screens/queue-dark.webp` has them;
   - the window moved with the mouse and enlarged with a double click;
   - the page in the new colors after the theme changes, and what the window's edge does during a resize;
   - the approved icon in the Finder and in the Dock. The Dock under `just dev` is only noted.
-- [ ] 3.3 (`qa`) Try the commands where they can fail. Done when all of these hold:
+- [x] 3.3 (`qa`) Try the commands where they can fail. Done when all of these hold:
   - under `just dev`, a page change and a Rust change appear without another command, and a second `just dev` exits with non-zero and names the port;
   - with `DEVELOPER_DIR` pointing to the command line tools, `just build` exits with non-zero and names the icon, and `just setup` says what it needs and changes nothing;
   - without a network, `just check` passes every gate until `deps`;
   - in a clean clone, `just setup` and `just check` pass and `git status` is clean.
-- [ ] 3.4 (`qa`) Put a probe script in the page of the built app. Done when it shows each of these refused: a request to the web and to a file, `eval`, a script written into the page, a `style` attribute, `window.open`, and the commands that read the version, close the window, change its title and listen to events. Moving the window and toggling its size are accepted.
+- [x] 3.4 (`qa`) Put a probe script in the page of the built app. Done when it shows each of these refused: a request to the web and to a file, `eval`, a script written into the page, a `style` attribute, `window.open`, leaving the page for another address, and the commands that read the version, close the window, change its title and listen to events. Moving the window and toggling its size are accepted.
 
 ## 4. Docs
 
@@ -48,11 +48,11 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 Step 1 is the design, and steps 2 to 4 are sections 1 to 3.
 
-- [ ] 5.1 (main thread, step 5) Remove what no requirement needs. Done when `just check` passes and every line of `tauri.conf.json`, `main.json` and `vite.config.ts` has a use the design names.
-- [ ] 5.2 (`security`, step 6, mandatory) Review the capability, the CSP and the dependencies, and try to get past them from the page. Done when there is no open finding, or each one is fixed and proved again.
-- [ ] 5.3 (`performance`, step 7) Record the first numbers of the app. There is no baseline to compare. Done when the PR has the startup time of five openings of the release build and its size, next to RNF-PRF-01 and RNF-PRF-09, with the way they were measured. The gate comes in M0-6.
-- [ ] 5.4 (main thread) `openspec validate empty-app --strict` passes, and the PR says which task proved each scenario.
-- [ ] 5.5 (`reviewer`, step 8) Score the diff with the evidence of sections 1 to 3. Done with 11 of 14 or more and no zero.
+- [x] 5.1 (main thread, step 5) Remove what no requirement needs. Done when `just check` passes and every line of `tauri.conf.json`, `main.json` and `vite.config.ts` has a use the design names.
+- [ ] 5.2 (`security`, step 6, mandatory) Review the capability, the CSP and the dependencies, and try to get past them from the page. Done when there is no open finding, or each one is fixed and proved again, or accepted by the maintainer with a story that closes it.
+- [x] 5.3 (`performance`, step 7) Record the first numbers of the app. There is no baseline to compare. Done when the PR has the startup time of five openings of the release build and its size, next to RNF-PRF-01 and RNF-PRF-09, with the way they were measured. The gate comes in M0-6.
+- [x] 5.4 (main thread) `openspec validate empty-app --strict` passes, and the PR says which task proved each scenario.
+- [x] 5.5 (`reviewer`, step 8) Score the diff with the evidence of sections 1 to 3. Done with 11 of 14 or more and no zero.
 
 ## 6. GitHub
 

@@ -56,7 +56,7 @@ As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a últim
 | [x] #16 | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
 | [x] #17 | M0-3 Limites de dependências | `cargo deny`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check, e também um crate ou pacote nosso sem `FSL-1.1-ALv2` ou que aceite ser publicado | M0-1 |
 | [~] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6; o lint e os tipos do `just check` passam a cobrir `apps/` | M0-1 |
-| [ ] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR; um teste permanente confere as permissões da página | M0-4 |
+| [ ] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR; um teste permanente confere as permissões da página e as saídas para a rede que a M0-4 fechou | M0-4 |
 | [ ] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
 
 ## M1 — Núcleo com o Claude Code
@@ -80,8 +80,9 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 | [ ] | M2-1 Tokens e temas | Os tokens do P0 em claro e escuro, com contraste conferido no check; as duas cores `env` usadas no Rust são geradas dos tokens | RF-ONB-06 | M0-4 |
 | [ ] | M2-2 Idiomas | Inglês e pt-BR trocados em tempo real; texto fixo no código quebra o check; o menu do macOS também é traduzido | RF-ONB-06 | M0-4 |
 | [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido; os ícones da P0-6 viram componentes React | RF-APR-02 | M2-1 |
-| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3 |
+| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3, M2-6 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
+| [ ] | M2-6 Página sem quadros | A página não cria quadros e recusa HTML escrito como texto (Trusted Types), o que fecha o resto do WebRTC; o caso entra no teste permanente da M0-5 | RNF-SEG-02 | M0-5, M2-3 |
 
 ## M12 — Release 1.0 (histórias já definidas)
 
