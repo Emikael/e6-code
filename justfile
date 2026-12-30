@@ -12,6 +12,8 @@ export RUSTUP_TOOLCHAIN := `sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.
 # The minimum macOS. The Tauri CLI sets it for its own builds; when the others differ, each run recompiles.
 export MACOSX_DEPLOYMENT_TARGET := `jq -r .bundle.macOS.minimumSystemVersion apps/desktop/src-tauri/tauri.conf.json`
 
+port := `jq -r '.build.devUrl | split(":") | last' apps/desktop/src-tauri/tauri.conf.json`
+
 [private]
 default:
     @just --list
@@ -27,13 +29,17 @@ fmt:
 
 # Open the app and reload it on every change
 dev:
+    @# Vite misses a program that holds the port only on the other of IPv4 and IPv6.
+    @! nc -z localhost {{ port }} 2>/dev/null || { echo 'Port {{ port }} is already in use'; exit 1; }
     pnpm --filter @e6-code/desktop exec tauri dev -- --frozen
+
+app := 'target/debug/bundle/macos/E6 Code.app'
 
 # Build "E6 Code.app" for this machine, in target/debug/bundle/macos
 build:
-    pnpm --filter @e6-code/desktop exec tauri build --debug --bundles app -- --frozen
+    pnpm --filter @e6-code/desktop exec tauri build --debug --bundles app -- --frozen || { rm -rf '{{ app }}'; exit 1; }
     # Without a working actool, Tauri only logs an error and leaves the icon out.
-    @plutil -extract CFBundleIconName raw -o - 'target/debug/bundle/macos/E6 Code.app/Contents/Info.plist' >/dev/null || { echo 'E6 Code.app has no icon: select Xcode 26 or later'; exit 1; }
+    @plutil -extract CFBundleIconName raw -o - '{{ app }}/Contents/Info.plist' >/dev/null || { rm -rf '{{ app }}'; echo 'E6 Code.app has no icon: select Xcode 26 or later'; exit 1; }
 
 # Run every gate, stopping at the first failure; changes no tracked file
 check: fmt-check lint types test build deps
