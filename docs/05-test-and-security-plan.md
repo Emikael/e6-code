@@ -77,6 +77,7 @@ Os gates automáticos que já existem rodam num único check obrigatório, o `ju
 | Testes | nextest, Vitest, integração, contrato, git, MCP, E2E | Sim |
 | Tipos gerados | `just gen-types` não pode gerar diferença | Sim |
 | Orçamentos | Abertura, FPS, memória e tamanho dos assets 3D dentro do limite (tolerância de 10% no CI) | Sim |
+| Build do app | `just build`: monta o "E6 Code.app" e falha sem o ícone compilado | Sim |
 | Dependências | `just deps`, com rede: manifestos do projeto, cargo deny (licenças permitidas pela P36, fontes e vulnerabilidades), licenças do npm, pnpm audit | Sim |
 | Cobertura | 80% de linhas nas crates de domínio | Sim, para queda acima de 2 pontos |
 | Revisão | Sub-agente reviewer aprovado; security quando a área é sensível | Sim |

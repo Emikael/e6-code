@@ -31,7 +31,7 @@ A Rust core runs the agents, the shared memory and the approval queue. The deskt
 
 ## Building from source
 
-There is no app to run yet. These steps prepare a clone and run every check. You need a Mac with Apple silicon, [Homebrew](https://brew.sh) and [rustup](https://rustup.rs).
+These steps prepare a clone and run every check. You need a Mac with Apple silicon, Xcode 26 or later, [Homebrew](https://brew.sh) and [rustup](https://rustup.rs). Install the full Xcode from the App Store: the command line tools alone cannot compile the app's icon.
 
 ```sh
 brew install just
@@ -40,6 +40,8 @@ cd e6-code
 just setup
 just check
 ```
+
+`just dev` opens the app, which for now is an empty window. `just build` makes "E6 Code.app" for your machine.
 
 `just setup` lists what is missing and asks before it installs a global tool. `just --list` shows the other commands.
 

@@ -456,6 +456,7 @@ O símbolo é a **Órbita**: o 6 da galáxia do ícone em um traço só, com os 
 | `menu-bar.svg` | Símbolo de uma cor, em 18 × 18 pontos, para a barra de menus |
 | `E6Code.icon` | Ícone do app, no formato do Icon Composer |
 | `app-icon.png` | O mesmo ícone em 1024 × 1024, com transparência fora da placa, para onde o macOS não desenha o ícone |
+| `app-icon-512.png` | O mesmo ícone em 512 × 512, que o Tauri precisa para compilar, porque ele para no de 1024 |
 
 - **Cor:** a do texto principal (`ink`) de cada tema. O símbolo e o logotipo não usam a galáxia, brilho nem gradiente.
 - **Letras:** Instrument Sans, peso 600, já em curvas. A licença dela (OFL 1.1) permite o uso em logotipo.
@@ -697,7 +698,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 
 | Requisito | O que acontece no design aprovado | Onde se resolve |
 | --- | --- | --- |
-| Ícone do app no formato `.icon` | Funciona no Tauri 2.13.1 e no Dock, provado na P0-3. A documentação do Tauri não cita o formato, então uma versão nova pode mudar isso. A reserva é o `.icns` do mesmo desenho, que o `actool` gera só até 256 px | M0-4 |
+| Ícone do app no formato `.icon` | No app desde a M0-4, provado no pacote gerado pelo Tauri 2.13.1. A documentação do Tauri não cita o formato, então uma versão nova pode mudar isso. O gate `just build` falha se o ícone faltar. A saída, se isso acontecer, é um `Assets.car` já compilado, de 4,6 MB, que o empacotador também aceita | M0-4 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
 | Os limites da RNF-PRF-01, 02, 06, 08 e 09 | Cabem só com a interface. Falta medir com o núcleo, as CLIs e dados de verdade | M0-6, para abertura e quadros; M2-4, para o resto |
 | 120 quadros por segundo | Há [relato no WebKit](https://bugs.webkit.org/show_bug.cgi?id=294338) de que o WKWebView limita o app a 60, e o contorno conhecido usa uma API privada da Apple. A 1.0 fica em 60 | Depois da 1.0, se a Apple abrir um caminho |

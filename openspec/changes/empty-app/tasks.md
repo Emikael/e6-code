@@ -37,8 +37,8 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 ## 4. Docs
 
-- [ ] 4.1 (`docs-i18n`) `AGENTS.md`: `Unicode-3.0` in rule 7; `just dev` and `just build` in the commands that exist, with `e6d` joining `just dev` in M1-2; the app build in validation step 3. `README.md`: Xcode 26 among the needs, the two commands, and no more "There is no app to run yet". Done when the diff shows only those lines.
-- [ ] 4.2 (`docs-i18n`) The product docs. Done when no doc outside the archive has `dev.e6code.app`, the diff shows only the lines below, and `just check` passes:
+- [x] 4.1 (`docs-i18n`) `AGENTS.md`: `Unicode-3.0` in rule 7; `just dev` and `just build` in the commands that exist, with `e6d` joining `just dev` in M1-2; the app build in validation step 3. `README.md`: Xcode 26 among the needs, the two commands, and no more "There is no app to run yet". Done when the diff shows only those lines.
+- [x] 4.2 (`docs-i18n`) The product docs. Done when no doc outside the archive has `dev.e6code.app`, the diff shows only the lines below, and `just check` passes:
   - `docs/03`: the identifier in the data folder, and Xcode's minimum in `scripts/setup.sh`;
   - `docs/05`: `just build` in the table of gates;
   - `docs/design/decisions.md`: line 700, with what was proved and the compiled `.car` as the way out, and `app-icon-512.png` in the icon table;
