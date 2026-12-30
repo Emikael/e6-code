@@ -1,0 +1,44 @@
+name: Check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # adds pipefail
+
+jobs:
+  check:
+    name: just check # the ruleset requires this name
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned tools
+        run: |
+          tools=$RUNNER_TEMP/tools
+          mkdir "$tools"
+          while read -r sha256 url; do
+            archive=$RUNNER_TEMP/${url##*/}
+            curl --proto '=https' --fail --silent --show-error --location --retry 3 --output "$archive" "$url"
+            echo "$sha256  $archive" | shasum -a 256 --check
+            tar -xzf "$archive" -C "$tools"
+          done <<'PINS'
+          e106705404a9d8a6309378437503bc32d5e81c60afb194996ea8079f0936debd https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz
+          0418664e66de28e13d9e2cf8c3e0db947b2f59c6d5133c593538aef4e23f4ca8 https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz
+          b122680cd2a0c6278567d03318348d4bc7236f59d51b4e875ee433386a6df747 https://github.com/pnpm/pnpm/releases/download/v12.30.1/pnpm-darwin-arm64.tar.gz
+          PINS
+          echo "$tools" >> "$GITHUB_PATH"
+      - run: rustup toolchain install --no-self-update # reads rust-toolchain.toml
+      - run: just setup
+      - run: just check

@@ -43,7 +43,7 @@ Step 1 (shape) is this design. Step 7 (performance) does not apply; 6.1 only rec
 - [x] 6.4 (`release`, step 5) Remove duplication, unused settings and comments that repeat the code. Done when `just check` still passes and every configuration line has a use the design or a test names.
 - [x] 6.5 (`security`, step 6) Review `setup.sh`, the pnpm settings, the agent permissions and the new dependencies. Done when there is no open finding, or each one is fixed and proved again.
 - [x] 6.6 (`reviewer`, step 8) Score the diff. Done with 11 of 14 or more and no zero.
-- [ ] 6.7 `openspec validate workspace-foundation --strict` passes, and every scenario of the spec points to the task or test that proved it in the PR description.
+- [x] 6.7 `openspec validate workspace-foundation --strict` passes, and every scenario of the spec points to the task or test that proved it in the PR description.
 
 ## Workflow follow-up
 

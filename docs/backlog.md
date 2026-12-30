@@ -52,8 +52,8 @@ As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a últim
 
 | | História | Resultado que encerra | Depende de |
 | --- | --- | --- | --- |
-| [~] | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
-| [ ] | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
+| [x] #15 | M0-1 Workspace | `just setup` e `just check` rodam num clone limpo, com um crate e um pacote de exemplo; as skills geradas pelo `openspec init` entram no repositório | P0 |
+| [~] | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
 | [ ] | M0-3 Limites de dependências | `cargo deny`, `cargo audit`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check, e também um crate ou pacote nosso sem `FSL-1.1-ALv2` ou que aceite ser publicado | M0-1 |
 | [ ] | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6; o lint e os tipos do `just check` passam a cobrir `apps/` | M0-1 |
 | [ ] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR | M0-4 |
@@ -83,13 +83,14 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 | [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
 
-## M12 — Release 1.0 (história já definida)
+## M12 — Release 1.0 (histórias já definidas)
 
 As outras histórias do M12 são quebradas quando o marco chegar perto.
 
 | | História | Resultado que encerra | Depende de |
 | --- | --- | --- | --- |
 | [ ] | M12-1 Remover a documentação de produto | `docs/01` a `docs/05` e este arquivo saem do repositório sem deixar referência quebrada, e o `just check` continua verde | Todas as outras histórias da 1.0; é a última antes da tag |
+| [ ] | M12-2 Contribuições de fora | O `CLA.md` está publicado e um check obrigatório só passa com o acordo aceito; só então o repositório recebe PR de quem não é colaborador | M0-2 |
 
 O que a M12-1 faz, nesta ordem:
 
