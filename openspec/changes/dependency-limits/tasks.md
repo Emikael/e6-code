@@ -10,10 +10,10 @@ One local commit per task that changes a file. Nothing is pushed before 5.1. Eve
   - `e6-protocol` with another license, with none, and without `publish`;
   - `packages/client` and the root `package.json` with another license, and without `private`;
   - a GPL crate as a normal, a development and an optional dependency; a GPL crate with `publish = false` in a folder outside the workspace; a crate from a Git address;
-  - an npm package with a forbidden license in `packages/client`, one with no license, a commercial one that pnpm reads as MIT, and one from GitHub, an archive or a linked folder;
-  - a `package.json` and a `Cargo.toml` outside the workspaces;
+  - an npm package with a forbidden license in `packages/client`, one with no license, a commercial one that pnpm reads as MIT, and one from GitHub, an archive, a linked folder or another registry;
+  - a `package.json` and a `Cargo.toml` outside the workspaces, and a crate under `exclude`;
   - a crate with a known vulnerability; an unsound one that only another crate uses; a vulnerable npm package in `packages/client`.
-- [x] 1.4 (`qa`) Try the way out and the silent failures. Done when an exception with a future date passes and with a past date fails, an `audit.ignore` entry passes, and these three fail: no network (after every other gate ran), `allow` broken into several lines, and `pnpm licenses` or `cargo metadata` dying before the pipe.
+- [x] 1.4 (`qa`) Try the way out and the silent failures. Done when an exception with a future date passes and with a past date fails, an `audit.ignore` entry with a reason and a date passes, an exception without one of them fails, and these three fail: no network (after every other gate ran), `allow` broken into several lines, and `pnpm licenses` or `cargo metadata` dying before the pipe.
 - [x] 1.5 (`release`) Add `cargo-deny` to the pinned tools of `check.yml`. Done when that step, run with an isolated home and none of the user's tools on the path, leaves `cargo-deny --version` at 0.22.3, and another valid SHA-256 stops it before unpacking.
 
 ## 2. Dependabot and GitHub
@@ -44,5 +44,5 @@ Step 1 is the design, steps 2 to 4 are section 1, and step 7 does not apply: no 
 
 Dependabot reads its file only on `main`, and this PR changes no lockfile, so none of this can be proved before.
 
-- [ ] 6.1 (main thread, reading only) Done when the Dependabot log of the four ecosystems ends without an error, and the first PR has a `build(deps)` title, runs `just check` and shows its lockfile diff open. If nothing is outdated, the logs are enough and the rest waits for the first PR.
+- [ ] 6.1 (main thread, reading only) Done when the Dependabot log of the four ecosystems ends without an error, and the first PR has a `build(deps)` or `build(deps-dev)` title, runs `just check` and shows its lockfile diff open. If nothing is outdated, the logs are enough and the rest waits for the first PR.
 - [ ] 6.2 (main thread) Archive the change and mark M0-3 done with the PR number in `docs/backlog.md`.

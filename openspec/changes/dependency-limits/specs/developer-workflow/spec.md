@@ -14,7 +14,7 @@
 - **THEN** `just check` exits with non-zero and names the dependency
 
 #### Scenario: The dependency comes from somewhere else
-- **WHEN** a crate comes from a Git address or another registry, or an npm package from a Git address, an archive or a folder
+- **WHEN** a crate comes from a Git address or another registry, or an npm package from a Git address, an archive or a folder, or a setting points to another registry
 - **THEN** `just check` exits with non-zero and shows where it comes from
 
 #### Scenario: The list cannot be read
@@ -22,15 +22,19 @@
 - **THEN** `just check` exits with non-zero
 
 ### Requirement: Known vulnerabilities are refused
-`just check` SHALL reject a locked crate or npm package with a vulnerability of any severity published in RustSec or by the npm registry, and a crate that is marked unsound or was withdrawn by its author. The only way to accept one SHALL be an exception in the repository, and the review SHALL refuse one without a reason or, for a crate, without an expiry date. (RNF-SEG-04)
+`just check` SHALL reject a locked crate or npm package with a vulnerability of any severity published in RustSec or by the npm registry, and a crate that is marked unsound or was withdrawn by its author. The only way to accept an advisory SHALL be an exception in the repository with its reason and a date, which for a crate is its expiry. A withdrawn crate SHALL have no exception. (RNF-SEG-04)
 
 #### Scenario: A dependency is vulnerable
 - **WHEN** a direct or indirect dependency has an advisory there
 - **THEN** `just check` exits with non-zero and names the dependency and the advisory
 
 #### Scenario: There is no fix yet
-- **WHEN** the repository has an exception for that advisory
-- **THEN** `just check` passes, and for a crate it fails again after the expiry date
+- **WHEN** the repository has an exception for that advisory, with a reason and a date
+- **THEN** `just check` passes, and for a crate it fails again after that date
+
+#### Scenario: The exception is incomplete
+- **WHEN** an exception has no reason or no date, or is for a withdrawn crate
+- **THEN** `just check` exits with non-zero and shows the line
 
 #### Scenario: The advisories cannot be reached
 - **WHEN** the network or the source of the advisories is down
@@ -84,8 +88,8 @@ Every crate and npm package of this repository SHALL declare `FSL-1.1-ALv2` and 
 - **THEN** `just check` exits with non-zero and names it
 
 #### Scenario: A manifest is outside the workspaces
-- **WHEN** a `Cargo.toml` or `package.json` is in a folder that no workspace covers
-- **THEN** `just check` exits with non-zero and names the file
+- **WHEN** a `Cargo.toml` or `package.json` is in a folder that no workspace covers, or a crate is excluded from its workspace
+- **THEN** `just check` exits with non-zero and names the file or the setting
 
 #### Scenario: Someone tries to publish
 - **WHEN** a publish command runs for a crate or a package
