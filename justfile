@@ -1,6 +1,6 @@
 set minimum-version := '1.60.0'
 
-# Only `just setup` downloads, and it asks before a global install.
+# `just setup` downloads and asks before a global install; `just deps` also needs the network.
 export RUSTUP_AUTO_INSTALL := "0"
 export pnpm_config_offline := "true"
 export pnpm_config_frozen_lockfile := "true"
@@ -22,7 +22,7 @@ fmt:
     pnpm exec prettier --write .
 
 # Run every gate, stopping at the first failure; changes nothing
-check: fmt-check lint types test
+check: fmt-check lint types test deps
 
 # Check formatting without writing
 fmt-check:
@@ -62,3 +62,11 @@ test-ts:
 # Test scripts/setup.sh against fake tools
 test-setup:
     /bin/bash scripts/setup.test.sh
+
+# Check our manifests, licenses and known vulnerabilities; needs the network
+deps:
+    cargo metadata --frozen --format-version 1 | jq -e '[.packages[] | select(.source == null) | select(.license != "FSL-1.1-ALv2" or .publish != []) | .name] | if . == [] then true else error("must be FSL-1.1-ALv2 with publish = false: \(join(", "))") end'
+    pnpm --recursive --include-workspace-root exec jq -e '.license == "FSL-1.1-ALv2" and .private == true' package.json
+    pnpm licenses list --recursive --json | jq -e --argjson allow "$(sed -n 's/^allow = //p' deny.toml)" 'del(.[$allow[]]) | if . == {} then true else error("license not allowed: \(map_values(map(.name)))") end'
+    cargo deny --locked check advisories licenses sources
+    pnpm audit

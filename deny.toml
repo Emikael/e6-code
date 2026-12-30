@@ -1,0 +1,18 @@
+[graph]
+targets = ["aarch64-apple-darwin"]
+all-features = true
+
+[advisories]
+unsound = "all"
+yanked = "deny"
+
+[licenses]
+# Keep on one line: `just deps` reads it for npm too.
+allow = ["Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MPL-2.0", "Zlib"]
+include-dev = true
+private = { ignore = true } # `just deps` checks our own crates
+unused-allowed-license = "allow"
+
+[sources]
+unknown-git = "deny"
+unknown-registry = "deny"

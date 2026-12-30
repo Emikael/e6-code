@@ -30,6 +30,7 @@
       "Bash(just test-rust)",
       "Bash(just test-ts)",
       "Bash(just test-setup)",
+      "Bash(just deps)",
       "Bash(just check)",
       "Bash(cargo fmt *)",
       "Bash(cargo clippy *)",
