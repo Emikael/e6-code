@@ -78,7 +78,7 @@ Each push waits for the previous run, or the cancellation would hide the red. Th
 ## Evidence so far
 
 - **Measured**, on a local M1 with an isolated home and no cache: tools, `just setup` (12 s) and `just check` (13 s) passed in 37 s in total, `git status` was clean, and a badly formatted file exited with 1.
-- **Measured on GitHub:** the first run passed in 37 s, after 5 minutes waiting for a Mac. A badly formatted file failed in 25 s, after 10 minutes waiting, with the file named in the log and the merge blocked.
+- **Measured on GitHub:** the first run passed in 37 s, after 5 minutes waiting for a Mac. A badly formatted file failed in 25 s, after 10 minutes waiting, with the file named in the log and the merge blocked. After the revert it passed in 42 s and the merge was allowed.
 - **Broken on purpose**, in the local rehearsal: a well-formed but wrong SHA-256 for each archive stopped the job before unpacking it.
 - **Read back only:** the block after `main` moves, the refusal of another source and the refusal of an unpinned action. Trying them needs a second PR, a second app and one more push.
 - **From GitHub's docs, not tried:** a PR that targets another branch gets no check, and changing its target does not start one.
@@ -91,7 +91,7 @@ No RNF-PRF budget applies. Threat it touches: "Cadeia de dependências" in `docs
 - [A workflow on a pushed branch asks for `statuses: write` and reports `just check` itself] → Accepted. It needs write access, which only the owner has, and a red run still blocks. Pinning the workflow file is a rule for organizations only.
 - [Rust has a version pin and no SHA-256 here] → Accepted. rustup verifies what it downloads against its own manifest, over TLS.
 - [Older `curl` versions exit with 0 after a failed download when `--retry` is set] → The checksum line stops the step, because the file is missing or incomplete. Never remove it.
-- [GitHub has no free Mac] → It happened once in the first three attempts: GitHub cancelled the job after 15 minutes in the queue, before any step. The merge stays blocked and the run is started again by hand.
+- [GitHub has no free Mac] → It happened in two of the first five attempts: GitHub cancelled the job after 15 minutes in the queue, before any step. The merge stays blocked and the run is started again by hand.
 - [GitHub retires `macos-26`] → The PR that changes the label runs with its own workflow, so it can pass by itself.
 
 ## Migration Plan
