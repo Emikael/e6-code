@@ -22,7 +22,7 @@
 - **THEN** `just check` exits with non-zero
 
 ### Requirement: Known vulnerabilities are refused
-`just check` SHALL reject a locked crate or npm package with a vulnerability of any severity published in RustSec or by the npm registry, and a crate that is marked unsound or was withdrawn by its author. The only way to accept an advisory SHALL be an exception in the repository with its reason and a date, which for a crate is its expiry. A withdrawn crate SHALL have no exception. (RNF-SEG-04)
+`just check` SHALL reject a locked crate or npm package with a vulnerability of any severity published in RustSec or by the npm registry, and a crate that is marked unsound or was withdrawn by its author. For crates, it covers what is built on Apple silicon. The only way to accept an advisory SHALL be an exception in the repository with its reason and a date, which for a crate is its expiry. A withdrawn crate SHALL have no exception. (RNF-SEG-04)
 
 #### Scenario: A dependency is vulnerable
 - **WHEN** a direct or indirect dependency has an advisory there

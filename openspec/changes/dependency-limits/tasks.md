@@ -32,8 +32,8 @@ Step 1 is the design, steps 2 to 4 are section 1, and step 7 does not apply: no 
 
 - [x] 4.1 (`release`, step 5) Remove what no requirement needs. Done when `just check` passes and every line of `deny.toml` and `dependabot.yml` has a use the design names.
 - [x] 4.2 (`security`, step 6) Try to get a forbidden license, a known vulnerability or a publishable package past the gate, and check what Dependabot can reach. Done when there is no open finding, or each one is fixed and proved again.
-- [ ] 4.3 (main thread) `openspec validate dependency-limits --strict` passes, and the PR says which task proved each scenario and which ones wait for section 6.
-- [ ] 4.4 (`reviewer`, step 8) Score the diff with the evidence of sections 1 and 2. Done with 11 of 14 or more and no zero.
+- [x] 4.3 (main thread) `openspec validate dependency-limits --strict` passes, and the PR says which task proved each scenario and which ones wait for section 6.
+- [x] 4.4 (`reviewer`, step 8) Score the diff with the evidence of sections 1 and 2. Done with 11 of 14 or more and no zero.
 
 ## 5. GitHub
 
