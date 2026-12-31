@@ -176,8 +176,10 @@ test("RNF-SEG-02 the page may only move the window and toggle its size", async (
   >;
   const commands = Object.entries(manifests).flatMap(([plugin, manifest]) =>
     Object.values(manifest.permissions).flatMap(({ commands }) =>
-      commands.allow.map(
-        (command) => `plugin:${plugin.replace("core:", "")}|${command}`,
+      commands.allow.map((command) =>
+        plugin === "__app-acl__"
+          ? command
+          : `plugin:${plugin.replace("core:", "")}|${command}`,
       ),
     ),
   );

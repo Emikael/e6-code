@@ -2,12 +2,14 @@
 
 /**
  * Asks Tauri for each command in `arguments[0]` and gives the ones that it did not refuse.
- * Only its own refusal counts: a missing argument means that the page was allowed to ask.
+ * Only its own refusal counts, and it starts with the command's name: a missing argument, or
+ * a command that says "not allowed" itself, means that the page was allowed to ask.
  */
-export const askFor = `return Promise.all(arguments[0].map((command) =>
-  __TAURI_INTERNALS__.invoke(command).then(() => command, (error) =>
-    String(error).includes("not allowed") ? null : command)))
-  .then((all) => all.filter(Boolean))`;
+export const askFor = `return Promise.all(arguments[0].map((command) => {
+  const name = command.replace(/^plugin:(.+)[|]/, "$1.");
+  return __TAURI_INTERNALS__.invoke(command).then(() => command, (error) =>
+    String(error).startsWith(name + " not allowed") ? null : command);
+})).then((all) => all.filter(Boolean))`;
 
 const webRtcIn = (scope: string) =>
   `typeof ${scope}.RTCPeerConnection + " " + typeof ${scope}.webkitRTCPeerConnection`;
