@@ -1,6 +1,7 @@
 //! What the measuring build does differently (RNF-PRF-01, RNF-PRF-02). Everything else is the
 //! app people use.
 
+// Here and not in `main.rs`: the permanent test skips a file only when it has this line.
 #![cfg(feature = "bench")]
 
 use std::{

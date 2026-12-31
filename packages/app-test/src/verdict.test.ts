@@ -61,6 +61,8 @@ it("RNF-PRF-01: judges the median of the last five openings", () => {
 
 it("RNF-PRF-01: an opening of exactly 1000 ms passes", () => {
   expect(outcome(opening(1_000))).toEqual(["within"]);
+  // Shown as 1000, so judged as 1000.
+  expect(outcome(opening(1_000.04))).toEqual(["within"]);
   expect(outcome(opening(1_000.1))).toEqual(["over", "RNF-PRF-01 ms"]);
 });
 
@@ -76,12 +78,18 @@ it("RNF-PRF-02: exactly 55 frames per second pass", () => {
 
 it("RNF-PRF-02: 95% of the frames in exactly 32 ms pass", () => {
   // The last 5 of 100 are free. The sixth slow one is not.
-  const frames = (slow: number, ms: number) => [
-    ...every(10, 100 - slow),
+  const frames = (slow: number, ms: number, count = 100) => [
+    ...every(10, count - slow),
     ...every(ms, slow),
   ];
   expect(outcome(rounds({ frames: frames(6, 32) }))).toEqual(["within"]);
   expect(outcome(rounds({ frames: frames(5, 40) }))).toEqual(["within"]);
+  // 5 of 110 are free too, and 6 are more than 5%.
+  expect(outcome(rounds({ frames: frames(5, 40, 110) }))).toEqual(["within"]);
+  expect(outcome(rounds({ frames: frames(6, 40, 110) }))).toEqual([
+    "over",
+    "RNF-PRF-02 ms",
+  ]);
   expect(outcome(rounds({ frames: frames(6, 32.1) }))).toEqual([
     "over",
     "RNF-PRF-02 ms",
@@ -173,6 +181,13 @@ it.each<[string, Run, string]>([
     "the still page has 57.9 frames per second",
   ],
   [
+    "a still page below 58 in most of the measures",
+    run({
+      rounds: [round(), ...rounds({ still: every(20) }).rounds.slice(1)],
+    }),
+    "the still page has 50 frames per second",
+  ],
+  [
     "a missing opening",
     run({ openings: [2_100, 460, 452, 490, 455] }),
     "got 5 and 5",
@@ -184,6 +199,7 @@ it.each<[string, Run, string]>([
   ],
   ["a gesture with no frame", rounds({ frames: [] }), "no usable number"],
   ["an opening that is not a number", opening(NaN), "no usable number"],
+  ["an opening before its launch", opening(-1), "no usable number"],
 ])("RNF-PRF-01 RNF-PRF-02: %s is never a pass", (_, measured, why) => {
   expect(outcome(measured, 0.1)).toEqual(["not measured"]);
   const said = text(measured);

@@ -8,7 +8,7 @@ One local commit per task that changes a file. Nothing is pushed before 5.1. Eve
   - a release build with the feature runs a script given at launch, prints what it reports, and changes the size of its window;
   - it ends when its standard input closes, leaves nothing of the page in the person's Library, and the person's app keeps the keyboard. Without `E6_BENCH_SCRIPT`, the launch fails with an error that names it;
   - `just lint-rust` and `just test-rust` pass with both features on, and nothing of `apart.rs` is still written twice.
-- [x] 1.2 (`qa`, after 1.1) The permanent test of M0-5 skips `bench_build.rs` by name, with the reason in the code. Done when `just test-app` passes, and still fails in a temporary clone where `main.rs` has a command that `build.rs` does not declare.
+- [x] 1.2 (`qa`, after 1.1) The permanent test of M0-5 skips `bench_build.rs`, with the reason in the code. Changed after 4.2: by the line that switches the file off, not by name. Done when `just test-app` passes, and still fails in a temporary clone where `main.rs` has a command that `build.rs` does not declare.
 - [x] 1.3 (`performance`, after 1.1) `budgets.ts`, `meter.ts`, `verdict.ts` with its unit tests, and `bench.ts`, as in design sections 3 to 5. Done when:
   - the unit tests cover each row of the table in design section 5, a value exactly at each limit, and the tolerance, and each test name has its RNF id;
   - `just types`, `just lint-ts` and `just test-ts` pass, and `just test-ts` opens no window.
@@ -51,8 +51,8 @@ Steps 1 to 4 are the design and sections 1 and 2. Step 7 is 2.3: the app people 
 - [x] 4.1 (main thread, step 5) Remove what no requirement needs. Done when `just check` and `just bench` pass, and every export of the new files has a caller.
 - [x] 4.2 (`security`, step 6, mandatory) Review the feature, the script given from outside, the change in the test of M0-5 and the step on GitHub, and try to put the measuring code in an app that `just build` accepts. Done when there is no open finding, or the maintainer accepted it.
 - [ ] 4.3 (an independent agent, step 6) Try to get a pass from a slow app, or from a run that measured nothing. Done when each way it reproduced is fixed or accepted by the maintainer.
-- [ ] 4.4 (main thread) `openspec validate performance-budgets --strict` passes, and the PR says which task proved each scenario.
-- [ ] 4.5 (`reviewer`, step 8) Score the diff with the evidence. Done with 11 of 14 or more and no zero.
+- [x] 4.4 (main thread) `openspec validate performance-budgets --strict` passes, and the PR says which task proved each scenario.
+- [x] 4.5 (`reviewer`, step 8) Score the diff with the evidence. Done with 11 of 14 or more and no zero.
 
 ## 5. GitHub
 

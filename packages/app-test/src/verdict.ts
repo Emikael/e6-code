@@ -150,12 +150,12 @@ export function describe(verdict: Verdict, run: Run): string {
   if (verdict.kind === "not measured")
     return `could not measure: ${verdict.why}`;
   const rows = verdict.rows.map((row) => {
-    const cells = [row.median, row.smallest, row.largest, row.limit].map(
+    const cells = [row.median, row.smallest, row.largest].map(
       (value) => `${String(value)} ${row.unit}`,
     );
-    cells[3] = `${row.least ? "at least" : "up to"} ${cells[3] ?? ""}`;
+    const limit = `${row.least ? "at least" : "up to"} ${String(row.limit)} ${row.unit}`;
     const result = row.pass ? "pass" : `OVER THE LIMIT (${row.id})`;
-    return `| ${[row.what, ...cells, result].join(" | ")} |`;
+    return `| ${[row.what, ...cells, limit, result].join(" | ")} |`;
   });
   const still = median(run.rounds.map((each) => fps(each.still)));
   return `| Median of ${String(MEASURES)} | Median | Smallest | Largest | Limit | Result |
