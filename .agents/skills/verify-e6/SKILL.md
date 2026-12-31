@@ -60,6 +60,7 @@ Always, after a failure too. `closed` means it ended. It stops only the process 
 
 ## What surprises
 
+- `click` and `type` fail on an element that is hidden, disabled, covered or outside the window, as a person would. Do not go around it with `run`.
 - The click of the driver is not a person's click: `isTrusted` is false. What depends on a real one needs a hand, so ask the human. The same goes for what is outside the page, like dragging the window by its title bar.
 - Never wait for `requestAnimationFrame`: with the screen locked it does not fire.
 - WebKit takes the screenshot, so it works with the screen locked. It shows only the page: no title bar, traffic lights or shadow.

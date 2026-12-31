@@ -62,7 +62,7 @@ export interface App {
 export function open(options: { listener?: number }): Promise<App>;
 ```
 
-- **One driver, two users.** The test keeps the `App`. The commands save its process, port and session in a file and pick it up again.
+- **One driver, two users.** The test keeps the `App`. The commands find it again in the list of processes of macOS, by the full path of the program and an argument that only `just app open` gives, which also holds the port. A file with that state was tried first, and it lost the app when two `open` ran at once, when the disk was full and when `open` was interrupted (measured).
 - **Vitest runs it, with a second config.** It is already here and gives names, time limits and a failure when no test is found. The name `*.app-test.ts` does not match the pattern of the root config, so `just test-ts` never opens the app.
 - **Node runs `cli.ts` as it is.** The pinned Node removes the types by itself, and `erasableSyntaxOnly` refuses the syntax that it cannot remove.
 - **`@types/node` is needed.** The repository has no types for opening a program or a port. The proposal has the alternative. pnpm would put these types where the page's code finds them, so `pnpm-workspace.yaml` keeps them inside this package.
@@ -77,6 +77,7 @@ export function open(options: { listener?: number }): Promise<App>;
 | WebRTC in the page and in a frame without an address | Not there |
 | Nine ways out to a site on this Mac: address, link, form, frame, image, `fetch`, beacon, WebSocket, style sheet | The site gets no request, and the window stays |
 | Address and form to a name that never exists, under `e6-probe.invalid` | The proxy gets no connection |
+| Address of the same site by the name `localhost`, which the guard accepts only in `just dev` | The site gets no request, and the window stays |
 | Address and link to a page made in memory | The window stays |
 | Preconnect to another name under `e6-probe.invalid` | **It must arrive at the test's listener.** Control: it proves that the page tried and that connections go to the proxy |
 | List the windows, at the end | The same ones as at the start |
@@ -97,7 +98,7 @@ export function open(options: { listener?: number }): Promise<App>;
 - **Port:** the driver asks macOS for a free one each time. Before it sends anything, it asks macOS which process holds that port, and goes on only if it is the one it opened. The plugin does not stop the app when the port is taken (read), so without this the test could drive someone else's app.
 - **Two runs:** different clones have different programs, ports and folders. In one clone, one at a time, as with every build today; `just app open` refuses a second one.
 - **Closing, whatever happens:** the app holds one end of a pipe and the test the other. When the test ends, by success, failure, Ctrl-C or `kill -9`, macOS closes the pipe and the app ends, in less than 10 ms (measured by closing it). It needs no clean-up code that could be skipped. Vitest runs the test in a thread, so there is only one process to lose. Task 2.2 proves it.
-- **Step by step there is no such pipe,** because each command ends. The app stays until `just app close`, which closes the window, waits, and only then stops that process, after checking that it is still the one it opened. `open` saves which process it is before it waits for the page, so an interrupted `open` leaves an app that `close` still finds. An app that is forgotten stays on the screen.
+- **Step by step there is no such pipe,** because each command ends. The app stays until `just app close`, which closes the window, waits, and only then stops that process, looking it up again first. An app that is forgotten stays on the screen.
 - **On failure:** a screenshot and the app's output go to `test-results/app/`, which Git already ignores, and the message gives the path.
 
 ### 5. The gate and what it costs
@@ -119,7 +120,7 @@ app command *args:
     pnpm exec node packages/app-test/src/cli.ts "$@"
 ```
 
-`just build` gets one line more: it looks for the server's name inside the finished program, and removes the app if it is there. In the `justfile`, `just app open` also builds first.
+`just build` gets one line more: it looks for the server's name inside the finished program, and removes the app if it is there. In the `justfile`, `just app open` also builds first. The `justfile` also fixes the build folder: with `CARGO_TARGET_DIR` set by the person, the test opened an old build and passed (measured).
 
 | `just check` | Today | After |
 | --- | --- | --- |
@@ -132,7 +133,7 @@ app command *args:
 - `SKILL.md` has: open, doctor, act, evidence, close, and what surprises. `features/README.md` is the index, with one file per screen. Today there is one, the window.
 - It has no script. It calls `just app`, whose code is in `packages/`, where every gate reads it.
 - `just app open` builds first, so nobody checks an old version. `just app doctor` says if the app is alive, if the port is its own and if the page is loaded, and changes nothing.
-- The skill says what the driver does not prove: its click is not a person's click (`isTrusted` is false, measured), and what depends on one still needs a hand.
+- The skill says what the driver does not prove: its click is not a person's click (`isTrusted` is false, measured), and what depends on one still needs a hand. The driver refuses to click or type where a person could not: hidden, disabled, covered or outside the window.
 
 ### 7. If the window does not work on GitHub
 
