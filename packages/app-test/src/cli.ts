@@ -27,8 +27,15 @@ async function main([command = "", ...words]: string[]): Promise<void> {
       throw new Error(
         "the app is already open: close it with `just app close`",
       );
-    await open({ log: path.join(results, "app.log") });
-    for (const { pid, port } of running())
+    const app = await open({ log: path.join(results, "app.log") });
+    const opened = running();
+    if (opened.length === 0) {
+      await app.close();
+      throw new Error(
+        "the list of processes does not show the name of this folder as it is, so no command would find the app: use a simpler name",
+      );
+    }
+    for (const { pid, port } of opened)
       console.log(`open: process ${String(pid)}, port ${String(port)}`);
     return;
   }

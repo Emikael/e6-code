@@ -34,7 +34,7 @@ export const READY = `if (location.protocol !== "tauri:" || location.host !== "l
 const REACHABLE = `const element = document.querySelector(arguments[0]);
   element.scrollIntoView({ block: "nearest", inline: "nearest" });
   const { x, y, width, height } = element.getBoundingClientRect();
-  return !element.matches(":disabled") && element.contains(document.elementFromPoint(x + width / 2, y + height / 2))`;
+  return !element.closest(":disabled:not(fieldset)") && element.contains(document.elementFromPoint(x + width / 2, y + height / 2))`;
 
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -82,8 +82,9 @@ export function running(): Running[] {
   });
   if (ps.error) throw ps.error;
   return ps.stdout.split("\n").flatMap((line) => {
-    const [pid, port] = line.split(` ${program} ${MARK}`);
-    return port === undefined ? [] : [{ pid: Number(pid), port: Number(port) }];
+    // Another program can carry these words too, but not right after its number.
+    const [pid, port] = line.split(` ${program} ${MARK}`).map(Number);
+    return pid && port ? [{ pid, port }] : [];
   });
 }
 

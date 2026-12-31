@@ -48,6 +48,8 @@ build:
 
 [private]
 build-test-app:
+    @# With another build target, Cargo writes elsewhere and the test would open the old program.
+    @rm -f target/debug/e6-desktop
     pnpm --filter @e6-code/desktop exec tauri build --debug --no-bundle --features webdriver -- --frozen
 
 # Run every gate, stopping at the first failure; changes no tracked file
