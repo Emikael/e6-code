@@ -11,7 +11,7 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
   - it ends when its standard input closes, and leaves nothing of the page in the person's Library;
   - a release build with the feature stops with our message, and one without it compiles.
 - [x] 1.3 (`qa`, after 1.2) `packages/app-test/` as in design sections 2 to 4, with `@types/node`. Done when the permanent test passes 10 times in a row, each test name has its RNF id, `just types` and `just lint-ts` read the package, and `process.env` in the page's code still fails `just types`.
-- [ ] 1.4 (`release`, after 1.3) The `justfile`, as in design section 5, and one line per command in `.claude/settings.json`. Done when:
+- [x] 1.4 (`release`, after 1.3) The `justfile`, as in design section 5, and one line per command in `.claude/settings.json`. Done when:
   - `just check` passes with `test-app` between `build` and `deps`, and `git status` is clean after it;
   - `just test-ts` passes in a clone where the app was never built;
   - `just app run "--command" "touch x"` creates no file, because `just` gives the text to our command;
