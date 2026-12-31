@@ -65,7 +65,7 @@ e6-code/
 ├─ TELEMETRY.md         # lista pública dos eventos da coleta anônima (P34)
 ├─ .github/             # workflow de CI e regras da main
 ├─ .claude/agents/      # sub-agentes do Claude Code (design, QA, segurança…)
-├─ .agents/skills/      # skills do OpenSpec, geradas pela CLI dele
+├─ .agents/skills/      # skills do OpenSpec, geradas pela CLI dele, e a verify-e6 (usar o app real)
 ├─ scripts/             # preparo do clone e configuração do GitHub
 ├─ skills/              # skills nativas e6-* (SKILL.md), empacotadas no app
 ├─ openspec/            # propostas e specs (OpenSpec)
@@ -91,7 +91,8 @@ e6-code/
 ├─ packages/
 │  ├─ ui/               # componentes React, tokens, temas, i18n
 │  ├─ three/            # abertura e objetos 3D: shaders, carregamento de glTF
-│  └─ client/           # cliente WebSocket tipado
+│  ├─ client/           # cliente WebSocket tipado
+│  └─ app-test/         # controle do app real: teste permanente e comandos do `just app`
 ├─ assets/              # .blend, glTF otimizado, ícones, imagens
 ├─ site/                # landing page e6code.com (Astro)
 └─ sponsors.json        # patrocinadores e links do Stripe

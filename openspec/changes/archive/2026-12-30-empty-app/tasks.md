@@ -56,8 +56,8 @@ Step 1 is the design, and steps 2 to 4 are sections 1 to 3.
 
 ## 6. GitHub
 
-- [ ] 6.1 (main thread, **after the maintainer allows the push**) Push the branch and open the PR. Done when `just check` is green on GitHub, its log shows "E6 Code.app" built with its icon, and the run took less than its 15 minutes. If it took more than 10, say so in the PR: the limit or a cache is then a decision for the maintainer.
+- [x] 6.1 (main thread, **after the maintainer allows the push**) Push the branch and open the PR. Done when `just check` is green on GitHub, its log shows "E6 Code.app" built with its icon, and the run took less than its 15 minutes. If it took more than 10, say so in the PR: the limit or a cache is then a decision for the maintainer.
 
 ## 7. After the merge
 
-- [ ] 7.1 (main thread) Archive the change and mark M0-4 done with the PR number in `docs/backlog.md`.
+- [x] 7.1 (main thread) Archive the change and mark M0-4 done with the PR number in `docs/backlog.md`.

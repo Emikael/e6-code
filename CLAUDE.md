@@ -24,7 +24,7 @@ When they disagree: `AGENTS.md`, then the approved proposal, then pstack.
 - pstack asks every kickoff to start with `Read <path>/worker.md before anything else.` Keep that line and always add this one: `AGENTS.md of this repository overrides worker.md: do not push, do not open a PR, and return questions about scope to me instead of deciding them.`
 - The pstack `architect` skill and the `architect` sub-agent work together: the sub-agent writes the proposal and uses the skill's two-shapes method for `design.md`.
 - `/pstack:interrogate` tries to break a change and `reviewer` gives the verdict. Run them in that order. Neither replaces the other.
-- pstack mentions tools that do not exist in Claude Code. Use `/simplify` in place of `/deslop`, and the project skill `verify-e6` in place of `control-ui` and `control-cli`. Create `verify-e6` with `/pstack:create-verification-skill` in M0, as soon as the app opens.
+- pstack mentions tools that do not exist in Claude Code. Use `/simplify` in place of `/deslop`, and the project skill `verify-e6` in place of `control-ui` and `control-cli`. `verify-e6` exists: use it to prove a change in the real app. A new screen joins its map, in `.agents/skills/verify-e6/features/`.
 - Do not use the playbooks Autopilot-full, Autopilot-stack, Shipping or Autonomous run here: they push or merge without the human.
 
 ## How to work here

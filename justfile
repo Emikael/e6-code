@@ -12,6 +12,9 @@ export RUSTUP_TOOLCHAIN := `sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.
 # The minimum macOS. The Tauri CLI sets it for its own builds; when the others differ, each run recompiles.
 export MACOSX_DEPLOYMENT_TARGET := `jq -r .bundle.macOS.minimumSystemVersion apps/desktop/src-tauri/tauri.conf.json`
 
+# The recipes below and the tests look for what was built in this folder.
+export CARGO_TARGET_DIR := justfile_directory() / 'target'
+
 port := `jq -r '.build.devUrl | split(":") | last' apps/desktop/src-tauri/tauri.conf.json`
 
 [private]
@@ -40,9 +43,17 @@ build:
     pnpm --filter @e6-code/desktop exec tauri build --debug --bundles app -- --frozen || { rm -rf '{{ app }}'; exit 1; }
     # Without a working actool, Tauri only logs an error and leaves the icon out.
     @plutil -extract CFBundleIconName raw -o - '{{ app }}/Contents/Info.plist' >/dev/null || { rm -rf '{{ app }}'; echo 'E6 Code.app has no icon: select Xcode 26 or later'; exit 1; }
+    # The test build's server lets other programs drive the app. Only status 1, not found, passes: an unreadable program fails.
+    @grep -qaE 'TAURI_WEBDRIVER_PORT|wdio.webdriver' '{{ app }}/Contents/MacOS/e6-desktop'; [ $? -eq 1 ] || { rm -rf '{{ app }}'; echo 'E6 Code.app has the server of the test build: `webdriver` must not be a default feature'; exit 1; }
+
+[private]
+build-test-app:
+    @# With another build target, Cargo writes elsewhere and the test would open the old program.
+    @rm -f target/debug/e6-desktop
+    pnpm --filter @e6-code/desktop exec tauri build --debug --no-bundle --features webdriver -- --frozen
 
 # Run every gate, stopping at the first failure; changes no tracked file
-check: fmt-check lint types test build deps
+check: fmt-check lint types test build test-app deps
 
 # Check formatting without writing
 fmt-check:
@@ -82,6 +93,17 @@ test-ts:
 # Test scripts/setup.sh against fake tools
 test-setup:
     /bin/bash scripts/setup.test.sh
+
+# Test in the real app what a browser cannot show
+test-app: build-test-app
+    pnpm exec vitest run --config packages/app-test/vitest.config.ts
+
+# Use the real app step by step: open, doctor, run, click, type, screenshot, close
+[positional-arguments]
+app command *args:
+    # The other commands act on the app that is open, so a build would change nothing for them.
+    @[ "$1" != open ] || '{{ just_executable() }}' build-test-app
+    @pnpm exec node packages/app-test/src/cli.ts "$@"
 
 # Check our manifests, licenses and known vulnerabilities; needs the network
 deps:

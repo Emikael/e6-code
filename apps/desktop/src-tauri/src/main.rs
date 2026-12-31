@@ -9,8 +9,16 @@ use tauri::{
 const ENV_DARK: Color = Color(3, 8, 15, 255);
 const ENV_LIGHT: Color = Color(208, 223, 234, 255);
 
+#[cfg(feature = "webdriver")]
+mod test_build;
+
 fn main() -> tauri::Result<()> {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    let context = tauri::generate_context!();
+    #[cfg(feature = "webdriver")]
+    let (builder, context) = test_build::prepare(builder, context)?;
+
+    builder
         .plugin(keep_page_inside())
         .setup(|app| {
             let window = app.get_webview_window("main").ok_or("no main window")?;
@@ -22,7 +30,7 @@ fn main() -> tauri::Result<()> {
             window.show()?;
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
 }
 
 /// Keeps the page inside the app (RNF-SEG-02). The CSP limits what the page loads, not
