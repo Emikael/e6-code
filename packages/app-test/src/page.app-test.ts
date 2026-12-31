@@ -189,7 +189,10 @@ test("RNF-SEG-02 the page may only move the window and toggle its size", async (
     encoding: "utf8",
   })
     .filter((file) => file.endsWith(".rs"))
-    .map((file) => readFileSync(path.join(rust, "src", file), "utf8"));
+    .map((file) => readFileSync(path.join(rust, "src", file), "utf8"))
+    // A file that switches itself off is only in the measuring build, which no person
+    // receives: `just build` refuses it.
+    .filter((text) => !text.includes('\n#![cfg(feature = "bench")]\n'));
   if (source.some((text) => text.includes("invoke_handler")))
     expect(
       Object.keys(manifests),

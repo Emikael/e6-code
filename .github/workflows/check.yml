@@ -44,3 +44,4 @@ jobs:
       - run: rustup toolchain install --no-self-update # reads rust-toolchain.toml
       - run: just setup
       - run: just check
+      - run: just bench

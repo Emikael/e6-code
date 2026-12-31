@@ -9,6 +9,9 @@ use tauri::{
 const ENV_DARK: Color = Color(3, 8, 15, 255);
 const ENV_LIGHT: Color = Color(208, 223, 234, 255);
 
+#[cfg(any(feature = "webdriver", feature = "bench"))]
+mod apart;
+mod bench_build;
 #[cfg(feature = "webdriver")]
 mod test_build;
 
@@ -17,6 +20,8 @@ fn main() -> tauri::Result<()> {
     let context = tauri::generate_context!();
     #[cfg(feature = "webdriver")]
     let (builder, context) = test_build::prepare(builder, context)?;
+    #[cfg(feature = "bench")]
+    let (builder, context) = bench_build::prepare(builder, context)?;
 
     builder
         .plugin(keep_page_inside())

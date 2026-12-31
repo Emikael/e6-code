@@ -1,11 +1,13 @@
 //! What the test build does differently (RNF-SEG-02). Everything else is the app people use.
 
-use std::{env, io, num::NonZero, process, thread};
+use std::{env, io, num::NonZero};
 
 use tauri::{
     Builder, Context, Url, Wry,
     utils::config::{OnNewWindow, WindowConfig},
 };
+
+use crate::apart;
 
 #[cfg(not(debug_assertions))]
 compile_error!("`webdriver` lets other programs drive the app: never in a release build");
@@ -23,9 +25,8 @@ pub fn prepare(
     mut context: Context<Wry>,
 ) -> tauri::Result<(Builder<Wry>, Context<Wry>)> {
     let listener = listener_port()?;
-    let config = context.config_mut();
-    config.identifier = "com.e6code.test".into();
-    for window in &mut config.app.windows {
+    let builder = apart::prepare(builder, &mut context, "com.e6code.test");
+    for window in &mut context.config_mut().app.windows {
         // The server takes the place of the UI delegate, so the test cannot see a new window.
         if window.on_new_window != OnNewWindow::Deny {
             return Err(io::Error::other(format!(
@@ -34,24 +35,14 @@ pub fn prepare(
             ))
             .into());
         }
-        window.incognito = true;
-        window.focus = false;
         if let Some(port) = listener {
             move_dead_proxy(window, port)?;
         }
     }
     if listener.is_some() {
-        thread::spawn(|| {
-            // An error also means that nobody holds the other end.
-            let _ = io::copy(&mut io::stdin(), &mut io::sink());
-            process::exit(0);
-        });
+        apart::end_with_stdin();
     }
-    let builder = builder
-        // With `focus` above, the person keeps typing where they were.
-        .activate_ignoring_other_apps(false)
-        .plugin(tauri_plugin_wdio_webdriver::init());
-    Ok((builder, context))
+    Ok((builder.plugin(tauri_plugin_wdio_webdriver::init()), context))
 }
 
 fn listener_port() -> io::Result<Option<NonZero<u16>>> {

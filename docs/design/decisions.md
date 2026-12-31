@@ -700,7 +700,7 @@ A coluna do meio é o que a documentação dizia até 23/12/2026.
 | --- | --- | --- |
 | Ícone do app no formato `.icon` | No app desde a M0-4, provado no pacote gerado pelo Tauri 2.13.1. A documentação do Tauri não cita o formato, então uma versão nova pode mudar isso. O gate `just build` falha se o ícone faltar. A saída, se isso acontecer, é um `Assets.car` já compilado, de 4,6 MB, que o empacotador também aceita | M0-4 |
 | RF-MEM-06: apagar uma memória | Ela para de ser lida na hora, mas fica 30 dias em Apagadas, com "Segure para apagar de vez". O requisito só diz "apagar" | O mantenedor confirma antes da história da memória |
-| Os limites da RNF-PRF-01, 02, 06, 08 e 09 | Cabem só com a interface. Falta medir com o núcleo, as CLIs e dados de verdade | M0-6, para abertura e quadros; M2-4, para o resto |
+| Os limites da RNF-PRF-01, 02, 06, 08 e 09 | Cabem só com a interface. Falta medir com o núcleo, as CLIs e dados de verdade | M0-6 mede a abertura e os quadros do app; M2-4, M7 e M12, o resto |
 | 120 quadros por segundo | Há [relato no WebKit](https://bugs.webkit.org/show_bug.cgi?id=294338) de que o WKWebView limita o app a 60, e o contorno conhecido usa uma API privada da Apple. A 1.0 fica em 60 | Depois da 1.0, se a Apple abrir um caminho |
 
 As logos das CLIs vêm de desenhos com licença MIT, que não cobre as marcas, e o mesmo vale para as dos serviços. As regras de uso de cada empresa precisam ser conferidas antes do lançamento. Falta também uma busca de marcas parecidas com o símbolo e com o nome, antes do lançamento.

@@ -92,7 +92,7 @@ e6-code/
 │  ├─ ui/               # componentes React, tokens, temas, i18n
 │  ├─ three/            # abertura e objetos 3D: shaders, carregamento de glTF
 │  ├─ client/           # cliente WebSocket tipado
-│  └─ app-test/         # controle do app real: teste permanente e comandos do `just app`
+│  └─ app-test/         # controle do app real: teste permanente, comandos do `just app` e medidor do `just bench`
 ├─ assets/              # .blend, glTF otimizado, ícones, imagens
 ├─ site/                # landing page e6code.com (Astro)
 └─ sponsors.json        # patrocinadores e links do Stripe
