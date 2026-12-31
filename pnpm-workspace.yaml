@@ -5,6 +5,10 @@ packages:
 # 3 days, in minutes. Setting it makes pnpm refuse a newer version instead of only avoiding it.
 minimumReleaseAge: 4320
 
+# Without this, Node's types reach the page's type check: a `.d.ts` of Vite asks for them,
+# and only `packages/app-test` may have them.
+hoistPattern: ["*", "!@types/node"]
+
 # The default, `install`, would let `just check` install packages and rewrite the lockfile.
 verifyDepsBeforeRun: error
 
