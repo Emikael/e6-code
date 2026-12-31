@@ -24,12 +24,12 @@ function saved(): Running | undefined {
   }
 }
 
-function opened(): { app: App; running: Running } {
+async function opened(): Promise<{ app: App; running: Running }> {
   const running = saved();
   if (!running)
     throw new Error("the app is not open: open it with `just app open`");
   try {
-    return { app: attach(running), running };
+    return { app: await attach(running), running };
   } catch (error) {
     throw new Error(
       `${(error as Error).message}: run \`just app close\`, then open it again`,
@@ -49,15 +49,19 @@ async function main([command, ...args]: string[]): Promise<void> {
         throw new Error(
           "the app is already open: close it with `just app close`",
         );
-      const { running } = await open({ log: path.join(results, "app.log") });
-      writeFileSync(STATE, JSON.stringify(running));
-      console.log(
-        `open: process ${String(running.pid)}, port ${String(running.port)}`,
-      );
+      let who = "";
+      await open({
+        log: path.join(results, "app.log"),
+        started: (running) => {
+          writeFileSync(STATE, JSON.stringify(running));
+          who = `process ${String(running.pid)}, port ${String(running.port)}`;
+        },
+      });
+      console.log(`open: ${who}`);
       return;
     }
     case "doctor": {
-      const { app, running } = opened();
+      const { app, running } = await opened();
       console.log(
         `process ${String(running.pid)} is alive and holds port ${String(running.port)}`,
       );
@@ -68,22 +72,22 @@ async function main([command, ...args]: string[]): Promise<void> {
     }
     case "run": {
       if (first === undefined) break;
-      console.log(JSON.stringify(await opened().app.run(first)));
+      console.log(JSON.stringify(await (await opened()).app.run(first)));
       return;
     }
     case "click": {
       if (first === undefined) break;
-      await opened().app.click(first);
+      await (await opened()).app.click(first);
       return;
     }
     case "type": {
       if (first === undefined || second === undefined) break;
-      await opened().app.type(first, second);
+      await (await opened()).app.type(first, second);
       return;
     }
     case "screenshot": {
       const file = path.resolve(first ?? path.join(results, "screenshot.png"));
-      await opened().app.screenshot(file);
+      await (await opened()).app.screenshot(file);
       console.log(file);
       return;
     }
@@ -95,10 +99,10 @@ async function main([command, ...args]: string[]): Promise<void> {
         throw new Error("the app had already ended");
       }
       try {
-        await attach(running).close();
+        await (await attach(running)).close();
       } catch {
         // It is still the process that `open` started, so it can be stopped.
-        process.kill(running.pid);
+        process.kill(running.pid, "SIGKILL");
       }
       rmSync(STATE);
       console.log("closed");

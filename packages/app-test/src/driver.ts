@@ -48,7 +48,6 @@ export interface App {
 export interface Running {
   pid: number;
   port: number;
-  session: string;
   identity: string;
 }
 
@@ -177,8 +176,8 @@ function drive(port: number, session: string, child: Child): App {
 }
 
 /** The app that `open` of another process left running. */
-export function attach(running: Running): App {
-  const { pid, port, session } = running;
+export async function attach(running: Running): Promise<App> {
+  const { pid, port } = running;
   const alive = () => isRunning(running);
   if (!alive())
     throw new Error(
@@ -188,9 +187,9 @@ export function attach(running: Running): App {
     throw new Error(
       `process ${String(pid)} does not hold port ${String(port)}`,
     );
-  return drive(port, session, {
+  return drive(port, await newSession(port), {
     alive,
-    stop: () => process.kill(pid),
+    stop: () => process.kill(pid, "SIGKILL"),
     code: () => null,
   });
 }
@@ -199,13 +198,15 @@ export function attach(running: Running): App {
  * Opens the test build and waits until every window shows its page.
  *
  * With a `listener`, the dead proxy of each window points to that port and the app ends
- * with this process. Without one, the app stays open after this process ends.
+ * with this process. Without one, the app stays open after this process ends, so `started`
+ * tells who it is before the wait: an interrupted wait must not leave an app nobody can close.
  */
 export async function open(options: {
   log: string;
   listener?: number;
-}): Promise<{ app: App; running: Running }> {
-  const { log, listener } = options;
+  started?: (running: Running) => void;
+}): Promise<App> {
+  const { log, listener, started } = options;
   // Without the feature, this program is the app people use, with their data.
   if (
     !existsSync(program) ||
@@ -235,6 +236,7 @@ export async function open(options: {
   await once(spawned, "spawn");
   const pid = spawned.pid as number;
   if (listener === undefined) spawned.unref();
+  started?.({ pid, port, identity: identity(pid) });
   const child: Child = {
     alive: () => spawned.exitCode === null && spawned.signalCode === null,
     stop: () => spawned.kill("SIGKILL"),
@@ -268,10 +270,8 @@ export async function open(options: {
       }
       if (holds(pid, port))
         last = await state().catch((error: unknown) => String(error));
-      if (last === "ready" && session !== undefined) {
-        const running = { pid, port, session, identity: identity(pid) };
-        return { app: drive(port, session, child), running };
-      }
+      if (last === "ready" && session !== undefined)
+        return drive(port, session, child);
       if (Date.now() > deadline)
         throw new Error(
           `the app did not show its page in 20 s: ${last}; screenshot and output in ${path.dirname(log)}`,

@@ -1,5 +1,5 @@
 // RNF-SEG-02 in the real app: what M0-4 closed stays closed.
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -19,9 +19,14 @@ import { type App, listen, open, READY, results } from "./driver.ts";
  * How long a request gets to show up before "nothing arrived" counts. Too short is a false
  * pass: it must stay long enough for every way to show with the protections removed. On a
  * MacBook Air M1 the slowest one took 411 ms, the first time after a build, and no other
- * took more than 150 ms, also with the CPU busy.
+ * took more than 150 ms, also with the CPU busy. The control gets the same time, so a machine
+ * that is too slow for it turns red.
  */
 const SILENCE_MS = 1_000;
+const rust = path.resolve(
+  import.meta.dirname,
+  "../../../apps/desktop/src-tauri",
+);
 const STAYED = `return window.e6Stayed === true && location.protocol === "tauri:" ? "stayed" : "left for " + location.href`;
 
 /** Keeps the first line of each connection, which is all a site or a proxy needs here. */
@@ -45,10 +50,10 @@ let windows: string[];
 beforeAll(async () => {
   site = await listener();
   proxy = await listener();
-  ({ app } = await open({
+  app = await open({
     log: path.join(results, "test.log"),
     listener: proxy.port,
-  }));
+  });
   windows = await app.windows();
 });
 
@@ -100,7 +105,7 @@ test("RNF-SEG-02 control: a preconnect arrives at the proxy of the test", async 
     await goOut(tag, toNoName, preconnect);
     await expect
       .poll(() => arrived(tag), {
-        timeout: 5_000,
+        timeout: SILENCE_MS,
         message:
           "the preconnect did not arrive at the proxy of the test: check this window's `proxyUrl` in tauri.conf.json and the `macos-proxy` feature of tauri",
       })
@@ -160,16 +165,9 @@ test("RNF-SEG-02 no window opened during the test", async () => {
 
 // After the others: if closing the window is ever accepted, the app is gone.
 test("RNF-SEG-02 the page may only move the window and toggle its size", async () => {
-  // The build writes this list. It has a command of our own only if `build.rs` declares it,
-  // and without that every page may call it.
+  // The build writes this list.
   const manifests = JSON.parse(
-    readFileSync(
-      path.resolve(
-        import.meta.dirname,
-        "../../../apps/desktop/src-tauri/gen/schemas/acl-manifests.json",
-      ),
-      "utf8",
-    ),
+    readFileSync(path.join(rust, "gen/schemas/acl-manifests.json"), "utf8"),
   ) as Record<
     string,
     { permissions: Record<string, { commands: { allow: string[] } }> }
@@ -184,6 +182,19 @@ test("RNF-SEG-02 the page may only move the window and toggle its size", async (
     ),
   );
   expect(commands).toContain("plugin:window|close");
+  // A command of our own is there only if `build.rs` declares it. Without that, every page
+  // may call it.
+  const source = readdirSync(path.join(rust, "src"), {
+    recursive: true,
+    encoding: "utf8",
+  })
+    .filter((file) => file.endsWith(".rs"))
+    .map((file) => readFileSync(path.join(rust, "src", file), "utf8"));
+  if (source.some((text) => text.includes("invoke_handler")))
+    expect(
+      Object.keys(manifests),
+      "declare the commands of the app in `build.rs`",
+    ).toContain("__app-acl__");
   await inEveryWindow(async () => {
     expect(await app.run(askFor, [...new Set(commands)].toSorted())).toEqual([
       "plugin:window|internal_toggle_maximize",
