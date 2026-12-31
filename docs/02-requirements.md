@@ -290,8 +290,8 @@ Não entra na 1.0. Um plugin pode trazer conectores MCP, skills e bots prontos. 
 
 | Id | Categoria | Requisito | Meta medível |
 | --- | --- | --- | --- |
-| RNF-PRF-01 | Performance | Abertura a frio até a tela inicial interativa, num MacBook Air M1 | Menos de 2 s, sem contar a animação de abertura, que roda por cima enquanto o app carrega: cerca de 2 s na primeira vez (até cerca de 3 s logo depois de instalar, enquanto a placa de vídeo prepara a cena) e 0,6 s nas seguintes, e qualquer tecla ou clique pula |
-| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos | 60 fps na 1.0, também em telas ProMotion. Em cada gesto, 95% dos quadros em até 32 ms e resposta ao clique (o pior quadro da troca de tela) em até 100 ms, na mediana de 5 medidas |
+| RNF-PRF-01 | Performance | Abertura a frio até a tela inicial interativa, num MacBook Air M1 | Menos de 2 s, sem contar a animação de abertura, que roda por cima enquanto o app carrega: cerca de 2 s na primeira vez (até cerca de 3 s logo depois de instalar, enquanto a placa de vídeo prepara a cena) e 0,6 s nas seguintes, e qualquer tecla ou clique pula. O `just bench` julga aberturas em sequência, com limite de 1 s (mediana de 5, depois de uma primeira só mostrada). Os 2 s são a abertura a frio de verdade, conferida à mão antes de cada release |
+| RNF-PRF-02 | Performance | Fluidez da interface com 6 bots ativos | 60 fps na 1.0, também em telas ProMotion. Em cada gesto, pelo menos 55 quadros por segundo, 95% dos quadros em até 32 ms e resposta ao clique (o pior quadro da troca de tela) em até 100 ms, na mediana de 5 medidas |
 | RNF-PRF-03 | Performance | Latência do evento da CLI até a tela, local | Menos de 100 ms no p95 |
 | RNF-PRF-04 | Performance | Latência pelo Tailscale | Menos de 300 ms no p95 |
 | RNF-PRF-05 | Performance | Memória do núcleo em repouso com 3 repositórios | Menos de 150 MB, sem contar as CLIs |

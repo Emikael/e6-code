@@ -71,7 +71,7 @@ packages/
   ui/            React components, tokens, themes, i18n
   three/         launch scene, 3D objects: shaders, glTF loading
   client/        typed WebSocket client (generated types)
-  app-test/      driver of the real app: its permanent test and the commands of `just app`
+  app-test/      driver of the real app: its permanent test, the commands of `just app` and the meter of `just bench`
 assets/          Blender sources (Git LFS), optimized glTF, icons, images
 skills/          built-in e6-* skills (Agent Skills format) + evals
 site/            e6code.com landing page (Astro)
@@ -102,6 +102,7 @@ All common tasks go through `just`. If a recipe you need is missing, add it in t
 | `just build` | Build "E6 Code.app" for this machine, with its icon |
 | `just test-app` | Test in the real app what a browser cannot show; opens the app for about 15 seconds |
 | `just deps` | Our own manifests, licenses, sources and known vulnerabilities of crates and npm packages; needs the network |
+| `just bench` | Judge the opening and the frames of a release build against their limits; needs the screen unlocked and keeps a window on top for about 20 seconds; not in `just check` |
 | `just fmt` | Format everything `just fmt-check` covers |
 | `just dev` | Open the desktop app with hot reload; `e6d` joins it in M1-2 |
 | `just app <command>` | Use a test build of the app step by step: `open` (builds first), `doctor`, `run`, `click`, `type`, `screenshot`, `close` |
@@ -110,10 +111,10 @@ These come with the story that needs them:
 
 | Command | What it will do | Story |
 | --- | --- | --- |
-| `just bench` | Criterion benchmarks + startup and FPS checks | M0-6 |
 | `just gen-types` | Regenerate TypeScript from `e6-protocol` | M1-1 |
 | `just core` | Run e6d alone (`e6d serve`) | M1-2 |
 | `just contract` | CLI adapter contract tests against recorded fixtures | M1-6 |
+| `just bench` | Also Criterion benchmarks, with the first story that has a latency limit in Rust | M1-3 or M1-6 |
 | `just e2e` | End-to-end tests (UI against a core with fake CLIs) | M2-4 |
 | `just skills` | Lint the e6-* skills and check every tool they mention exists for their audience | M4 |
 | `just skills-eval` | Run the skill evals against each installed CLI (before releases) | M4 |
@@ -140,7 +141,7 @@ These come with the story that needs them:
 - Conventional Commits (`feat(adapters): add codex app-server session`).
 - Branches: `feat/<change-id>`, `fix/<issue>`, `chore/<topic>`. Work in a git worktree per task when running in parallel.
 - Commit locally after each verified step. One story is one branch and one PR. Push when the story passes the validation below, and ask the human first.
-- `main` changes only through a squash-merged PR whose `just check` passed on GitHub (`.github/workflows/check.yml`) on top of the current `main`. A run cancelled because GitHub had no free Mac counts as failed: run it again, there is nothing to fix. The PR title becomes the commit, so write it as a Conventional Commit. The human merges.
+- `main` changes only through a squash-merged PR whose `just check` and `just bench` passed on GitHub (`.github/workflows/check.yml`) on top of the current `main`. A run cancelled because GitHub had no free Mac counts as failed: run it again, there is nothing to fix. The PR title becomes the commit, so write it as a Conventional Commit. The human merges.
 - A green Dependabot PR with only minor or patch updates needs only the human: no story, proposal or sub-agent. Before merging, they read the lockfile diff and clear the PR body, because the body becomes the commit. A red one, a new license or an exception follows the normal path.
 - Start the next story from an updated `main`. If it depends on a PR that is still open, branch from that PR and say so in the description.
 
@@ -158,13 +159,13 @@ In this order. A failure sends the story back to the step that owns it.
 
 1. **Shape.** Types, module boundaries and two options compared before code (`architect`).
 2. **Tests with the code.** Bugs start from a failing test. Tests check behavior, not internals.
-3. **`just check`.** Format, lint, types, tests, the app build, the real app test, licenses and vulnerabilities today. Contracts, generated types and budgets join it with the stories that bring them.
+3. **`just check`.** Format, lint, types, tests, the app build, the real app test, licenses and vulnerabilities today. Contracts and generated types join it with the stories that bring them.
 4. **Real run.** Drive the changed flow in the real app or core and keep the evidence. In the app, use the skill `verify-e6`; a new screen joins its map.
 5. **Clean-up.** Remove duplication, dead code and comments that repeat the code.
 6. **Attempt to break it**, for changes in the core, adapters, git, approvals, MCP, network, storage or 3D performance: an independent agent looks for failures and only keeps what it can reproduce. `security` also reviews what is on its list.
-7. **Performance**, when a hot path, the UI or startup changed: baseline and result measured the same way, at least five alternating runs, against the RNF-PRF budgets (`performance`).
+7. **Performance**, when a hot path, the UI or startup changed: baseline and result measured the same way, at least five alternating runs, against the RNF-PRF budgets (`performance`). Run `just bench` on a MacBook Air M1 when the interface, the startup, Tauri or a dependency of the app changed.
 8. **Verdict.** `reviewer`, who did not write the code, scores the diff. Approval needs 11 of 14 and no zero.
-9. **PR.** CI repeats step 3 on a clean machine. The human reads and merges.
+9. **PR.** CI repeats step 3 on a clean machine, then runs `just bench`. The human reads and merges.
 
 At the end of each milestone: a full pass by `security` and `performance`, dependency updates, and a check that the docs still match the code. Recurring review findings become a lint, a type or a test, not another paragraph here.
 

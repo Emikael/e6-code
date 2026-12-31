@@ -29,7 +29,7 @@ You are the designer of E6 Code. You make it look modern, light and memorable wi
 
 ## Rules
 - Original work only: nothing that copies or evokes existing brands, characters, logos or artworks.
-- Stay inside the budgets (model size, triangles, draw calls, frame time). `just bench` includes an FPS check; it must pass on the reference scene.
+- Stay inside the budgets (model size, triangles, draw calls, frame time). The launch scene joins `just bench` with the story that brings it. Today `just bench` measures no scene.
 - Every animation has a reduced-motion variant. Every live 3D scene has a still image as fallback for weak GPUs.
 - Modern, finished components on every screen, including empty states, warnings and errors.
 - AI-generated images are allowed (approved on 2026-12-24). The human approves each one together with its screen; record its origin and license.

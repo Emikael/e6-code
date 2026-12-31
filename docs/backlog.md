@@ -80,13 +80,13 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 | [ ] | M2-1 Tokens e temas | Os tokens do P0 em claro e escuro, com contraste conferido no check; as duas cores `env` usadas no Rust são geradas dos tokens | RF-ONB-06 | M0-4 |
 | [ ] | M2-2 Idiomas | Inglês e pt-BR trocados em tempo real; texto fixo no código quebra o check; o menu do macOS também é traduzido | RF-ONB-06 | M0-4 |
 | [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido; os ícones da P0-6 viram componentes React | RF-APR-02 | M2-1 |
-| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real; o build de teste do app abre o próprio núcleo, numa pasta própria | RF-ORQ-07 | M1-3, M2-3, M2-6 |
+| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real; o build de teste do app abre o próprio núcleo, numa pasta própria; o `just bench` passa a medir a resposta ao clique (100 ms), a memória e a CPU, e a história decide o que é "interativo" com o núcleo | RF-ORQ-07 | M1-3, M2-3, M2-6 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
 | [ ] | M2-6 Página sem quadros | A página não cria quadros e recusa HTML escrito como texto (Trusted Types), o que fecha o resto do WebRTC; todo pedido de câmera e microfone é negado; o caso entra no teste permanente da M0-5 | RNF-SEG-02 | M0-5, M2-3 |
 
 ## M12 — Release 1.0 (histórias já definidas)
 
-As outras histórias do M12 são quebradas quando o marco chegar perto. A que montar o app para distribuir repete nele a busca do `just build` pelo servidor de teste ([ADR 0001](adr/0001-real-app-test-on-macos.md)).
+As outras histórias do M12 são quebradas quando o marco chegar perto. A que montar o app para distribuir repete nele a busca do `just build` pelo servidor de teste ([ADR 0001](adr/0001-real-app-test-on-macos.md)) e pelo código de medição, mede o tamanho do instalador e confere à mão a abertura a frio num MacBook Air M1.
 
 | | História | Resultado que encerra | Depende de |
 | --- | --- | --- | --- |
@@ -108,7 +108,7 @@ Os arquivos removidos continuam no histórico do Git.
 
 1. **M3 Worktrees e merge manual**, depois **M6 Aprovações**. Com os dois, o E6 Code já serve para desenvolver o próprio E6 Code, com um agente.
 2. **M4 Memória, MCP e skills**, depois **M5 Outras CLIs**.
-3. **M7 Modo time**.
+3. **M7 Modo time**. O `just bench` passa a medir os gestos e a memória com seis bots na tela.
 4. **M8 Abertura 3D e acabamento** e **M9 Disco, patrocínio e coleta**.
 5. **M10 Tickets**, **M11 Revisão de PR** e **M12 Release 1.0**, que termina com a M12-1.
 6. **M13 Marketplace (1.1)**.
