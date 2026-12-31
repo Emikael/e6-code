@@ -68,7 +68,7 @@ As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a últim
 | [ ] | M1-3 Registro de eventos | Eventos gravados no SQLite sobrevivem a uma queda e o cliente continua de onde parou | RF-ORQ-07, RNF-CNF-02 | M1-2 |
 | [ ] | M1-4 CLI falsa | Um binário de teste repete gravações de sessões para todos os testes seguintes | RF-CLI-02 | M1-1 |
 | [ ] | M1-5 Detectar CLIs | O núcleo lista as CLIs instaladas, a versão e se há login, sem ler credenciais | RF-ONB-01, RF-CLI-06 | M1-2 |
-| [ ] | M1-6 Sessão do Claude Code | Uma conversa real com streaming, interrupção e retomada | RF-CLI-01, RF-CLI-03, RNF-CNF-01 | M1-3, M1-4 |
+| [ ] | M1-6 Sessão do Claude Code | Uma conversa real com streaming, interrupção e retomada; a queda da CLI não derruba o núcleo | RF-CLI-01, RF-CLI-03, RNF-CNF-01 | M1-3, M1-4 |
 | [ ] | M1-7 Pedido de permissão | Um pedido do Claude Code chega ao cliente, é respondido e a sessão segue | RF-CLI-05, RF-APR-01 | M1-6 |
 
 A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/03-architecture.md`, que diz o que cada uma precisa resolver.

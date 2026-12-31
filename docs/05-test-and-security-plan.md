@@ -70,7 +70,7 @@ No macOS, a webview do Tauri (WKWebView) não tem driver WebDriver próprio. Por
 
 ## Gates de qualidade no CI
 
-Os gates automáticos que já existem rodam num único check obrigatório: o `just check` e, como passo seguinte do mesmo job, o `just bench`. Cada história acrescenta os seus. Hoje o `just check` roda formatação, lint (clippy e ESLint), tipos do TypeScript, testes (nextest, doctests, Vitest e o script de preparo), build, app real e dependências. Lint de i18n e de tokens, tipos gerados, cobertura, E2E, visual e os testes de contrato, git e MCP ainda não existem. O mesmo vale para a tabela de níveis de teste.
+Os gates automáticos que já existem rodam num único check obrigatório: o `just check` e, como passo seguinte do mesmo job, o `just bench`. Cada história acrescenta os seus. As tabelas deste documento são o plano completo: o que já roda está em "Commands", no `AGENTS.md`, e o resto chega com a história que precisar dele.
 
 | Gate | Conteúdo | Bloqueia merge |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ Cada teste cita o id do requisito no nome ou num comentário. Um script, que ain
 | Vazamento de segredos | Token de API salvo na memória ou no log | Filtro de segredos na gravação; logs sem conteúdo de prompts por padrão; E6 nunca lê credenciais das CLIs; no repositório, o GitHub procura segredos conhecidos e recusa o push que tem um | Testes com padrões de chaves conhecidos; `scripts/setup-github.sh --check` confere a configuração do GitHub |
 | Cliente remoto não autorizado | Alguém na mesma rede abre o WebSocket | Padrão só loopback; pareamento com código de uso único; token por dispositivo; revogação | Testes de servidor sem token, com token revogado e com código expirado |
 | Interceptação na rede | Ataque no Wi-Fi | TLS sempre fora do loopback, com certificado fixado pelo QR | Teste com certificado diferente |
-| Página do app manda dados para fora | Um código que entrou na página envia a conversa para um servidor | A página só carrega o que vem dentro do app; CSP sem endereço de fora; navegação para fora da página do app recusada; proxy sem saída para o resto. Limite conhecido até a M2-6: o WebRTC, por um quadro com o endereço bloqueado | `just test-app` tenta cada saída no app real e falha se alguma funcionar |
+| Página do app manda dados para fora | Um código que entrou na página envia a conversa para um servidor | A página só carrega o que vem dentro do app; CSP sem endereço de fora; navegação para fora da página do app recusada; proxy sem saída para o resto. Limite conhecido até a M2-6: o WebRTC, por um quadro com o endereço bloqueado | `just test-app` tenta no app real as saídas fechadas que o build de teste consegue provar, e falha se uma funcionar; o WebRTC que resta entra na M2-6 |
 | Outro programa controla o app de teste | Programa do mesmo Mac usa o servidor de teste enquanto o app de teste está aberto | O servidor só existe no build de teste, só abre quando pedido, só atende o próprio Mac e recusa páginas da web; o app de teste nunca tem dados de uma pessoa. Sem senha: o risco que sobra foi aceito no [ADR 0001](adr/0001-real-app-test-on-macos.md) | Um release com o servidor não compila, e o `just build` falha se achar o servidor no app pronto |
 | Outro processo local | Processo do mesmo Mac conecta no socket do e6d | Socket Unix com permissão 0600 e token por sessão | Teste de conexão sem token |
 | Atualização maliciosa | Release adulterado | Assinatura do updater verificada; notarização no macOS; chave privada só no CI | Teste do updater com assinatura inválida |

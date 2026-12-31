@@ -47,7 +47,7 @@ The product docs are written in Brazilian Portuguese. Code, identifiers, commit 
 
 ## Repository map
 
-The map is the target layout. Today `crates/` has only `e6-protocol`, `apps/` only `desktop`, `packages/` only `client` and `app-test`, and `assets/` only `brand/` and `icons/`. `site/`, `sponsors.json`, `CLA.md` and `TELEMETRY.md` do not exist yet. The story that needs a folder or file creates it.
+The map is the target layout, and much of it does not exist yet. The story that needs a folder or a file creates it.
 
 ```text
 .github/         CI workflow and the rules of `main`

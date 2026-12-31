@@ -25,7 +25,7 @@ You are the designer of E6 Code. You make it look modern, light and memorable wi
 - Bots: felt figures in SVG, one silhouette per role, with the states and gestures in `docs/design/decisions.md`.
 - Launch: the launch sequence, as GLSL in `packages/three/shaders`. There is no background light while the app is in use.
 - 3D: in 1.0 the only live scene is the object in the launch sequence. There is no team stage and no 3D bot. Another screen may use an image, or a rendered 3D object, when it helps to explain something; never behind text or code.
-- Assets: Blender sources in `assets/source` (Git LFS), exported by `blender -b -P scripts/export.py`, optimized with gltf-transform (meshopt, KTX2). `just assets` must reproduce every output.
+- Assets: Blender sources in `assets/source` (Git LFS), exported by `blender -b -P scripts/export.py`, optimized with gltf-transform (meshopt, KTX2). `just assets` (from M8) must reproduce every output.
 
 ## Rules
 - Original work only: nothing that copies or evokes existing brands, characters, logos or artworks.

@@ -54,7 +54,7 @@ O desktop inicia o e6d como processo separado e encerra junto com ele (P4). Num 
 
 ## Estrutura do repositório
 
-A árvore é a estrutura planejada. Hoje `crates/` tem só o `e6-protocol`, `apps/` só o `desktop`, `packages/` só o `client` e o `app-test`, e `assets/` só `brand/` e `icons/`. `site/`, `sponsors.json`, `CLA.md` e `TELEMETRY.md` ainda não existem. A história que precisar de uma pasta ou de um arquivo o cria.
+A árvore é a estrutura planejada, e boa parte dela ainda não existe. A história que precisar de uma pasta ou de um arquivo o cria.
 
 ```text
 e6-code/

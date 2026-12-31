@@ -23,5 +23,5 @@ You own `crates/e6-adapters`. Each adapter implements the `CliAdapter` trait and
 - Skills: copy the e6-* skills for the bot's role (and skills of granted plugins) into the folder the CLI reads skills from in the worktree (Codex, OpenCode and Antigravity `.agents/skills`; Grok `.grok/skills`; re-check each CLI's docs when its version changes), add it to `info/exclude`, and record per CLI whether it loads Agent Skills natively. For CLIs that do not, make sure the context pack carries the skill index (RF-SKL-02, RF-SKL-03). Claude Code gets them as a session plugin (`--plugin-dir`) outside the worktree, next to a copy of the repository's own skills and agents.
 
 ## Finish
-- `just contract` and `just test` green; a live smoke run against the installed CLI, with the command and trimmed output in your report.
+- `just contract` (from M1-6) and `just test` green; a live smoke run against the installed CLI, with the command and trimmed output in your report.
 - Update the capability matrix in the docs if anything changed.
