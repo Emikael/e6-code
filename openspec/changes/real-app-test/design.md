@@ -1,0 +1,163 @@
+# Design
+
+## Context
+
+- `docs/adr/0001-real-app-test-on-macos.md` compares the ways to test a real app on macOS, with numbers, and picks one: a WebDriver server inside the test build, driven by our own client. This document says how.
+- The page of M0-4 has four protections: the CSP, the plugin `keep_page_inside`, two permissions and a dead proxy. Tauri gives no warning when the proxy is lost.
+- "Measured" below means in a prototype outside the repository, on 2026-12-30, on a MacBook Air M1 with macOS 27.3 and the screen locked. "Read" means in the source of the pinned version, not tried.
+
+## Goals / Non-Goals
+
+- **Goals:** a protection that is lost turns `just check` red and is named; an agent can use the app without writing code; no way in for other programs in the app people use.
+- **Non-Goals:** a general test library; a replacement for Playwright; measuring speed.
+
+## Decisions
+
+### 1. What makes the test build different
+
+| | A. A second config, made with `jq` and given to `tauri build` | B. One Rust file behind the Cargo feature, applied at launch (chosen) |
+| --- | --- | --- |
+| The port of the test's listener | Fixed when the app is built, so the test has to build it, and two runs in one clone would swap programs | Given at launch: one build, any number of runs |
+| A window that lost its `proxyUrl` | `jq` writes the line back, and the test passes with the protection gone | Only a line that is there is changed, so the test notices |
+| Test and skill | Two builds | The same build |
+| Code in the app's crate | None beyond the plugin | About 30 lines, which only the test build compiles |
+| Evidence | Measured | Measured: a port chosen at launch got the connection in 3 of 3 runs |
+
+**B wins** on the second line: a test that repairs what it should check is worse than none.
+
+```rust
+// main.rs, before the app is built
+#[cfg(feature = "webdriver")]
+let (builder, context) = test_build::prepare(builder, context)?;
+
+// test_build.rs
+#[cfg(not(debug_assertions))]
+compile_error!("`webdriver` lets other programs drive the app: never in a release build");
+```
+
+`prepare` does five things: it adds the server; changes the identifier to `com.e6code.test`; makes every window keep no data; and, when `E6_TEST_LISTENER` holds a port, sends each window's dead proxy there instead and ends the app when its standard input closes. The plugin opens its server only when `TAURI_WEBDRIVER_PORT` is set.
+
+Even so, WebKit writes a 4 KB filter list of its own in the Library, in a folder with the name of the program (measured). It is the same folder that `just dev` uses, and nothing of the page is in it.
+
+### 2. The pieces
+
+```text
+packages/app-test/          its own package: Node's types never reach the page's code
+├─ src/driver.ts            the only file that speaks WebDriver
+├─ src/cases.ts             what the page must not do, as data
+├─ src/page.app-test.ts     the permanent test
+├─ src/cli.ts               the commands of `just app`
+└─ vitest.config.ts         runs only *.app-test.ts
+```
+
+```ts
+export interface App {
+  windows(): Promise<string[]>;
+  run(script: string, ...args: Json[]): Promise<Json>; // in the page's own world
+  click(selector: string): Promise<void>;
+  type(selector: string, text: string): Promise<void>;
+  screenshot(file: string): Promise<void>;
+  close(): Promise<number>; // closes the window, waits, gives the exit code
+}
+export function open(options: { listener?: number }): Promise<App>;
+```
+
+- **One driver, two users.** The test keeps the `App`. The commands save its process, port and session in a file and pick it up again.
+- **Vitest runs it, with a second config.** It is already here and gives names, time limits and a failure when no test is found. The name `*.app-test.ts` does not match the pattern of the root config, so `just test-ts` never opens the app.
+- **Node runs `cli.ts` as it is.** The pinned Node removes the types by itself, and `erasableSyntaxOnly` refuses the syntax that it cannot remove.
+- **`@types/node` is needed.** The repository has no types for opening a program or a port. The proposal has the alternative.
+
+### 3. What the test tries, and how it knows
+
+| Case | Must happen |
+| --- | --- |
+| Read the version, close the window, change its title, listen to events | Refused |
+| Move the window, toggle its size | Accepted. Control: a broken IPC would refuse everything |
+| `eval`, an inline script, `window.open`, a file of the machine | Nothing runs, opens or loads |
+| WebRTC in the page and in a frame without an address | Not there |
+| Eleven ways out to a site on this Mac: address, link, form, frame, new window, image, `fetch`, beacon, WebSocket, prefetch, style sheet | The site gets no request, and the window stays |
+| Address, link and form to `https://e6-probe.invalid`, a name that never exists, and to a page made in memory | The window stays |
+| Preconnect to `https://e6-probe.invalid` | **It must arrive at the test's listener.** Control: it proves that the page tried and that connections go to the proxy |
+| Close the window | The program ends with zero |
+
+- **Every case runs in every window that is open,** and the message names the window.
+- **The local site and the proxy are separate checks.** WebKit does not send this Mac's own addresses through the proxy (measured), so the site tests the CSP and the plugin, and the preconnect tests the proxy.
+- **Each way out asks for a path with its own name,** so a request that gets through says which way it took. Ways that change the page run one by one; the others run together and share one wait.
+- **"Nothing arrived" needs a wait, and too short a wait is a false pass.** Task 2.1 sets it with the protections removed: the break must show in 10 of 10 runs. An entry that no breakage can make fail proves nothing and leaves the list.
+- **Never wait for an animation frame.** With the screen locked it does not come (measured).
+
+### 4. Opening, waiting and closing
+
+- **Ready** means: the server answers, the page is at the app's own address, it finished loading and has something inside `#root`. The server alone answers before the page exists (measured).
+- **Port:** the driver asks macOS for a free one each time. Before it sends anything, it asks macOS which process holds that port, and goes on only if it is the one it opened. The plugin does not stop the app when the port is taken (read), so without this the test could drive someone else's app.
+- **Two runs:** different clones have different programs, ports and folders. In one clone, one at a time, as with every build today; `just app open` refuses a second one.
+- **Closing, whatever happens:** the app holds one end of a pipe and the test the other. When the test ends, by success, failure, Ctrl-C or `kill -9`, macOS closes the pipe and the app ends, in less than 10 ms (measured by closing it). It needs no clean-up code that could be skipped. Vitest runs the test in a thread, so there is only one process to lose. Task 2.2 proves it.
+- **Step by step there is no such pipe,** because each command ends. The app stays until `just app close`, which closes the window, waits, and only then stops that process, after checking that it is still the one it opened. An app that is forgotten stays on the screen.
+- **On failure:** a screenshot and the app's output go to `test-results/app/`, which Git already ignores, and the message gives the path.
+
+### 5. The gate and what it costs
+
+```just
+check: fmt-check lint types test build test-app deps
+
+[private]
+build-test-app:
+    pnpm --filter @e6-code/desktop exec tauri build --debug --no-bundle --features webdriver -- --frozen
+
+# Test in the real app what a browser cannot show
+test-app: build-test-app
+    pnpm exec vitest run --config packages/app-test/vitest.config.ts
+
+# Use the real app step by step: open, doctor, run, click, type, screenshot, close
+[positional-arguments]
+app command *args:
+    pnpm exec node packages/app-test/src/cli.ts "$@"
+```
+
+`just build` gets one line more: it looks for the server's name inside the finished program, and removes the app if it is there. These lines are a draft, not yet run.
+
+| `just check` | Today | After |
+| --- | --- | --- |
+| MacBook Air M1, nothing changed | About 30 s | Estimated 45 to 50 s: the build took 5 to 9 s, the cases about 10 s |
+| MacBook Air M1, first time | | 33 s more, once |
+| GitHub, always from zero | 4 min 12 s of 15 | Estimated 5 to 6.5 min |
+
+### 6. The skill `verify-e6`
+
+- `SKILL.md` has: open, doctor, act, evidence, close, and what surprises. `features/README.md` is the index, with one file per screen. Today there is one, the window.
+- It has no script. It calls `just app`, whose code is in `packages/`, where every gate reads it.
+- `just app open` builds first, so nobody checks an old version. `just app doctor` says if the app is alive, if the port is its own and if the page is loaded, and changes nothing.
+- The skill says what the driver does not prove: its click is not a person's click (`isTrusted` is false, measured), and what depends on one still needs a hand.
+
+### 7. If the window does not work on GitHub
+
+The WebdriverIO project says that its server works on Macs without a screen, and its source has a workaround for that. We have not seen it. On the first push:
+
+1. If the test only needs more time there, the wait grows. Trying again until it passes is not allowed.
+2. If there is no window at all, I stop and bring you two options: `test-app` leaves `just check` and becomes a written step before each PR that touches `apps/` or Tauri, Dependabot included; or the check needs another kind of machine, which may cost money.
+
+### 8. How the next stories add their case
+
+| A story that | Adds |
+| --- | --- |
+| Refuses one more thing, like M2-6 | One entry in `cases.ts`: a name and a script |
+| Gives the page a permission | The entry moves from "refused" to "accepted" |
+| Opens a window at launch | Nothing: every open window is tested. If its permissions are different, one line that says which |
+| Opens a window later | One line in the test, which opens it |
+| Creates a screen | One file in the map of `verify-e6` |
+
+## Risks / Trade-offs
+
+Budgets: none. The app people use is the same program, and speed is never measured in the test build, where a timer wakes the app 20 times a second (read). Threats of `docs/05`: "Outro processo local", "XSS na interface" and "Cadeia de dependências".
+
+- [A program on this Mac drives the test app while it is open] → Accepted (ASSUMPTION 3). It is an empty window that can do two things. A page in a browser is refused (measured).
+- [The server reaches a person] → A release build does not compile with it, `just build` looks for it, and even the test build opens no port unless asked.
+- [The plugin adds a script to every frame, so the test build is not the same app] → True, and accepted. The CSP, the permissions and the plugin of M0-4 are the real ones. The prototype lost the CSP, that plugin and the proxy feature, one at a time, and noticed each (measured).
+- [A new permission that no case tries] → The test tries samples. A change in `capabilities/` still goes to `security`.
+- [Clippy reads the crate with the feature on, never off] → One line differs, and `just build` compiles it.
+- [The plugin is young and could stop] → Only `driver.ts` knows it, and it speaks a public standard. The ADR says when to look again.
+- [WebKit changes and the preconnect stops] → The test turns red without a real leak. That is the right side to fail on, and the control then needs another way.
+
+## Migration Plan
+
+Nothing to migrate. To undo: revert the PR and run `just setup`.
