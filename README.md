@@ -41,7 +41,7 @@ just setup
 just check
 ```
 
-`just dev` opens the app, which for now is an empty window. `just build` makes "E6 Code.app" for your machine.
+`just check` opens the app on your screen for a few seconds, to test it. `just dev` opens the app, which for now is an empty window. `just build` makes "E6 Code.app" for your machine.
 
 `just setup` lists what is missing and asks before it installs a global tool. `just --list` shows the other commands.
 

@@ -80,7 +80,7 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 | [ ] | M2-1 Tokens e temas | Os tokens do P0 em claro e escuro, com contraste conferido no check; as duas cores `env` usadas no Rust são geradas dos tokens | RF-ONB-06 | M0-4 |
 | [ ] | M2-2 Idiomas | Inglês e pt-BR trocados em tempo real; texto fixo no código quebra o check; o menu do macOS também é traduzido | RF-ONB-06 | M0-4 |
 | [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido; os ícones da P0-6 viram componentes React | RF-APR-02 | M2-1 |
-| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real | RF-ORQ-07 | M1-3, M2-3, M2-6 |
+| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real; o build de teste do app abre o próprio núcleo, numa pasta própria | RF-ORQ-07 | M1-3, M2-3, M2-6 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
 | [ ] | M2-6 Página sem quadros | A página não cria quadros e recusa HTML escrito como texto (Trusted Types), o que fecha o resto do WebRTC; o caso entra no teste permanente da M0-5 | RNF-SEG-02 | M0-5, M2-3 |
 

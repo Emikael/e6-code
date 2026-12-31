@@ -19,6 +19,7 @@ O E6 Code roda agentes autônomos na máquina do desenvolvedor, então o plano t
 | Componentes de UI | Vitest, Testing Library, axe | Componentes, estados, acessibilidade, textos nos dois idiomas | CI, todo PR |
 | Visual | Playwright com screenshots, cenas 3D com semente fixa e relógio parado | Regressões visuais nos dois temas e idiomas | CI, todo PR que toca UI |
 | Ponta a ponta | Playwright contra a UI no navegador + e6d real com CLIs falsas | Fluxos completos do usuário | CI, todo PR |
+| App real | Build de teste do app no macOS, controlado pelo cliente do projeto, com Vitest (`just test-app`) | O que um navegador não mostra: janela, permissões, saídas para a rede e o próprio WebKit | CI, todo PR |
 | Performance | criterion, medidor de abertura, medidor de FPS, medição de memória | Orçamentos RNF-PRF e 3D | CI (com tolerância) e antes de cada release |
 | Fumaça real | Script com as CLIs reais instaladas e logadas | Cada adapter de ponta a ponta com a versão atual da CLI | Noturno ou manual, no Mac do desenvolvedor |
 | Mobile (fase 2) | Simulador iOS + Playwright na UI compacta | Pareamento, fila, reconexão | CI de macOS |
@@ -33,7 +34,7 @@ O E6 Code roda agentes autônomos na máquina do desenvolvedor, então o plano t
 | Localização do site (1.0, L4) | O Umami do teste de privacidade, com a mesma configuração do servidor (SKIP\_LOCATION\_HEADERS e base Country), recebendo visitas do site com um IP de teste que a base conhece | As sessões do site têm o país e não têm região nem cidade, e duas visitas de IPs diferentes contam como dois visitantes | CI, todo PR que mexe na configuração do Umami, e antes de atualizar o Umami ou a base |
 | Relay de push (fase 2) | Testes do e6-relay com um APNs falso | Payload sem conteúdo, envelope selado, autenticação, limite por aparelho, nada guardado além de contadores | CI, a partir da fase 2 |
 
-No macOS, a webview do Tauri (WKWebView) não tem driver WebDriver próprio, então o E2E roda a mesma UI num navegador apontando para um e6d real. Em 22/12/2026 a documentação do Tauri passou a indicar o WebdriverIO, que testa o app empacotado no macOS com um servidor embutido no app. O M0 experimenta esse caminho e registra a escolha num ADR. O servidor embutido só entra em builds de teste, nunca no release.
+No macOS, a webview do Tauri (WKWebView) não tem driver WebDriver próprio. Por isso o E2E roda a mesma UI num navegador, apontando para um e6d real, e o app real é testado à parte: o build de teste leva um servidor WebDriver dentro do app, controlado por um cliente nosso. Um release com esse servidor não compila. Esse teste não prova uma janela nova, o clique de uma pessoa, o pacote `.app` nem a velocidade. A decisão e as alternativas estão no [ADR 0001](adr/0001-real-app-test-on-macos.md).
 
 ## Cenários ponta a ponta obrigatórios
 
@@ -78,6 +79,7 @@ Os gates automáticos que já existem rodam num único check obrigatório, o `ju
 | Tipos gerados | `just gen-types` não pode gerar diferença | Sim |
 | Orçamentos | Abertura, FPS, memória e tamanho dos assets 3D dentro do limite (tolerância de 10% no CI) | Sim |
 | Build do app | `just build`: monta o "E6 Code.app" e falha sem o ícone compilado | Sim |
+| App real | `just test-app`: abre o build de teste do app e falha se a página conseguir fazer o que não pode | Sim |
 | Dependências | `just deps`, com rede: manifestos do projeto, cargo deny (licenças permitidas pela P36, fontes e vulnerabilidades), licenças do npm, pnpm audit | Sim |
 | Cobertura | 80% de linhas nas crates de domínio | Sim, para queda acima de 2 pontos |
 | Revisão | Sub-agente reviewer aprovado; security quando a área é sensível | Sim |

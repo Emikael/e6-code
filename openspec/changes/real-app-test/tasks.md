@@ -34,14 +34,14 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 ## 3. The skill
 
 - [x] 3.1 (`qa`, after 1.4) `.agents/skills/verify-e6/` with the map, as in design section 6, and its link in `.claude/skills/`. Done when its own steps, followed once, open the app, read the name on the page, save a screenshot and close it, the screenshot is still there, and an open "E6 Code.app" was not touched.
-- [ ] 3.2 (main thread) Give the skill to an agent with an empty context, with the request "show me the app's window". Done when it finishes with a screenshot, without another instruction and without reading `packages/app-test/`.
+- [x] 3.2 (main thread) Give the skill to an agent with an empty context, with the request "show me the app's window". Done when it finishes with a screenshot, without another instruction and without reading `packages/app-test/`.
 
 ## 4. Docs
 
-- [ ] 4.1 (`docs-i18n`) The guides. Done when the diff shows only these lines:
+- [x] 4.1 (`docs-i18n`) The guides. Done when the diff shows only these lines:
   - `AGENTS.md`: `packages/app-test` and `verify-e6` in the repository map, `just test-app` and `just app` in the commands, the new gate in step 3 of the validation, and the skill in step 4, with "a new screen joins its map";
   - `CLAUDE.md` and `.claude/agents/qa.md`: `verify-e6` exists, use it. `README.md`: `just check` opens the app for a few seconds.
-- [ ] 4.2 (`docs-i18n`) The product docs. Done when the diff shows only these lines, and `just check` passes:
+- [x] 4.2 (`docs-i18n`) The product docs. Done when the diff shows only these lines, and `just check` passes:
   - `docs/05`: a level "App real" in the table, the paragraph about macOS replaced by the decision and a link to the ADR, and `just test-app` in the gates;
   - `docs/03`: the package and the skill in the tree. `docs/backlog.md`: M2-4 says that the test build opens its own core, in its own folder. The ADR: "Accepted".
 

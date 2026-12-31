@@ -1,6 +1,6 @@
 # ADR 0001: How the real app is tested on macOS
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-30
 - Story: M0-5 (RNF-SEG-02)
 
@@ -13,7 +13,7 @@ macOS has no WebDriver for a page inside an app. Tauri's documentation now recom
 ## Decision
 
 1. The test build of the app carries the server `tauri-plugin-wdio-webdriver`, behind a Cargo feature. A release build with that feature does not compile.
-2. We drive it with our own client, about 150 lines over the W3C WebDriver standard, without WebdriverIO.
+2. We drive it with our own client, 291 lines over the W3C WebDriver standard, without WebdriverIO.
 3. The real app tests only what a browser cannot show: the window, the permissions, the ways out and WebKit itself. The flows of the product are tested with Playwright, in a browser, against the real core.
 
 ## Alternatives
@@ -37,6 +37,7 @@ The chosen one: 16 crates that were not here, all with allowed licenses; ready 0
 - While the test app is open, any program on the same Mac can drive it, because the server has no password. The test app never holds a person's data.
 - The test build is not byte for byte the app people use: the server adds a script to each page.
 - The driver's click is not a person's click. What depends on a real one is checked by hand.
+- The server replaces the window's own UI delegate, so a new window (`window.open`) cannot be tested in the test build.
 - The client is ours to fix. In exchange, one file knows the server, and any other W3C WebDriver server can take its place.
 
 ## When to look at it again
