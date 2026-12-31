@@ -47,7 +47,7 @@ O desktop inicia o e6d como processo separado e encerra junto com ele (P4). Num 
 | Tipos compartilhados | specta (ou ts-rs) gerando TypeScript do Rust | RNF-MAN-02 |
 | i18n | i18next (UI) e chaves de mensagem no núcleo | Inglês e pt-BR |
 | Mobile | Tauri 2 Mobile (iOS na fase 2, Android na fase 4) | Tauri 2 suporta iOS e Android desde o 2.0 estável |
-| Monorepo | Cargo workspace + pnpm workspaces + just | Um comando por tarefa comum. Versões do Node, do pnpm e dos pacotes em `package.json` e `pnpm-lock.yaml`; do nextest, em `.config/nextest.toml`; a mínima do cargo-deny, em `scripts/setup.sh` |
+| Monorepo | Cargo workspace + pnpm workspaces + just | Um comando por tarefa comum. Versões do Node, do pnpm e dos pacotes em `package.json` e `pnpm-lock.yaml`; do nextest, em `.config/nextest.toml`; as mínimas do cargo-deny e do Xcode (26), em `scripts/setup.sh` |
 | Plataforma macOS | Só Macs com chip Apple (aarch64-apple-darwin), macOS 26 ou mais novo (P38) | Decidido em 22/12 (P3); sem build Intel nem binário universal |
 | Coleta anônima | Crate e6-telemetry no núcleo, envio para o Umami no servidor do projeto; erros para o Bugsink no mesmo servidor (P44) | Decidido em 22/12 (P14); servidor próprio e Umami decididos (P33, P39); valores enviados e prazo de retenção decididos (P41, P40); número mensal, lista de eventos e job de retenção são premissas (P43, P34, P40) |
 | Relay de push | Crate e6-relay: Rust com axum e cliente APNs, sem banco | Fase 2, decidido em 22/12 (P7); mesmo servidor da coleta, decidido em 22/12 (P32) |
@@ -322,7 +322,7 @@ O classificador usa regras declarativas (padrões de comando, caminhos, hosts) e
 ## Disco, temporários e caches
 
 ```text
-<dados do app>/            # macOS: ~/Library/Application Support/dev.e6code.app
+<dados do app>/            # macOS: ~/Library/Application Support/com.e6code.desktop
 ├─ e6.sqlite               # estado, eventos, memória
 ├─ worktrees/<repo>/…      # um por bot e tarefa
 ├─ sessions/<sessão>/      # arquivos de sessão do E6 (configs geradas, transcrições)

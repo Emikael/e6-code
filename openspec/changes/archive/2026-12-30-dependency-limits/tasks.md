@@ -37,12 +37,12 @@ Step 1 is the design, steps 2 to 4 are section 1, and step 7 does not apply: no 
 
 ## 5. GitHub
 
-- [ ] 5.1 (main thread, **after the maintainer allows the push**) Push the branch and open the PR. Done when `just check` is green on GitHub and its log shows `cargo-deny` 0.22.3 installed and every line of `deps`. No deliberate red run: M0-2 proved that a red gate blocks the merge, and each run waits for a Mac.
-- [ ] 5.2 **The maintainer** runs `bash scripts/setup-github.sh` from this branch. Done when every line of the final check says `ok`.
+- [x] 5.1 (main thread, **after the maintainer allows the push**) Push the branch and open the PR. Done when `just check` is green on GitHub and its log shows `cargo-deny` 0.22.3 installed and every line of `deps`. No deliberate red run: M0-2 proved that a red gate blocks the merge, and each run waits for a Mac.
+- [x] 5.2 **The maintainer** runs `bash scripts/setup-github.sh` from this branch. Done when every line of the final check says `ok`.
 
 ## 6. After the merge
 
 Dependabot reads its file only on `main`, and this PR changes no lockfile, so none of this can be proved before.
 
-- [ ] 6.1 (main thread, reading only) Done when the Dependabot log of the four ecosystems ends without an error, and the first PR has a `build(deps)` or `build(deps-dev)` title, runs `just check` and shows its lockfile diff open. If nothing is outdated, the logs are enough and the rest waits for the first PR.
-- [ ] 6.2 (main thread) Archive the change and mark M0-3 done with the PR number in `docs/backlog.md`.
+- [x] 6.1 (main thread, reading only) Done when the Dependabot log of the four ecosystems ends without an error, and the first PR has a `build(deps)` or `build(deps-dev)` title, runs `just check` and shows its lockfile diff open. If nothing is outdated, the logs are enough and the rest waits for the first PR.
+- [x] 6.2 (main thread) Archive the change and mark M0-3 done with the PR number in `docs/backlog.md`.

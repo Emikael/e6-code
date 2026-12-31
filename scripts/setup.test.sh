@@ -77,6 +77,15 @@ case "$tool $*" in
     ;;
   "cargo-deny --version") echo "cargo-deny $(cat "$s/deny_version")" ;;
   "pnpm --version") cat "$s/pnpm_version" ;;
+  "xcrun actool --version")
+    if [ -e "$s/actool_error" ]; then
+      cat "$s/actool_error" >&2
+      exit 72
+    fi
+    # The shape of the real answer: an XML plist, the key and its value on two lines.
+    printf '<plist version="1.0">\n<dict>\n\t<key>bundle-version</key>\n\t<string>25509</string>\n'
+    printf '\t<key>short-bundle-version</key>\n\t<string>%s</string>\n</dict>\n</plist>\n' "$(cat "$s/actool_version")"
+    ;;
   "pnpm install --frozen-lockfile") fail_if pnpm_fail ;;
   "cargo fetch --locked") fail_if cargo_fail ;;
   *)
@@ -103,7 +112,7 @@ new_case() {
   CWD=$repo
   SCRIPT=scripts/setup.sh
   mkdir -p "$dir/bin" "$dir/state" "$dir/home" "$dir/elsewhere/scripts" "$repo/scripts" "$repo/.config"
-  for tool in brew rustup cargo cargo-nextest cargo-deny pnpm curl wget sudo; do
+  for tool in brew rustup cargo cargo-nextest cargo-deny pnpm xcrun curl wget sudo; do
     ln "$tmp/fake" "$dir/bin/$tool"
   done
   cp "$SETUP_SH" "$repo/scripts/setup.sh"
@@ -113,11 +122,13 @@ new_case() {
   nextest_at 0.9.207
   deny_at 0.22.3
   echo 10.0.0 >"$dir/state/pnpm_version"
+  xcode_at 27.3
 }
 
 rust_install() { echo "rustup toolchain install $1 --profile minimal --component rustfmt,clippy --no-self-update"; }
 nextest_at() { echo "$1" >"$dir/state/nextest_version"; }
 deny_at() { echo "$1" >"$dir/state/deny_version"; }
+xcode_at() { echo "$1" >"$dir/state/actool_version"; }
 drop_toolchain() { # a look-alike version stays, so a loose name match is caught
   echo '11.73.2-aarch64-apple-darwin (default)' >"$dir/state/toolchains"
   rm "$dir/state/components-1.73.2"
@@ -203,7 +214,7 @@ expect_changes() {
   local want got
   want=$(printf '%s\n' "$@")
   got=$(awk -F'|' '{ print $1 " " $2 }' "$dir/calls" |
-    grep -vE '^(rustup toolchain list|rustup component list --installed --toolchain [^ ]+|cargo-nextest --version|cargo-deny --version|pnpm --version)$')
+    grep -vE '^(rustup toolchain list|rustup component list --installed --toolchain [^ ]+|cargo-nextest --version|cargo-deny --version|pnpm --version|xcrun actool --version)$')
   [ "$got" = "$want" ] || fail "changes: wanted [$(echo $want)], got [$(echo $got)]"
 }
 
@@ -423,6 +434,48 @@ run_tty 'y\n'
 expect_nothing_installed 0
 expect_out rust-toolchain.toml
 result "unreadable pin stops and names the file"
+
+XCODE_PAGE=https://apps.apple.com/app/xcode/id497799835
+XCODE_SELECT='sudo xcode-select --switch /Applications/Xcode.app'
+
+new_case
+xcode_at 26.0
+run
+expect_ok
+expect_prompts 0
+expect_prepared
+result "Xcode 26.0, the minimum, is accepted"
+
+# Xcode missing answers the same way: xcrun cannot give actool.
+new_case
+echo 'xcrun: error: unable to find utility "actool", not a developer tool or in PATH' >"$dir/state/actool_error"
+run_tty 'y\n'
+expect_nothing_installed 0
+expect_out Xcode 'unable to find utility "actool"' "26.0.0 or later" "$XCODE_PAGE" "$XCODE_SELECT"
+result "only the command line tools selected: said, nothing changed"
+
+new_case
+xcode_at 16.4
+run
+expect_nothing_installed 0
+expect_out Xcode 16.4 "26.0.0 or later" "$XCODE_PAGE" "$XCODE_SELECT"
+result "Xcode older than the minimum: said, nothing changed"
+
+new_case
+xcode_at ''
+run
+expect_nothing_installed 0
+expect_out Xcode "unreadable version" "$XCODE_PAGE"
+result "Xcode with a version that cannot be read is refused"
+
+new_case
+xcode_at 16.4
+without cargo-nextest
+drop_toolchain
+run_tty 'y\n'
+expect_nothing_installed 0
+expect_out "$XCODE_PAGE" "brew install cargo-nextest" "$(rust_install 1.73.2)"
+result "old Xcode and missing tools: all listed, nothing installed"
 
 echo
 echo "setup.test: $PASSED passed, $FAILED failed"

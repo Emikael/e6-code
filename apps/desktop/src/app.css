@@ -1,0 +1,37 @@
+@font-face {
+  font-family: "Instrument Sans";
+  font-weight: 400 700;
+  src: url("./fonts/instrument-sans-latin.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light dark;
+  /* The same two colors are in `src-tauri/src/main.rs`. M2-1 ends the copy. */
+  --env: light-dark(oklch(0.895 0.022 238), oklch(0.13 0.02 252));
+  --ink: light-dark(oklch(0.23 0.022 245), oklch(0.95 0.006 230));
+  --font-ui: "Instrument Sans", system-ui, sans-serif;
+  --text-app-name: 15px;
+
+  background: var(--env);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  /* Tauri leaves the second press of a double click to WebKit, which would select the name. */
+  -webkit-user-select: none;
+}
+
+h1 {
+  margin: 0;
+  font-size: var(--text-app-name);
+  font-weight: 600;
+}
