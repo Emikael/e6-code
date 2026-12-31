@@ -10,8 +10,8 @@
 - **THEN** the gate passes and the app is closed
 
 #### Scenario: A protection is lost
-- **WHEN** the CSP, a permission, the navigation guard or the proxy changes and the page can do more
-- **THEN** the gate exits with non-zero and names what the page could do
+- **WHEN** the CSP, a permission, the window's setting for new windows, the navigation guard or the proxy changes and the page can do more
+- **THEN** the gate exits with non-zero and names what changed or what the page could do
 
 #### Scenario: A new window opens without the protections
 - **WHEN** the app opens one more window at launch and it lacks one of them

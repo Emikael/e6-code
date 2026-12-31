@@ -19,4 +19,4 @@ The app that a person receives SHALL have no way for another program to drive it
 
 #### Scenario: A web page tries to reach the server
 - **WHEN** the test app is open and a page in a browser sends a request to its server
-- **THEN** the request is refused
+- **THEN** the page cannot drive the app or read an answer from it

@@ -20,7 +20,7 @@
 | The port of the test's listener | Fixed when the app is built, so the test has to build it, and two runs in one clone would swap programs | Given at launch: one build, any number of runs |
 | A window that lost its `proxyUrl` | `jq` writes the line back, and the test passes with the protection gone | Only the exact address of the dead proxy is changed, so the test notices a line that is gone or different |
 | Test and skill | Two builds | The same build |
-| Code in the app's crate | None beyond the plugin | About 65 lines, which only the test build compiles |
+| Code in the app's crate | None beyond the plugin | About 95 lines, which only the test build compiles |
 | Evidence | Measured | Measured: a port chosen at launch got the connection in 3 of 3 runs |
 
 **B wins** on the second line: a test that repairs what it should check is worse than none.
@@ -35,7 +35,7 @@ let (builder, context) = test_build::prepare(builder, context)?;
 compile_error!("`webdriver` lets other programs drive the app: never in a release build");
 ```
 
-`prepare` does five things: it adds the server; changes the identifier to `com.e6code.test`; makes every window keep no data; and, when `E6_TEST_LISTENER` holds a port, sends each window's dead proxy there instead and ends the app when its standard input closes. The plugin opens its server only when `TAURI_WEBDRIVER_PORT` is set.
+`prepare` does five things: it adds the server; changes the identifier to `com.e6code.test`; makes every window keep no data; and, when `E6_TEST_LISTENER` holds a port, sends each window's dead proxy there instead and ends the app when its standard input closes. It repairs nothing: a window whose config lets it open others stops the launch, because the test could not see the new window. The plugin opens its server only when `TAURI_WEBDRIVER_PORT` is set.
 
 Even so, WebKit writes a 4 KB filter list of its own in the Library, in a folder with the name of the program (measured). It is the same folder that `just dev` uses, and nothing of the page is in it.
 
@@ -71,22 +71,24 @@ export function open(options: { listener?: number }): Promise<App>;
 
 | Case | Must happen |
 | --- | --- |
-| Read the version, close the window, change its title, listen to events | Refused |
-| Move the window, toggle its size | Accepted. Control: a broken IPC would refuse everything |
+| Every command of Tauri, asked one by one | Refused, except to move the window and to toggle its size. Those two are the control: a broken IPC would refuse everything |
+| Read the CSP from a refusal | It is the approved one, word for word |
 | `eval` and an inline script | Nothing runs |
 | WebRTC in the page and in a frame without an address | Not there |
 | Nine ways out to a site on this Mac: address, link, form, frame, image, `fetch`, beacon, WebSocket, style sheet | The site gets no request, and the window stays |
 | Address and form to a name that never exists, under `e6-probe.invalid` | The proxy gets no connection |
 | Address and link to a page made in memory | The window stays |
 | Preconnect to another name under `e6-probe.invalid` | **It must arrive at the test's listener.** Control: it proves that the page tried and that connections go to the proxy |
+| List the windows, at the end | The same ones as at the start |
 | Close the window | The program ends with zero |
 
 - **Every case runs in every window that is open,** and the message names the window.
+- **The CSP and the permissions are read whole.** Samples were not enough: with one more source in the CSP, or a permission that no case tried, the test stayed green (measured). The list of commands comes from the build. A Rust command of our own is in it only if `build.rs` declares it, and without that every page may call it (read).
 - **The local site and the proxy are separate checks.** WebKit does not send this Mac's own addresses through the proxy (measured), so the site tests the CSP and the plugin, and the preconnect tests the proxy.
 - **Each way out asks for a path with its own name,** so a request that gets through says which way it took. Ways that change the page run one by one; the others run together and share one wait.
 - **"Nothing arrived" needs a wait, and too short a wait is a false pass.** It is 1 second: with the protections removed, the slowest way took 411 ms, the first time after a build, and every other one less than 150 ms, also with the CPU busy (measured).
 - **An entry that no breakage can make fail proves nothing, so these left the list:** a prefetch and a form to a page in memory, which WebKit never sends; a file of the machine, which it refuses whatever our settings; a link to a name that never exists, which reaches the dead proxy with every protection on; and a new window.
-- **A new window cannot be tested here.** The server puts its own delegate in place of the one of the app, and that one never opens a window. In the real app it does not open because no code asks for it: `on_new_window` in Rust would. M0-4 proved it by hand, and a story that adds that call proves it again.
+- **A new window cannot be tested here.** The server puts its own delegate in place of the one of the app, and that one never opens a window. In the real app a window opens only if `on_new_window` in Rust or `onNewWindow` in the config allows it. The test build refuses the config, and a review catches the Rust. M0-4 proved by hand that no window opens, and a story that adds that call proves it again.
 - **Never wait for an animation frame.** With the screen locked it does not come (measured).
 
 ### 4. Opening, waiting and closing
@@ -144,7 +146,8 @@ The WebdriverIO project says that its server works on Macs without a screen, and
 | A story that | Adds |
 | --- | --- |
 | Refuses one more thing, like M2-6 | One entry in `cases.ts`: a name and a script |
-| Gives the page a permission | The entry moves from "refused" to "accepted" |
+| Gives the page a permission | The command, in the list of what the page may do |
+| Adds a Rust command for the page | Its name in `build.rs`, so that Tauri asks for a permission and the test sees it |
 | Opens a window at launch | Nothing: every open window is tested. If its permissions are different, one line that says which |
 | Opens a window later | One line in the test, which opens it |
 | Creates a screen | One file in the map of `verify-e6` |
@@ -153,10 +156,11 @@ The WebdriverIO project says that its server works on Macs without a screen, and
 
 Budgets: none. The app people use is the same program, and speed is never measured in the test build, where a timer wakes the app 20 times a second (read). Threats of `docs/05`: "Outro processo local", "XSS na interface" and "Cadeia de dependências".
 
-- [A program on this Mac drives the test app while it is open] → Accepted (ASSUMPTION 3). It is an empty window that can do two things. A page in a browser is refused (measured).
+- [A program on this Mac drives the test app while it is open] → Accepted (ASSUMPTION 3). It is an empty window that can do two things. A page in a browser cannot drive it. It can only learn that the app is open (measured).
 - [The server reaches a person] → A release build does not compile with it, `just build` looks for it, and even the test build opens no port unless asked.
 - [The plugin adds a script to every frame, so the test build is not the same app] → True, and accepted. The CSP, the permissions and the plugin of M0-4 are the real ones. The prototype lost the CSP, that plugin and the proxy feature, one at a time, and noticed each (measured).
-- [A new permission that no case tries] → The test tries samples. A change in `capabilities/` still goes to `security`.
+- [A permission given only to pages from outside] → The test asks from the app's own page and does not see it. A change in `capabilities/` still goes to `security`.
+- [A release is built without `just build`] → `compile_error!` looks at the debug assertions, which a profile can turn on. The story that makes the release repeats the search of `just build` in the finished program.
 - [Clippy reads the crate with the feature on, never off] → One line differs, and `just build` compiles it.
 - [The plugin is young and could stop] → Only `driver.ts` knows it, and it speaks a public standard. The ADR says when to look again.
 - [WebKit changes and the preconnect stops] → The test turns red without a real leak. That is the right side to fail on, and the control then needs another way.
