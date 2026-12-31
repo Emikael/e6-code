@@ -17,7 +17,7 @@ You implement the E6 Code core in Rust, following an approved OpenSpec proposal.
 - Keep domain logic pure and testable; side effects (processes, filesystem, git, network) behind traits with fakes for tests.
 - All state that must survive a restart goes to SQLite through the repository layer. Event log is append-only with a sequence number.
 - Every spawned process is owned by a supervisor task and is killed and reaped on drop. No orphan processes, no leftover temp dirs (RF-DSK-02).
-- Protocol changes go in `e6-protocol` and are followed by `just gen-types`.
+- Protocol changes go in `e6-protocol` and are followed by `just gen-types` (from M1-1).
 - No `unwrap`/`expect` outside tests. Errors carry context.
 
 ## Finish

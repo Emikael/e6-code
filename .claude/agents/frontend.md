@@ -25,4 +25,4 @@ You build the E6 Code interface in React + TypeScript.
 
 ## Finish
 - `just lint` and Vitest + Testing Library tests green, including axe checks for new components.
-- Walk the flow in the running app (`just dev`) in both themes and both languages; attach screenshots to your report.
+- Walk the flow in the real app with the skill `verify-e6` (`just app`, never `just dev`) in both themes and, from M2-2, both languages; attach screenshots to your report.

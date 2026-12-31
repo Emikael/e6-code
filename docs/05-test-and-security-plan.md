@@ -70,7 +70,7 @@ No macOS, a webview do Tauri (WKWebView) não tem driver WebDriver próprio. Por
 
 ## Gates de qualidade no CI
 
-Os gates automáticos que já existem rodam num único check obrigatório: o `just check` e, como passo seguinte do mesmo job, o `just bench`. Cada história acrescenta os seus.
+Os gates automáticos que já existem rodam num único check obrigatório: o `just check` e, como passo seguinte do mesmo job, o `just bench`. Cada história acrescenta os seus. As tabelas deste documento são o plano completo: o que já roda está em "Commands", no `AGENTS.md`, e o resto chega com a história que precisar dele.
 
 | Gate | Conteúdo | Bloqueia merge |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Os gates automáticos que já existem rodam num único check obrigatório: o `ju
 | Build do app | `just build`: monta o "E6 Code.app" e falha sem o ícone compilado ou com código do build de teste ou de medição | Sim |
 | App real | `just test-app`: abre o build de teste do app e falha se a página conseguir fazer o que não pode | Sim |
 | Dependências | `just deps`, com rede: manifestos do projeto, cargo deny (licenças permitidas pela P36, fontes e vulnerabilidades), licenças do npm, pnpm audit | Sim |
-| Cobertura | 80% de linhas nas crates de domínio | Sim, para queda acima de 2 pontos |
+| Cobertura | 80% de linhas nas crates de domínio | Sim, abaixo de 80% |
 | Revisão | Sub-agente reviewer aprovado; security quando a área é sensível | Sim |
 | Visual | Diferenças de screenshot aprovadas por humano | Sim |
 
@@ -96,7 +96,7 @@ O mesmo modelo de qualidade serve ao repositório e ao produto (merge automátic
 
 ## Rastreabilidade
 
-Cada teste cita o id do requisito no nome ou num comentário. Um script gera a matriz requisito → testes e falha o CI se um requisito Obrigatório da fase atual não tiver teste.
+Cada teste cita o id do requisito no nome ou num comentário. Um script, que ainda não existe e não tem história no backlog, vai gerar a matriz requisito → testes e falhar o CI se um requisito Obrigatório da fase atual não tiver teste.
 
 ## Modelo de ameaças
 
@@ -107,9 +107,11 @@ Cada teste cita o id do requisito no nome ou num comentário. Um script gera a m
 | Config trazida pelo repositório | Repositório com hooks ou servidores MCP que a CLI executa sozinha | Adapter do Claude Code com `--strict-mcp-config` e `--setting-sources user`: a configuração do repositório não vale, só as instruções, as skills e os agentes; onboarding do repositório mostra os hooks e MCPs que ficaram desligados | Repositório de teste com hooks (`PreToolUse`, `PermissionRequest`, `SessionStart`), `env` que desvia a conexão, `apiKeyHelper`, sandbox automático, `defaultMode`, `.mcp.json`, skill com comando embutido e skill que é um link para fora: nada roda, nada é aprovado e nada de fora entra; uma regra `deny` de caminho continua negando |
 | Permissão que pula a fila | Uma regra `allow`, um hook, um mod de plugin ou o sandbox automático aprova antes da pessoa; ou o agente escreve um hook que aprova os pedidos dele | Adapter do Claude Code abre toda sessão com `permissions.ask: ["*"]`, `disableAllHooks` e o sandbox automático desligado, e encerra a sessão se uma ferramenta terminar, com sucesso ou com erro, sem uma resposta do E6 | Um caso para cada caminho, com a pessoa demorando a responder: todos os pedidos chegam à fila e nada acontece antes da resposta |
 | Agente aprovando a si mesmo | Bot chama uma ferramenta MCP para responder a própria aprovação | Respostas da fila só chegam pelo protocolo do cliente, nunca pelo MCP; token por sessão identifica o chamador | Teste MCP tentando responder aprovação |
-| Vazamento de segredos | Token de API salvo na memória ou no log | Filtro de segredos na gravação; logs sem conteúdo de prompts por padrão; E6 nunca lê credenciais das CLIs | Testes com padrões de chaves conhecidos |
+| Vazamento de segredos | Token de API salvo na memória ou no log | Filtro de segredos na gravação; logs sem conteúdo de prompts por padrão; E6 nunca lê credenciais das CLIs; no repositório, o GitHub procura segredos conhecidos e recusa o push que tem um | Testes com padrões de chaves conhecidos; `scripts/setup-github.sh --check` confere a configuração do GitHub |
 | Cliente remoto não autorizado | Alguém na mesma rede abre o WebSocket | Padrão só loopback; pareamento com código de uso único; token por dispositivo; revogação | Testes de servidor sem token, com token revogado e com código expirado |
 | Interceptação na rede | Ataque no Wi-Fi | TLS sempre fora do loopback, com certificado fixado pelo QR | Teste com certificado diferente |
+| Página do app manda dados para fora | Um código que entrou na página envia a conversa para um servidor | A página só carrega o que vem dentro do app; CSP sem endereço de fora; navegação para fora da página do app recusada; proxy sem saída para o resto. Limites conhecidos até a M2-6: o WebRTC, por um quadro com o endereço bloqueado, e, pelo código do WebKit do macOS 26, a consulta de DNS de um `dns-prefetch`, que não passa pelo proxy | `just test-app` tenta no app real as saídas fechadas que o build de teste consegue provar, e falha se uma funcionar; os dois limites entram na M2-6 |
+| Outro programa controla o app de teste | Programa do mesmo Mac usa o servidor de teste enquanto o app de teste está aberto | O servidor só existe no build de teste, só abre quando pedido, só atende o próprio Mac e recusa páginas da web; o app de teste nunca tem dados de uma pessoa. Sem senha: o risco que sobra foi aceito no [ADR 0001](adr/0001-real-app-test-on-macos.md) | Um release com o servidor não compila, e o `just build` falha se achar o servidor no app pronto |
 | Outro processo local | Processo do mesmo Mac conecta no socket do e6d | Socket Unix com permissão 0600 e token por sessão | Teste de conexão sem token |
 | Atualização maliciosa | Release adulterado | Assinatura do updater verificada; notarização no macOS; chave privada só no CI | Teste do updater com assinatura inválida |
 | Cadeia de dependências | Pacote comprometido | Lockfiles, cargo deny, pnpm audit, actions fixadas por SHA, ferramentas do CI conferidas por SHA-256 (o Rust, pelo rustup), revisão de dependências novas | Gates do CI |

@@ -9,6 +9,9 @@ minimumReleaseAge: 4320
 # and only `packages/app-test` may have them.
 hoistPattern: ["*", "!@types/node"]
 
+# Without this, pnpm gives the Vite of the page the `@types/node` that only `packages/app-test` has.
+projectScopedOptionalPeers: true
+
 # The default, `install`, would let `just check` install packages and rewrite the lockfile.
 verifyDepsBeforeRun: error
 

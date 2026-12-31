@@ -1,6 +1,6 @@
 # Backlog da fase 1
 
-Lista única de histórias. Cada linha vira uma mudança do OpenSpec só quando chega a vez dela, e cabe em um pull request. Os marcos M4 em diante são quebrados em histórias quando o marco anterior estiver no meio.
+Lista única de histórias. Cada linha vira uma mudança do OpenSpec só quando chega a vez dela, e cabe em um pull request. Os marcos M3 em diante são quebrados em histórias quando o marco anterior estiver no meio.
 
 Decidido em 22/12/2026: o protótipo (P0) vem antes do M0, cada história é um pull request com merge feito pelo mantenedor, e as histórias ficam neste arquivo, sem espelho em outra ferramenta.
 
@@ -57,18 +57,18 @@ As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a últim
 | [x] #17 | M0-3 Limites de dependências | `cargo deny`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check, e também um crate ou pacote nosso sem `FSL-1.1-ALv2` ou que aceite ser publicado | M0-1 |
 | [x] #18 | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6; o lint e os tipos do `just check` passam a cobrir `apps/` | M0-1 |
 | [x] #19 | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR; um teste permanente confere as permissões da página e as saídas para a rede que a M0-4 fechou | M0-4 |
-| [~] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
+| [x] #20 | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
 
 ## M1 — Núcleo com o Claude Code
 
 | | História | Resultado que encerra | Requisitos | Depende de |
 | --- | --- | --- | --- | --- |
-| [ ] | M1-1 Protocolo | Tipos em Rust geram o TypeScript; um tipo alterado sem regenerar quebra o check | RF-CLI-02 | M0 |
-| [ ] | M1-2 Núcleo no ar | `e6d serve` abre, aceita um cliente local e fecha sem deixar processo; menos de 80% de cobertura nas crates de domínio quebra o check | RF-DSK-02, RNF-MAN-01 | M1-1 |
-| [ ] | M1-3 Registro de eventos | Eventos gravados no SQLite sobrevivem a uma queda e o cliente continua de onde parou | RF-ORQ-07 | M1-2 |
+| [ ] | M1-1 Protocolo | Tipos em Rust geram o TypeScript; um tipo alterado sem regenerar quebra o check | RF-CLI-02, RNF-MAN-02 | M0 |
+| [ ] | M1-2 Núcleo no ar | `e6d serve` abre, aceita um cliente local e fecha sem deixar processo; menos de 80% de cobertura nas crates de domínio quebra o check; a história decide se o desenvolvimento usa uma pasta de dados própria, separada da do app instalado | RF-DSK-02, RNF-MAN-01 | M1-1 |
+| [ ] | M1-3 Registro de eventos | Eventos gravados no SQLite sobrevivem a uma queda e o cliente continua de onde parou | RF-ORQ-07, RNF-CNF-02 | M1-2 |
 | [ ] | M1-4 CLI falsa | Um binário de teste repete gravações de sessões para todos os testes seguintes | RF-CLI-02 | M1-1 |
 | [ ] | M1-5 Detectar CLIs | O núcleo lista as CLIs instaladas, a versão e se há login, sem ler credenciais | RF-ONB-01, RF-CLI-06 | M1-2 |
-| [ ] | M1-6 Sessão do Claude Code | Uma conversa real com streaming, interrupção e retomada | RF-CLI-01, RF-CLI-03 | M1-3, M1-4 |
+| [ ] | M1-6 Sessão do Claude Code | Uma conversa real com streaming, interrupção e retomada; a queda da CLI não derruba o núcleo | RF-CLI-01, RF-CLI-03, RNF-CNF-01 | M1-3, M1-4 |
 | [ ] | M1-7 Pedido de permissão | Um pedido do Claude Code chega ao cliente, é respondido e a sessão segue | RF-CLI-05, RF-APR-01 | M1-6 |
 
 A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/03-architecture.md`, que diz o que cada uma precisa resolver.
@@ -80,9 +80,9 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 | [ ] | M2-1 Tokens e temas | Os tokens do P0 em claro e escuro, com contraste conferido no check; as duas cores `env` usadas no Rust são geradas dos tokens | RF-ONB-06 | M0-4 |
 | [ ] | M2-2 Idiomas | Inglês e pt-BR trocados em tempo real; texto fixo no código quebra o check; o menu do macOS também é traduzido | RF-ONB-06 | M0-4 |
 | [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido; os ícones da P0-6 viram componentes React | RF-APR-02 | M2-1 |
-| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real; os builds de teste e de medição do app abrem o próprio núcleo, numa pasta própria; o `just bench` passa a medir a resposta ao clique (100 ms), a memória e a CPU, e a história decide o que é "interativo" com o núcleo | RF-ORQ-07 | M1-3, M2-3, M2-6 |
+| [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real; os builds de teste e de medição do app abrem o próprio núcleo, numa pasta própria; o `just bench` passa a medir a resposta ao clique (100 ms), a memória e a CPU, e a história decide o que é "interativo" com o núcleo; a CSP passa a permitir só o endereço do núcleo, e o teste do app real continua barrando os outros | RF-ORQ-07 | M1-3, M2-3, M2-6 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
-| [ ] | M2-6 Página sem quadros | A página não cria quadros e recusa HTML escrito como texto (Trusted Types), o que fecha o resto do WebRTC; todo pedido de câmera e microfone é negado; o caso entra no teste permanente da M0-5 | RNF-SEG-02 | M0-5, M2-3 |
+| [ ] | M2-6 Página sem quadros | A página não cria quadros e recusa HTML escrito como texto (Trusted Types), o que fecha o resto do WebRTC; um `dns-prefetch` não consulta nome nenhum, conferido num macOS 26; todo pedido de câmera e microfone é negado; o caso entra no teste permanente da M0-5 | RNF-SEG-02 | M0-5, M2-3 |
 
 ## M12 — Release 1.0 (histórias já definidas)
 

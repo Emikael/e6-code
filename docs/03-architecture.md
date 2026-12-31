@@ -54,6 +54,8 @@ O desktop inicia o e6d como processo separado e encerra junto com ele (P4). Num 
 
 ## Estrutura do repositório
 
+A árvore é a estrutura planejada, e boa parte dela ainda não existe. A história que precisar de uma pasta ou de um arquivo o cria.
+
 ```text
 e6-code/
 ├─ AGENTS.md            # fonte única de regras para agentes
@@ -276,7 +278,7 @@ Entrega em três camadas, para funcionar em qualquer CLI:
 2. **MCP**: `list_capabilities` e `get_skill` sempre devolvem as skills nativas, as do usuário e as de plugins concedidos.
 3. **Contexto**: o pacote de contexto traz um resumo do E6 e o índice das skills (nome e descrição), com no máximo 2 mil tokens (RNF-PRF-10). O corpo de cada skill só entra quando a CLI decide usar.
 
-Consistência: cada skill leva a versão do app no `metadata`; o build gera a lista de ferramentas do e6-mcp e falha se uma skill citar uma ferramenta que não existe ou que o papel não pode usar (RF-SKL-05). Os rascunhos das 8 skills estão em `e6code-docs/skills/` na pasta do projeto.
+Consistência: cada skill leva a versão do app no `metadata`; o build gera a lista de ferramentas do e6-mcp e falha se uma skill citar uma ferramenta que não existe ou que o papel não pode usar (RF-SKL-05). Os rascunhos das 10 skills estão em `skills/`; o lint e as avaliações chegam no M4.
 
 ## Worktrees e merge
 
@@ -318,7 +320,7 @@ O classificador usa regras declarativas (padrões de comando, caminhos, hosts) e
 - **Mensagens**: JSON com envelope `{ v, id, kind, type, seq?, payload }`. `kind` é request, response ou event. Versão do protocolo negociada no `hello`.
 - **Pareamento (fase 2)**: o desktop mostra um QR code com endereço, porta, fingerprint e um código de uso único válido por 5 minutos. O iPhone troca o código por um token de dispositivo, guardado no Keychain. Dispositivos podem ser listados e revogados (RF-REM-06).
 - **Endereços**: o usuário escolhe expor só em loopback, na rede local ou na interface do Tailscale. O padrão é só loopback.
-- **Tipos**: gerados do `e6-protocol` para `packages/client` a cada build; o CI falha se os tipos gerados mudarem sem commit.
+- **Tipos**: gerados do `e6-protocol` para `packages/client` pelo `just gen-types` (M1-1) e versionados. O `just check` não muda arquivo: ele falha se o que está no git difere do que seria gerado.
 
 ## Disco, temporários e caches
 
