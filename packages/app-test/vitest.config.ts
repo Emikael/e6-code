@@ -10,5 +10,7 @@ export default defineConfig({
     testTimeout: 30_000,
     hookTimeout: 60_000,
     update: "none",
+    // The log of the gate names every case.
+    reporters: ["verbose"],
   },
 });

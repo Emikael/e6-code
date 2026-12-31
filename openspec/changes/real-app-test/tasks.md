@@ -19,7 +19,7 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 ## 2. Proof that the test notices
 
-- [ ] 2.1 (`qa`, after 1.4) Remove each protection, one at a time. Done when `just test-app` exits with non-zero in 10 of 10 runs, names the case below, and the original passes again:
+- [x] 2.1 (`qa`, after 1.4) Remove each protection, one at a time. Done when `just test-app` exits with non-zero in 10 of 10 runs, names the case below, and the original passes again:
   - `keep_page_inside` off: address and link; its script off: WebRTC;
   - `csp: null`: image, `fetch`, beacon, WebSocket, style sheet, `eval` and the inline script;
   - the CSP and `keep_page_inside` off together: every other way out. One that still does not fail leaves the list;
@@ -28,12 +28,12 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
   - a second window without `proxyUrl`: the message names it;
   - a page that draws nothing, and an app that ends at launch: the message says which, and the second does not wait for the time limit;
   - the feature turned on by default: `just build` exits with non-zero and leaves no app.
-- [ ] 2.2 (`qa`) End the run in every way. Done when the app is gone within 5 seconds after a pass, a failure, Ctrl-C, and `kill -9` of the test, and the failure left a screenshot and the app's output where the message says.
+- [x] 2.2 (`qa`) End the run in every way. Done when the app is gone within 5 seconds after a pass, a failure, Ctrl-C, and `kill -9` of the test, and the failure left a screenshot and the app's output where the message says.
 - [ ] 2.3 (`qa`) Share the machine. Done when two clones pass at the same time; a port held by another program gives an error that names it; a request with an `Origin` is refused; and, with the screen unlocked, it is known whether the window takes the keyboard. If it does, the test build opens without focus and this is tried again.
 
 ## 3. The skill
 
-- [ ] 3.1 (`qa`, after 1.4) `.agents/skills/verify-e6/` with the map, as in design section 6, and its link in `.claude/skills/`. Done when its own steps, followed once, open the app, read the name on the page, save a screenshot and close it, the screenshot is still there, and an open "E6 Code.app" was not touched.
+- [x] 3.1 (`qa`, after 1.4) `.agents/skills/verify-e6/` with the map, as in design section 6, and its link in `.claude/skills/`. Done when its own steps, followed once, open the app, read the name on the page, save a screenshot and close it, the screenshot is still there, and an open "E6 Code.app" was not touched.
 - [ ] 3.2 (main thread) Give the skill to an agent with an empty context, with the request "show me the app's window". Done when it finishes with a screenshot, without another instruction and without reading `packages/app-test/`.
 
 ## 4. Docs

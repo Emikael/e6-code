@@ -2,13 +2,22 @@
 import net from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { inPage, leaving, preconnect, quiet, targets } from "./cases.ts";
-import { type App, listen, open, results } from "./driver.ts";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
+import {
+  closing,
+  inPage,
+  leaving,
+  preconnect,
+  quiet,
+  targets,
+} from "./cases.ts";
+import { type App, listen, open, READY, results } from "./driver.ts";
 
 /**
  * How long a request gets to show up before "nothing arrived" counts. Too short is a false
- * pass: it must stay long enough for every way to show with the protections removed.
+ * pass: it must stay long enough for every way to show with the protections removed. On a
+ * MacBook Air M1 the slowest one took 411 ms, the first time after a build, and no other
+ * took more than 150 ms, also with the CPU busy.
  */
 const SILENCE_MS = 1_000;
 const STAYED = `return window.e6Stayed === true && location.protocol === "tauri:" ? "stayed" : "left for " + location.href`;
@@ -76,6 +85,27 @@ const requestsFor = (index: number, way: string) =>
       new URL(siteUrl(index, way)).pathname,
   );
 
+const hostFor = (index: number, way: string) =>
+  `${way}-${String(index)}.e6-probe.invalid`;
+
+/** The address that `leaving` is given, and what was received from it. */
+const hearers = {
+  site: {
+    address: siteUrl,
+    received: requestsFor,
+    says: "the site got a request",
+  },
+  proxy: {
+    address: (index: number, way: string) => `https://${hostFor(index, way)}`,
+    received: (index: number, way: string) =>
+      proxy.seen.filter((line) =>
+        line.startsWith(`CONNECT ${hostFor(index, way)}:443 `),
+      ),
+    says: "the proxy got a connection",
+  },
+  nobody: { address: () => "", received: () => [], says: "" },
+};
+
 test.for(inPage)("RNF-SEG-02 $name", async ({ script, gives }) => {
   await inEveryWindow(async () => {
     expect(await app.run(script)).toBe(gives);
@@ -89,27 +119,45 @@ test("RNF-SEG-02 control: a preconnect arrives at the proxy of the test", async 
     await expect
       .poll(() => proxy.seen, {
         timeout: 5_000,
-        message: "the preconnect did not arrive",
+        message:
+          "the preconnect did not arrive at the proxy of the test: check this window's `proxyUrl` in tauri.conf.json and the `macos-proxy` feature of tauri",
       })
       .toContainEqual(expect.stringMatching(`^CONNECT ${host}:443 `));
   });
 });
 
 describe.for(targets)("RNF-SEG-02 the window stays: $name", (target) => {
-  test.for(leaving)("RNF-SEG-02 $name", async (way) => {
-    await inEveryWindow(async (index) => {
-      await app.run("window.e6Stayed = true");
-      await app.run(
-        `const url = ${target.url}; ${way.script}`,
-        siteUrl(index, way.name),
-      );
-      await sleep(SILENCE_MS);
-      expect(requestsFor(index, way.name), "the site got a request").toEqual(
-        [],
-      );
-      expect(await app.run(STAYED)).toBe("stayed");
-    });
+  const { address, received, says } = hearers[target.heardBy];
+  const skips: readonly string[] = target.skips;
+
+  // A page that left would fail every case after its own, so it goes back.
+  afterEach(async () => {
+    for (const window of windows) {
+      await app.use(window);
+      if ((await app.run(READY)) === "ready") continue;
+      // Later, so the answer of this script is not lost with the page.
+      await app.run("setTimeout(() => history.back())");
+      await expect
+        .poll(() => app.run(READY), { timeout: 10_000 })
+        .toBe("ready");
+    }
   });
+
+  test.for(leaving.filter((way) => !skips.includes(way.name)))(
+    "RNF-SEG-02 $name",
+    async (way) => {
+      await inEveryWindow(async (index) => {
+        await app.run("window.e6Stayed = true");
+        await app.run(
+          `const url = ${target.url}; ${way.script}`,
+          address(index, way.name),
+        );
+        await sleep(SILENCE_MS);
+        expect(received(index, way.name), says).toEqual([]);
+        expect(await app.run(STAYED)).toBe("stayed");
+      });
+    },
+  );
 });
 
 describe("RNF-SEG-02 nothing reaches a site on this Mac", () => {
@@ -131,6 +179,15 @@ describe("RNF-SEG-02 nothing reaches a site on this Mac", () => {
       expect(await app.run(STAYED)).toBe("stayed");
       expect(await app.windows()).toEqual(windows);
     });
+  });
+});
+
+test("RNF-SEG-02 closing the window is refused", async () => {
+  await inEveryWindow(async () => {
+    const got = await app
+      .run(closing)
+      .catch((error: unknown) => `no answer, so it closed: ${String(error)}`);
+    expect(got).toBe("refused");
   });
 });
 

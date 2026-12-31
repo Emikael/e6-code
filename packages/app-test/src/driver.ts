@@ -107,6 +107,11 @@ async function call(
     headers: { "content-type": "application/json" },
     body: body === undefined ? null : JSON.stringify(body),
     signal: AbortSignal.timeout(10_000),
+  }).catch((cause: unknown) => {
+    throw new Error(
+      `the app did not answer ${method} ${route}: it ended, closed its window or hangs`,
+      { cause },
+    );
   });
   const { value } = (await response.json()) as { value: Json };
   if (!response.ok)
@@ -245,7 +250,7 @@ export async function open(options: {
     for (const window of windows.toReversed()) {
       await app.use(window);
       const page = (await app.run(READY)) as string;
-      if (page !== "ready") return `window "${window}" is ${page}`;
+      if (page !== "ready") return `window "${window}": ${page}`;
     }
     return windows.length > 0 ? "ready" : "it has no window";
   };

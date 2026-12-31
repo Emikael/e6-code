@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The real app is tested on every change
-`just check` SHALL open the app in the system's web view, with the window settings, permissions and CSP of the app people use. It SHALL try from the page what the `desktop-app` specification refuses, and SHALL fail when one of these gets through or when it cannot tell. It SHALL need no network. (RNF-SEG-02, RNF-MAN-01)
+`just check` SHALL open the app in the system's web view, with the window settings, permissions and CSP of the app people use. It SHALL try from the page what the `desktop-app` specification refuses, except what cannot fail in the test build (a new window) or in WebKit (a file of the machine), and SHALL fail when one of these gets through or when it cannot tell. It SHALL need no network. (RNF-SEG-02, RNF-MAN-01)
 
 #### Scenario: Every door is closed
 - **WHEN** the page can only do what `desktop-app` allows

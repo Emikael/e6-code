@@ -73,17 +73,20 @@ export function open(options: { listener?: number }): Promise<App>;
 | --- | --- |
 | Read the version, close the window, change its title, listen to events | Refused |
 | Move the window, toggle its size | Accepted. Control: a broken IPC would refuse everything |
-| `eval`, an inline script, `window.open`, a file of the machine | Nothing runs, opens or loads |
+| `eval` and an inline script | Nothing runs |
 | WebRTC in the page and in a frame without an address | Not there |
-| Eleven ways out to a site on this Mac: address, link, form, frame, new window, image, `fetch`, beacon, WebSocket, prefetch, style sheet | The site gets no request, and the window stays |
-| Address, link and form to `https://e6-probe.invalid`, a name that never exists, and to a page made in memory | The window stays |
-| Preconnect to `https://e6-probe.invalid` | **It must arrive at the test's listener.** Control: it proves that the page tried and that connections go to the proxy |
+| Nine ways out to a site on this Mac: address, link, form, frame, image, `fetch`, beacon, WebSocket, style sheet | The site gets no request, and the window stays |
+| Address and form to a name that never exists, under `e6-probe.invalid` | The proxy gets no connection |
+| Address and link to a page made in memory | The window stays |
+| Preconnect to another name under `e6-probe.invalid` | **It must arrive at the test's listener.** Control: it proves that the page tried and that connections go to the proxy |
 | Close the window | The program ends with zero |
 
 - **Every case runs in every window that is open,** and the message names the window.
 - **The local site and the proxy are separate checks.** WebKit does not send this Mac's own addresses through the proxy (measured), so the site tests the CSP and the plugin, and the preconnect tests the proxy.
 - **Each way out asks for a path with its own name,** so a request that gets through says which way it took. Ways that change the page run one by one; the others run together and share one wait.
-- **"Nothing arrived" needs a wait, and too short a wait is a false pass.** Task 2.1 sets it with the protections removed: the break must show in 10 of 10 runs. An entry that no breakage can make fail proves nothing and leaves the list.
+- **"Nothing arrived" needs a wait, and too short a wait is a false pass.** It is 1 second: with the protections removed, the slowest way took 411 ms, the first time after a build, and every other one less than 150 ms, also with the CPU busy (measured).
+- **An entry that no breakage can make fail proves nothing, so these left the list:** a prefetch and a form to a page in memory, which WebKit never sends; a file of the machine, which it refuses whatever our settings; a link to a name that never exists, which reaches the dead proxy with every protection on; and a new window.
+- **A new window cannot be tested here.** The server puts its own delegate in place of the one of the app, and that one never opens a window. In the real app it does not open because no code asks for it: `on_new_window` in Rust would. M0-4 proved it by hand, and a story that adds that call proves it again.
 - **Never wait for an animation frame.** With the screen locked it does not come (measured).
 
 ### 4. Opening, waiting and closing
@@ -114,11 +117,11 @@ app command *args:
     pnpm exec node packages/app-test/src/cli.ts "$@"
 ```
 
-`just build` gets one line more: it looks for the server's name inside the finished program, and removes the app if it is there. These lines are a draft, not yet run.
+`just build` gets one line more: it looks for the server's name inside the finished program, and removes the app if it is there. In the `justfile`, `just app open` also builds first.
 
 | `just check` | Today | After |
 | --- | --- | --- |
-| MacBook Air M1, nothing changed | About 30 s | Estimated 45 to 50 s: the build took 5 to 9 s, the cases about 10 s |
+| MacBook Air M1, nothing changed | 19 s | 38 s: the build takes 3 s, the test 13 s, and `just build` compiles the app again (median of 3) |
 | MacBook Air M1, first time | | 33 s more, once |
 | GitHub, always from zero | 4 min 12 s of 15 | Estimated 5 to 6.5 min |
 

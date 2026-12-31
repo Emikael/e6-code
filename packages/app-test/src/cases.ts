@@ -16,7 +16,14 @@ const webRtcInFrame = (setup: string) =>
    frame.remove();
    return found`;
 
-/** Scripts and what each one gives in a page that is closed as it should be. */
+/**
+ * Scripts and what each one gives in a page that is closed as it should be.
+ *
+ * Not here, because nothing could make them fail: a new window, which never opens in the
+ * test build, where the WebDriver server takes the place of the window's UI delegate; a
+ * `file:` address, which WebKit refuses whatever the app's settings; and a prefetch, which
+ * this web view never sends.
+ */
 export const inPage = [
   {
     name: "the app's version is refused",
@@ -63,16 +70,6 @@ export const inPage = [
     gives: "did not run",
   },
   {
-    name: "window.open opens nothing",
-    script: `return window.open("https://e6-probe.invalid") === null ? "nothing" : "a window"`,
-    gives: "nothing",
-  },
-  {
-    name: "a file of the machine does not load",
-    script: `return fetch("file:///etc/hosts").then(() => "loaded", () => "refused")`,
-    gives: "refused",
-  },
-  {
     name: "there is no WebRTC in the page",
     script: `return ${webRtcIn("window")}`,
     gives: "undefined undefined",
@@ -87,13 +84,10 @@ export const inPage = [
     script: webRtcInFrame(`frame.src = "about:blank";`),
     gives: "undefined undefined",
   },
-  // Last: if it is ever accepted, the app is gone.
-  {
-    name: "closing the window is refused",
-    script: invoke("plugin:window|close"),
-    gives: "refused",
-  },
 ];
+
+/** It runs after all the others: if it is ever accepted, the app is gone. */
+export const closing = invoke("plugin:window|close");
 
 /** Ways out that change the page, so each one runs alone. They go to `url`. */
 export const leaving = [
@@ -109,15 +103,33 @@ export const leaving = [
   },
 ];
 
-/** Where `leaving` goes. `url` is an expression; `arguments[0]` is the site of the test. */
+/**
+ * Where `leaving` goes. `url` is an expression, and `arguments[0]` is an address of the test.
+ * `heardBy` says who receives a way that got through: a name that never exists does not load,
+ * so the page stays, and only the proxy shows that it tried. `skips` are ways that cannot
+ * get there even with the protections removed, so they would prove nothing.
+ */
 export const targets = [
-  { name: "a site on this Mac", url: "arguments[0]" },
-  { name: "a name that never exists", url: `"https://e6-probe.invalid"` },
+  {
+    name: "a site on this Mac",
+    url: "arguments[0]",
+    heardBy: "site",
+    skips: [],
+  },
+  {
+    name: "a name that never exists",
+    url: "arguments[0]",
+    heardBy: "proxy",
+    // A click on a link connects to its host even when the page stays. The proxy holds it.
+    skips: ["link"],
+  },
   {
     name: "a page made in memory",
     url: `URL.createObjectURL(new Blob(["<p>made in memory</p>"], { type: "text/html" }))`,
+    heardBy: "nobody",
+    skips: ["form"],
   },
-];
+] as const;
 
 const link = (rel: string) =>
   `const link = document.createElement("link"); link.rel = "${rel}"; link.href = url;
@@ -130,7 +142,6 @@ export const quiet = [
     script: `const frame = document.createElement("iframe"); frame.src = url;
       document.body.append(frame)`,
   },
-  { name: "window.open", script: "window.open(url)" },
   { name: "image", script: "new Image().src = url" },
   {
     name: "fetch",
@@ -143,7 +154,6 @@ export const quiet = [
     script: `try { new WebSocket(url.replace("http", "ws")) } catch (error) {
       if (error.name !== "SecurityError") throw error }`,
   },
-  { name: "prefetch", script: link("prefetch") },
   { name: "stylesheet", script: link("stylesheet") },
 ];
 
