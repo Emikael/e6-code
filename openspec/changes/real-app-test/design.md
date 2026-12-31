@@ -18,9 +18,9 @@
 | | A. A second config, made with `jq` and given to `tauri build` | B. One Rust file behind the Cargo feature, applied at launch (chosen) |
 | --- | --- | --- |
 | The port of the test's listener | Fixed when the app is built, so the test has to build it, and two runs in one clone would swap programs | Given at launch: one build, any number of runs |
-| A window that lost its `proxyUrl` | `jq` writes the line back, and the test passes with the protection gone | Only a line that is there is changed, so the test notices |
+| A window that lost its `proxyUrl` | `jq` writes the line back, and the test passes with the protection gone | Only the exact address of the dead proxy is changed, so the test notices a line that is gone or different |
 | Test and skill | Two builds | The same build |
-| Code in the app's crate | None beyond the plugin | About 30 lines, which only the test build compiles |
+| Code in the app's crate | None beyond the plugin | About 65 lines, which only the test build compiles |
 | Evidence | Measured | Measured: a port chosen at launch got the connection in 3 of 3 runs |
 
 **B wins** on the second line: a test that repairs what it should check is worse than none.
