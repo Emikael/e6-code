@@ -40,7 +40,7 @@ interface Row {
   pass: boolean;
 }
 
-export type Verdict =
+type Verdict =
   | { kind: "within" | "over"; rows: Row[] }
   | { kind: "not measured"; why: string };
 
