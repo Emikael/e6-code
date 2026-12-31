@@ -12,7 +12,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import { MEASURES } from "./budgets.ts";
+import { budgets, MEASURES, onGitHub } from "./budgets.ts";
 import { meter, type Report } from "./meter.ts";
 import { describe, judge, type Run, type Stop } from "./verdict.ts";
 
@@ -104,15 +104,14 @@ async function measure(run: Run): Promise<Stop | undefined> {
 
 const run: Run = { openings: [], rounds: [] };
 run.stopped = await measure(run);
-// docs/05: a shared machine is not the MacBook Air M1 of the limits.
-const tolerance = process.env["GITHUB_ACTIONS"] === "true" ? 0.1 : 0;
-const verdict = judge(run, tolerance);
+const github = process.env["GITHUB_ACTIONS"] === "true";
+const verdict = judge(run, github ? onGitHub : budgets);
 if (verdict.kind !== "not measured") {
   const macos = execFileSync("/usr/bin/sw_vers", ["-productVersion"], {
     encoding: "utf8",
   }).trim();
-  const spare = tolerance > 0 ? ", limits with 10% of tolerance" : "";
-  console.log(`${os.cpus()[0]?.model ?? "?"}, macOS ${macos}${spare}\n`);
+  const whose = github ? ", with the limits of GitHub's machine" : "";
+  console.log(`${os.cpus()[0]?.model ?? "?"}, macOS ${macos}${whose}\n`);
 }
 console.log(describe(verdict, run));
 process.exitCode = verdict.kind === "within" ? 0 : 1;

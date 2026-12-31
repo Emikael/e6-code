@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: One command measures the app against its limits
-`just bench` SHALL build the app in release, measure its opening and its frames in the system's web view, and exit with non-zero when a number is over the limit that `desktop-app` sets. It SHALL show the median, the smallest, the largest and the limit of each number, and the first opening apart, without judging it. The limits SHALL be in one file of the repository. It SHALL NOT be part of `just check`. (RNF-PRF-01, RNF-PRF-02)
+`just bench` SHALL build the app in release, measure its opening and its frames in the system's web view, and exit with non-zero when a number is over its limit: the one that `desktop-app` sets or, on GitHub, the one of that machine. It SHALL show the median, the smallest, the largest and the limit of each number, and the first opening apart, without judging it. The limits SHALL be in one file of the repository. It SHALL NOT be part of `just check`. (RNF-PRF-01, RNF-PRF-02)
 
 #### Scenario: Everything is within the limits
 - **WHEN** every median is within its limit
@@ -15,7 +15,7 @@
 
 #### Scenario: It runs on GitHub
 - **WHEN** GitHub runs the command
-- **THEN** each limit has 10% of tolerance, and the table shows the limit that was used
+- **THEN** the opening has a limit of its own for that machine, 2.5 s, the frames have 10% of tolerance, and the table shows the limits that were used
 
 ### Requirement: A measurement that did not happen never passes
 When `just bench` cannot measure, it SHALL say so with the reason and exit with non-zero. It SHALL NOT show a pass, and SHALL NOT call it a limit that was exceeded. (RNF-PRF-01, RNF-PRF-02)

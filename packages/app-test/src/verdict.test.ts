@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { budgets, onGitHub } from "./budgets.ts";
 import { describe, judge, type Round, type Run, type Stop } from "./verdict.ts";
 
 const every = (ms: number, count = 120) => Array<number>(count).fill(ms);
@@ -27,15 +28,15 @@ const rounds = (changes: Partial<Round>) =>
   run({ rounds: Array.from({ length: 5 }, () => round(changes)) });
 
 /** The kind, then each limit that was passed. */
-function outcome(measured: Run, tolerance = 0): string[] {
-  const verdict = judge(measured, tolerance);
+function outcome(measured: Run, limits = budgets): string[] {
+  const verdict = judge(measured, limits);
   if (verdict.kind === "not measured") return [verdict.kind];
   const over = verdict.rows.filter((row) => !row.pass);
   return [verdict.kind, ...over.map((row) => `${row.id} ${row.unit}`)];
 }
 
-function text(measured: Run, tolerance = 0): string {
-  return describe(judge(measured, tolerance), measured);
+function text(measured: Run, limits = budgets): string {
+  return describe(judge(measured, limits), measured);
 }
 
 it("RNF-PRF-01 RNF-PRF-02: shows every number and passes within the limits", () => {
@@ -112,25 +113,28 @@ it("RNF-PRF-02: 30 ms in every frame is over only in frames per second", () => {
   ]);
 });
 
-it("RNF-PRF-01 RNF-PRF-02: a tolerance of 10% moves each limit, and shows it", () => {
-  const edge = { openings: opening(1_100).openings };
+it("RNF-PRF-01 RNF-PRF-02: GitHub's machine has its own limits, and shows them", () => {
+  const { openings } = opening(2_500);
   // 99 frames in 2000 ms are 49.5 per second.
   const fps = rounds({ frames: every(2_000 / 99, 99) }).rounds;
   const p95 = rounds({ frames: [...every(10, 94), ...every(35.2, 6)] }).rounds;
-  expect(outcome(run({ ...edge, rounds: fps }), 0.1)).toEqual(["within"]);
-  expect(outcome(run({ ...edge, rounds: p95 }), 0.1)).toEqual(["within"]);
-  expect(outcome(run({ ...edge, rounds: fps }))).toEqual([
+  expect(outcome(run({ openings, rounds: fps }), onGitHub)).toEqual(["within"]);
+  expect(outcome(run({ openings, rounds: p95 }), onGitHub)).toEqual(["within"]);
+  expect(outcome(run({ openings, rounds: fps }))).toEqual([
     "over",
     "RNF-PRF-01 ms",
     "RNF-PRF-02 fps",
   ]);
-  expect(outcome(opening(1_100.1), 0.1)).toEqual(["over", "RNF-PRF-01 ms"]);
-  expect(outcome(rounds({ frames: every(2_004 / 99, 99) }), 0.1)).toEqual([
+  expect(outcome(opening(2_500.1), onGitHub)).toEqual([
+    "over",
+    "RNF-PRF-01 ms",
+  ]);
+  expect(outcome(rounds({ frames: every(2_004 / 99, 99) }), onGitHub)).toEqual([
     "over",
     "RNF-PRF-02 fps",
   ]);
-  expect(text(run(), 0.1).match(/(at least|up to) [\d.]+/g)).toEqual([
-    "up to 1100",
+  expect(text(run(), onGitHub).match(/(at least|up to) [\d.]+/g)).toEqual([
+    "up to 2500",
     "at least 49.5",
     "up to 35.2",
   ]);
@@ -201,7 +205,7 @@ it.each<[string, Run, string]>([
   ["an opening that is not a number", opening(NaN), "no usable number"],
   ["an opening before its launch", opening(-1), "no usable number"],
 ])("RNF-PRF-01 RNF-PRF-02: %s is never a pass", (_, measured, why) => {
-  expect(outcome(measured, 0.1)).toEqual(["not measured"]);
+  expect(outcome(measured, onGitHub)).toEqual(["not measured"]);
   const said = text(measured);
   expect(said.toLowerCase()).toContain(why);
   expect(said).toMatch(/^could not measure: /);

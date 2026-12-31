@@ -44,10 +44,7 @@ type Verdict =
   | { kind: "within" | "over"; rows: Row[] }
   | { kind: "not measured"; why: string };
 
-/**
- * One decimal, for the numbers and the limits. What is shown is what is judged, and
- * 1000 * 1.1 is not a little more than 1100.
- */
+/** One decimal. What is shown is what is judged. */
 const round = (value: number) => Math.round(value * 10) / 10;
 const sorted = (values: number[]) => values.toSorted((a, b) => a - b);
 const median = (values: number[]) =>
@@ -97,18 +94,16 @@ function whyNotMeasured({
   return undefined;
 }
 
-/** `tolerance` is a fraction of each limit: 0.1 is 10%. */
-export function judge(run: Run, tolerance: number): Verdict {
+export function judge(run: Run, limits: typeof budgets): Verdict {
   const why = whyNotMeasured(run);
   if (why !== undefined) return { kind: "not measured", why };
 
   const row = (
     { id, what, unit }: Pick<Row, "id" | "what" | "unit">,
     values: number[],
-    budget: number,
+    limit: number,
     least = false,
   ): Row => {
-    const limit = round(budget * (least ? 1 - tolerance : 1 + tolerance));
     const middle = round(median(values));
     return {
       id,
@@ -122,7 +117,7 @@ export function judge(run: Run, tolerance: number): Verdict {
       pass: least ? middle >= limit : middle <= limit,
     };
   };
-  const { opening, frames } = budgets;
+  const { opening, frames } = limits;
   const gestures = run.rounds.map((each) => each.frames);
   const rows = [
     row(

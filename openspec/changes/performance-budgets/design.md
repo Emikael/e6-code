@@ -80,12 +80,13 @@ packages/app-test/src/
 export const budgets = {
   opening: { id: "RNF-PRF-01", medianMs: 1_000, coldMs: 2_000 }, // coldMs is only shown
   frames: { id: "RNF-PRF-02", minFps: 55, p95Ms: 32 },
-} as const;
+};
+export const onGitHub: typeof budgets; // the same shape, with the limits of that machine (section 7)
 
 type Verdict =
   | { kind: "within" | "over"; rows: Row[] }
   | { kind: "not measured"; why: string };
-export function judge(run: Run, tolerance: number): Verdict;
+export function judge(run: Run, limits: typeof budgets): Verdict;
 ```
 
 - **`packages/app-test/`, not a new package.** Both open the real app and ask it something. The types of Node may only be there (`pnpm-workspace.yaml`), and a new package repeats its three config files for five files of code. The two share the package, not the driver: nothing of WebDriver enters here.
@@ -128,7 +129,7 @@ bench:
 
 - `check.yml` gets one line, `- run: just bench`, after `just check` and in the same job.
 - The first line of the recipe has the reason of `build-test-app`: with another build target, the command would measure the old program. `bench.ts` also refuses a program without `E6_BENCH_SCRIPT` in it, because that is the app people use, with their data.
-- The tolerance of 10% is on when `GITHUB_ACTIONS` is `true`, which GitHub always sets. There the limits are 1.1 s, 49.5 frames per second and 35.2 ms, and the table shows these numbers.
+- GitHub has its own limits, used when `GITHUB_ACTIONS` is `true`, which GitHub always sets: 2.5 s for the opening (section 7), and 10% of tolerance for the frames, 49.5 per second and 35.2 ms. The table shows these numbers.
 
 | | Time |
 | --- | --- |
@@ -148,6 +149,8 @@ This is only known at the first push. If the empty app is over a limit there, or
 
 Not options: a limit loosened without your decision, or a run repeated until it passes.
 
+**What happened, and the decision (2026-12-31).** The first run held both limits of the frames: 58.5 per second, and 95% in 20 ms. It did not hold the opening: 1856 ms (1758 to 1918) against 1100. The maintainer chose option 2, for the opening only: **2.5 s on GitHub**. It is the 1.86 s of the empty app there, plus the room of about 0.5 s that the same app has on a MacBook Air M1, rounded up. The 1 s stays on a person's Mac, and only `just bench` on a MacBook Air M1 proves it. One run gave the 1.86 s: how much it changes between runs, and which part of the opening is slow there, was not measured.
+
 ### 8. How the next stories add their number
 
 | A story that | Adds |
@@ -166,7 +169,8 @@ Budgets: RNF-PRF-01 and RNF-PRF-02, measured here for the first time. The app pe
 - [The measuring build reaches a person, and a script from outside runs in the page] → `just build` refuses it, and the release repeats the search. Even then, only who starts the program can give the script, and that build has another identifier and no saved data.
 - [The opening is up to twice slower and still passes] → True: 0.46 s against a limit of 1 s. The room is for the core and the real interface. Step 7 of the validation compares two versions, and sees less than that.
 - [The person's memory is full in the middle of a run] → The first opening brings WebKit back, and the other five follow at once. The proof has five runs in a row with the spread noted.
-- [GitHub's machine is slow by chance, and a good change turns red] → Possible, not measured. The median of five and the 10% are what we have. A red run is looked at before it is started again.
+- [The real interface holds 1 s on an M1 and is over 2.5 s on GitHub] → Possible in M2-4. The room of 0.5 s was taken from the M1, and GitHub opens the empty app 3.4 to 4 times slower. If the rest slows down as much (a guess), 2.5 s there is about 0.7 s on an M1, and the prototype with the whole interface took 0.73 s. Then the maintainer decides the limit again.
+- [GitHub's machine is slow by chance, and a good change turns red] → Possible, not measured. The median of five and the limits of that machine are what we have. A red run is looked at before it is started again.
 - [macOS only] → The check of the locked screen is one function. The rest is Tauri and Node, for phase 3 to try.
 
 ## Migration Plan

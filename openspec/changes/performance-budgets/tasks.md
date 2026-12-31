@@ -23,7 +23,7 @@ One local commit per task that changes a file. Nothing is pushed before 5.1. Eve
   - a page that takes 1.2 s more to mount: the opening, RNF-PRF-01;
   - a `resize` handler that is busy for 30 ms, or a little less if the resize itself adds to it: only the frames per second, RNF-PRF-02, with the 95% inside its limit;
   - the same handler busy for 40 ms: both limits of RNF-PRF-02.
-- [ ] 2.2 (`performance`) Make it impossible to measure, one way at a time. Done when `just bench` exits with non-zero, says "could not measure" and the reason below, and shows no pass:
+- [x] 2.2 (`performance`) Make it impossible to measure, one way at a time. Done when `just bench` exits with non-zero, says "could not measure" and the reason below, and shows no pass:
   - a window that is not on top, with another one over it: hidden;
   - a program that ends at launch: ended, with its exit code, without waiting for the time limit;
   - a `resize` that does nothing: the window did not follow;
