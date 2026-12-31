@@ -55,6 +55,10 @@ The app that the test opens SHALL end with the test, however the test ends, and 
 - **WHEN** someone opens it again in the same clone
 - **THEN** the command exits with non-zero and says how to close the first one
 
+#### Scenario: The opening is interrupted
+- **WHEN** the command that opens the app is stopped before the page is ready
+- **THEN** the command that closes the app still finds it and ends it
+
 #### Scenario: There is no app to drive
 - **WHEN** a command runs and the app was never opened, or ended in the meantime
 - **THEN** it exits with non-zero and says so

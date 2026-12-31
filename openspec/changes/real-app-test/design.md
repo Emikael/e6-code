@@ -65,7 +65,7 @@ export function open(options: { listener?: number }): Promise<App>;
 - **One driver, two users.** The test keeps the `App`. The commands save its process, port and session in a file and pick it up again.
 - **Vitest runs it, with a second config.** It is already here and gives names, time limits and a failure when no test is found. The name `*.app-test.ts` does not match the pattern of the root config, so `just test-ts` never opens the app.
 - **Node runs `cli.ts` as it is.** The pinned Node removes the types by itself, and `erasableSyntaxOnly` refuses the syntax that it cannot remove.
-- **`@types/node` is needed.** The repository has no types for opening a program or a port. The proposal has the alternative.
+- **`@types/node` is needed.** The repository has no types for opening a program or a port. The proposal has the alternative. pnpm would put these types where the page's code finds them, so `pnpm-workspace.yaml` keeps them inside this package.
 
 ### 3. What the test tries, and how it knows
 
@@ -83,10 +83,10 @@ export function open(options: { listener?: number }): Promise<App>;
 | Close the window | The program ends with zero |
 
 - **Every case runs in every window that is open,** and the message names the window.
-- **The CSP and the permissions are read whole.** Samples were not enough: with one more source in the CSP, or a permission that no case tried, the test stayed green (measured). The list of commands comes from the build. A Rust command of our own is in it only if `build.rs` declares it, and without that every page may call it (read).
+- **The CSP and the permissions are read whole.** Samples were not enough: with one more source in the CSP, or a permission that no case tried, the test stayed green (measured). The list of commands comes from the build. A Rust command of our own is in it only if `build.rs` declares it, and without that every page may call it (measured), so the test asks for that declaration as soon as the app has a command.
 - **The local site and the proxy are separate checks.** WebKit does not send this Mac's own addresses through the proxy (measured), so the site tests the CSP and the plugin, and the preconnect tests the proxy.
 - **Each way out asks for a path with its own name,** so a request that gets through says which way it took. Ways that change the page run one by one; the others run together and share one wait.
-- **"Nothing arrived" needs a wait, and too short a wait is a false pass.** It is 1 second: with the protections removed, the slowest way took 411 ms, the first time after a build, and every other one less than 150 ms, also with the CPU busy (measured).
+- **"Nothing arrived" needs a wait, and too short a wait is a false pass.** It is 1 second: with the protections removed, the slowest way took 411 ms, the first time after a build, and every other one less than 150 ms, also with the CPU busy (measured). The control gets the same second, so a machine that is too slow for it turns red instead of passing.
 - **An entry that no breakage can make fail proves nothing, so these left the list:** a prefetch and a form to a page in memory, which WebKit never sends; a file of the machine, which it refuses whatever our settings; a link to a name that never exists, which reaches the dead proxy with every protection on; and a new window.
 - **A new window cannot be tested here.** The server puts its own delegate in place of the one of the app, and that one never opens a window. In the real app a window opens only if `on_new_window` in Rust or `onNewWindow` in the config allows it. The test build refuses the config, and a review catches the Rust. M0-4 proved by hand that no window opens, and a story that adds that call proves it again.
 - **Never wait for an animation frame.** With the screen locked it does not come (measured).
@@ -97,7 +97,7 @@ export function open(options: { listener?: number }): Promise<App>;
 - **Port:** the driver asks macOS for a free one each time. Before it sends anything, it asks macOS which process holds that port, and goes on only if it is the one it opened. The plugin does not stop the app when the port is taken (read), so without this the test could drive someone else's app.
 - **Two runs:** different clones have different programs, ports and folders. In one clone, one at a time, as with every build today; `just app open` refuses a second one.
 - **Closing, whatever happens:** the app holds one end of a pipe and the test the other. When the test ends, by success, failure, Ctrl-C or `kill -9`, macOS closes the pipe and the app ends, in less than 10 ms (measured by closing it). It needs no clean-up code that could be skipped. Vitest runs the test in a thread, so there is only one process to lose. Task 2.2 proves it.
-- **Step by step there is no such pipe,** because each command ends. The app stays until `just app close`, which closes the window, waits, and only then stops that process, after checking that it is still the one it opened. An app that is forgotten stays on the screen.
+- **Step by step there is no such pipe,** because each command ends. The app stays until `just app close`, which closes the window, waits, and only then stops that process, after checking that it is still the one it opened. `open` saves which process it is before it waits for the page, so an interrupted `open` leaves an app that `close` still finds. An app that is forgotten stays on the screen.
 - **On failure:** a screenshot and the app's output go to `test-results/app/`, which Git already ignores, and the message gives the path.
 
 ### 5. The gate and what it costs
@@ -147,7 +147,7 @@ The WebdriverIO project says that its server works on Macs without a screen, and
 | --- | --- |
 | Refuses one more thing, like M2-6 | One entry in `cases.ts`: a name and a script |
 | Gives the page a permission | The command, in the list of what the page may do |
-| Adds a Rust command for the page | Its name in `build.rs`, so that Tauri asks for a permission and the test sees it |
+| Adds a Rust command for the page | Its name in `build.rs`, so that Tauri asks for a permission. The test fails without it |
 | Opens a window at launch | Nothing: every open window is tested. If its permissions are different, one line that says which |
 | Opens a window later | One line in the test, which opens it before the windows are listed |
 | Creates a screen | One file in the map of `verify-e6` |
