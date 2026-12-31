@@ -22,3 +22,5 @@ tauri-plugin-wdio-webdriver = { version = "2.0.0", optional = true }
 # The test build: other programs can drive the app. Never in a release build.
 [features]
 webdriver = ["dep:tauri-plugin-wdio-webdriver"]
+# The measuring build: runs a script given at launch. Never in an app that a person receives.
+bench = []

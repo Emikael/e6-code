@@ -4,7 +4,7 @@ One local commit per task that changes a file. Nothing is pushed before 5.1. Eve
 
 ## 1. The measuring build, the meter and the command
 
-- [ ] 1.1 (`rust-core`) The feature `bench`, `bench_build.rs`, `apart.rs` and the lines in `main.rs`, as in design section 2. Done when:
+- [x] 1.1 (`rust-core`) The feature `bench`, `bench_build.rs`, `apart.rs` and the lines in `main.rs`, as in design section 2. Done when:
   - a release build with the feature runs a script given at launch, prints what it reports, and changes the size of its window;
   - it ends when its standard input closes, leaves nothing of the page in the person's Library, and the person's app keeps the keyboard. Without `E6_BENCH_SCRIPT`, the launch fails with an error that names it;
   - `just lint-rust` and `just test-rust` pass with both features on, and nothing of `apart.rs` is still written twice.
