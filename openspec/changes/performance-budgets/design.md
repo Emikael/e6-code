@@ -152,7 +152,7 @@ Not options: a limit loosened without your decision, or a run repeated until it 
 
 | A story that | Adds |
 | --- | --- |
-| Brings a screen or a gesture (M2-4, the launch scene of M8) | One entry in `meter.ts`: a name and what to do on each frame. The limits are the same |
+| Brings a screen or a gesture (M2-4, the launch scene of M8) | What to do on each frame in `meter.ts`, and its two rows in `verdict.ts`. The limits are the same |
 | Brings a second screen (M2-4) | The response to a click, 100 ms, in `budgets.ts`. The same story adds memory and CPU at rest |
 | Has a latency limit in Rust (M1-3 or M1-6) | Criterion, as part of `just bench` |
 | Gives the page its first Rust command | Two lines for this build. Declaring the command turns on the permission check for ours too, and a second `invoke_handler` replaces the first (read). Until then `just bench` says that it could not measure |
