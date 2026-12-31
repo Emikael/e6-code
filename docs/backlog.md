@@ -56,8 +56,8 @@ As oito histórias do P0 estão encerradas e aprovadas pelo mantenedor, a últim
 | [x] #16 | M0-2 CI | O mesmo `just check` roda no GitHub em macOS, com actions fixadas em commit e sem segredos; passa a ser obrigatório na `main` | M0-1 |
 | [x] #17 | M0-3 Limites de dependências | `cargo deny`, `pnpm audit` e Dependabot ligados; uma licença proibida quebra o check, e também um crate ou pacote nosso sem `FSL-1.1-ALv2` ou que aceite ser publicado | M0-1 |
 | [x] #18 | M0-4 App vazio | O Tauri abre uma janela com a cor e a fonte escolhidas no P0 e com o ícone do app da P0-6; o lint e os tipos do `just check` passam a cobrir `apps/` | M0-1 |
-| [~] | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR; um teste permanente confere as permissões da página e as saídas para a rede que a M0-4 fechou | M0-4 |
-| [ ] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
+| [x] #19 | M0-5 Teste do app real | A skill `verify-e6` abre o app, navega, captura a tela e fecha; o caminho do WebdriverIO no macOS está decidido num ADR; um teste permanente confere as permissões da página e as saídas para a rede que a M0-4 fechou | M0-4 |
+| [~] | M0-6 Orçamentos de performance | `just bench` mede abertura e fps e falha acima do limite | M0-4 |
 
 ## M1 — Núcleo com o Claude Code
 

@@ -56,7 +56,7 @@ Steps 1 to 4 are the design and sections 1 to 3. Step 7 does not apply: the app 
 
 ## 6. GitHub
 
-- [ ] 6.1 (main thread, **after the maintainer allows the push**) Push and open the PR. Done when `just check` is green on GitHub, its log shows each case of the real app, and the PR has the total time against 15 minutes. If the window does not work there, follow design section 7 and stop.
+- [x] 6.1 (main thread, **after the maintainer allows the push**) Push and open the PR. Done when `just check` is green on GitHub, its log shows each case of the real app, and the PR has the total time against 15 minutes. If the window does not work there, follow design section 7 and stop.
 
 ## Workflow follow-up
 
