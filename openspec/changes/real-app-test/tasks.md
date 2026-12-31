@@ -29,7 +29,7 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
   - a page that draws nothing, and an app that ends at launch: the message says which, and the second does not wait for the time limit;
   - the feature turned on by default: `just build` exits with non-zero and leaves no app.
 - [x] 2.2 (`qa`) End the run in every way. Done when the app is gone within 5 seconds after a pass, a failure, Ctrl-C, and `kill -9` of the test, and the failure left a screenshot and the app's output where the message says.
-- [ ] 2.3 (`qa`) Share the machine. Done when two clones pass at the same time; a port held by another program gives an error that names it; a request with an `Origin` is refused; and, with the screen unlocked, it is known whether the window takes the keyboard. If it does, the test build opens without focus and this is tried again.
+- [x] 2.3 (`qa`) Share the machine. Done when two clones pass at the same time; a port held by another program gives an error that names it; a request with an `Origin` is refused; and, with the screen unlocked, it is known whether the window takes the keyboard. If it does, the test build opens without focus and this is tried again.
 
 ## 3. The skill
 

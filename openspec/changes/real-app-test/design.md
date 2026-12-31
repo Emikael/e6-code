@@ -35,7 +35,9 @@ let (builder, context) = test_build::prepare(builder, context)?;
 compile_error!("`webdriver` lets other programs drive the app: never in a release build");
 ```
 
-`prepare` does five things: it adds the server; changes the identifier to `com.e6code.test`; makes every window keep no data; and, when `E6_TEST_LISTENER` holds a port, sends each window's dead proxy there instead and ends the app when its standard input closes. It repairs nothing: a window whose config lets it open others stops the launch, because the test could not see the new window. The plugin opens its server only when `TAURI_WEBDRIVER_PORT` is set.
+`prepare` does six things: it adds the server; changes the identifier to `com.e6code.test`; makes every window keep no data; opens the app without the keyboard; and, when `E6_TEST_LISTENER` holds a port, sends each window's dead proxy there instead and ends the app when its standard input closes. It repairs nothing: a window whose config lets it open others stops the launch, because the test could not see the new window. The plugin opens its server only when `TAURI_WEBDRIVER_PORT` is set.
+
+Two places bring a Tauri app to the front: the launch, and the creation of a page with focus. With only one of them off, the test took the keyboard from the first second to the last. With both off, the person's app stayed in front in 98 of 98 samples, one every 0.1 s (measured with the screen unlocked).
 
 Even so, WebKit writes a 4 KB filter list of its own in the Library, in a folder with the name of the program (measured). It is the same folder that `just dev` uses, and nothing of the page is in it.
 

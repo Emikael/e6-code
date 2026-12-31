@@ -40,6 +40,10 @@ The app that the test opens SHALL end with the test, however the test ends, and 
 - **WHEN** two clones run the test at the same time on one machine
 - **THEN** each one drives its own app and both pass
 
+#### Scenario: Someone is typing in another app
+- **WHEN** the test opens its app while a person uses another one
+- **THEN** the person's app stays in front and keeps the keyboard
+
 #### Scenario: Another program answers on the port
 - **WHEN** the port of the test belongs to a program that is not the app it opened
 - **THEN** the test exits with non-zero and names the port, without driving the other program

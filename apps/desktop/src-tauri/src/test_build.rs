@@ -35,6 +35,7 @@ pub fn prepare(
             .into());
         }
         window.incognito = true;
+        window.focus = false;
         if let Some(port) = listener {
             move_dead_proxy(window, port)?;
         }
@@ -46,7 +47,11 @@ pub fn prepare(
             process::exit(0);
         });
     }
-    Ok((builder.plugin(tauri_plugin_wdio_webdriver::init()), context))
+    let builder = builder
+        // With `focus` above, the person keeps typing where they were.
+        .activate_ignoring_other_apps(false)
+        .plugin(tauri_plugin_wdio_webdriver::init());
+    Ok((builder, context))
 }
 
 fn listener_port() -> io::Result<Option<NonZero<u16>>> {
