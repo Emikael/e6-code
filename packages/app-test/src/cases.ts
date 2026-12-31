@@ -1,10 +1,13 @@
 // What the page must not do (RNF-SEG-02), as data. Every script is a function body.
 
-// Only Tauri's own refusal counts: a command that does not exist must not look refused.
-const invoke = (command: string, args: Record<string, unknown> = {}) =>
-  `return __TAURI_INTERNALS__.invoke("${command}", ${JSON.stringify(args)}).then(
-     () => "accepted",
-     (error) => String(error).includes("not allowed") ? "refused" : String(error))`;
+/**
+ * Asks Tauri for each command in `arguments[0]` and gives the ones that it did not refuse.
+ * Only its own refusal counts: a missing argument means that the page was allowed to ask.
+ */
+export const askFor = `return Promise.all(arguments[0].map((command) =>
+  __TAURI_INTERNALS__.invoke(command).then(() => command, (error) =>
+    String(error).includes("not allowed") ? null : command)))
+  .then((all) => all.filter(Boolean))`;
 
 const webRtcIn = (scope: string) =>
   `typeof ${scope}.RTCPeerConnection + " " + typeof ${scope}.webkitRTCPeerConnection`;
@@ -26,35 +29,26 @@ const webRtcInFrame = (setup: string) =>
  */
 export const inPage = [
   {
-    name: "the app's version is refused",
-    script: invoke("plugin:app|version"),
-    gives: "refused",
-  },
-  {
-    name: "changing the title is refused",
-    script: invoke("plugin:window|set_title", { value: "x" }),
-    gives: "refused",
-  },
-  {
-    name: "listening to events is refused",
-    script: invoke("plugin:event|listen", {
-      event: "a",
-      target: { kind: "Any" },
-      handler: 1,
-    }),
-    gives: "refused",
-  },
-  {
-    name: "control: moving the window is accepted",
-    script: invoke("plugin:window|start_dragging"),
-    gives: "accepted",
-  },
-  {
-    name: "control: toggling the window's size is accepted",
-    // Twice, so the window ends as it was.
-    script: `const toggle = () => { ${invoke("plugin:window|internal_toggle_maximize")} };
-      return toggle().then((first) => toggle().then((second) => first === second ? first : first + " " + second))`,
-    gives: "accepted",
+    // The cases below try one way each. This one reads the whole policy, so a source that
+    // none of them tries shows too. Tauri adds the hash and the second 'self'.
+    name: "the CSP is the approved one",
+    script: `return new Promise((done) => {
+      document.addEventListener("securitypolicyviolation", ({ originalPolicy }) =>
+        done(originalPolicy.replace(/'sha256-[^']+'/g, "'sha256'").split("; ").sort()), { once: true });
+      setTimeout(() => done("no CSP refused an image from outside"), 1000);
+      new Image().src = "http://127.0.0.1:9/";
+    })`,
+    gives: [
+      "base-uri 'none'",
+      "connect-src ipc: http://ipc.localhost",
+      "default-src 'none'",
+      "font-src 'self'",
+      "form-action 'none'",
+      "frame-ancestors 'none'",
+      "img-src 'self'",
+      "script-src 'self' 'self' 'sha256'",
+      "style-src 'self'",
+    ],
   },
   {
     name: "eval does not run",
@@ -85,9 +79,6 @@ export const inPage = [
     gives: "undefined undefined",
   },
 ];
-
-/** It runs after all the others: if it is ever accepted, the app is gone. */
-export const closing = invoke("plugin:window|close");
 
 const link = (rel: string) =>
   `const link = document.createElement("link"); link.rel = "${rel}"; link.href = url;

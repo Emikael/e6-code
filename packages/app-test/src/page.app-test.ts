@@ -1,10 +1,11 @@
 // RNF-SEG-02 in the real app: what M0-4 closed stays closed.
+import { readFileSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import {
-  closing,
+  askFor,
   inPage,
   leaving,
   preconnect,
@@ -89,7 +90,7 @@ const arrived = (tag: string) =>
 
 test.for(inPage)("RNF-SEG-02 $name", async ({ script, gives }) => {
   await inEveryWindow(async () => {
-    expect(await app.run(script)).toBe(gives);
+    expect(await app.run(script)).toEqual(gives);
   });
 });
 
@@ -153,12 +154,39 @@ describe("RNF-SEG-02 nothing reaches a site on this Mac", () => {
   });
 });
 
-test("RNF-SEG-02 closing the window is refused", async () => {
+test("RNF-SEG-02 no window opened during the test", async () => {
+  expect(await app.windows()).toEqual(windows);
+});
+
+// After the others: if closing the window is ever accepted, the app is gone.
+test("RNF-SEG-02 the page may only move the window and toggle its size", async () => {
+  // The build writes this list. It has a command of our own only if `build.rs` declares it,
+  // and without that every page may call it.
+  const manifests = JSON.parse(
+    readFileSync(
+      path.resolve(
+        import.meta.dirname,
+        "../../../apps/desktop/src-tauri/gen/schemas/acl-manifests.json",
+      ),
+      "utf8",
+    ),
+  ) as Record<
+    string,
+    { permissions: Record<string, { commands: { allow: string[] } }> }
+  >;
+  const commands = Object.entries(manifests).flatMap(([plugin, manifest]) =>
+    Object.values(manifest.permissions).flatMap(({ commands }) =>
+      commands.allow.map(
+        (command) => `plugin:${plugin.replace("core:", "")}|${command}`,
+      ),
+    ),
+  );
+  expect(commands).toContain("plugin:window|close");
   await inEveryWindow(async () => {
-    const got = await app
-      .run(closing)
-      .catch((error: unknown) => `no answer, so it closed: ${String(error)}`);
-    expect(got).toBe("refused");
+    expect(await app.run(askFor, [...new Set(commands)].toSorted())).toEqual([
+      "plugin:window|internal_toggle_maximize",
+      "plugin:window|start_dragging",
+    ]);
   });
 });
 

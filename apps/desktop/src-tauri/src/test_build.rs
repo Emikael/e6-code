@@ -2,7 +2,10 @@
 
 use std::{env, io, num::NonZero, process, thread};
 
-use tauri::{Builder, Context, Url, Wry, utils::config::WindowConfig};
+use tauri::{
+    Builder, Context, Url, Wry,
+    utils::config::{OnNewWindow, WindowConfig},
+};
 
 #[cfg(not(debug_assertions))]
 compile_error!("`webdriver` lets other programs drive the app: never in a release build");
@@ -23,6 +26,14 @@ pub fn prepare(
     let config = context.config_mut();
     config.identifier = "com.e6code.test".into();
     for window in &mut config.app.windows {
+        // The server takes the place of the UI delegate, so the test cannot see a new window.
+        if window.on_new_window != OnNewWindow::Deny {
+            return Err(io::Error::other(format!(
+                "window {:?} may open others: `onNewWindow` in tauri.conf.json",
+                window.label
+            ))
+            .into());
+        }
         window.incognito = true;
         if let Some(port) = listener {
             move_dead_proxy(window, port)?;

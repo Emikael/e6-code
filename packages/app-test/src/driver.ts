@@ -73,7 +73,8 @@ function identity(pid: number): string {
 }
 
 export const isRunning = (running: Running): boolean =>
-  identity(running.pid) === running.identity;
+  identity(running.pid) === running.identity &&
+  running.identity.endsWith(program);
 
 /** Nothing is sent to a port before macOS says that only our process holds it. */
 function holds(pid: number, port: number): boolean {
