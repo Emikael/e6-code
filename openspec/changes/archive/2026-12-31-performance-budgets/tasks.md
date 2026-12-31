@@ -56,7 +56,7 @@ Steps 1 to 4 are the design and sections 1 and 2. Step 7 is 2.3: the app people 
 
 ## 5. GitHub
 
-- [ ] 5.1 (main thread, **after the maintainer allows the push**) Push and open the PR. Done when both steps are green on GitHub, and the PR has the table of `just bench` from there, the time of the release build and the total time against 15 minutes. If a limit does not hold or no frame comes, follow design section 7 and stop.
+- [x] 5.1 (main thread, **after the maintainer allows the push**) Push and open the PR. Done when both steps are green on GitHub, and the PR has the table of `just bench` from there, the time of the release build and the total time against 15 minutes. If a limit does not hold or no frame comes, follow design section 7 and stop.
 
 ## Workflow follow-up
 
