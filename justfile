@@ -43,8 +43,8 @@ build:
     pnpm --filter @e6-code/desktop exec tauri build --debug --bundles app -- --frozen || { rm -rf '{{ app }}'; exit 1; }
     # Without a working actool, Tauri only logs an error and leaves the icon out.
     @plutil -extract CFBundleIconName raw -o - '{{ app }}/Contents/Info.plist' >/dev/null || { rm -rf '{{ app }}'; echo 'E6 Code.app has no icon: select Xcode 26 or later'; exit 1; }
-    # The test build's server lets other programs drive the app. Only status 1, not found, passes: an unreadable program fails.
-    @grep -qaE 'TAURI_WEBDRIVER_PORT|wdio.webdriver' '{{ app }}/Contents/MacOS/e6-desktop'; [ $? -eq 1 ] || { rm -rf '{{ app }}'; echo 'E6 Code.app has the server of the test build: `webdriver` must not be a default feature'; exit 1; }
+    # The test build's server lets other programs drive the app, and the measuring build runs a script given at launch. Only status 1, not found, passes: an unreadable program fails.
+    @grep -qaE 'TAURI_WEBDRIVER_PORT|wdio.webdriver|E6_BENCH_SCRIPT' '{{ app }}/Contents/MacOS/e6-desktop'; [ $? -eq 1 ] || { rm -rf '{{ app }}'; echo 'E6 Code.app has code of the test or measuring build: `webdriver` and `bench` must not be default features'; exit 1; }
 
 [private]
 build-test-app:
@@ -97,6 +97,13 @@ test-setup:
 # Test in the real app what a browser cannot show
 test-app: build-test-app
     pnpm exec vitest run --config packages/app-test/vitest.config.ts
+
+# Measure the opening and the frames of a release build; needs the screen unlocked
+bench:
+    @# With another build target, Cargo writes elsewhere and the command would measure the old program.
+    @rm -f target/release/e6-desktop
+    pnpm --filter @e6-code/desktop exec tauri build --no-bundle --features bench -- --frozen
+    pnpm exec node packages/app-test/src/bench.ts
 
 # Use the real app step by step: open, doctor, run, click, type, screenshot, close
 [positional-arguments]

@@ -33,6 +33,7 @@
       "Bash(just test-ts)",
       "Bash(just test-setup)",
       "Bash(just test-app)",
+      "Bash(just bench)",
       "Bash(just app open)",
       "Bash(just app doctor)",
       "Bash(just app run *)",

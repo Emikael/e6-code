@@ -12,7 +12,7 @@ One local commit per task that changes a file. Nothing is pushed before 5.1. Eve
 - [x] 1.3 (`performance`, after 1.1) `budgets.ts`, `meter.ts`, `verdict.ts` with its unit tests, and `bench.ts`, as in design sections 3 to 5. Done when:
   - the unit tests cover each row of the table in design section 5, a value exactly at each limit, and the tolerance, and each test name has its RNF id;
   - `just types`, `just lint-ts` and `just test-ts` pass, and `just test-ts` opens no window.
-- [ ] 1.4 (`release`, after 1.3) `just bench`, the longer search in `just build`, the step in `check.yml`, and `Bash(just bench)` in `.claude/settings.json`, as in design section 6. Done when:
+- [x] 1.4 (`release`, after 1.3) `just bench`, the longer search in `just build`, the step in `check.yml`, and `Bash(just bench)` in `.claude/settings.json`, as in design section 6. Done when:
   - `just bench` prints the table and exits with zero, `just check` passes without running it, and `git status` is clean after both;
   - with `bench` turned on by default, `just build` exits with non-zero, says why and leaves no app;
   - the time with the window on the screen and the time of the build are noted for the PR.
