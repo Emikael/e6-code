@@ -49,8 +49,8 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 Steps 1 to 4 are the design and sections 1 to 3. Step 7 does not apply: the app people use does not change, and 2.1 proves that the server is not in it.
 
-- [ ] 5.1 (main thread, step 5) Remove what no requirement needs. Done when `just check` passes and every function of `driver.ts` has a caller.
-- [ ] 5.2 (`security`, step 6, mandatory) Review the feature, the server and the two dependencies, and try to pass the test with a door open or to put the server in a build without the feature. Done when there is no open finding, or the maintainer accepted it.
+- [x] 5.1 (main thread, step 5) Remove what no requirement needs. Done when `just check` passes and every function of `driver.ts` has a caller.
+- [x] 5.2 (`security`, step 6, mandatory) Review the feature, the server and the two dependencies, and try to pass the test with a door open or to put the server in a build without the feature. Done when there is no open finding, or the maintainer accepted it.
 - [ ] 5.3 (main thread) `openspec validate real-app-test --strict` passes, and the PR says which task proved each scenario.
 - [ ] 5.4 (`reviewer`, step 8) Score the diff with the evidence. Done with 11 of 14 or more and no zero.
 

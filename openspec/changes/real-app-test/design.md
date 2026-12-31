@@ -72,7 +72,7 @@ export function open(options: { listener?: number }): Promise<App>;
 | Case | Must happen |
 | --- | --- |
 | Every command of Tauri, asked one by one | Refused, except to move the window and to toggle its size. Those two are the control: a broken IPC would refuse everything |
-| Read the CSP from a refusal | It is the approved one, word for word |
+| Read the CSP from a refusal | It is the approved one, except for the value of the hash that Tauri adds |
 | `eval` and an inline script | Nothing runs |
 | WebRTC in the page and in a frame without an address | Not there |
 | Nine ways out to a site on this Mac: address, link, form, frame, image, `fetch`, beacon, WebSocket, style sheet | The site gets no request, and the window stays |
@@ -149,7 +149,7 @@ The WebdriverIO project says that its server works on Macs without a screen, and
 | Gives the page a permission | The command, in the list of what the page may do |
 | Adds a Rust command for the page | Its name in `build.rs`, so that Tauri asks for a permission and the test sees it |
 | Opens a window at launch | Nothing: every open window is tested. If its permissions are different, one line that says which |
-| Opens a window later | One line in the test, which opens it |
+| Opens a window later | One line in the test, which opens it before the windows are listed |
 | Creates a screen | One file in the map of `verify-e6` |
 
 ## Risks / Trade-offs

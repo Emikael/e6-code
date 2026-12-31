@@ -86,7 +86,7 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 
 ## M12 — Release 1.0 (histórias já definidas)
 
-As outras histórias do M12 são quebradas quando o marco chegar perto.
+As outras histórias do M12 são quebradas quando o marco chegar perto. A que montar o app para distribuir repete nele a busca do `just build` pelo servidor de teste ([ADR 0001](adr/0001-real-app-test-on-macos.md)).
 
 | | História | Resultado que encerra | Depende de |
 | --- | --- | --- | --- |
