@@ -98,7 +98,9 @@ const form = {
 };
 
 /** Where a way out goes, as an expression. `tag` names the try, and whoever gets it sees it. */
-export const toSite = `site + "/" + tag`;
+export const toSite = `(site + "/" + tag)`;
+/** The navigation guard knows this name: `just dev` loads its page from there. */
+export const toSiteByName = `${toSite}.replace("127.0.0.1", "localhost")`;
 /** It never exists, so nothing loads, and only the proxy sees who tried. */
 export const toNoName = `"https://" + tag + ".e6-probe.invalid"`;
 
@@ -109,6 +111,7 @@ export const toNoName = `"https://" + tag + ".e6-probe.invalid"`;
  */
 export const leaving = [
   { target: "a site on this Mac", url: toSite, ways: [location, click, form] },
+  { target: "the same site, by name", url: toSiteByName, ways: [location] },
   { target: "a name that never exists", url: toNoName, ways: [location, form] },
   {
     target: "a page made in memory",

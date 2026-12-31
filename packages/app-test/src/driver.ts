@@ -21,12 +21,20 @@ const program = path.resolve(
   import.meta.dirname,
   "../../../target/debug/e6-desktop",
 );
+/** The argument of an app that stays open. The app ignores it. */
+const MARK = "--just-app=";
 const ELEMENT = "element-6066-11e4-a52e-4f735466cecf";
 
 /** Says "ready" on the app's own page, loaded and drawn, and otherwise what is there. */
 export const READY = `if (location.protocol !== "tauri:" || location.host !== "localhost") return "at " + location.href;
   if (document.readyState !== "complete") return "still loading";
   return document.querySelector("#root *") ? "ready" : "#root is empty"`;
+
+/** Whether a person could act on it: the middle of the element is in the window, on top. */
+const REACHABLE = `const element = document.querySelector(arguments[0]);
+  element.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const { x, y, width, height } = element.getBoundingClientRect();
+  return !element.matches(":disabled") && element.contains(document.elementFromPoint(x + width / 2, y + height / 2))`;
 
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -44,11 +52,10 @@ export interface App {
   close(): Promise<number | null>;
 }
 
-/** What another process needs to drive the same app. */
+/** An app that `just app open` left open. */
 export interface Running {
   pid: number;
   port: number;
-  identity: string;
 }
 
 interface Child {
@@ -62,27 +69,30 @@ export async function listen(server: net.Server): Promise<number> {
   return (server.address() as net.AddressInfo).port;
 }
 
-// A pid is reused, so the start time and the path of the program come with it.
-function identity(pid: number): string {
-  const ps = spawnSync("/bin/ps", ["-o", "lstart=,comm=", "-p", String(pid)], {
+/**
+ * macOS keeps the only record of the open apps, so none can be lost. The argument tells them
+ * from the app of a test and of `just dev`, which run the same program.
+ */
+export function running(): Running[] {
+  const ps = spawnSync("/bin/ps", ["-xww", "-o", "pid=,args="], {
     encoding: "utf8",
-    env: { LC_ALL: "C" },
+    // Any other locale writes the letters of a path in its own way.
+    env: { LC_ALL: "en_US.UTF-8" },
+    maxBuffer: 2 ** 26,
   });
-  return ps.stdout.trim();
+  if (ps.error) throw ps.error;
+  return ps.stdout.split("\n").flatMap((line) => {
+    const [pid, port] = line.split(` ${program} ${MARK}`);
+    return port === undefined ? [] : [{ pid: Number(pid), port: Number(port) }];
+  });
 }
-
-export const isRunning = (running: Running): boolean =>
-  identity(running.pid) === running.identity &&
-  running.identity.endsWith(program);
 
 /** Nothing is sent to a port before macOS says that only our process holds it. */
 function holds(pid: number, port: number): boolean {
   const lsof = spawnSync(
     "/usr/sbin/lsof",
     ["-nP", `-iTCP:${String(port)}`, "-sTCP:LISTEN", "-Fp"],
-    {
-      encoding: "utf8",
-    },
+    { encoding: "utf8" },
   );
   if (lsof.error) throw lsof.error;
   const holders = [...lsof.stdout.matchAll(/^p(\d+)$/gm)].map((match) =>
@@ -130,11 +140,17 @@ async function newSession(port: number): Promise<string> {
 function drive(port: number, session: string, child: Child): App {
   const send = (method: string, route: string, body?: Json) =>
     call(port, method, `/session/${session}${route}`, body);
+  const run = (script: string, ...args: Json[]) =>
+    send("POST", "/execute/sync", { script, args });
   const element = async (selector: string) => {
     const found = await send("POST", "/element", {
       using: "css selector",
       value: selector,
     });
+    if ((await run(REACHABLE, selector)) !== true)
+      throw new Error(
+        `a person could not use "${selector}": it is hidden, disabled, covered or outside the window`,
+      );
     return `/element/${(found as Record<typeof ELEMENT, string>)[ELEMENT]}`;
   };
   // The server lists them in a random order.
@@ -146,7 +162,7 @@ function drive(port: number, session: string, child: Child): App {
   return {
     windows,
     use,
-    run: (script, ...args) => send("POST", "/execute/sync", { script, args }),
+    run,
     click: async (selector) => {
       await send("POST", `${await element(selector)}/click`, {});
     },
@@ -175,20 +191,13 @@ function drive(port: number, session: string, child: Child): App {
   };
 }
 
-/** The app that `open` of another process left running. */
-export async function attach(running: Running): Promise<App> {
-  const { pid, port } = running;
-  const alive = () => isRunning(running);
-  if (!alive())
-    throw new Error(
-      `the app is not running any more (process ${String(pid)} ended)`,
-    );
+export async function attach({ pid, port }: Running): Promise<App> {
   if (!holds(pid, port))
     throw new Error(
-      `process ${String(pid)} does not hold port ${String(port)}`,
+      `process ${String(pid)} does not hold port ${String(port)}: run \`just app close\`, then open it again`,
     );
   return drive(port, await newSession(port), {
-    alive,
+    alive: () => running().some((app) => app.pid === pid),
     stop: () => process.kill(pid, "SIGKILL"),
     code: () => null,
   });
@@ -198,15 +207,14 @@ export async function attach(running: Running): Promise<App> {
  * Opens the test build and waits until every window shows its page.
  *
  * With a `listener`, the dead proxy of each window points to that port and the app ends
- * with this process. Without one, the app stays open after this process ends, so `started`
- * tells who it is before the wait: an interrupted wait must not leave an app nobody can close.
+ * with this process. Without one, the app stays open after this process ends, and `running`
+ * finds it.
  */
 export async function open(options: {
   log: string;
   listener?: number;
-  started?: (running: Running) => void;
 }): Promise<App> {
-  const { log, listener, started } = options;
+  const { log, listener } = options;
   // Without the feature, this program is the app people use, with their data.
   if (
     !existsSync(program) ||
@@ -227,7 +235,8 @@ export async function open(options: {
     TAURI_WEBDRIVER_PORT: String(port),
   };
   if (listener !== undefined) env["E6_TEST_LISTENER"] = String(listener);
-  const spawned = spawn(program, [], {
+  const args = listener === undefined ? [MARK + String(port)] : [];
+  const spawned = spawn(program, args, {
     env,
     stdio: [listener === undefined ? "ignore" : "pipe", output, output],
     detached: listener === undefined,
@@ -236,7 +245,6 @@ export async function open(options: {
   await once(spawned, "spawn");
   const pid = spawned.pid as number;
   if (listener === undefined) spawned.unref();
-  started?.({ pid, port, identity: identity(pid) });
   const child: Child = {
     alive: () => spawned.exitCode === null && spawned.signalCode === null,
     stop: () => spawned.kill("SIGKILL"),
@@ -264,28 +272,28 @@ export async function open(options: {
       if (!child.alive()) {
         const how =
           spawned.signalCode ?? `exit code ${String(spawned.exitCode)}`;
-        throw new Error(
-          `the app ended at launch (${how}); its output is in ${log}`,
-        );
+        throw new Error(`the app ended at launch (${how})`);
       }
       if (holds(pid, port))
         last = await state().catch((error: unknown) => String(error));
       if (last === "ready" && session !== undefined)
         return drive(port, session, child);
       if (Date.now() > deadline)
-        throw new Error(
-          `the app did not show its page in 20 s: ${last}; screenshot and output in ${path.dirname(log)}`,
-        );
+        throw new Error(`the app did not show its page in 20 s: ${last}`);
       await sleep(50);
     }
   } catch (error) {
+    let where = `its output is in ${log}`;
     if (child.alive() && session !== undefined) {
-      const app = drive(port, session, child);
-      await app
-        .screenshot(path.join(path.dirname(log), "launch.png"))
-        .catch(() => undefined);
+      const file = path.join(path.dirname(log), "launch.png");
+      await drive(port, session, child)
+        .screenshot(file)
+        .then(
+          () => (where += `, and a screenshot in ${file}`),
+          () => undefined,
+        );
     }
     child.stop();
-    throw error;
+    throw new Error(`${(error as Error).message}; ${where}`, { cause: error });
   }
 }

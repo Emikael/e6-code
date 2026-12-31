@@ -1,115 +1,78 @@
 // `just app <command>`: the same driver, one command at a time (RNF-MAN-01).
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import {
-  type App,
-  attach,
-  isRunning,
-  open,
-  READY,
-  results,
-  type Running,
-} from "./driver.ts";
+import { attach, open, READY, results, running } from "./driver.ts";
 
-const STATE = path.join(results, "state.json");
 const USAGE =
   "usage: just app open | doctor | run <script> | click <selector> | type <selector> <text> | screenshot [file] | close";
 
-function saved(): Running | undefined {
-  try {
-    return JSON.parse(readFileSync(STATE, "utf8")) as Running;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-}
+/** How many words each command takes. Without it, a missing quote would run half a script. */
+const WORDS = new Map([
+  ["open", [0]],
+  ["doctor", [0]],
+  ["run", [1]],
+  ["click", [1]],
+  ["type", [2]],
+  ["screenshot", [0, 1]],
+  ["close", [0]],
+]);
 
-async function opened(): Promise<{ app: App; running: Running }> {
-  const running = saved();
-  if (!running)
+async function main([command = "", ...words]: string[]): Promise<void> {
+  if (!WORDS.get(command)?.includes(words.length)) throw new Error(USAGE);
+  const [first = "", second = ""] = words;
+  const apps = running();
+  const [found] = apps;
+
+  if (command === "open") {
+    if (found)
+      throw new Error(
+        "the app is already open: close it with `just app close`",
+      );
+    await open({ log: path.join(results, "app.log") });
+    for (const { pid, port } of running())
+      console.log(`open: process ${String(pid)}, port ${String(port)}`);
+    return;
+  }
+  if (!found)
     throw new Error("the app is not open: open it with `just app open`");
-  try {
-    return { app: await attach(running), running };
-  } catch (error) {
-    throw new Error(
-      `${(error as Error).message}: run \`just app close\`, then open it again`,
-      {
-        cause: error,
-      },
-    );
-  }
-}
-
-async function main([command, ...args]: string[]): Promise<void> {
-  const [first, second] = args;
-  switch (command) {
-    case "open": {
-      const before = saved();
-      if (before && isRunning(before))
-        throw new Error(
-          "the app is already open: close it with `just app close`",
-        );
-      let who = "";
-      await open({
-        log: path.join(results, "app.log"),
-        started: (running) => {
-          writeFileSync(STATE, JSON.stringify(running));
-          who = `process ${String(running.pid)}, port ${String(running.port)}`;
-        },
-      });
-      console.log(`open: ${who}`);
-      return;
+  if (command === "close") {
+    // More than one only when two `open` ran at the same time.
+    for (const each of apps) {
+      await attach(each)
+        .then((app) => app.close())
+        .catch(() => undefined);
+      if (running().some(({ pid }) => pid === each.pid))
+        process.kill(each.pid, "SIGKILL");
     }
+    console.log("closed");
+    return;
+  }
+
+  const app = await attach(found);
+  switch (command) {
     case "doctor": {
-      const { app, running } = await opened();
       console.log(
-        `process ${String(running.pid)} is alive and holds port ${String(running.port)}`,
+        `process ${String(found.pid)} is alive and holds port ${String(found.port)}`,
       );
       const page = await app.run(READY);
       console.log(`page: ${page as string}`);
       if (page !== "ready") process.exitCode = 1;
       return;
     }
-    case "run": {
-      if (first === undefined) break;
-      console.log(JSON.stringify(await (await opened()).app.run(first)));
+    case "run":
+      console.log(JSON.stringify(await app.run(first)));
       return;
-    }
-    case "click": {
-      if (first === undefined) break;
-      await (await opened()).app.click(first);
+    case "click":
+      await app.click(first);
       return;
-    }
-    case "type": {
-      if (first === undefined || second === undefined) break;
-      await (await opened()).app.type(first, second);
+    case "type":
+      await app.type(first, second);
       return;
-    }
     case "screenshot": {
-      const file = path.resolve(first ?? path.join(results, "screenshot.png"));
-      await (await opened()).app.screenshot(file);
+      const file = path.resolve(first || path.join(results, "screenshot.png"));
+      await app.screenshot(file);
       console.log(file);
-      return;
-    }
-    case "close": {
-      const running = saved();
-      if (!running) throw new Error("the app is not open");
-      if (!isRunning(running)) {
-        rmSync(STATE);
-        throw new Error("the app had already ended");
-      }
-      try {
-        await (await attach(running)).close();
-      } catch {
-        // It is still the process that `open` started, so it can be stopped.
-        process.kill(running.pid, "SIGKILL");
-      }
-      rmSync(STATE);
-      console.log("closed");
-      return;
     }
   }
-  throw new Error(USAGE);
 }
 
 await main(process.argv.slice(2)).catch((error: unknown) => {

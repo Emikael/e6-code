@@ -12,6 +12,9 @@ export RUSTUP_TOOLCHAIN := `sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.
 # The minimum macOS. The Tauri CLI sets it for its own builds; when the others differ, each run recompiles.
 export MACOSX_DEPLOYMENT_TARGET := `jq -r .bundle.macOS.minimumSystemVersion apps/desktop/src-tauri/tauri.conf.json`
 
+# The recipes below and the tests look for what was built in this folder.
+export CARGO_TARGET_DIR := justfile_directory() / 'target'
+
 port := `jq -r '.build.devUrl | split(":") | last' apps/desktop/src-tauri/tauri.conf.json`
 
 [private]
