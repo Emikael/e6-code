@@ -6,7 +6,7 @@ Versão de 24/12/2026
 
 O E6 Code é um app desktop de código aberto para consulta e uso (licença FSL, P15) em que o desenvolvedor trabalha com um time de agentes de IA especializados, ou com um agente só, sempre com um orquestrador no centro. Os agentes rodam por cima das CLIs que o usuário já tem (Claude Code, Codex, OpenCode, Antigravity e Grok). A fase 1 entrega o app para macOS; depois vêm iPhone, Windows e Linux, e Android.
 
-Este documento é a referência de produto durante a construção e sai do repositório quando a versão 1.0 estiver pronta (história M12-1 do [backlog](backlog.md)). Os detalhes estão nos documentos irmãos: Requisitos, Arquitetura, Design system e UX, CLAUDE.md, Agentes do Claude Code, Plano de testes e segurança e Plano da landing page.
+Este documento é a referência de produto durante a construção e sai do repositório quando a versão 1.0 estiver pronta (história M12-1 do [backlog](backlog.md)). Os detalhes estão nos documentos irmãos: Requisitos, Arquitetura, Design system e UX, CLAUDE.md, Agentes do Claude Code, Plano de testes e segurança e Plano da landing page (interno, fora deste repositório).
 
 | Documento | Para que serve |
 | --- | --- |

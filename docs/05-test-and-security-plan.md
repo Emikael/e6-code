@@ -70,7 +70,7 @@ No macOS, a webview do Tauri (WKWebView) não tem driver WebDriver próprio. Por
 
 ## Gates de qualidade no CI
 
-Os gates automáticos que já existem rodam num único check obrigatório: o `just check` e, como passo seguinte do mesmo job, o `just bench`. Cada história acrescenta os seus.
+Os gates automáticos que já existem rodam num único check obrigatório: o `just check` e, como passo seguinte do mesmo job, o `just bench`. Cada história acrescenta os seus. Hoje o `just check` roda formatação, lint (clippy e ESLint), tipos do TypeScript, testes (nextest, doctests, Vitest e o script de preparo), build, app real e dependências. Lint de i18n e de tokens, tipos gerados, cobertura, E2E, visual e os testes de contrato, git e MCP ainda não existem. O mesmo vale para a tabela de níveis de teste.
 
 | Gate | Conteúdo | Bloqueia merge |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ Os gates automáticos que já existem rodam num único check obrigatório: o `ju
 | Build do app | `just build`: monta o "E6 Code.app" e falha sem o ícone compilado ou com código do build de teste ou de medição | Sim |
 | App real | `just test-app`: abre o build de teste do app e falha se a página conseguir fazer o que não pode | Sim |
 | Dependências | `just deps`, com rede: manifestos do projeto, cargo deny (licenças permitidas pela P36, fontes e vulnerabilidades), licenças do npm, pnpm audit | Sim |
-| Cobertura | 80% de linhas nas crates de domínio | Sim, para queda acima de 2 pontos |
+| Cobertura | 80% de linhas nas crates de domínio | Sim, abaixo de 80% |
 | Revisão | Sub-agente reviewer aprovado; security quando a área é sensível | Sim |
 | Visual | Diferenças de screenshot aprovadas por humano | Sim |
 
@@ -96,7 +96,7 @@ O mesmo modelo de qualidade serve ao repositório e ao produto (merge automátic
 
 ## Rastreabilidade
 
-Cada teste cita o id do requisito no nome ou num comentário. Um script gera a matriz requisito → testes e falha o CI se um requisito Obrigatório da fase atual não tiver teste.
+Cada teste cita o id do requisito no nome ou num comentário. Um script, que ainda não existe e não tem história no backlog, vai gerar a matriz requisito → testes e falhar o CI se um requisito Obrigatório da fase atual não tiver teste.
 
 ## Modelo de ameaças
 

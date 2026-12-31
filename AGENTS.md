@@ -40,12 +40,14 @@ The product docs are written in Brazilian Portuguese. Code, identifiers, commit 
 5. **Small, reviewable steps.** One concern per commit. Conventional Commits.
 6. **Never without explicit human approval:** `git push`, opening or merging PRs, creating tags or GitHub releases, deploying the site, touching Cloudflare, Stripe, Apple Developer or GitHub settings, adding or reading secrets, installing global tools. Force-push is never allowed.
 7. **Dependencies are decisions.** A new crate or npm package needs a line in the proposal: why, alternatives, license (must allow distributing E6 under FSL-1.1-ALv2 and later under Apache-2.0: MIT, BSD, ISC, Apache-2.0, Zlib, MPL-2.0, BlueOak-1.0.0 and Unicode-3.0 are fine; GPL, AGPL, SSPL and non-commercial licenses are not), maintenance status. `just deps` must stay green.
-8. **Budgets are requirements.** Performance budgets in `docs/02-requirements.md` (RNF-PRF-*) and 3D budgets in `docs/04-design-system.md` fail the build when exceeded.
+8. **Budgets are requirements.** Performance budgets in `docs/02-requirements.md` (RNF-PRF-*) and 3D budgets in `docs/04-design-system.md` fail the build when exceeded, from the story that measures each one; today `just bench` measures only RNF-PRF-01 and RNF-PRF-02.
 9. **No hard-coded user-facing text.** Every string goes through i18n with both `en` and `pt-BR` keys.
 10. **No hard-coded colors, sizes or durations in UI code.** Use design tokens.
 11. **When the docs don't answer, ask.** If a decision is missing, propose a default in the OpenSpec proposal, mark it `ASSUMPTION`, and let the human decide.
 
 ## Repository map
+
+The map is the target layout. Today `crates/` has only `e6-protocol`, `apps/` only `desktop`, `packages/` only `client` and `app-test`, and `assets/` only `brand/` and `icons/`. `site/`, `sponsors.json`, `CLA.md` and `TELEMETRY.md` do not exist yet. The story that needs a folder or file creates it.
 
 ```text
 .github/         CI workflow and the rules of `main`
@@ -104,7 +106,7 @@ All common tasks go through `just`. If a recipe you need is missing, add it in t
 | `just deps` | Our own manifests, licenses, sources and known vulnerabilities of crates and npm packages; needs the network |
 | `just bench` | Judge the opening and the frames of a release build against their limits; needs the screen unlocked and keeps a window on top for about 20 seconds; not in `just check` |
 | `just fmt` | Format everything `just fmt-check` covers |
-| `just dev` | Open the desktop app with hot reload; `e6d` joins it in M1-2 |
+| `just dev` | Open the desktop app with hot reload; `e6d` joins it in M2-4 |
 | `just app <command>` | Use a test build of the app step by step: `open` (builds first), `doctor`, `run`, `click`, `type`, `screenshot`, `close` |
 
 These come with the story that needs them:
@@ -223,7 +225,7 @@ Delegate to the specialist instead of doing everything in the main thread. Run i
 
 E6 Code is licensed under the Functional Source License, Version 1.1, ALv2 Future License (SPDX: `FSL-1.1-ALv2`). Anyone, companies included, may use it, also for commercial work. Nobody may offer E6 Code, or something substantially similar built from it, as a competing commercial product. Each release becomes Apache-2.0 two years after it is published. The licensor is Emikael Silveira, in his own name.
 
-- Outside contributions need the contributor agreement in `CLA.md`, accepted once on the pull request, which lets the licensor use the contribution under any license. A required check blocks the merge until it is accepted. Never merge an outside contribution without it.
+- Outside contributions need the contributor agreement in `CLA.md`, accepted once on the pull request, which lets the licensor use the contribution under any license. The agreement and the required check that enforces it come with story M12-2; until then, GitHub accepts pull requests only from collaborators. Never merge an outside contribution without the agreement.
 
 - It is not an open-source license. Never describe E6 Code as "open source" in code, docs, UI strings or the site. Use "source-available" in English and "código aberto para consulta e uso" in Portuguese.
 - Every package manifest and built-in skill declares `FSL-1.1-ALv2`. The full text lives in `LICENSE` at the repository root.

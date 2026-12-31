@@ -22,5 +22,5 @@
 - [ ] `just check` is green
 - [ ] The behavior was verified in the real app or core, not only in tests
 - [ ] User-facing text exists in `en` and `pt-BR`
-- [ ] `security` reviewed it, if it touches approvals, worktrees, adapters, MCP, network, secrets or dependencies
+- [ ] `security` reviewed it, if it touches anything on its list (`.claude/agents/security.md`)
 - [ ] `reviewer` approved the diff
