@@ -4,7 +4,7 @@ One local commit per task that changes a file. Nothing is pushed before 6.1. Eve
 
 ## 1. The test build, the driver and the gate
 
-- [ ] 1.1 (main thread) Commit the six OpenSpec skills in version 2.5.0, without the six new ones, and the version in `THIRD-PARTY-NOTICES.md`. Done when `git status` shows no skill, every link in `.claude/skills/` opens a file, and `openspec validate real-app-test --strict` passes.
+- [x] 1.1 (main thread) Commit the six OpenSpec skills in version 2.5.0, without the six new ones, and the version in `THIRD-PARTY-NOTICES.md`. Done when `git status` shows no skill, every link in `.claude/skills/` opens a file, and `openspec validate real-app-test --strict` passes.
 - [ ] 1.2 (`rust-core`) The feature `webdriver`, `test_build.rs` and the line in `main.rs`, as in design section 1. Done when:
   - opened with the two settings, the app answers on its port, and a preconnect from the page arrives at a listener whose port was chosen at launch;
   - opened without them, it holds no port;
