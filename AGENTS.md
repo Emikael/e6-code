@@ -100,7 +100,7 @@ All common tasks go through `just`. If a recipe you need is missing, add it in t
 | `just types` | `tsc` in every package |
 | `just test` | `just test-rust` (nextest and doctests) + `just test-ts` (Vitest) + `just test-setup` (the setup script) |
 | `just build` | Build "E6 Code.app" for this machine, with its icon |
-| `just test-app` | Test in the real app what a browser cannot show; opens the app for about 10 seconds |
+| `just test-app` | Test in the real app what a browser cannot show; opens the app for about 15 seconds |
 | `just deps` | Our own manifests, licenses, sources and known vulnerabilities of crates and npm packages; needs the network |
 | `just fmt` | Format everything `just fmt-check` covers |
 | `just dev` | Open the desktop app with hot reload; `e6d` joins it in M1-2 |

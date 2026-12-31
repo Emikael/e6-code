@@ -62,7 +62,7 @@ export interface App {
 export function open(options: { listener?: number }): Promise<App>;
 ```
 
-- **One driver, two users.** The test keeps the `App`. The commands find it again in the list of processes of macOS, by the full path of the program and an argument that only `just app open` gives, which also holds the port. A file with that state was tried first, and it lost the app when two `open` ran at once, when the disk was full and when `open` was interrupted (measured).
+- **One driver, two users.** The test keeps the `App`. The commands find it again in the list of processes of macOS, by the full path of the program and an argument that only `just app open` gives, which also holds the port. A file with that state was tried first, and it lost the app when two `open` ran at once, when the disk was full and when `open` was interrupted (measured). macOS rewrites some characters there, such as a joined emoji: in a folder with one, `open` closes the app and says why.
 - **Vitest runs it, with a second config.** It is already here and gives names, time limits and a failure when no test is found. The name `*.app-test.ts` does not match the pattern of the root config, so `just test-ts` never opens the app.
 - **Node runs `cli.ts` as it is.** The pinned Node removes the types by itself, and `erasableSyntaxOnly` refuses the syntax that it cannot remove.
 - **`@types/node` is needed.** The repository has no types for opening a program or a port. The proposal has the alternative. pnpm would put these types where the page's code finds them, so `pnpm-workspace.yaml` keeps them inside this package.
@@ -120,11 +120,11 @@ app command *args:
     pnpm exec node packages/app-test/src/cli.ts "$@"
 ```
 
-`just build` gets one line more: it looks for the server's name inside the finished program, and removes the app if it is there. In the `justfile`, `just app open` also builds first. The `justfile` also fixes the build folder: with `CARGO_TARGET_DIR` set by the person, the test opened an old build and passed (measured).
+`just build` gets one line more: it looks for the server's name inside the finished program, and removes the app if it is there. In the `justfile`, `just app open` also builds first. The `justfile` also fixes the build folder: with `CARGO_TARGET_DIR` set by the person, the test opened an old build and passed (measured). Another build target moves the program too, so the recipe removes the old one before it builds.
 
 | `just check` | Today | After |
 | --- | --- | --- |
-| MacBook Air M1, nothing changed | 19 s | 38 s: the build takes 3 s, the test 13 s, and `just build` compiles the app again (median of 3) |
+| MacBook Air M1, nothing changed | 19 s | 45 s: the build takes 3 s, the test 12 to 16 s, and `just build` compiles the app again (median of 3). The proposal estimated 15 to 20 s more, and it is 26 s |
 | MacBook Air M1, first time | | 33 s more, once |
 | GitHub, always from zero | 4 min 12 s of 15 | Estimated 5 to 6.5 min |
 
