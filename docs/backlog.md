@@ -82,7 +82,7 @@ A M1-5, a M1-6 e a M1-7 partem da seção "Claude Code sem interface" de `docs/0
 | [ ] | M2-3 Componentes base | Botão, campo, cartão e diálogo com teclado, foco e movimento reduzido; os ícones da P0-6 viram componentes React | RF-APR-02 | M2-1 |
 | [ ] | M2-4 Casca do app | Barra lateral, conversa e área principal ligadas ao núcleo real; os builds de teste e de medição do app abrem o próprio núcleo, numa pasta própria; o `just bench` passa a medir a resposta ao clique (100 ms), a memória e a CPU, e a história decide o que é "interativo" com o núcleo; a CSP passa a permitir só o endereço do núcleo, e o teste do app real continua barrando os outros | RF-ORQ-07 | M1-3, M2-3, M2-6 |
 | [ ] | M2-5 Conversa | Falar com o Claude Code pela interface, com eventos de ferramenta recolhíveis | RF-CLI-02 | M1-6, M2-4 |
-| [ ] | M2-6 Página sem quadros | A página não cria quadros e recusa HTML escrito como texto (Trusted Types), o que fecha o resto do WebRTC; todo pedido de câmera e microfone é negado; o caso entra no teste permanente da M0-5 | RNF-SEG-02 | M0-5, M2-3 |
+| [ ] | M2-6 Página sem quadros | A página não cria quadros e recusa HTML escrito como texto (Trusted Types), o que fecha o resto do WebRTC; um `dns-prefetch` não consulta nome nenhum, conferido num macOS 26; todo pedido de câmera e microfone é negado; o caso entra no teste permanente da M0-5 | RNF-SEG-02 | M0-5, M2-3 |
 
 ## M12 — Release 1.0 (histórias já definidas)
 
