@@ -1,6 +1,8 @@
 //! What the measuring build does differently (RNF-PRF-01, RNF-PRF-02). Everything else is the
 //! app people use.
 
+#![cfg(feature = "bench")]
+
 use std::{
     env,
     io::{self, Write},

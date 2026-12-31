@@ -52,7 +52,8 @@ export async function meter(rounds: number): Promise<void> {
     return frames;
   };
 
-  while (!document.querySelector("#root *")) await frame();
+  // The screen itself. A placeholder or an error can fill `#root` before it.
+  while (!document.querySelector("#root main")) await frame();
   await say({ step: "mounted" });
   await frame();
   await frame();

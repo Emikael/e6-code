@@ -78,7 +78,7 @@ Os gates automáticos que já existem rodam num único check obrigatório: o `ju
 | Testes | nextest, Vitest, integração, contrato, git, MCP, E2E | Sim |
 | Tipos gerados | `just gen-types` não pode gerar diferença | Sim |
 | Orçamentos | `just bench`, fora do `just check`: monta o app de release e o abre seis vezes (a primeira só é mostrada); a mediana das outras cinco fica em até 1 s. Redimensiona a janela cinco vezes por 2 s e exige pelo menos 55 quadros por segundo e 95% dos quadros em até 32 ms, na mediana das cinco. Precisa da tela desbloqueada e deixa uma janela por cima por cerca de 20 s. Tolerância de 10% no CI. Não conseguir medir também falha. Memória e tamanho dos assets 3D entram depois | Sim |
-| Build do app | `just build`: monta o "E6 Code.app" e falha sem o ícone compilado | Sim |
+| Build do app | `just build`: monta o "E6 Code.app" e falha sem o ícone compilado ou com código do build de teste ou de medição | Sim |
 | App real | `just test-app`: abre o build de teste do app e falha se a página conseguir fazer o que não pode | Sim |
 | Dependências | `just deps`, com rede: manifestos do projeto, cargo deny (licenças permitidas pela P36, fontes e vulnerabilidades), licenças do npm, pnpm audit | Sim |
 | Cobertura | 80% de linhas nas crates de domínio | Sim, para queda acima de 2 pontos |

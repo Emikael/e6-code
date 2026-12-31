@@ -62,8 +62,8 @@ let (builder, context) = bench_build::prepare(builder, context)?;
 - **From `apart.rs`, moved out of `test_build.rs`:** its own identifier, here `com.e6code.bench`; no saved data; opening without the keyboard; ending when the standard input closes. Saved data makes no measurable difference in the opening (measured).
 - **Only here:** the window stays on top, because behind another one the page is "hidden" and gets no frame at all (measured); the script in `E6_BENCH_SCRIPT` runs before the page's code; the command `report` prints one line; the command `resize` sets the size of the window. Without the variable, the launch fails with an error.
 - **Both features on at once must compile,** because clippy runs with `--all-features`. Nobody builds that app.
-- **`just build` refuses it.** The script has the permissions of the page, so the search for the test server also looks for `E6_BENCH_SCRIPT`. The story that makes the release repeats it.
-- **The permanent test of M0-5 skips `bench_build.rs`.** It reads every Rust file, and one with `invoke_handler` must have its commands declared in `build.rs` (read). Declaring ours would turn on Tauri's permission check for the app's own commands and write files into the source folder (read). The commands work with no permission today (measured).
+- **`just build` refuses it.** The script has the permissions of the page, so the search for the test server also looks for `E6_BENCH_SCRIPT`. The recipe removes the old app first, so the search never reads that one. The story that makes the release repeats it.
+- **The permanent test of M0-5 skips a file that starts with `#![cfg(feature = "bench")]`.** `bench_build.rs` switches itself off, so no command of the real app can hide in it. The test reads every Rust file, and one with `invoke_handler` must have its commands declared in `build.rs` (read). Declaring ours would turn on Tauri's permission check for the app's own commands and write files into the source folder (read). The commands work with no permission today (measured).
 
 ### 3. The pieces
 
@@ -95,7 +95,7 @@ export function judge(run: Run, tolerance: number): Verdict;
 ### 4. What is measured
 
 - **The program is opened directly, not by its icon.** It is about 25 ms faster (measured), and the process, its output and its end are ours.
-- **The clock** starts just before the process is created. It stops after React mounted, two frames were drawn and the page's loop had one free turn. Both sides read the same clock of the system. When there is a core, M2-4 decides what "interactive" means.
+- **The clock** starts just before the process is created. It stops after the `main` of the screen is there, two frames were drawn and the page's loop had one free turn. A placeholder in `#root` does not count. Both sides read the same clock of the system. When there is a core, M2-4 decides what "interactive" means.
 - **Opening:** six in a row, each one closed before the next. The first is shown apart, beside the 2 s. The median of the other five is judged.
 - **Frames:** the last window stays open. A still page for 1 s, then the resize for 2 s, five times. Each number is the median of the five, as RNF-PRF-02 asks.
 - **The gesture:** on each frame the page asks Rust for another width, around 1300. In 2 s, 121 requests gave 113 `resize` events in the page (measured once), so the window really moved.

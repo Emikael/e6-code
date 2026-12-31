@@ -11,7 +11,6 @@ const ENV_LIGHT: Color = Color(208, 223, 234, 255);
 
 #[cfg(any(feature = "webdriver", feature = "bench"))]
 mod apart;
-#[cfg(feature = "bench")]
 mod bench_build;
 #[cfg(feature = "webdriver")]
 mod test_build;

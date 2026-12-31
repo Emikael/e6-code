@@ -49,7 +49,7 @@ One local commit per task that changes a file. Nothing is pushed before 5.1. Eve
 Steps 1 to 4 are the design and sections 1 and 2. Step 7 is 2.3: the app people use does not change, so there is no version before to compare.
 
 - [x] 4.1 (main thread, step 5) Remove what no requirement needs. Done when `just check` and `just bench` pass, and every export of the new files has a caller.
-- [ ] 4.2 (`security`, step 6, mandatory) Review the feature, the script given from outside, the change in the test of M0-5 and the step on GitHub, and try to put the measuring code in an app that `just build` accepts. Done when there is no open finding, or the maintainer accepted it.
+- [x] 4.2 (`security`, step 6, mandatory) Review the feature, the script given from outside, the change in the test of M0-5 and the step on GitHub, and try to put the measuring code in an app that `just build` accepts. Done when there is no open finding, or the maintainer accepted it.
 - [ ] 4.3 (an independent agent, step 6) Try to get a pass from a slow app, or from a run that measured nothing. Done when each way it reproduced is fixed or accepted by the maintainer.
 - [ ] 4.4 (main thread) `openspec validate performance-budgets --strict` passes, and the PR says which task proved each scenario.
 - [ ] 4.5 (`reviewer`, step 8) Score the diff with the evidence. Done with 11 of 14 or more and no zero.

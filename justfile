@@ -40,6 +40,8 @@ app := 'target/debug/bundle/macos/E6 Code.app'
 
 # Build "E6 Code.app" for this machine, in target/debug/bundle/macos
 build:
+    @# With another build target or name, Tauri writes elsewhere and the lines below would check the old app.
+    @rm -rf '{{ app }}'
     pnpm --filter @e6-code/desktop exec tauri build --debug --bundles app -- --frozen || { rm -rf '{{ app }}'; exit 1; }
     # Without a working actool, Tauri only logs an error and leaves the icon out.
     @plutil -extract CFBundleIconName raw -o - '{{ app }}/Contents/Info.plist' >/dev/null || { rm -rf '{{ app }}'; echo 'E6 Code.app has no icon: select Xcode 26 or later'; exit 1; }
