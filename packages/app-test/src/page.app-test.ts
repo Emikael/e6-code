@@ -188,7 +188,9 @@ test("RNF-SEG-02 the page may only move the window and toggle its size", async (
     recursive: true,
     encoding: "utf8",
   })
-    .filter((file) => file.endsWith(".rs"))
+    // Its commands exist only in the measuring build, which no person receives: `just build`
+    // refuses it.
+    .filter((file) => file.endsWith(".rs") && file !== "bench_build.rs")
     .map((file) => readFileSync(path.join(rust, "src", file), "utf8"));
   if (source.some((text) => text.includes("invoke_handler")))
     expect(

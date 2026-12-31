@@ -8,7 +8,7 @@ One local commit per task that changes a file. Nothing is pushed before 5.1. Eve
   - a release build with the feature runs a script given at launch, prints what it reports, and changes the size of its window;
   - it ends when its standard input closes, leaves nothing of the page in the person's Library, and the person's app keeps the keyboard. Without `E6_BENCH_SCRIPT`, the launch fails with an error that names it;
   - `just lint-rust` and `just test-rust` pass with both features on, and nothing of `apart.rs` is still written twice.
-- [ ] 1.2 (`qa`, after 1.1) The permanent test of M0-5 skips `bench_build.rs` by name, with the reason in the code. Done when `just test-app` passes, and still fails in a temporary clone where `main.rs` has a command that `build.rs` does not declare.
+- [x] 1.2 (`qa`, after 1.1) The permanent test of M0-5 skips `bench_build.rs` by name, with the reason in the code. Done when `just test-app` passes, and still fails in a temporary clone where `main.rs` has a command that `build.rs` does not declare.
 - [ ] 1.3 (`performance`, after 1.1) `budgets.ts`, `meter.ts`, `verdict.ts` with its unit tests, and `bench.ts`, as in design sections 3 to 5. Done when:
   - the unit tests cover each row of the table in design section 5, a value exactly at each limit, and the tolerance, and each test name has its RNF id;
   - `just types`, `just lint-ts` and `just test-ts` pass, and `just test-ts` opens no window.
