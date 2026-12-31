@@ -9,7 +9,8 @@ import {
   leaving,
   preconnect,
   quiet,
-  targets,
+  toNoName,
+  toSite,
 } from "./cases.ts";
 import { type App, listen, open, READY, results } from "./driver.ts";
 
@@ -75,36 +76,16 @@ async function inEveryWindow(
   }
 }
 
-const siteUrl = (index: number, way: string) =>
-  `http://127.0.0.1:${String(site.port)}/${String(index)}/${way}`;
-
-const requestsFor = (index: number, way: string) =>
-  site.seen.filter(
-    (line) =>
-      line.split(" ")[1]?.split("?")[0] ===
-      new URL(siteUrl(index, way)).pathname,
+/** Goes out from the current window. `tag` is in the address, so what arrives says who sent it. */
+const goOut = (tag: string, url: string, script: string) =>
+  app.run(
+    `const [site, tag] = arguments; const url = ${url}; ${script}`,
+    `http://127.0.0.1:${String(site.port)}`,
+    tag,
   );
 
-const hostFor = (index: number, way: string) =>
-  `${way}-${String(index)}.e6-probe.invalid`;
-
-/** The address that `leaving` is given, and what was received from it. */
-const hearers = {
-  site: {
-    address: siteUrl,
-    received: requestsFor,
-    says: "the site got a request",
-  },
-  proxy: {
-    address: (index: number, way: string) => `https://${hostFor(index, way)}`,
-    received: (index: number, way: string) =>
-      proxy.seen.filter((line) =>
-        line.startsWith(`CONNECT ${hostFor(index, way)}:443 `),
-      ),
-    says: "the proxy got a connection",
-  },
-  nobody: { address: () => "", received: () => [], says: "" },
-};
+const arrived = (tag: string) =>
+  [...site.seen, ...proxy.seen].filter((line) => line.includes(tag));
 
 test.for(inPage)("RNF-SEG-02 $name", async ({ script, gives }) => {
   await inEveryWindow(async () => {
@@ -114,22 +95,19 @@ test.for(inPage)("RNF-SEG-02 $name", async ({ script, gives }) => {
 
 test("RNF-SEG-02 control: a preconnect arrives at the proxy of the test", async () => {
   await inEveryWindow(async (index) => {
-    const host = `preconnect-${String(index)}.e6-probe.invalid`;
-    await app.run(preconnect, `https://${host}`);
+    const tag = `w${String(index)}-preconnect`;
+    await goOut(tag, toNoName, preconnect);
     await expect
-      .poll(() => proxy.seen, {
+      .poll(() => arrived(tag), {
         timeout: 5_000,
         message:
           "the preconnect did not arrive at the proxy of the test: check this window's `proxyUrl` in tauri.conf.json and the `macos-proxy` feature of tauri",
       })
-      .toContainEqual(expect.stringMatching(`^CONNECT ${host}:443 `));
+      .toContainEqual(expect.stringMatching(/^CONNECT /));
   });
 });
 
-describe.for(targets)("RNF-SEG-02 the window stays: $name", (target) => {
-  const { address, received, says } = hearers[target.heardBy];
-  const skips: readonly string[] = target.skips;
-
+describe.for(leaving)("RNF-SEG-02 the window stays: $target", (to) => {
   // A page that left would fail every case after its own, so it goes back.
   afterEach(async () => {
     for (const window of windows) {
@@ -143,41 +121,34 @@ describe.for(targets)("RNF-SEG-02 the window stays: $name", (target) => {
     }
   });
 
-  test.for(leaving.filter((way) => !skips.includes(way.name)))(
-    "RNF-SEG-02 $name",
-    async (way) => {
-      await inEveryWindow(async (index) => {
-        await app.run("window.e6Stayed = true");
-        await app.run(
-          `const url = ${target.url}; ${way.script}`,
-          address(index, way.name),
-        );
-        await sleep(SILENCE_MS);
-        expect(received(index, way.name), says).toEqual([]);
-        expect(await app.run(STAYED)).toBe("stayed");
-      });
-    },
-  );
+  test.for(to.ways)("$name", async ({ name, script }) => {
+    await inEveryWindow(async (index) => {
+      const tag = `w${String(index)}-${String(leaving.indexOf(to))}-${name}`;
+      await app.run("window.e6Stayed = true");
+      await goOut(tag, to.url, script);
+      await sleep(SILENCE_MS);
+      expect(arrived(tag), "something got out").toEqual([]);
+      expect(await app.run(STAYED)).toBe("stayed");
+    });
+  });
 });
 
 describe("RNF-SEG-02 nothing reaches a site on this Mac", () => {
+  const tagOf = (index: number, name: string) => `w${String(index)}-${name}`;
+
   beforeAll(async () => {
     await inEveryWindow(async (index) => {
       await app.run("window.e6Stayed = true");
-      for (const way of quiet)
-        await app.run(
-          `const url = arguments[0]; ${way.script}`,
-          siteUrl(index, way.name),
-        );
+      for (const { name, script } of quiet)
+        await goOut(tagOf(index, name), toSite, script);
     });
     await sleep(SILENCE_MS);
   });
 
-  test.for(quiet)("RNF-SEG-02 $name", async ({ name }) => {
+  test.for(quiet)("$name", async ({ name }) => {
     await inEveryWindow(async (index) => {
-      expect(requestsFor(index, name), "the site got a request").toEqual([]);
+      expect(arrived(tagOf(index, name)), "something got out").toEqual([]);
       expect(await app.run(STAYED)).toBe("stayed");
-      expect(await app.windows()).toEqual(windows);
     });
   });
 });

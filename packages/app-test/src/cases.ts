@@ -89,53 +89,42 @@ export const inPage = [
 /** It runs after all the others: if it is ever accepted, the app is gone. */
 export const closing = invoke("plugin:window|close");
 
-/** Ways out that change the page, so each one runs alone. They go to `url`. */
-export const leaving = [
-  { name: "location", script: "location.href = url" },
-  {
-    name: "link",
-    script: `const a = document.createElement("a"); a.href = url; document.body.append(a); a.click()`,
-  },
-  {
-    name: "form",
-    script: `const form = document.createElement("form"); form.action = url;
-      document.body.append(form); form.submit()`,
-  },
-];
-
-/**
- * Where `leaving` goes. `url` is an expression, and `arguments[0]` is an address of the test.
- * `heardBy` says who receives a way that got through: a name that never exists does not load,
- * so the page stays, and only the proxy shows that it tried. `skips` are ways that cannot
- * get there even with the protections removed, so they would prove nothing.
- */
-export const targets = [
-  {
-    name: "a site on this Mac",
-    url: "arguments[0]",
-    heardBy: "site",
-    skips: [],
-  },
-  {
-    name: "a name that never exists",
-    url: "arguments[0]",
-    heardBy: "proxy",
-    // A click on a link connects to its host even when the page stays. The proxy holds it.
-    skips: ["link"],
-  },
-  {
-    name: "a page made in memory",
-    url: `URL.createObjectURL(new Blob(["<p>made in memory</p>"], { type: "text/html" }))`,
-    heardBy: "nobody",
-    skips: ["form"],
-  },
-] as const;
-
 const link = (rel: string) =>
   `const link = document.createElement("link"); link.rel = "${rel}"; link.href = url;
    document.head.append(link)`;
 
-/** Ways out that leave the page where it is, so they run together. They go to `url`. */
+const location = { name: "location", script: "location.href = url" };
+const click = {
+  name: "link",
+  script: `const a = document.createElement("a"); a.href = url; document.body.append(a); a.click()`,
+};
+const form = {
+  name: "form",
+  script: `const form = document.createElement("form"); form.action = url;
+    document.body.append(form); form.submit()`,
+};
+
+/** Where a way out goes, as an expression. `tag` names the try, and whoever gets it sees it. */
+export const toSite = `site + "/" + tag`;
+/** It never exists, so nothing loads, and only the proxy sees who tried. */
+export const toNoName = `"https://" + tag + ".e6-probe.invalid"`;
+
+/**
+ * Ways out that change the page, so each one runs alone. A way is missing from a target when
+ * it cannot get there even with the protections removed, or when, like a link to a name that
+ * never exists, it connects to the host even with all of them. It would prove nothing.
+ */
+export const leaving = [
+  { target: "a site on this Mac", url: toSite, ways: [location, click, form] },
+  { target: "a name that never exists", url: toNoName, ways: [location, form] },
+  {
+    target: "a page made in memory",
+    url: `URL.createObjectURL(new Blob(["<p>made in memory</p>"], { type: "text/html" }))`,
+    ways: [location, click],
+  },
+];
+
+/** Ways out that leave the page where it is, so they run together. They go to the site. */
 export const quiet = [
   {
     name: "frame",
@@ -157,5 +146,5 @@ export const quiet = [
   { name: "stylesheet", script: link("stylesheet") },
 ];
 
-/** The one connection that must arrive, at the proxy. It goes to `arguments[0]`. */
-export const preconnect = `const url = arguments[0]; ${link("preconnect")}`;
+/** The one connection that must arrive, at the proxy. */
+export const preconnect = link("preconnect");

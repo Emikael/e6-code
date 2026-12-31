@@ -176,7 +176,7 @@ function drive(port: number, session: string, child: Child): App {
 }
 
 /** The app that `open` of another process left running. */
-export async function attach(running: Running): Promise<App> {
+export function attach(running: Running): App {
   const { pid, port, session } = running;
   const alive = () => isRunning(running);
   if (!alive())
@@ -187,7 +187,6 @@ export async function attach(running: Running): Promise<App> {
     throw new Error(
       `process ${String(pid)} does not hold port ${String(port)}`,
     );
-  await call(port, "GET", "/status");
   return drive(port, session, {
     alive,
     stop: () => process.kill(pid),

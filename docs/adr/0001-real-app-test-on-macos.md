@@ -13,7 +13,7 @@ macOS has no WebDriver for a page inside an app. Tauri's documentation now recom
 ## Decision
 
 1. The test build of the app carries the server `tauri-plugin-wdio-webdriver`, behind a Cargo feature. A release build with that feature does not compile.
-2. We drive it with our own client, 291 lines over the W3C WebDriver standard, without WebdriverIO.
+2. We drive it with our own client, 290 lines over the W3C WebDriver standard, without WebdriverIO.
 3. The real app tests only what a browser cannot show: the window, the permissions, the ways out and WebKit itself. The flows of the product are tested with Playwright, in a browser, against the real core.
 
 ## Alternatives
